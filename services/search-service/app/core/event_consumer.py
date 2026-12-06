@@ -12,6 +12,8 @@ idempotent (404-tolerant), so redelivery is harmless.
 
 import logging
 import os
+import ssl
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +55,35 @@ async def _handle(catalog, search_service, event: dict) -> None:
         logger.debug("ignoring topic %s", topic)
 
 
+def _kafka_consumer_options() -> dict:
+    security_protocol = os.getenv("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT")
+    options: dict[str, Any] = {
+        "security_protocol": security_protocol,
+        "client_id": os.getenv("KAFKA_CLIENT_ID", "search-service"),
+    }
+    sasl_mechanism = os.getenv("KAFKA_SASL_MECHANISM")
+    sasl_username = os.getenv("KAFKA_SASL_USERNAME")
+    sasl_password = os.getenv("KAFKA_SASL_PASSWORD")
+    if sasl_mechanism:
+        options["sasl_mechanism"] = sasl_mechanism
+    if sasl_username:
+        options["sasl_plain_username"] = sasl_username
+    if sasl_password:
+        options["sasl_plain_password"] = sasl_password
+
+    ca_location = os.getenv("KAFKA_SSL_CA_LOCATION")
+    if ca_location:
+        options["ssl_context"] = ssl.create_default_context(cafile=ca_location)
+    elif security_protocol in ("SSL", "SASL_SSL") and os.getenv(
+        "KAFKA_SSL_INSECURE", "false"
+    ).lower() not in ("false", "0", "no"):
+        ssl_context = ssl.create_default_context()
+        ssl_context.check_hostname = False
+        ssl_context.verify_mode = ssl.CERT_NONE
+        options["ssl_context"] = ssl_context
+    return options
+
+
 async def run_content_sync_consumer(es_client) -> None:
     """Long-running consumer task. Exits quietly when Kafka is unreachable."""
     bootstrap = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:29092")
@@ -64,7 +95,7 @@ async def run_content_sync_consumer(es_client) -> None:
 
     from app.core.database import DatabaseManager
     from app.repositories import SearchIndexRepository, SearchQueryRepository
-    from app.services import ContentCatalogClient, SearchService
+    from app.services import CatalogFetchError, ContentCatalogClient, SearchService
 
     factory = DatabaseManager.session_factory
     assert factory is not None, "DatabaseManager.session_factory not initialized"
@@ -76,22 +107,57 @@ async def run_content_sync_consumer(es_client) -> None:
         group_id=CONSUMER_GROUP,
         enable_auto_commit=False,
         auto_offset_reset="earliest",
+        **_kafka_consumer_options(),
     )
     try:
         await consumer.start()
         logger.info("content sync consumer started (%s) on %s", bootstrap, TOPICS)
         async for msg in consumer:
-            import json
             from aiokafka.structs import TopicPartition
 
-            event = json.loads(msg.value.decode("utf-8"))
-            async with factory.begin() as session:
-                search_service = SearchService(
-                    es_client=es_client,
-                    query_repo=SearchQueryRepository(session),
-                    index_repo=SearchIndexRepository(session),
+            # Per-message boundary (#1114): one poison event or transient
+            # dependency failure must not terminate indexing for the lifetime
+            # of the process. The message is skipped (committed) only when it
+            # is malformed or the event was rejected as unapplicable --
+            # redelivery cannot help either class. Any other failure is NOT
+            # committed: the loop stops so the offset replays on restart,
+            # preserving the invariant that a commit never skips an unapplied
+            # event.
+            try:
+                import json
+
+                event = json.loads(msg.value.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                logger.error(
+                    "skipping malformed event (unparseable) topic=%s partition=%s offset=%s",
+                    msg.topic,
+                    msg.partition,
+                    msg.offset,
                 )
-                await _handle(catalog, search_service, event)
+                await consumer.commit({TopicPartition(msg.topic, msg.partition): msg.offset + 1})
+                continue
+
+            try:
+                async with factory.begin() as session:
+                    search_service = SearchService(
+                        es_client=es_client,
+                        query_repo=SearchQueryRepository(session),
+                        index_repo=SearchIndexRepository(session),
+                    )
+                    await _handle(catalog, search_service, event)
+            except (CatalogFetchError, ValueError) as exc:
+                # Rejected event: missing content_id (ValueError from UUID)
+                # or a catalog response the domain rejects. Retrying cannot
+                # succeed while the event stays in the log; skip it.
+                logger.error(
+                    "skipping unapplicable event topic=%s partition=%s offset=%s: %s",
+                    msg.topic,
+                    msg.partition,
+                    msg.offset,
+                    exc,
+                )
+                await consumer.commit({TopicPartition(msg.topic, msg.partition): msg.offset + 1})
+                continue
             # Stop on failure: a later commit must never skip an unapplied event.
             await consumer.commit({TopicPartition(msg.topic, msg.partition): msg.offset + 1})
     except Exception:  # noqa: BLE001
