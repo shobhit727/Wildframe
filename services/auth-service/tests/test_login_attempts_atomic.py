@@ -5,6 +5,8 @@ The old implementation loaded the user with an unlocked SELECT and did
 both read N and both write N + 1, losing an increment and weakening lockout.
 """
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from app.models import User
 from app.repositories import UserRepository
@@ -89,3 +91,47 @@ async def test_increment_for_inactive_user_raises(test_session, test_user):
     await test_session.flush()
     with pytest.raises(ValueError, match="not found"):
         await UserRepository(test_session).increment_login_attempts(test_user.id)
+
+
+async def test_reset_is_not_lost_when_in_memory_count_is_stale(
+    test_engine, test_session, test_user
+):
+    """A failed attempt committed by another request after this session loaded the
+    user must still be reset: the reset has to be an unconditional SQL UPDATE,
+    not an ORM dirty-check against a stale in-memory 0 (which emits nothing)."""
+    locked = datetime.now(UTC) + timedelta(minutes=15)
+    await test_session.execute(
+        update(User)
+        .where(User.id == test_user.id)
+        .values(login_attempts=3, locked_until=locked)
+        .execution_options(synchronize_session=False)
+    )
+    assert test_user.login_attempts == 0  # stale in-memory copy
+    assert test_user.locked_until is None
+
+    repo = UserRepository(test_session)
+    statements, stop = _capture_statements(test_engine)
+    try:
+        user = await repo.reset_login_attempts(test_user.id)
+        await repo.flush()
+    finally:
+        stop()
+
+    writes = [s for s in statements if s.upper().startswith("UPDATE USERS")]
+    assert len(writes) == 1, statements
+    assert user is test_user
+    assert user.login_attempts == 0
+    assert user.locked_until is None
+    stored = (
+        await test_session.execute(
+            select(User.login_attempts, User.locked_until).where(User.id == test_user.id)
+        )
+    ).one()
+    assert stored == (0, None)
+
+
+async def test_reset_for_inactive_user_raises(test_session, test_user):
+    test_user.is_active = False
+    await test_session.flush()
+    with pytest.raises(ValueError, match="not found"):
+        await UserRepository(test_session).reset_login_attempts(test_user.id)

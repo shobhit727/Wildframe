@@ -125,16 +125,27 @@ class UserRepository(BaseRepository):
         return user
 
     async def reset_login_attempts(self, user_id: UUID) -> User:
-        """Reset login attempts after successful login.
+        """Atomically reset login attempts after successful login (#1122).
+
+        An unconditional ``UPDATE ... RETURNING`` rather than an ORM assignment:
+        if this session's copy already reads 0 while a concurrent failed login
+        has committed a higher count, the ORM dirty-check emits no UPDATE and the
+        reset is silently lost. ``populate_existing`` refreshes the
+        identity-mapped ``User`` with the authoritative row.
 
         Raises: ValueError: if the user no longer exists (race deletion).
         """
-        user = await self.get_by_id(user_id)
+        stmt = (
+            update(User)
+            .where(User.id == user_id, User.is_active.is_(True))
+            .values(login_attempts=0, locked_until=None)
+            .returning(User)
+            .execution_options(synchronize_session=False, populate_existing=True)
+        )
+        result = await self.session.execute(stmt)
+        user = result.scalar_one_or_none()
         if user is None:
             raise ValueError(f"user {user_id} not found")
-        user.login_attempts = 0
-        user.locked_until = None
-        await self.flush()
         return user
 
 
