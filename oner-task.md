@@ -80,7 +80,7 @@ exploitable secrets in a public issue or PR.
 
 ---
 
-## REVIEW REQUIRED — nothing is merged
+## Review items — all resolved (PR #938 merged)
 
 ### 6. ~~PR #938 has no review decision yet~~ Resolved: PR #938 merged
 

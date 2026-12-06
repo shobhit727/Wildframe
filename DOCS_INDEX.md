@@ -46,7 +46,6 @@ merged; completion reports and audit snapshots moved to `docs/archive/`)
 | [`docs/WHATS_INCLUDED.md`](docs/WHATS_INCLUDED.md) | Feature/service inventory (historical — predates the 15-service layout). |
 | [`docs/OVERVIEW.md`](docs/OVERVIEW.md) | Older documentation overview and reading order (historical). |
 | [`docs/DOCUMENTATION_GUIDE.md`](docs/DOCUMENTATION_GUIDE.md) | How to write docs for humans and AI: principles, structure, templates. |
-| [`docs/QUICK_LOCAL_SETUP.md`](docs/QUICK_LOCAL_SETUP.md) | Short local setup checklist. |
 | [`docs/COMPLIANCE_MASTER_PLAN.md`](docs/COMPLIANCE_MASTER_PLAN.md) | Compliance work plan (COPPA/DPDP/GDPR/CCPA). Its "shipped" column is a **claim, not a verified inventory** — endpoints marked delivered were 404 at audit time and are now marked explicitly. |
 | [`docs/COMPLIANCE_FOUNDATION_PLAN.md`](docs/COMPLIANCE_FOUNDATION_PLAN.md) | Compliance foundation plan that precedes the master plan. |
 | [`docs/GO_LIVE.md`](docs/GO_LIVE.md) | Go-live checklist. |
