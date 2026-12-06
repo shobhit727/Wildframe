@@ -155,7 +155,9 @@ while (( SECONDS < deadline )); do
 import json
 import sys
 
-config_path, ps_path, unhealthy_path = sys.argv[1:4]
+config_path, ps_path = sys.argv[1:3]
+# Optional: where to record the services that are running but unhealthy.
+unhealthy_path = sys.argv[3] if len(sys.argv) > 3 else None
 config = json.load(open(config_path, encoding="utf-8"))
 raw = open(ps_path, encoding="utf-8").read().strip()
 
@@ -222,8 +224,9 @@ for service, spec in config.get("services", {}).items():
         pending.append(f"{service}: state={state} health={health or 'none'}")
 
 # Rewritten on every poll, so the file always describes the latest poll only.
-with open(unhealthy_path, "w", encoding="utf-8") as handle:
-    handle.write("".join(f"{name}\n" for name in unhealthy))
+if unhealthy_path:
+    with open(unhealthy_path, "w", encoding="utf-8") as handle:
+        handle.write("".join(f"{name}\n" for name in unhealthy))
 
 if failed:
     print("FAILED:")
