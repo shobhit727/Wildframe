@@ -18,7 +18,6 @@ Handled events:
 """
 
 import logging
-from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
@@ -26,6 +25,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.core.datetime_utils import naive_utc_now
 from app.core.money import CurrencyError, from_minor_units, to_minor_units, validate_currency
 from app.core.settings import settings
 from app.core.stripe_client import StripeClient, StripeError
@@ -277,7 +277,7 @@ async def _handle_invoice_paid(
                 stripe_invoice_id=stripe_invoice_id,
             )
             new_inv.status = InvoiceStatus.PAID
-            new_inv.paid_at = datetime.utcnow()
+            new_inv.paid_at = naive_utc_now()
             logger.info(
                 "Invoice payment recorded for user %s (amount=%s, stripe_invoice_id=%s)",
                 user_id,
@@ -379,9 +379,9 @@ async def _handle_payment_intent_succeeded(
                 )
             if invoice.status != InvoiceStatus.PAID:
                 invoice.status = InvoiceStatus.PAID
-                invoice.paid_at = datetime.utcnow()
+                invoice.paid_at = naive_utc_now()
     idem_key = f"pi:{pi_id}"
-    now = datetime.utcnow()
+    now = naive_utc_now()
     cycle_start = now
     cycle_end = now
     if purchase is not None:
@@ -512,6 +512,9 @@ async def _handle_refund(
                     refund_obj, service, charge_fallback=charge_id, charge_obj=obj
                 )
         else:
+            # Only the Stripe lookup is tolerated: a failure while applying a
+            # refund must reach the dispatcher so the inbox marks the event
+            # FAILED and Stripe retries it, as in the embedded-refunds branch.
             try:
                 charge_obj = StripeClient.retrieve_charge(str(charge_id))
                 refunds2 = charge_obj.get("refunds", {})
@@ -520,16 +523,17 @@ async def _handle_refund(
                     rdata = refunds2.get("data", []) or []
                 elif isinstance(refunds2, list):
                     rdata = refunds2
-                if rdata:
-                    for refund_obj in rdata:
-                        await _process_single_refund_obj(
-                            refund_obj, service, charge_fallback=charge_id, charge_obj=charge_obj
-                        )
-                    return
-                logger.warning("charge.refunded %s has no refunds", charge_id)
             except Exception as exc:
                 logger.warning(
                     "charge.refunded %s without refunds data and lookup failed: %s", charge_id, exc
+                )
+                return
+            if not rdata:
+                logger.warning("charge.refunded %s has no refunds", charge_id)
+                return
+            for refund_obj in rdata:
+                await _process_single_refund_obj(
+                    refund_obj, service, charge_fallback=charge_id, charge_obj=charge_obj
                 )
 
 
