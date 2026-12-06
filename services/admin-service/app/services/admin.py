@@ -153,14 +153,16 @@ class AdminService:
             # Resolve existing open flags together, as /content/resolve does.
             # If there is no prior flag, preserve the requested state as a new
             # resolved moderation record rather than storing it as a fresh flag.
-            moderation = await self.content_repo.update_status(content_id, status, flagged_by)
-            if moderation is None:
+            resolved = await self.content_repo.update_status(content_id, status, flagged_by)
+            if resolved is None:
                 moderation = await self.content_repo.create(
                     content_id, content_type, status, reason, None
                 )
                 moderation.resolved_by = flagged_by
                 moderation.resolved_at = datetime.now(UTC)
                 await self.db.flush()
+            else:
+                moderation = resolved
             audit_action = f"content_resolved_{status}"
 
         await self.audit_repo.create(
