@@ -61,9 +61,7 @@ def _server_routes(exporter: InMemorySpanExporter) -> set[str]:
         ("post", "/api/v1/auth/register", {"json": {}}, 422),
     ],
 )
-def test_included_route_is_not_500_under_tracing(
-    traced_app, method, path, kwargs, expected_status
-):
+def test_included_route_is_not_500_under_tracing(traced_app, method, path, kwargs, expected_status):
     app, exporter = traced_app
     # Not entered as a context manager, so the lifespan (DB, Kafka) never runs:
     # these requests are rejected before they would need either.
@@ -80,6 +78,6 @@ def test_included_route_is_not_500_under_tracing(
     # through both include_router levels. This proves the instrumentor ran on
     # this request and walked the nested router, so the status above is not a
     # vacuous pass through an uninstrumented app.
-    assert path in _server_routes(exporter), (
-        f"no span recorded http.route={path}; spans: {_server_routes(exporter)}"
-    )
+    assert path in _server_routes(
+        exporter
+    ), f"no span recorded http.route={path}; spans: {_server_routes(exporter)}"
