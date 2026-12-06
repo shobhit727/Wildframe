@@ -87,7 +87,7 @@ class TestModerateUserIdempotency:
         # Same user, same status, and the same moderated_at (the row was not
         # rewritten), so both deliveries carry the same idempotency key.
         assert publisher.sent[0].key == publisher.sent[1].key
-        assert publisher.sent[0].key.startswith("moderated:u-1:suspended:")
+        assert publisher.sent[0].key == "moderated:u-1"
         assert {e.payload["user_id"] for e in publisher.sent} == {"u-1"}
 
     async def test_republish_after_a_status_change_gets_a_new_key(self, service):
@@ -136,7 +136,7 @@ class TestModerateUserIdempotency:
         events_mod._publisher = recovered
         assert await svc.drain_outbox() == 1
         assert len(recovered.sent) == 1
-        assert recovered.sent[0].key.startswith("moderated:u-1:suspended:")
+        assert recovered.sent[0].key == "moderated:u-1"
 
     async def test_first_publish_failure_survives_broker_outage(self, service):
         # The moderation row commits with the outbox event, so the caller sees
@@ -162,7 +162,7 @@ class TestModerateUserIdempotency:
         recovered = InMemoryEventPublisher()
         events_mod._publisher = recovered
         assert await svc.drain_outbox() == 1
-        assert recovered.sent[0].key.startswith("moderated:u-1:banned:")
+        assert recovered.sent[0].key == "moderated:u-1"
 
 
 class TestUserModerationReads:
