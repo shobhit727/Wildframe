@@ -61,6 +61,7 @@ enters each stage (`build`, `wait`, `bootstrap`, `probe`, `done`):
 |---|---|---|
 | `COMPOSE_SMOKE_RESULT=PASS` | every service healthy, every probe answered | 0 |
 | `COMPOSE_SMOKE_RESULT=FAIL` | the stack did not come up, or a route answered wrongly | 1 |
+| `COMPOSE_SMOKE_RESULT=UNHEALTHY` | a service was running but still unhealthy when the health wait ended; named in `COMPOSE_SMOKE_UNHEALTHY_SERVICES=` | 1 |
 | `COMPOSE_SMOKE_RESULT=TIMEOUT` | the run ran out of time before the stack could be judged | 2 |
 
 That distinction is the point. The CI job used to report a run that had run out of time

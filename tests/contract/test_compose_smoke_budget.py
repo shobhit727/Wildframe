@@ -222,6 +222,42 @@ def test_verdict_reports_a_killed_run_as_a_timeout(tmp_path):
     assert "did not come up" not in summary
 
 
+def test_verdict_names_an_unhealthy_service_and_does_not_call_it_a_timeout(tmp_path):
+    """A running service whose healthcheck keeps failing is a finding about
+    that service. It used to be reported as a timeout."""
+    proc, summary = _run_verdict(
+        tmp_path,
+        "[2026-10-20T12:44:51Z] COMPOSE_SMOKE_UNHEALTHY_SERVICES=auth-service,redis\n"
+        "[2026-10-20T12:44:51Z] COMPOSE_SMOKE_RESULT=UNHEALTHY\n",
+    )
+    assert proc.returncode == 1, summary
+    assert "Compose Runtime Smoke: UNHEALTHY" in summary
+    assert "auth-service,redis" in summary
+    assert "ran out of time" not in summary
+    assert "did not come up" not in summary
+
+
+def test_the_verdict_step_masks_no_exit_code():
+    """If the verdict has to keep going after a failure, it captures the exit
+    code explicitly and then acts on it; it never discards it."""
+    run = _step(_smoke_job(), "Report the Compose smoke verdict")["run"]
+    assert "|| true" not in run
+    assert "continue-on-error" not in _step(_smoke_job(), "Report the Compose smoke verdict")
+
+
+def test_the_script_masks_no_exit_code_it_added():
+    """`|| true` in the budget logic would turn a failure into a pass. The
+    only places that tolerate a failure are the pre-existing teardown lines in
+    cleanup() and the probe's curl, whose status is read separately."""
+    allowed = ("compose logs", "compose down", "compose ps --all", "--output")
+    for number, line in enumerate(SMOKE.read_text(encoding="utf-8").splitlines(), 1):
+        if "|| true" in line and not line.lstrip().startswith("#"):
+            assert any(token in line for token in allowed) or "head -c 2000" in line, (
+                f"compose-smoke.sh:{number} masks an exit code with `|| true`: "
+                f"{line.strip()!r}"
+            )
+
+
 # --- the script, executed against a fake docker --------------------------------
 
 FAKE_DOCKER = """#!/usr/bin/env bash
@@ -257,7 +293,7 @@ case "${1:-}" in
       ps)
         # One service that never finishes starting: the wait loop keeps
         # waiting, which is the state a too-small budget produces.
-        echo '{"Service": "fake-service", "State": "running", "Health": "starting"}'
+        printf '{"Service": "fake-service", "State": "running", "Health": "%s"}\\n' "${FAKE_DOCKER_HEALTH:-starting}"
         exit 0
         ;;
       *)
@@ -357,6 +393,24 @@ def test_the_script_reports_the_health_wait_deadline_as_a_timeout(tmp_path):
     assert "COMPOSE_SMOKE_RESULT=FAIL" not in log_text
 
 
+def test_the_script_reports_a_service_stuck_unhealthy_as_unhealthy_not_timeout(tmp_path):
+    """The defect: the wait loop only treated `exited` and `dead` as failures,
+    so a service that was running but stuck unhealthy was reported as a
+    timeout, which blames the CI budget for a broken service."""
+    proc, log_text = _run_smoke_script(
+        tmp_path,
+        {
+            "COMPOSE_SMOKE_WAIT_SECONDS": "1",
+            "FAKE_DOCKER_HEALTH": "unhealthy",
+        },
+    )
+    assert proc.returncode == 1, log_text
+    assert "COMPOSE_SMOKE_RESULT=UNHEALTHY" in log_text
+    assert "COMPOSE_SMOKE_UNHEALTHY_SERVICES=fake-service" in log_text
+    assert "COMPOSE_SMOKE_RESULT=TIMEOUT" not in log_text
+    assert "COMPOSE_SMOKE_RESULT=FAIL" not in log_text
+
+
 # --- the shared vocabulary ----------------------------------------------------
 
 
@@ -365,9 +419,9 @@ def test_the_script_records_exactly_the_verdicts_the_job_understands():
     script writes is a marker the job cannot read."""
     text = SMOKE.read_text(encoding="utf-8")
     recorded = set(re.findall(r'record_result "([A-Z]+)"', text))
-    assert recorded == {"PASS", "FAIL", "TIMEOUT"}, (
+    assert recorded == {"PASS", "FAIL", "UNHEALTHY", "TIMEOUT"}, (
         f"the script records {sorted(recorded)}; the job distinguishes PASS, "
-        "FAIL and TIMEOUT"
+        "FAIL, UNHEALTHY and TIMEOUT"
     )
 
 

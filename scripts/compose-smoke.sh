@@ -13,9 +13,7 @@ compose() {
 }
 
 log() {
-  # A log line that cannot be written must not kill the run: the log is a
-  # report, not the thing being tested.
-  printf '[%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" | tee -a "$LOG_FILE" || true
+  printf '[%s] %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$*" | tee -a "$LOG_FILE"
 }
 
 # Every exit path leaves exactly one COMPOSE_SMOKE_RESULT marker behind, so
@@ -28,6 +26,9 @@ log() {
 #
 #   PASS    every service healthy and every probe answered
 #   FAIL    the stack did not come up, or a route answered with the wrong status
+#   UNHEALTHY a service was running but still unhealthy when the health wait
+#           ended; the service is named. Exit code 1, like FAIL: it is a finding
+#           about the stack, not about the budget.
 #   TIMEOUT the run ran out of time before the stack could be judged
 #
 # Exit code 2 is the timeout code, so the marker and the exit status agree.
@@ -60,10 +61,14 @@ run_build() {
   while kill -0 "$build_pid" 2>/dev/null; do
     if [ "$waited" -ge "$BUILD_TIMEOUT_SECONDS" ]; then
       log "The image build is still running after ${waited}s; stopping it"
-      kill -TERM "$build_pid" 2>/dev/null || true
+      # The build may exit by itself between the poll and the signal, so the
+      # signal's exit code is captured and deliberately not acted on.
+      set +e
+      kill -TERM "$build_pid" 2>/dev/null
       sleep 5
-      kill -KILL "$build_pid" 2>/dev/null || true
-      wait "$build_pid" 2>/dev/null || true
+      kill -KILL "$build_pid" 2>/dev/null
+      wait "$build_pid" 2>/dev/null
+      set -e
       return 124
     fi
     sleep 5
@@ -80,8 +85,6 @@ cleanup() {
   if [ -z "$RESULT_RECORDED" ]; then
     if [ "$rc" -eq 0 ]; then
       record_result "PASS"
-    elif [ "$rc" -eq 2 ]; then
-      record_result "TIMEOUT"
     else
       record_result "FAIL"
     fi
@@ -140,17 +143,19 @@ if [ "$build_rc" -ne 0 ]; then
 fi
 
 record_stage "wait"
+UNHEALTHY_FILE="${RUNNER_TEMP:-/tmp}/wildframe-compose-unhealthy.txt"
+: >"$UNHEALTHY_FILE"
 log "Waiting up to ${WAIT_SECONDS}s for every Compose service"
 deadline=$((SECONDS + WAIT_SECONDS))
 while (( SECONDS < deadline )); do
   compose config --format json >"${RUNNER_TEMP:-/tmp}/wildframe-compose-config.json"
 
   if compose ps --all --format json >"${RUNNER_TEMP:-/tmp}/wildframe-compose-ps.json"; then
-    if python - "${RUNNER_TEMP:-/tmp}/wildframe-compose-config.json" "${RUNNER_TEMP:-/tmp}/wildframe-compose-ps.json" <<'PY'
+    if python - "${RUNNER_TEMP:-/tmp}/wildframe-compose-config.json" "${RUNNER_TEMP:-/tmp}/wildframe-compose-ps.json" "$UNHEALTHY_FILE" <<'PY'
 import json
 import sys
 
-config_path, ps_path = sys.argv[1:3]
+config_path, ps_path, unhealthy_path = sys.argv[1:4]
 config = json.load(open(config_path, encoding="utf-8"))
 raw = open(ps_path, encoding="utf-8").read().strip()
 
@@ -168,6 +173,7 @@ if isinstance(containers, dict):
 by_service = {item.get("Service"): item for item in containers}
 pending = []
 failed = []
+unhealthy = []
 
 for service, spec in config.get("services", {}).items():
     item = by_service.get(service)
@@ -208,10 +214,16 @@ for service, spec in config.get("services", {}).items():
     healthcheck = spec.get("healthcheck")
     health_disabled = isinstance(healthcheck, dict) and healthcheck.get("disable") is True
     if healthcheck and not health_disabled:
+        if state == "running" and health == "unhealthy":
+            unhealthy.append(service)
         if state != "running" or health != "healthy":
             pending.append(f"{service}: state={state} health={health or 'unknown'}")
     elif state != "running":
         pending.append(f"{service}: state={state} health={health or 'none'}")
+
+# Rewritten on every poll, so the file always describes the latest poll only.
+with open(unhealthy_path, "w", encoding="utf-8") as handle:
+    handle.write("".join(f"{name}\n" for name in unhealthy))
 
 if failed:
     print("FAILED:")
@@ -242,9 +254,21 @@ PY
 done
 
 if (( SECONDS >= deadline )); then
-  # Not every service became healthy in the time allowed. That is a budget
-  # problem, not a service failure: the table printed above the PENDING list
-  # says which services were still starting, and none of them is blamed here.
+  # A service that is running but reports unhealthy is not "slow": its
+  # healthcheck has already used up its retries and is still failing. That is a
+  # finding about that service, so it gets its own verdict and is named. Only
+  # services that were merely still starting are a budget problem.
+  if [ -s "$UNHEALTHY_FILE" ]; then
+    unhealthy_services="$(paste -sd, "$UNHEALTHY_FILE")"
+    log "Compose service(s) running but unhealthy when the ${WAIT_SECONDS}s wait ended: ${unhealthy_services}"
+    log "COMPOSE_SMOKE_UNHEALTHY_SERVICES=${unhealthy_services}"
+    record_result "UNHEALTHY"
+    exit 1
+  fi
+  # Not every service became healthy in the time allowed, and none is unhealthy.
+  # That is a budget problem, not a service failure: the table printed above
+  # the PENDING list says which services were still starting, and none of them
+  # is blamed here.
   log "Not every Compose service became healthy within ${WAIT_SECONDS}s; the stack was not judged"
   record_result "TIMEOUT"
   exit 2
