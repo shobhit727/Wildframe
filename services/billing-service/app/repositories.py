@@ -18,7 +18,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 import asyncio
-from sqlalchemy import and_, select, update
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -398,6 +398,28 @@ class MilestoneRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_for_update(self, milestone_id: UUID) -> Milestone | None:
+        """Load a milestone under a row lock, for state-changing paths (#1142).
+
+        Billing runs READ COMMITTED, so a plain ``get`` followed by a status
+        write lets a concurrent kill and release both pass their state checks.
+        The milestone row is the serialisation point for its tranches: every
+        path that moves a milestone or tranche status takes this lock first,
+        then reads the tranches with ``get_tranches_for_update``.
+
+        ``populate_existing`` is required: a row already in the session's
+        identity map would otherwise be returned stale even though the lock
+        was acquired, and a status check against it proves nothing.
+        """
+        stmt = (
+            select(Milestone)
+            .where(Milestone.id == milestone_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
     async def create(
         self, creator_id: UUID, project_title: str, total_commitment: Decimal
     ) -> Milestone:
@@ -441,6 +463,24 @@ class MilestoneRepository:
             select(MilestoneTranche)
             .where(MilestoneTranche.milestone_id == milestone_id)
             .order_by(MilestoneTranche.tranche_number)
+        )
+        result = await self.session.execute(stmt)
+        return list(result.scalars().all())
+
+    async def get_tranches_for_update(self, milestone_id: UUID) -> list[MilestoneTranche]:
+        """Lock and refresh a milestone's tranches (#1142).
+
+        Call only after ``get_for_update`` holds the parent row: the parent
+        lock is what serialises writers, and always taking it before the
+        tranche rows (in ``tranche_number`` order) keeps the lock order
+        identical on every path, so two admins cannot deadlock.
+        """
+        stmt = (
+            select(MilestoneTranche)
+            .where(MilestoneTranche.milestone_id == milestone_id)
+            .order_by(MilestoneTranche.tranche_number)
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         result = await self.session.execute(stmt)
         return list(result.scalars().all())
@@ -532,6 +572,21 @@ class RefundRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def lock_refund_id(self, refund_id: str) -> None:
+        """Serialise processing of one Stripe refund id until this transaction ends.
+
+        Two workers handling the same refund would otherwise both miss it in
+        ``get_by_refund_id`` and both apply it to the invoice: the loser's
+        guarded UPDATE waits on the winner's invoice row lock, then increments
+        ``refunded_amount`` a second time. With a transaction-scoped advisory
+        lock the loser waits for the winner to commit, and its next
+        ``get_by_refund_id`` (a new statement under READ COMMITTED) sees the
+        winner's row.
+        """
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(refund_id, 0)))
+        )
+
     async def create(
         self,
         refund_id: str,
@@ -544,7 +599,15 @@ class RefundRepository:
         reason: str | None = None,
         status: RefundStatus = RefundStatus.PROCESSED,
     ) -> Refund:
-        """Insert idempotently on ``refund_id``; return existing on duplicate."""
+        """Insert idempotently on ``refund_id``; return existing on duplicate.
+
+        The INSERT runs inside a savepoint so that losing the unique-key race
+        rolls back only this statement. A session-wide ``rollback()`` would
+        also discard the refunds (and ``refunded_amount`` increments) that the
+        same ``charge.refunded`` event already applied in this transaction,
+        while the webhook inbox still marks the event PROCESSED and Stripe
+        never retries it (#1144).
+        """
         existing = await self.get_by_refund_id(refund_id)
         if existing:
             return existing
@@ -558,16 +621,19 @@ class RefundRepository:
             reason=reason,
             status=status,
         )
-        self.session.add(refund)
         try:
-            await self.session.flush()
-            return refund
+            async with self.session.begin_nested():
+                self.session.add(refund)
+                await self.session.flush()
         except IntegrityError:
-            await self.session.rollback()
+            # A concurrent delivery inserted this refund first. The unique
+            # constraint guarantees one row per refund_id; re-read it in this
+            # transaction.
             existing = await self.get_by_refund_id(refund_id)
             if existing:
                 return existing
             raise
+        return refund
 
     async def apply_to_invoice(self, invoice_id: UUID, amount: Decimal) -> bool:
         """Increment ``refunded_amount`` atomically, bounded by ``amount``.
