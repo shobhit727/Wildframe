@@ -9,7 +9,7 @@
 
 import * as Dialog from '@radix-ui/react-dialog';
 import clsx from 'clsx';
-import { ReactNode, useEffect, useState } from 'react';
+import { ReactNode, useState } from 'react';
 import { Button } from '@/components/common/Button';
 import { Field, Input } from './fields';
 
@@ -42,22 +42,6 @@ export function ConfirmDialog({
   passwordError,
   onConfirm,
 }: ConfirmDialogProps) {
-  const [password, setPassword] = useState('');
-  const [mfaCode, setMfaCode] = useState('');
-
-  useEffect(() => {
-    setPassword('');
-    setMfaCode('');
-  }, [open]);
-
-  const canConfirm = !loading && (!requirePassword || password.trim().length > 0);
-
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!canConfirm) return;
-    onConfirm(requirePassword ? password : undefined, mfaCode.trim() || undefined);
-  }
-
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -72,56 +56,108 @@ export function ConfirmDialog({
           {description && (
             <Dialog.Description className="mt-2 text-sm text-zinc-400">{description}</Dialog.Description>
           )}
-          <form onSubmit={submit}>
-            {requirePassword && (
-              <div className="mt-4 space-y-3">
-                <Field
-                  label="Password"
-                  hint="For security, confirm your password to continue."
-                  error={passwordError ?? undefined}
-                >
-                  <Input
-                    type="password"
-                    autoComplete="current-password"
-                    autoFocus
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                  />
-                </Field>
-                <Field label="Authenticator code" hint="Only required if MFA is enabled.">
-                  <Input
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    value={mfaCode}
-                    onChange={(e) => setMfaCode(e.target.value)}
-                  />
-                </Field>
-              </div>
-            )}
-            <div className="mt-6 flex items-center justify-end gap-3">
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                className="!border-white/10 !text-zinc-200 hover:!bg-white/5"
-                onClick={() => onOpenChange(false)}
-              >
-                {cancelLabel}
-              </Button>
-              <button
-                type="submit"
-                disabled={!canConfirm}
-                className={clsx(
-                  'rounded-lg px-4 py-2 text-sm font-medium text-white transition hover:scale-105 disabled:opacity-50',
-                  destructive ? 'bg-red-600 hover:bg-red-500' : 'bg-zinc-700 hover:bg-zinc-600',
-                )}
-              >
-                {loading ? 'Working…' : confirmLabel}
-              </button>
-            </div>
-          </form>
+          <ConfirmForm
+            onOpenChange={onOpenChange}
+            cancelLabel={cancelLabel}
+            confirmLabel={confirmLabel}
+            destructive={destructive}
+            loading={loading}
+            requirePassword={requirePassword}
+            passwordError={passwordError}
+            onConfirm={onConfirm}
+          />
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+type ConfirmFormProps = Pick<
+  ConfirmDialogProps,
+  | 'onOpenChange'
+  | 'cancelLabel'
+  | 'confirmLabel'
+  | 'destructive'
+  | 'loading'
+  | 'requirePassword'
+  | 'passwordError'
+  | 'onConfirm'
+>;
+
+/**
+ * The form lives inside Dialog.Content, which Radix unmounts when the dialog
+ * closes, so the password and MFA code are cleared on every close without an
+ * effect that resets state.
+ */
+function ConfirmForm({
+  onOpenChange,
+  cancelLabel,
+  confirmLabel,
+  destructive,
+  loading,
+  requirePassword,
+  passwordError,
+  onConfirm,
+}: ConfirmFormProps) {
+  const [password, setPassword] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
+
+  const canConfirm = !loading && (!requirePassword || password.trim().length > 0);
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canConfirm) return;
+    onConfirm(requirePassword ? password : undefined, mfaCode.trim() || undefined);
+  }
+
+  return (
+      <form onSubmit={submit}>
+        {requirePassword && (
+          <div className="mt-4 space-y-3">
+            <Field
+              label="Password"
+              hint="For security, confirm your password to continue."
+              error={passwordError ?? undefined}
+            >
+              <Input
+                type="password"
+                autoComplete="current-password"
+                autoFocus
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </Field>
+            <Field label="Authenticator code" hint="Only required if MFA is enabled.">
+              <Input
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+              />
+            </Field>
+          </div>
+        )}
+        <div className="mt-6 flex items-center justify-end gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            className="!border-white/10 !text-zinc-200 hover:!bg-white/5"
+            onClick={() => onOpenChange(false)}
+          >
+            {cancelLabel}
+          </Button>
+          <button
+            type="submit"
+            disabled={!canConfirm}
+            className={clsx(
+              'rounded-lg px-4 py-2 text-sm font-medium text-white transition hover:scale-105 disabled:opacity-50',
+              destructive ? 'bg-red-600 hover:bg-red-500' : 'bg-zinc-700 hover:bg-zinc-600',
+            )}
+          >
+            {loading ? 'Working…' : confirmLabel}
+          </button>
+        </div>
+      </form>
   );
 }
