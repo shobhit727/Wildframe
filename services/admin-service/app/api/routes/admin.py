@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from datetime import UTC, datetime
 
 from typing import Annotated
@@ -25,6 +26,8 @@ from app.schemas.admin import (
 )
 from app.services.admin import AdminService
 from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -263,6 +266,31 @@ async def list_moderated_users(
     return await service.list_moderated_users(status, limit, offset)
 
 
+async def _hide_content_in_catalog(content_id: str, authorization: str | None) -> None:
+    """Make content-service stop serving removed content (owner decision 2026-12-09).
+
+    Archives the title through content-service's publish path, which emits
+    ``content.unpublished`` so search de-indexes it. Nothing is deleted: the
+    row and its stored media objects stay. Called before the moderation row
+    is written so a failed call never records a removal that did not happen.
+    """
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post(
+                f"{settings.CONTENT_SERVICE_URL}/api/v1/content/{content_id}/publish",
+                json={"status": "archived"},
+                headers={"Authorization": authorization or ""},
+            )
+    except httpx.HTTPError as exc:
+        logger.error("content-service unreachable while removing %s: %s", content_id, exc)
+        raise HTTPException(status_code=502, detail="Content service unavailable") from exc
+    if resp.status_code == 404:
+        raise HTTPException(status_code=404, detail="Content not found")
+    if resp.status_code >= 400:
+        logger.error("content-service returned %s removing %s", resp.status_code, content_id)
+        raise HTTPException(status_code=502, detail="Content service rejected the removal")
+
+
 # Content Moderation Endpoints
 @router.post("/content/flag", response_model=ContentModerationResponse)
 async def flag_content(
@@ -278,6 +306,9 @@ async def flag_content(
         # "active" and "removed" resolve or override moderation state. Keep
         # those transitions behind the same security gate as /content/resolve.
         admin_id = await verify_admin_reauth(admin_id, x_admin_reauth, authorization)
+
+    if request.status == "removed":
+        await _hide_content_in_catalog(request.content_id, authorization)
 
     service = AdminService(db)
     return await service.flag_content(
@@ -297,8 +328,14 @@ async def resolve_content_flag(
     admin_id: Annotated[str, Depends(verify_admin_reauth)],
     request_meta: Request,
     status: Annotated[str, Query(pattern="^(active|removed)$")],
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ):
-    """Resolve flagged content (removed deletes it). Step-up reauth required."""
+    """Resolve flagged content. ``removed`` hides it from users (never deletes it).
+
+    Step-up reauth required.
+    """
+    if status == "removed":
+        await _hide_content_in_catalog(content_id, authorization)
     service = AdminService(db)
     result = await service.resolve_content_flag(
         content_id, status, admin_id, _client_ip(request_meta)

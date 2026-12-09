@@ -178,8 +178,15 @@ class ContentService:
             raise
 
     async def get_content(self, content_id: UUID):
-        """Get content by ID."""
-        return await self.content_repo.get_by_id(content_id)
+        """Get content by ID. Removed (archived) content is not served."""
+        content = await self.content_repo.get_by_id(content_id)
+        if content is not None and content.status == ContentStatus.ARCHIVED:
+            return None
+        return content
+
+    async def is_hidden(self, content_id: UUID) -> bool:
+        """True when content was archived/removed and must be hidden from users."""
+        return await self.content_repo.is_hidden(content_id)
 
     async def list_content(
         self,
@@ -195,8 +202,11 @@ class ContentService:
         )
 
     async def get_content_by_slug(self, slug: str):
-        """Get content by slug."""
-        return await self.content_repo.get_by_slug(slug)
+        """Get content by slug. Removed (archived) content is not served."""
+        content = await self.content_repo.get_by_slug(slug)
+        if content is not None and content.status == ContentStatus.ARCHIVED:
+            return None
+        return content
 
     async def list_content_by_type(self, content_type: str):
         """List content by type."""

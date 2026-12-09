@@ -168,6 +168,11 @@ async def close_catalog_client() -> None:
         _catalog_client = None
 
 
+def _is_hidden_item(item: dict) -> bool:
+    """True for catalog items an admin removed (archived) or that are not published."""
+    return str(item.get("status") or "published").lower() != "published"
+
+
 class RecommendationService:
     def __init__(self, pref_repo: UserPreferencesRepository, rec_repo: RecommendationRepository):
         self.pref_repo = pref_repo
@@ -284,6 +289,8 @@ class RecommendationService:
                     if len(scored) >= settings.MAX_CANDIDATES:
                         return
                     cid = str(item["id"])
+                    if _is_hidden_item(item):
+                        continue
                     genre_slugs = {
                         str(g.get("slug", "")).lower()
                         for g in (item.get("genres") or [])
@@ -312,6 +319,8 @@ class RecommendationService:
                     if len(scored) >= settings.MAX_CANDIDATES:
                         break
                     cid = str(item["id"])
+                    if _is_hidden_item(item):
+                        continue
                     genre_slugs = {
                         str(g.get("slug", "")).lower()
                         for g in (item.get("genres") or [])

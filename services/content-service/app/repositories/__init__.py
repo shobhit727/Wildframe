@@ -201,6 +201,11 @@ class ContentRepository(BaseRepository):
         result = await self.session.execute(select(Content).where(Content.slug == slug))
         return result.scalars().first()
 
+    async def is_hidden(self, content_id: UUID) -> bool:
+        """True when the content is archived/removed and must not be shown to users."""
+        result = await self.session.execute(select(Content.status).where(Content.id == content_id))
+        return result.scalar_one_or_none() == ContentStatus.ARCHIVED
+
     async def get_published(self) -> Sequence[Content]:
         """Get all published content."""
         result = await self.session.execute(
@@ -222,7 +227,12 @@ class ContentRepository(BaseRepository):
         stmt = select(Content).options(selectinload(Content.genres))
 
         # Soft-deleted content must never appear in the catalog (#433).
-        conditions: list[ColumnElement[bool]] = [Content.deleted_at.is_(None)]
+        # Moderator-removed content is stored as ARCHIVED and must never be
+        # listed to users, whatever ``status`` filter the caller supplies.
+        conditions: list[ColumnElement[bool]] = [
+            Content.deleted_at.is_(None),
+            Content.status != ContentStatus.ARCHIVED,
+        ]
         if content_type:
             conditions.append(Content.content_type == ContentType(content_type))
         if status:
@@ -609,9 +619,12 @@ class ContentRecommendationRepository(BaseRepository):
         self, content_id: UUID, limit: int = 10
     ) -> list[ContentRecommendation]:
         """Get recommendations for content."""
+        # Never recommend archived/removed titles.
+        visible = select(Content.id).where(Content.status != ContentStatus.ARCHIVED)
         result = await self.session.execute(
             select(ContentRecommendation)
             .where(ContentRecommendation.content_id == content_id)
+            .where(ContentRecommendation.recommended_content_id.in_(visible))
             .order_by(
                 ContentRecommendation.similarity_score.desc(), ContentRecommendation.id.desc()
             )

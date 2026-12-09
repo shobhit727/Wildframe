@@ -205,6 +205,7 @@ def make_service(**returns):
         "list_recommendations": [_recommendation()],
         "add_cast_member": _cast_member(),
         "list_cast": [_cast_member()],
+        "is_hidden": False,
     }
     for name, value in {**defaults, **returns}.items():
         setattr(service, name, AsyncMock(return_value=value))

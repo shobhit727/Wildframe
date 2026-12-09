@@ -13,6 +13,7 @@ every route handler (driven over HTTP with a real SQLite session) and the two
 authorisation helpers that deliberately 404 instead of 403.
 """
 
+from types import SimpleNamespace
 import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -98,6 +99,10 @@ def _clear_jti_store():
     _stepup_jti_seen.clear()
 
 
+# What the stubbed content-service saw / should answer (reset per test).
+CATALOG = SimpleNamespace(calls=[], status=200, error=None)
+
+
 @pytest.fixture(autouse=True)
 def _stub_jwks(monkeypatch):
     # Patch the *fetch* seam rather than the verifier, so the route keeps doing
@@ -131,6 +136,20 @@ def _stub_jwks(monkeypatch):
         async def get(self, *_args, **_kwargs):
             return AuthResponse()
 
+        async def post(self, url, json=None, headers=None, **_kwargs):
+            # content-service: record the call, answer with CATALOG.status.
+            if CATALOG.error is not None:
+                raise CATALOG.error
+            CATALOG.calls.append({"url": url, "json": json, "headers": headers})
+
+            class _Resp:
+                status_code = CATALOG.status
+
+            return _Resp()
+
+    CATALOG.calls.clear()
+    CATALOG.status = 200
+    CATALOG.error = None
     monkeypatch.setattr(admin_routes.httpx, "AsyncClient", AuthClient)
     yield
     clear_jwks_cache()
@@ -724,6 +743,78 @@ class TestContentModerationRoutes:
         assert resp.status_code == 200
         assert resp.json()["status"] == "removed"
         assert resp.json()["resolved_at"] is not None
+
+    async def test_removed_status_archives_the_content_in_content_service(self, admin_client):
+        from tests.test_step_up import _mint_step_up
+
+        token = _mint()
+        resp = await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-hide", "content_type": "movie", "status": "removed"},
+            headers={**_bearer(token), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert resp.status_code == 200
+        assert len(CATALOG.calls) == 1
+        call = CATALOG.calls[0]
+        assert call["url"].endswith("/api/v1/content/c-hide/publish")
+        assert call["json"] == {"status": "archived"}
+        assert call["headers"]["Authorization"] == _bearer(token)["Authorization"]
+        # The moderation record and its audit row are still written.
+        listed = await admin_client.get("/api/v1/admin/content/flagged", headers=_bearer(_mint()))
+        assert resp.json()["status"] == "removed"
+        assert listed.status_code == 200
+
+    async def test_resolve_removed_archives_the_content_in_content_service(self, admin_client):
+        from tests.test_step_up import _mint_step_up
+
+        resp = await admin_client.post(
+            "/api/v1/admin/content/resolve",
+            params={"content_id": "c-hide-2", "status": "removed"},
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert resp.status_code in (200, 404)
+        assert [c["json"] for c in CATALOG.calls] == [{"status": "archived"}]
+
+    async def test_flagged_and_active_statuses_do_not_touch_content_service(self, admin_client):
+        from tests.test_step_up import _mint_step_up
+
+        await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-keep", "content_type": "movie", "status": "flagged"},
+            headers=_bearer(_mint()),
+        )
+        await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-keep", "content_type": "movie", "status": "active"},
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert CATALOG.calls == []
+
+    @pytest.mark.parametrize(("catalog_status", "expected"), [(404, 404), (500, 502), (403, 502)])
+    async def test_failed_removal_is_not_recorded(self, admin_client, catalog_status, expected):
+        from tests.test_step_up import _mint_step_up
+
+        CATALOG.status = catalog_status
+        resp = await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-fail", "content_type": "movie", "status": "removed"},
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert resp.status_code == expected
+        flagged = await admin_client.get("/api/v1/admin/content/flagged", headers=_bearer(_mint()))
+        assert flagged.json() == []
+
+    async def test_unreachable_content_service_is_502_and_not_recorded(self, admin_client):
+        import httpx as real_httpx
+        from tests.test_step_up import _mint_step_up
+
+        CATALOG.error = real_httpx.ConnectError("down")
+        resp = await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-down", "content_type": "movie", "status": "removed"},
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert resp.status_code == 502
 
     async def test_non_flagging_content_status_requires_step_up(self, admin_client):
         for requested_status in ("active", "removed"):
