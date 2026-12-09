@@ -1806,6 +1806,59 @@ class TestLogoutBlacklistPath:
         assert replay.status_code == 401
         assert replay.json()["detail"] == "Token has been revoked"
 
+    def test_logout_with_refresh_body_and_bearer_revokes_both(self, client):
+        """The web app sends the refresh token in the body AND the access token in
+        the header; the access token must stop working immediately."""
+        account = _register(client, email="logout-both@example.com")
+        assert client.get("/api/v1/auth/me", headers=account["headers"]).status_code == 200
+
+        response = client.post(
+            "/api/v1/auth/logout",
+            json={"refresh_token": account["refresh_token"]},
+            headers=account["headers"],
+        )
+        assert response.status_code == 204
+
+        me = client.get("/api/v1/auth/me", headers=account["headers"])
+        assert me.status_code == 401
+        assert me.json()["detail"] == "Token has been revoked"
+        refresh = client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": account["refresh_token"]}
+        )
+        assert refresh.status_code == 401
+
+    def test_logout_with_both_tokens_is_idempotent(self, client):
+        account = _register(client, email="logout-idem@example.com")
+        for _ in range(2):
+            response = client.post(
+                "/api/v1/auth/logout",
+                json={"refresh_token": account["refresh_token"]},
+                headers=account["headers"],
+            )
+            assert response.status_code == 204
+        assert client.get("/api/v1/auth/me", headers=account["headers"]).status_code == 401
+
+    def test_bearer_only_logout_is_idempotent(self, client):
+        account = _register(client, email="logout-idem-bearer@example.com")
+        for _ in range(2):
+            assert client.post("/api/v1/auth/logout", headers=account["headers"]).status_code == 204
+        assert client.get("/api/v1/auth/me", headers=account["headers"]).status_code == 401
+
+    def test_unusable_bearer_does_not_block_refresh_token_logout(self, client):
+        account = _register(client, email="logout-badbearer@example.com")
+
+        response = client.post(
+            "/api/v1/auth/logout",
+            json={"refresh_token": account["refresh_token"]},
+            headers={"Authorization": "Bearer not.a.jwt"},
+        )
+
+        assert response.status_code == 204
+        refresh = client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": account["refresh_token"]}
+        )
+        assert refresh.status_code == 401
+
     def test_logout_without_a_token_or_body_is_401(self, client):
         response = client.post("/api/v1/auth/logout")
 

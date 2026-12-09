@@ -387,10 +387,11 @@ async def logout(
     request: RefreshTokenRequest | None = None,
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> None:
-    """Logout by revoking the refresh token or blacklisting the access token.
+    """Logout by revoking the refresh token and blacklisting the access token.
 
-    Accepts either a JSON body with a refresh_token or an Authorization
-    header with a Bearer access token.
+    Accepts a JSON body with a refresh_token, an Authorization header with a
+    Bearer access token, or both (the web app sends both). Every credential
+    supplied is revoked, and repeating the call is a no-op.
 
     Args:
         request: Optional refresh token body
@@ -402,35 +403,45 @@ async def logout(
         HTTPException: If token invalid
     """
     try:
-        if request and request.refresh_token:
-            await auth_service.logout(request.refresh_token)
-            await db.commit()
-            return
+        has_refresh = bool(request and request.refresh_token)
+        has_bearer = bool(authorization and authorization.startswith("Bearer "))
 
-        if not authorization or not authorization.startswith("Bearer "):
+        if not has_refresh and not has_bearer:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Missing or invalid authorization header",
             )
 
-        token = authorization.replace("Bearer ", "")
-        try:
-            payload = TokenManager.verify_token(token, token_type="access")
-        except JWTError:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
-            )
-        if not payload:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
-            )
+        if has_refresh:
+            await auth_service.logout(request.refresh_token)
+            await db.commit()
 
-        user_id = UUID(payload.get("user_id") or payload.get("sub"))
-        token_hash = TokenManager.hash_token(token)
-        expires_at = datetime.fromtimestamp(payload["exp"], tz=UTC)
-        blacklist_repo = TokenBlacklistRepository(db)
-        await blacklist_repo.create(token_hash=token_hash, user_id=user_id, expires_at=expires_at)
-        await db.commit()
+        if has_bearer:
+            token = authorization.replace("Bearer ", "")
+            try:
+                payload = TokenManager.verify_token(token, token_type="access")
+            except JWTError:
+                payload = None
+            if not payload:
+                # A refresh-token logout must still succeed when the access
+                # token is already expired or unusable; with no refresh token
+                # there is nothing else to revoke, so report the bad token.
+                if has_refresh:
+                    return
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
+                )
+
+            user_id = UUID(payload.get("user_id") or payload.get("sub"))
+            token_hash = TokenManager.hash_token(token)
+            blacklist_repo = TokenBlacklistRepository(db)
+            # Idempotent: a repeat logout must not violate the primary key.
+            if not await blacklist_repo.is_blacklisted(token_hash):
+                expires_at = datetime.fromtimestamp(payload["exp"], tz=UTC)
+                await blacklist_repo.create(
+                    token_hash=token_hash, user_id=user_id, expires_at=expires_at
+                )
+                await db.commit()
 
     except HTTPException:
         raise
