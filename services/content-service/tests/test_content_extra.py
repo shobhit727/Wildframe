@@ -723,9 +723,28 @@ class TestContentLifecycleAgainstPostgres:
         assert any(c.id == content_id for c in filtered)
 
         assert await service.delete_content(content_id) is True
-        # Soft delete (#433): the row survives but leaves the catalog.
-        assert await service.get_content(content_id) is not None
+        # Soft delete (#433): the row survives but leaves the catalog, and the
+        # public read path no longer serves it (search-service would re-index it).
+        assert await service.get_content(content_id) is None
         assert all(c.id != content_id for c in await service.list_content(page=1, page_size=50))
+
+    async def test_get_content_route_returns_404_for_a_soft_deleted_title(self, db_session):
+        """GET /content/{id} used to answer 200 status=published for a deleted title."""
+        from fastapi import HTTPException
+
+        from app.api.routes import get_content as get_content_route
+
+        core_events.reset_event_publisher()
+        service = ContentService(db_session)
+        created = await service.create_content(_content_request(slug=f"gone-{uuid4().hex[:8]}"))
+        await service.publish_content(created.id, ContentPublishRequest(status="published"))
+        assert (await get_content_route(created.id, service)).id == created.id
+
+        assert await service.delete_content(created.id) is True
+
+        with pytest.raises(HTTPException) as exc:
+            await get_content_route(created.id, service)
+        assert exc.value.status_code == 404
 
     async def test_tvod_price_survives_the_round_trip(self, db_session):
         """Regression: ``ContentRepository.create`` used to drop ``price_usd``."""
