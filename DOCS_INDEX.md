@@ -39,6 +39,7 @@ merged; completion reports and audit snapshots moved to `docs/archive/`)
 | [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md) | API reference: base URLs, JWT auth flow (incl. `aud: wildframe-api` audience claim), rate limiting, endpoints for services 1–4, error format. |
 | [`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md) | Current deployment path: GitHub Actions → GHCR → Helm → AWS EKS (staging/prod), required secrets. |
 | [`docs/OPERATIONS.md`](docs/OPERATIONS.md) | Operational procedures: runbooks, monitoring, incident response, DB migrations (no Alembic — hand-applied), backups. |
+| [`docs/INCIDENT_RESPONSE.md`](docs/INCIDENT_RESPONSE.md) | Incident response: SEV1-4 levels, escalation, communications, incident commander, with [`docs/templates/postmortem.md`](docs/templates/postmortem.md). |
 | [`docs/MONITORING.md`](docs/MONITORING.md) | Observability stack: Prometheus, Grafana, Jaeger, Loki; metrics, logs, tracing, alerting. |
 | [`docs/DRM_SCOPE.md`](docs/DRM_SCOPE.md) | DRM gap analysis: today Wildframe streams plaintext HLS/DASH; what Widevine/FairPlay/PlayReady would require (backlog issue #45). |
 | [`docs/GLOSSARY.md`](docs/GLOSSARY.md) | Terminology reference (A–Z). |
