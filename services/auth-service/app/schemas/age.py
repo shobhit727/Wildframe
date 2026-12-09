@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class AgeVerifyRequest(BaseModel):
-    user_id: UUID
+    # Ignored for identity: the subject is the authenticated caller. If sent, it must match.
+    user_id: UUID | None = None
     declared_age: int = Field(..., ge=0, le=120)
     jurisdiction: str = Field(..., min_length=2, max_length=10)
     verification_method: str = Field(

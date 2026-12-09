@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class DSARCreateRequest(BaseModel):
-    user_id: UUID
+    # Ignored for identity: the subject is the authenticated caller. If sent, it must match.
+    user_id: UUID | None = None
     request_type: str = Field(
         ...,
         pattern="^(access|portability|correction|deletion|restriction|objection|automated_decision)$",

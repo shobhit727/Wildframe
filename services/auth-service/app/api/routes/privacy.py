@@ -87,7 +87,12 @@ async def authorize_consent_subject(
     return user_id
 
 
-async def _assert_consent_access(target_user_id: UUID, caller_id: UUID, db: AsyncSession) -> None:
+async def _assert_consent_access(
+    target_user_id: UUID,
+    caller_id: UUID,
+    db: AsyncSession,
+    detail: str = "Not allowed to access another user's consent records",
+) -> None:
     """Allow the owner, or an admin acting on behalf of another user."""
     if target_user_id == caller_id:
         return
@@ -97,7 +102,7 @@ async def _assert_consent_access(target_user_id: UUID, caller_id: UUID, db: Asyn
     if not caller or role_for_email(caller.email) != "admin":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Not allowed to access another user's consent records",
+            detail=detail,
         )
     # No audit-log writer exists in auth-service yet (SecurityAudit has no callers),
     # so record the admin override in the structured service log.
