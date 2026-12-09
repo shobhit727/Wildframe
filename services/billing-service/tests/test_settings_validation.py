@@ -316,3 +316,35 @@ class TestEnvironmentVariablesAreRead:
     def test_compliance_fields_keep_their_compliance_env_names(self, monkeypatch):
         monkeypatch.setenv("COMPLIANCE_JURISDICTION", "EU")
         assert Settings(_env_file=None).compliance_jurisdiction.value == "EU"
+
+    def test_prefix_is_explicit_not_inherited_from_base_order(self):
+        # The merged config reads "" either way today, because BaseSettings is
+        # last in the MRO. The declaration is what survives a reorder, so assert
+        # the class body itself pins it.
+        import inspect
+
+        assert 'env_prefix=""' in inspect.getsource(Settings)
+        assert Settings.model_config["env_prefix"] == ""
+
+    def test_compliance_mixin_documented_composition_still_reads_unprefixed_vars(self, monkeypatch):
+        # The mixin's own docstring shows `class Settings(ComplianceSettingsMixin)`,
+        # which inherits env_prefix="COMPLIANCE_". Billing's explicit config must
+        # keep unprefixed reads working if its bases are ever reordered.
+        from pydantic_settings import SettingsConfigDict
+        from wildframe_compliance.settings import ComplianceSettingsMixin
+
+        class Reordered(ComplianceSettingsMixin):
+            model_config = SettingsConfigDict(**{**Settings.model_config, "env_file": None})
+            DATABASE_URL: str | None = None
+
+        monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@db:5432/x")
+        assert Reordered().DATABASE_URL == "postgresql+asyncpg://u:p@db:5432/x"
+
+    def test_production_placeholder_stripe_key_from_env_raises(self, monkeypatch):
+        monkeypatch.setenv("ENVIRONMENT", "production")
+        monkeypatch.setenv("DATABASE_URL", _PROD["DATABASE_URL"])
+        monkeypatch.setenv("REDIS_URL", _PROD["REDIS_URL"])
+        monkeypatch.setenv("STRIPE_API_KEY", "sk_test_abc")
+        monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_realvalue")
+        with pytest.raises(ValidationError, match="live key in production"):
+            Settings(_env_file=None)
