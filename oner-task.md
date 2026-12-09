@@ -80,11 +80,13 @@ exploitable secrets in a public issue or PR.
 
 ---
 
-## REVIEW REQUIRED — nothing is merged
+## Review items — all resolved (PR #938 merged)
 
-### 6. PR #938 has no review decision yet
+### 6. ~~PR #938 has no review decision yet~~ Resolved: PR #938 merged
 
-All the outage fixes are on the branch and unmerged. Reviewers should look hardest at:
+**Resolved: PR #938 merged** on 2026-10-18 (merge commit `7cfefe98` on `main`).
+No approving review was recorded before the merge, so the points below were
+not signed off; they now describe code on `main`. Reviewers should look hardest at:
 
 - `apps/web/src/app/layout.tsx` — `force-dynamic` makes **every** route dynamic.
   This fixes the blank page, but it also means no static optimization anywhere and
