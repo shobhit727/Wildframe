@@ -24,7 +24,6 @@ KNOWN_INSECURE_DB_CREDENTIALS = (
 class Settings(ComplianceSettingsMixin, BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
-        env_prefix="COMPLIANCE_",
         env_nested_delimiter="__",
         extra="ignore",
     )

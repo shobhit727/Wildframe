@@ -288,3 +288,31 @@ class TestModuleSingleton:
         from app.core.settings import settings
 
         assert settings.SERVER_PORT == 8008
+
+
+class TestEnvironmentVariablesAreRead:
+    """Regression: the compose file configures billing through plain env vars.
+
+    ``Settings`` once declared ``env_prefix="COMPLIANCE_"``, so ``DATABASE_URL``,
+    ``REDIS_URL`` and every ``STRIPE_*`` variable were silently ignored and the
+    container fell back to ``localhost`` defaults. The lifespan then failed with
+    "Database is not healthy on startup" and the compose healthcheck never
+    passed. The tests above hand values in as constructor kwargs, which bypass
+    the env source, so only an env-driven test can see this.
+    """
+
+    def test_unprefixed_env_vars_reach_settings(self, monkeypatch):
+        monkeypatch.setenv("ENVIRONMENT", "development")
+        monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@postgres:5432/billing_db")
+        monkeypatch.setenv("REDIS_URL", "redis://redis:6379/7")
+        monkeypatch.setenv("STRIPE_SVOD_PRICE_ID", "price_from_env")
+
+        s = Settings(_env_file=None)
+
+        assert s.DATABASE_URL == "postgresql+asyncpg://u:p@postgres:5432/billing_db"
+        assert s.REDIS_URL == "redis://redis:6379/7"
+        assert s.STRIPE_SVOD_PRICE_ID == "price_from_env"
+
+    def test_compliance_fields_keep_their_compliance_env_names(self, monkeypatch):
+        monkeypatch.setenv("COMPLIANCE_JURISDICTION", "EU")
+        assert Settings(_env_file=None).compliance_jurisdiction.value == "EU"
