@@ -1380,7 +1380,7 @@ asserting that allowlist only shrinks — **not** gated, because that is a
 production behaviour change and `test_routes.py::TestReindexEndpoints`
 exercises it unauthenticated, so gating it today breaks that suite.
 
-Owner decision: who may trigger a reindex?
+Owner decision: who may trigger a reindex? **Decided: admin-only (owner, 2026-12-06).** search-service already has the real reindex, `POST /api/v1/search/reindex`, which is admin-only through `get_admin_identity` and lock-protected. Draft PR #1172 (#1138) aligns this duplicate content-service stub to the same admin-only rule, returns an honest 501 that points to the search endpoint, and removes the job registry and status route (no callers). If this ever changes, change both endpoints.
 
 ### auth-service: three real test gaps found by mutation testing
 
