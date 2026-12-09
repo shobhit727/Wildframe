@@ -1,0 +1,4 @@
+# What `pytest tests/e2e` needs on the machine running the tests (the stack itself is separate).
+pytest>=8,<10
+httpx>=0.25,<0.30
+psycopg2-binary>=2.9,<3

@@ -1,0 +1,26 @@
+# Compose override for the E2E CI job ONLY (.github/workflows/e2e.yml):
+#   docker compose -f deployments/docker-compose.dev.yml -f deployments/docker-compose.e2e-limits.yml up ...
+#
+# Raises the rate limits so a journey that makes more /auth/* calls than the shipped limit
+# (gateway 5 per 60 s per IP, registration 3/h, login 5/15 min) is not throttled. This is the
+# same profile as `scripts/e2e-hoststack.sh` with HS_E2E_LIMITS=1. The shipped limits stay
+# covered by tests/integration/test_gateway_auth.py and by E2E tests marked `shipped_limits`.
+# It changes nothing but these environment variables and is never used for a deployment.
+services:
+  api-gateway:
+    environment:
+      RATE_LIMIT_AUTH: "100000"
+      RATE_LIMIT_DEFAULT: "100000"
+      RATE_LIMIT_SEARCH: "100000"
+      # burst ceilings (10 per 10 s for auth) bind before the sustained limits
+      RATE_LIMIT_BURST_AUTH: "100000"
+      RATE_LIMIT_BURST_DEFAULT: "100000"
+      RATE_LIMIT_BURST_SEARCH: "100000"
+  auth-service:
+    environment:
+      REGISTRATION_RATE_LIMIT_ATTEMPTS: "100000"
+      LOGIN_RATE_LIMIT_ATTEMPTS: "100000"
+      EMAIL_VERIFY_RATE_LIMIT_ATTEMPTS: "100000"
+      MFA_VERIFY_RATE_LIMIT_ATTEMPTS: "100000"
+      MFA_LOGIN_VERIFY_RATE_LIMIT_ATTEMPTS: "100000"
+      STEP_UP_RATE_LIMIT_ATTEMPTS: "100000"
