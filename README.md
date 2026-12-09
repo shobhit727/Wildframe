@@ -241,8 +241,8 @@ cd apps/web && npx playwright test
 # Integration tests need the compose stack running
 scripts/test-integration.sh
 
-# Lint, as CI runs it (ruff 0.11.10, black 26.5.1)
-ruff check services/ && black --check services/
+# Lint (ruff 0.11.10, black 26.5.1). As CI runs it once #1227 lands; today CI checks services/ only
+ruff check . && black --check .
 ```
 
 Playwright specs mock the API, and a green CI run has coexisted with a broken app, so also drive the running stack
@@ -270,8 +270,8 @@ Playwright specs mock the API, and a green CI run has coexisted with a broken ap
 | [`SECURITY.md`](SECURITY.md) | vulnerability reporting |
 
 CI is defined in [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml); that file, not prose, is the authority on what is checked.
-Pushes to `main` and `develop` publish images to GHCR, and the workflow deploys to EKS (details in
-[`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md)).
+Pushes to `main` and `develop` publish images to GHCR, and the workflow is wired to deploy to EKS when the AWS deploy role is configured; see
+[`docs/DEPLOYMENT_GUIDE.md`](docs/DEPLOYMENT_GUIDE.md).
 
 ---
 
