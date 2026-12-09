@@ -79,7 +79,7 @@ Prerequisites:
 
 - Docker and Docker Compose
 - Python 3.13
-- Node.js 20+
+- Node.js 20.9+ (Next.js 16's minimum; CI uses 24)
 - Poetry 2.4.1 (the version CI installs — see `POETRY_VERSION` in `.github/workflows/ci-cd.yml`)
 
 Prepare development certificates and bind-mounted credentials **before**
@@ -164,7 +164,9 @@ wrong: healthy services have been seen while every real route 500'd. Probe a
 real endpoint, not `/health` (`/openapi.json`, or the frontend landing page
 via `curl -sk https://localhost:3000/`).
 
-For service-specific development, see `docs/DEVELOPMENT.md` and `docs/QUICKSTART.md`.
+For the full getting-started walkthrough (ports, demo data, troubleshooting), see
+`docs/QUICKSTART.md` — the one quick-start guide. For service-specific
+development, see `docs/DEVELOPMENT.md`.
 
 ## Testing
 
@@ -173,8 +175,8 @@ The CI workflow is the primary reproducible validation environment. For local te
 - **`HOW_TO_RUN_TESTS.md`** — the canonical source for commands *and* test counts.
 - `docs/TEST_GUIDE.md` — how to write and debug tests, and the test stack's shape.
 
-Root `TESTING_GUIDE.md` and `TEST_GUIDE.md` are **historical** (see
-`DOCS_INDEX.md`); do not follow their commands.
+The old root `TESTING_GUIDE.md` and `TEST_GUIDE.md` were merged into
+`HOW_TO_RUN_TESTS.md` and removed in December 2026.
 
 ### Backend Unit Tests
 
@@ -304,7 +306,7 @@ Avoid treating old completion reports as current test evidence. CI results from 
 
 ## Documentation source of truth
 
-The repository contains several historical completion summaries and overlapping quick-start documents. They are retained for project history, but they should not be interpreted as a current release declaration.
+Historical completion summaries and audit snapshots live in `docs/archive/`, each marked as a historical snapshot. They are retained for project history and are not a current release declaration. There is one getting-started guide (`docs/QUICKSTART.md`) and one testing guide (`HOW_TO_RUN_TESTS.md`).
 
 For current information, start with:
 
