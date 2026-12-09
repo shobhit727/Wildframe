@@ -174,11 +174,10 @@ Money is stored as `numeric`, not minor units: `subscriptions.monthly_price`,
 `invoices` is on `stripe_invoice_id`, not an internal invoice number. There is
 no `payments` table — a purchase is a row in `purchases`.
 
-> `payout_ledger` is declared on more than one declarative `Base` in this
-> service with disjoint columns, which is why the reconcile pass can merge them
-> into NOT NULL columns the primary INSERT does not supply. That is a code
-> defect, tracked separately; it is noted here because it is the one place this
-> inventory is not a clean read of the database.
+> `payout_ledger` is declared once (`app/models/__init__.py`). A database
+> bootstrapped before #999 was fixed may still carry the dropped duplicate
+> model's extra columns (`payout_id`, `gross_cents`, `tax_cents`, `net_cents`,
+> `treaty`, `reconciled`); see the PR for #999 for the one-off cleanup.
 
 ### `analytics_db` — analytics-service (6)
 
