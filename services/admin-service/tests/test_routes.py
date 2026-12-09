@@ -757,6 +757,21 @@ class TestContentModerationRoutes:
         assert resp.json()["resolved_at"] is not None
 
     async def test_non_flagging_content_status_requires_step_up(self, admin_client):
+        from sqlalchemy import func, select
+
+        from app.models.admin import ContentModeration
+
+        async def counts():
+            async with DatabaseManager.session_factory() as session:
+                flags = (
+                    await session.execute(select(func.count()).select_from(ContentModeration))
+                ).scalar()
+                audits = (
+                    await session.execute(select(func.count()).select_from(AdminAuditLog))
+                ).scalar()
+            return flags, audits
+
+        before = await counts()
         for requested_status in ("active", "removed"):
             resp = await admin_client.post(
                 "/api/v1/admin/content/flag",
@@ -767,10 +782,9 @@ class TestContentModerationRoutes:
                 },
                 headers=_bearer(_mint()),
             )
-            # Main currently maps a missing step-up credential to 401; #1052
-            # corrects that classification to 403. Either way the mutation
-            # must be rejected until step-up is supplied.
-            assert resp.status_code in (401, 403)
+            assert resp.status_code == 403
+        # Step-up is checked before the write: no flag row, no audit entry.
+        assert await counts() == before
 
     async def test_flag_content_rejects_an_unknown_content_type(self, admin_client):
         resp = await admin_client.post(
