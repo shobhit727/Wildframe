@@ -12,7 +12,7 @@ into domain-specific errors.
 
 #67: Stripe SDK retry/timeout policy
   - max_network_retries = 2 (only safe operations are retried)
-  - default_http_client = HTTPXClient with bounded connect/read timeout
+  - default_http_client = RequestsClient with a bounded timeout
   - Transfer idempotency already handled via idempotency_key at call site
 """
 
@@ -27,10 +27,8 @@ from stripe import (
     StripeError as _StripeError,
 )
 
-from stripe import HTTPClient as _StripeHTTPClient
-
 from app.core.money import to_minor_units, validate_currency
-from app.core.settings import settings
+from app.core.settings import Settings, settings
 
 logger = logging.getLogger(__name__)
 
@@ -39,10 +37,26 @@ logger = logging.getLogger(__name__)
 # are retried by the SDK. We set 2 retries and a bounded timeout so a slow
 # Stripe response cannot hang a webhook handler indefinitely.
 stripe.max_network_retries = 2
-stripe.default_http_client = _StripeHTTPClient()
+_STRIPE_HTTP_TIMEOUT_SECONDS = 30
+# A concrete client: the bare ``stripe.HTTPClient`` base class has no ``name``
+# and made every SDK call raise AttributeError.
+stripe.default_http_client = stripe.RequestsClient(timeout=_STRIPE_HTTP_TIMEOUT_SECONDS)
 
-# Set the Stripe API key once at module load.
-stripe.api_key = settings.STRIPE_API_KEY
+
+def configure_stripe_sdk(config: Settings) -> None:
+    """Apply credentials and the optional API base URL to the Stripe SDK.
+
+    The only place the SDK's ``api_base`` is set. ``STRIPE_API_BASE`` is None
+    in production (the real Stripe); the compose ``e2e`` profile points it at
+    stripe-mock.
+    """
+    stripe.api_key = config.STRIPE_API_KEY
+    if config.STRIPE_API_BASE:
+        stripe.api_base = config.STRIPE_API_BASE
+
+
+# Configure the Stripe SDK once at module load.
+configure_stripe_sdk(settings)
 
 
 class StripeError(Exception):
