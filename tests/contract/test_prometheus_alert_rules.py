@@ -102,16 +102,13 @@ def test_prometheus_declares_rules_and_alerting() -> None:
     config = _prom_config()
     rule_files = config.get("rule_files") or []
     assert rule_files, "prometheus.yml declares no rule_files; alerts never load"
-    assert any("rules" in str(glob) for glob in rule_files), (
-        f"rule_files {rule_files} does not point at the rules directory"
-    )
+    assert any(
+        "rules" in str(glob) for glob in rule_files
+    ), f"rule_files {rule_files} does not point at the rules directory"
     alerting = config.get("alerting") or {}
     managers = alerting.get("alertmanagers") or []
     targets = [
-        t
-        for mgr in managers
-        for sc in mgr.get("static_configs", [])
-        for t in sc.get("targets", [])
+        t for mgr in managers for sc in mgr.get("static_configs", []) for t in sc.get("targets", [])
     ]
     assert targets, "alerting.alertmanagers declares no targets"
 
@@ -154,9 +151,7 @@ def test_every_rule_has_severity_and_runbook_url() -> None:
         for key in ("summary", "description", "runbook_url"):
             if not annotations.get(key):
                 missing.append(f"{rule.get('alert')}: no {key} annotation")
-    assert not missing, "rules are missing required labels/annotations: " + "; ".join(
-        missing
-    )
+    assert not missing, "rules are missing required labels/annotations: " + "; ".join(missing)
 
 
 def test_every_runbook_url_points_at_a_real_anchor() -> None:
@@ -169,8 +164,7 @@ def test_every_runbook_url_points_at_a_real_anchor() -> None:
             broken.append(f"{rule.get('alert')}: runbook_url has no #anchor")
         elif fragment not in anchors:
             broken.append(
-                f"{rule.get('alert')}: anchor #{fragment} does not exist in "
-                f"docs/OPERATIONS.md"
+                f"{rule.get('alert')}: anchor #{fragment} does not exist in " f"docs/OPERATIONS.md"
             )
     assert not broken, "runbook anchors are broken: " + "; ".join(broken)
 
@@ -189,16 +183,16 @@ def test_threshold_rules_carry_proposed_marker() -> None:
         # rule's expr block is preceded by it. Simplest robust check: the
         # marker appears at least once per threshold rule's yaml stanza.
         stanza = re.search(
-            r"- alert: " + re.escape(str(rule["alert"])) + r"\n(.*?)(?=\n      - alert: |\n      - \w|\Z)",
+            r"- alert: "
+            + re.escape(str(rule["alert"]))
+            + r"\n(.*?)(?=\n      - alert: |\n      - \w|\Z)",
             combined,
             re.DOTALL,
         )
         assert stanza, f"could not locate yaml stanza for {rule['alert']}"
         if PROPOSED_MARKER not in stanza.group(1):
             missing.append(rule["alert"])
-    assert not missing, (
-        f"threshold rules missing '{PROPOSED_MARKER}' comment: {missing}"
-    )
+    assert not missing, f"threshold rules missing '{PROPOSED_MARKER}' comment: {missing}"
 
 
 def test_every_scrape_job_has_an_absent_alert() -> None:
@@ -215,9 +209,7 @@ def test_every_scrape_job_has_an_absent_alert() -> None:
             if f'absent(up{{job="{job}"}})' in expr:
                 absent_jobs.add(job)
     uncovered = set(jobs) - absent_jobs
-    assert not uncovered, (
-        f"scrape jobs without an absent() alert: {sorted(uncovered)}"
-    )
+    assert not uncovered, f"scrape jobs without an absent() alert: {sorted(uncovered)}"
 
 
 def test_down_alerts_cover_the_scrape_jobs() -> None:
@@ -231,9 +223,7 @@ def test_down_alerts_cover_the_scrape_jobs() -> None:
             if f'up{{job="{job}"}} == 0' in expr:
                 down_jobs.add(job)
     uncovered = set(jobs) - down_jobs
-    assert not uncovered, (
-        f"scrape jobs without an up == 0 alert: {sorted(uncovered)}"
-    )
+    assert not uncovered, f"scrape jobs without an up == 0 alert: {sorted(uncovered)}"
 
 
 def test_alertmanager_routes_only_to_null_receiver() -> None:
@@ -245,9 +235,7 @@ def test_alertmanager_routes_only_to_null_receiver() -> None:
     assert receivers, "alertmanager.yml declares no receivers"
     leaky = []
     for receiver in receivers:
-        integrations = [
-            key for key in receiver if key in FORBIDDEN_INTEGRATION_KEYS
-        ]
+        integrations = [key for key in receiver if key in FORBIDDEN_INTEGRATION_KEYS]
         if integrations:
             leaky.append(f"{receiver.get('name')}: {sorted(integrations)}")
     assert not leaky, (
@@ -257,14 +245,14 @@ def test_alertmanager_routes_only_to_null_receiver() -> None:
 
     route = config.get("route") or {}
     assert route.get("receiver"), "default route has no receiver"
-    assert route["receiver"] in {r.get("name") for r in receivers}, (
-        f"default route {route.get('receiver')!r} names no declared receiver"
-    )
+    assert route["receiver"] in {
+        r.get("name") for r in receivers
+    }, f"default route {route.get('receiver')!r} names no declared receiver"
     # A default route to a null receiver is the whole point while nothing is
     # approved; if a sub-route slips in pointing at a leaky receiver, the
     # receiver check above catches it, but a sub-route must also exist in the
     # receiver list.
     for sub in route.get("routes", []) or []:
-        assert sub.get("receiver") in {r.get("name") for r in receivers}, (
-            f"sub-route {sub} names no declared receiver"
-        )
+        assert sub.get("receiver") in {
+            r.get("name") for r in receivers
+        }, f"sub-route {sub} names no declared receiver"
