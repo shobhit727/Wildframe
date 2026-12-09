@@ -139,7 +139,10 @@ def test_runtime_by_service_detector(expr: str, bad: bool) -> None:
         ("sum by (instance) (rate(process_cpu_seconds_total[5m]))", True),
         ('sum by (instance) (process_open_fds{job="postgres"})', True),
         ('sum by (instance) (process_open_fds{job="wildframe-services"})', False),
-        ('sum by (instance) (rate(python_gc_objects_collected_total{job="wildframe-services"}[5m]))', False),
+        (
+            'sum by (instance) (rate(python_gc_objects_collected_total{job="wildframe-services"}[5m]))',
+            False,
+        ),
         ("sum by (service) (http_active_requests)", False),
     ],
 )

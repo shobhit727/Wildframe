@@ -69,7 +69,9 @@ def assert_every_deployment_reads_token_from_secret(stdout: str, key: str = "MET
         entry = entries[0]
         assert "value" not in entry, f"{name}: METRICS_TOKEN must not be a literal value"
         ref = (entry.get("valueFrom") or {}).get("secretKeyRef") or {}
-        assert ref.get("name") == "wildframe-runtime", f"{name}: secretKeyRef.name {ref.get('name')!r}"
+        assert (
+            ref.get("name") == "wildframe-runtime"
+        ), f"{name}: secretKeyRef.name {ref.get('name')!r}"
         assert ref.get("key") == key, f"{name}: secretKeyRef.key {ref.get('key')!r}"
 
 

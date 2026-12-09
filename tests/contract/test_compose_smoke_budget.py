@@ -122,9 +122,9 @@ def test_smoke_step_has_its_own_deadline_inside_the_job_budget():
     job = _smoke_job()
     step = _step(job, "Run Compose runtime smoke")
     step_timeout = step.get("timeout-minutes")
-    assert isinstance(step_timeout, int), (
-        "the step that runs the stack must carry its own timeout-minutes"
-    )
+    assert isinstance(
+        step_timeout, int
+    ), "the step that runs the stack must carry its own timeout-minutes"
     assert step_timeout <= job["timeout-minutes"], (
         f"the step deadline ({step_timeout}m) is longer than the job deadline "
         f"({job['timeout-minutes']}m), so the job would be cancelled before "
@@ -176,9 +176,7 @@ def _run_verdict(tmp_path: Path, log_text: str) -> tuple[subprocess.CompletedPro
 
 
 def test_verdict_reports_a_healthy_stack_as_a_pass(tmp_path):
-    proc, summary = _run_verdict(
-        tmp_path, "[2026-10-20T12:44:51Z] COMPOSE_SMOKE_RESULT=PASS\n"
-    )
+    proc, summary = _run_verdict(tmp_path, "[2026-10-20T12:44:51Z] COMPOSE_SMOKE_RESULT=PASS\n")
     assert proc.returncode == 0, summary
     assert "Compose Runtime Smoke: PASS" in summary
 
@@ -186,9 +184,7 @@ def test_verdict_reports_a_healthy_stack_as_a_pass(tmp_path):
 def test_verdict_reports_a_stack_failure_as_a_stack_failure(tmp_path):
     """A service that failed or a route that answered wrongly is a finding
     about the application."""
-    proc, summary = _run_verdict(
-        tmp_path, "[2026-10-20T12:44:51Z] COMPOSE_SMOKE_RESULT=FAIL\n"
-    )
+    proc, summary = _run_verdict(tmp_path, "[2026-10-20T12:44:51Z] COMPOSE_SMOKE_RESULT=FAIL\n")
     assert proc.returncode == 1, summary
     assert "Compose Runtime Smoke: FAIL" in summary
     assert "did not come up" in summary
@@ -199,9 +195,7 @@ def test_verdict_reports_a_timeout_as_a_timeout_not_as_a_stack_failure(tmp_path)
     """This is the case the issue is about: a run that ran out of time used to
     be reported as a stack that did not come up, which sent the next person
     after a service that was merely slow."""
-    proc, summary = _run_verdict(
-        tmp_path, "[2026-10-20T12:44:51Z] COMPOSE_SMOKE_RESULT=TIMEOUT\n"
-    )
+    proc, summary = _run_verdict(tmp_path, "[2026-10-20T12:44:51Z] COMPOSE_SMOKE_RESULT=TIMEOUT\n")
     assert proc.returncode == 2, summary
     assert "Compose Runtime Smoke: TIMEOUT" in summary
     assert "ran out of time" in summary
@@ -212,9 +206,7 @@ def test_verdict_reports_a_killed_run_as_a_timeout(tmp_path):
     """A run killed before it could write a result marker has no marker at
     all. That is still a timeout -- the deadline is what killed it -- and it
     must not be reported as a broken stack."""
-    proc, summary = _run_verdict(
-        tmp_path, "[2026-10-20T12:44:51Z] COMPOSE_SMOKE_STAGE=build\n"
-    )
+    proc, summary = _run_verdict(tmp_path, "[2026-10-20T12:44:51Z] COMPOSE_SMOKE_STAGE=build\n")
     assert proc.returncode == 2, summary
     assert "Compose Runtime Smoke: TIMEOUT" in summary
     # The stage that was reached says where the time went.
@@ -253,8 +245,7 @@ def test_the_script_masks_no_exit_code_it_added():
     for number, line in enumerate(SMOKE.read_text(encoding="utf-8").splitlines(), 1):
         if "|| true" in line and not line.lstrip().startswith("#"):
             assert any(token in line for token in allowed) or "head -c 2000" in line, (
-                f"compose-smoke.sh:{number} masks an exit code with `|| true`: "
-                f"{line.strip()!r}"
+                f"compose-smoke.sh:{number} masks an exit code with `|| true`: " f"{line.strip()!r}"
             )
 
 

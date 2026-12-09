@@ -13,7 +13,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
-MARKDOWN = re.compile(r'\[[^\]]+\]\(([^)]+)\)')
+MARKDOWN = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
+
 
 def iter_markdown_lines(path: Path):
     """Yield Markdown lines outside fenced code blocks."""
@@ -24,6 +25,7 @@ def iter_markdown_lines(path: Path):
             continue
         if not fenced:
             yield line
+
 
 def check_target(source: Path, target: str) -> str | None:
     """Return an error when a local Markdown target is missing."""
@@ -49,6 +51,7 @@ def check_target(source: Path, target: str) -> str | None:
         return f"missing target: {target}"
     return None
 
+
 def main() -> int:
     """Check all Markdown links and return a failing exit code on errors."""
     errors: list[str] = []
@@ -66,6 +69,7 @@ def main() -> int:
         return 1
     print("All local Markdown links resolve inside the repository.")
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
