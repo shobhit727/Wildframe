@@ -11,6 +11,8 @@ services:
   billing-service:
     environment:
       STRIPE_API_BASE: http://stripe-mock:12111
+      # stripe-mock rejects keys with non-alphanumerics after sk_test_ (401).
+      STRIPE_API_KEY: sk_test_e2e
     depends_on:
       stripe-mock:
         condition: service_healthy
