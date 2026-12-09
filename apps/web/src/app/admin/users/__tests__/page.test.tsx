@@ -506,6 +506,31 @@ describe('AdminUsersPage (/admin/users)', () => {
       expect(screen.getByRole('dialog', { name: 'Ban user' })).toBeInTheDocument();
     });
 
+    it('renders a 422 validation array from step-up as text instead of crashing', async () => {
+      adminApi.requestStepUp.mockRejectedValue({
+        response: {
+          data: {
+            detail: [
+              { type: 'string_too_short', loc: ['body', 'mfa_code'], msg: 'String should have at least 6 characters' },
+            ],
+          },
+        },
+      });
+
+      renderWithQuery(<AdminUsersPage />);
+      await screen.findByText('First1 Last1');
+
+      openRowMenu();
+      await chooseMenuItem(/Ban/);
+      const dialog = await screen.findByRole('dialog', { name: 'Ban user' });
+      await confirmWithPassword(dialog, 'Ban');
+
+      expect(
+        await within(dialog).findByText('String should have at least 6 characters'),
+      ).toBeInTheDocument();
+      expect(adminApi.moderateUser).not.toHaveBeenCalled();
+    });
+
     it('keeps the row visible when moderation fails', async () => {
       adminApi.moderateUser.mockRejectedValue({
         response: { data: { detail: 'user is the last administrator' } },

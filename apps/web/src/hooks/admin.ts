@@ -6,19 +6,37 @@ import { toast } from 'sonner';
 import * as api from '@/api/admin';
 import type { UserStatus, ContentStatus, AlertSeverity, ConfigType } from '@/types/admin';
 
-export function adminErrorMessage(e: unknown, fallback: string) {
-  const anyE = e as { response?: { data?: { detail?: string } }; message?: string };
-  return anyE?.response?.data?.detail ?? anyE?.message ?? fallback;
+export function adminErrorMessage(e: unknown, fallback: string): string {
+  const anyE = e as {
+    response?: { data?: { detail?: unknown } };
+    message?: string;
+  };
+  const detail = anyE?.response?.data?.detail;
+  if (typeof detail === 'string') return detail;
+  // FastAPI 422s carry an array of {type, loc, msg}; never hand an object to React.
+  if (Array.isArray(detail)) {
+    const msgs = detail
+      .map((d) => (d && typeof (d as { msg?: unknown }).msg === 'string' ? (d as { msg: string }).msg : ''))
+      .filter(Boolean);
+    if (msgs.length > 0) return msgs.join('; ');
+  }
+  return anyE?.message ?? fallback;
 }
 
 // ---- Step-up authentication ----
 // Exchanges the admin password for a single-use token. Errors surface inline in
 // the confirmation dialog, so no toast here.
+// Deliberately not a useMutation: TanStack keeps a mutation's variables (here the
+// password and MFA code) in the mutation cache, visible to devtools, until gcTime.
+// A plain call leaves nothing behind. The returned object keeps the old
+// `mutateAsync` call shape so the pages did not change.
+const stepUpClient = {
+  mutateAsync: (input: { password: string; mfa_code?: string }) =>
+    api.requestStepUp(input.password, input.mfa_code),
+};
+
 export function useRequestStepUp() {
-  return useMutation({
-    mutationFn: (input: { password: string; mfa_code?: string }) =>
-      api.requestStepUp(input.password, input.mfa_code),
-  });
+  return stepUpClient;
 }
 
 // ---- Users ----
