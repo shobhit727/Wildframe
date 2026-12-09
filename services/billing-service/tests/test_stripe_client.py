@@ -70,7 +70,7 @@ class _StripeObj:
 class TestSdkPolicy:
     def test_network_retries_are_bounded(self):
         # #67: a slow Stripe response must not hang the webhook handler.
-        assert stripe.max_network_retries == 2
+        assert stripe.max_network_retries == 1
 
     def test_api_key_is_loaded_from_settings(self):
         assert stripe.api_key == settings.STRIPE_API_KEY
@@ -551,3 +551,16 @@ class TestSdkHttpClient:
         assert type(client) is not stripe.HTTPClient
         assert client.name
         assert client._timeout is not None
+
+
+class TestStripeCallBudget:
+    def test_worst_case_stripe_call_stays_under_the_idle_in_transaction_timeout(self):
+        """refund handling calls Stripe inside an open transaction; Postgres kills the
+        connection after idle_in_transaction_session_timeout (30 s, app/core/database.py).
+        Budget: timeout * (retries + 1) + backoff * retries must stay under 30 s."""
+        from app.core import stripe_client
+
+        retries = stripe.max_network_retries
+        backoff = stripe.HTTPClient.MAX_DELAY
+        budget = stripe_client._STRIPE_HTTP_TIMEOUT_SECONDS * (retries + 1) + backoff * retries
+        assert budget < 30, budget

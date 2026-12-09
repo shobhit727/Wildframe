@@ -11,7 +11,7 @@ All methods raise StripeError on failure so callers can translate
 into domain-specific errors.
 
 #67: Stripe SDK retry/timeout policy
-  - max_network_retries = 2 (only safe operations are retried)
+  - max_network_retries = 1 (only safe operations are retried)
   - default_http_client = RequestsClient with a bounded timeout
   - Transfer idempotency already handled via idempotency_key at call site
 """
@@ -34,10 +34,13 @@ logger = logging.getLogger(__name__)
 
 # Stripe SDK global retry/timeout policy (#67).
 # Only safe operations (idempotent GET, idempotent POST with idempotency_key)
-# are retried by the SDK. We set 2 retries and a bounded timeout so a slow
+# are retried by the SDK. We set 1 retry and a bounded timeout so a slow
 # Stripe response cannot hang a webhook handler indefinitely.
-stripe.max_network_retries = 2
-_STRIPE_HTTP_TIMEOUT_SECONDS = 30
+# Budget: 8 s * (1 + 1 retry) + <= 2 s backoff = 18 s worst case, under the 30 s
+# idle_in_transaction_session_timeout, because refund handling calls Stripe inside
+# an open transaction holding an advisory lock.
+stripe.max_network_retries = 1
+_STRIPE_HTTP_TIMEOUT_SECONDS = 8
 # A concrete client: the bare ``stripe.HTTPClient`` base class has no ``name``
 # and made every SDK call raise AttributeError.
 stripe.default_http_client = stripe.RequestsClient(timeout=_STRIPE_HTTP_TIMEOUT_SECONDS)
