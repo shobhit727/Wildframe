@@ -303,9 +303,7 @@ class TestEnvironmentVariablesAreRead:
 
     def test_unprefixed_env_vars_reach_settings(self, monkeypatch):
         monkeypatch.setenv("ENVIRONMENT", "development")
-        monkeypatch.setenv(
-            "DATABASE_URL", "postgresql+asyncpg://u:p@postgres:5432/billing_db"
-        )
+        monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://u:p@postgres:5432/billing_db")
         monkeypatch.setenv("REDIS_URL", "redis://redis:6379/7")
         monkeypatch.setenv("STRIPE_SVOD_PRICE_ID", "price_from_env")
 
