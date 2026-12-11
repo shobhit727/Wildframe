@@ -704,6 +704,17 @@ def _validate_decompressor_complete(decompressor) -> None:
         raise ValueError("Incomplete compressed stream")
 
 
+class RequestBodyLimitError(ValueError):
+    """The request body broke the size / decompression budget (maps to 413).
+
+    A ``ValueError`` subclass so existing ``except ValueError`` callers keep
+    working. It is raised from inside the body stream, i.e. while the proxy
+    route is reading the request, so the route has to translate it itself:
+    by the time it crosses Starlette's receive wrapper it is wrapped in an
+    ``ExceptionGroup`` that ``BodyLimitMiddleware.dispatch`` never sees (#801).
+    """
+
+
 class BodyLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
         super().__init__(app)
@@ -811,17 +822,40 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
             original_stream = request.stream
             limit = body_limit
             decompressor = _create_decompressor(enc) if is_compressed else None
-            decompressed_total = 0
 
-            async def bounded_stream():
-                nonlocal decompressed_total
+            async def _bounded_chunks():
+                """Yield the body once, enforcing the byte budget cumulatively.
+
+                This is ONE generator for the whole request. Starlette's
+                ``BaseHTTPMiddleware`` calls ``request.stream()`` afresh for
+                every ASGI ``receive()`` the downstream app makes and takes a
+                single chunk from each, so per-call state (the running total,
+                the decompressor) would reset on every message and the limit
+                would only ever apply to one message at a time (#801).
+                """
                 total = 0
+                decompressed_total = 0
+                validated = False
                 async for chunk in original_stream():
                     if not chunk:
+                        # An empty chunk is the end-of-body marker. It MUST
+                        # reach the caller: Starlette's receive wrapper takes
+                        # one item per receive() and treats an exhausted
+                        # generator as an unhandled StopAsyncIteration, which
+                        # surfaced as a 502 for every body-less POST.
+                        if is_compressed and decompressor is not None and not validated:
+                            validated = True
+                            try:
+                                _validate_decompressor_complete(decompressor)
+                            except Exception as exc:
+                                raise RequestBodyLimitError(
+                                    f"Invalid compressed body: {exc}"
+                                ) from exc
+                        yield chunk
                         continue
                     total += len(chunk)
                     if total > limit:
-                        raise ValueError(f"Request body exceeds limit: {total} > {limit}")
+                        raise RequestBodyLimitError(f"Request body exceeds limit: {total} > {limit}")
                     if is_compressed:
                         if decompressor is not None:
                             try:
@@ -829,22 +863,33 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
                                     decompressor, chunk, limit - decompressed_total
                                 )
                             except Exception as exc:
-                                raise ValueError(f"Invalid compressed body: {exc}") from exc
+                                raise RequestBodyLimitError(
+                                    f"Invalid compressed body: {exc}"
+                                ) from exc
                             decompressed_total += len(out)
                             if decompressed_total > limit:
-                                raise ValueError(
+                                raise RequestBodyLimitError(
                                     f"Decompressed body exceeds limit: {decompressed_total} > {limit}"
                                 )
                         else:
-                            raise ValueError(
+                            raise RequestBodyLimitError(
                                 "Compressed encoding does not support bounded decompression"
                             )
                     yield chunk
-                if is_compressed and decompressor is not None:
+                if is_compressed and decompressor is not None and not validated:
                     try:
                         _validate_decompressor_complete(decompressor)
                     except Exception as exc:
-                        raise ValueError(f"Invalid compressed body: {exc}") from exc
+                        raise RequestBodyLimitError(f"Invalid compressed body: {exc}") from exc
+
+            body_chunks = _bounded_chunks()
+
+            async def bounded_stream():
+                # Each call hands out the next chunk(s) of the single shared
+                # generator above; abandoning this wrapper after one chunk (as
+                # Starlette does) does not close the shared generator.
+                async for chunk in body_chunks:
+                    yield chunk
 
             request.stream = bounded_stream  # type: ignore[method-assign]
 
