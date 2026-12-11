@@ -141,7 +141,7 @@ release declaration; use `README.md` and `STATUS.md` for current status.
 - Historical completion reports and audit snapshots (everything in
   `docs/archive/`) are **not** release declarations — verify against
   `README.md`, `STATUS.md`, and GitHub Actions results instead.
-- The executable CI/CD definition is `.github/workflows/ci-cd.yml` — 17 jobs (count it; it changes).
+- The executable CI/CD definition is `.github/workflows/ci-cd.yml` — 18 jobs (count it; it changes).
 - Test counts are canonical in [`HOW_TO_RUN_TESTS.md`](HOW_TO_RUN_TESTS.md) and
   are dated. Link to it; do not copy a count into a second file.
 

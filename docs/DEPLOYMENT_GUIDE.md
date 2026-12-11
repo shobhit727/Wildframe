@@ -56,9 +56,9 @@ push main
     +--> in-cluster /ready checks
 ```
 
-## CI Pipeline Details (17 jobs, several matrixed)
+## CI Pipeline Details (18 jobs, several matrixed)
 
-`.github/workflows/ci-cd.yml` defines **17 jobs**. `backend-test`,
+`.github/workflows/ci-cd.yml` defines **18 jobs**. `backend-test`,
 `docker-build-smoke`, `build-images` and `backend-lint` fan out over a
 **15-service** matrix.
 
@@ -127,13 +127,13 @@ helm lint infrastructure/helm/wildframe
 
 Create GitHub Environments named `staging` and `production`.
 
-Configure the following secrets in each environment:
+Configure the following GitHub Actions **variable** (not a secret; the workflow reads `vars.AWS_DEPLOY_ROLE_ARN`, and the deploy jobs are skipped when it is empty):
 
-| Secret | Purpose |
+| Variable | Purpose |
 |---|---|
 | `AWS_DEPLOY_ROLE_ARN` | IAM role assumed through GitHub OIDC |
-| `WILDFRAME_JWT_SECRET` | JWT signing secret |
-| `WILDFRAME_POSTGRES_PASSWORD` | PostgreSQL password |
+
+`WILDFRAME_JWT_SECRET` and `WILDFRAME_POSTGRES_PASSWORD` are not read by the workflow. They are only shell variables used in the manual `kubectl create secret` command in the "Runtime secrets" section below.
 
 For production, configure required reviewers on the `production` Environment. The deployment job itself is not an approval mechanism; GitHub Environment protection is.
 
@@ -365,9 +365,8 @@ Before enabling automatic production deployment, verify:
 - [ ] EKS cluster exists and is reachable by the deployment IAM role.
 - [ ] GitHub OIDC trust policy is restricted to this repository/environment.
 - [ ] `production` Environment requires approval.
-- [ ] `AWS_DEPLOY_ROLE_ARN` is configured.
-- [ ] `WILDFRAME_JWT_SECRET` is configured.
-- [ ] `WILDFRAME_POSTGRES_PASSWORD` matches the database deployment.
+- [ ] `AWS_DEPLOY_ROLE_ARN` Actions variable is configured.
+- [ ] The `wildframe-runtime` Secret is seeded in the cluster (see "Runtime secrets"); `POSTGRES_PASSWORD` in it matches the database deployment.
 - [ ] `WILDFRAME_SEARCH_CURSOR_SECRET` is configured (>= 32 chars, not a known-insecure value) and present in the `wildframe-runtime` Secret.
 - [ ] GHCR package access works from the cluster.
 - [ ] PostgreSQL, Redis, Kafka, and Elasticsearch endpoints are configured.
