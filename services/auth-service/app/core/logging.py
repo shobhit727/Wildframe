@@ -13,6 +13,7 @@ from typing import Any
 
 from app.core.settings import settings
 from pythonjsonlogger import jsonlogger
+from wildframe_observability.logging import get_trace_ids, service_slug
 
 # Where the rotating file handler writes. Kept as a module constant so the
 # directory it needs and the handler that uses it cannot drift apart.
@@ -105,8 +106,14 @@ class CorrelationIdJsonFormatter(jsonlogger.JsonFormatter):
         log_record["request_id"] = request_id_var.get()
         log_record["user_id"] = user_id_var.get()
 
-        # Add service information
-        log_record["service"] = settings.SERVICE_NAME
+        # Trace correlation (#1299): same keys as the shared SDK JSONFormatter so
+        # Loki's derivedFields and `| json` queries work across every service.
+        log_record["trace_id"], log_record["span_id"] = get_trace_ids()
+        log_record["logger"] = record.name
+
+        # Add service information (`service_name` raw, `service` label-safe slug)
+        log_record["service_name"] = settings.SERVICE_NAME
+        log_record["service"] = service_slug(settings.SERVICE_NAME)
         log_record["version"] = settings.SERVICE_VERSION
         log_record["environment"] = settings.ENVIRONMENT
 
@@ -180,7 +187,8 @@ def setup_logging() -> None:
             "console": {
                 "class": "logging.StreamHandler",
                 "level": settings.LOG_LEVEL,
-                "formatter": "json" if settings.ENVIRONMENT != "development" else "detailed",
+                # JSON in every environment (#1300): plain text carried no request/trace IDs.
+                "formatter": "json",
                 "stream": "ext://sys.stdout",
                 "filters": ["redact_headers"],
             },

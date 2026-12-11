@@ -166,6 +166,27 @@ def _sanitize_for_log(value: Any, depth: int = 0) -> Any:
     return value
 
 
+def get_trace_ids() -> tuple[str, str]:
+    """Return (trace_id, span_id) of the active OpenTelemetry span, hex-encoded.
+
+    Empty strings when OpenTelemetry is absent or no valid span is active, so
+    the keys are always present in the JSON log schema.
+    """
+    try:
+        from opentelemetry import trace
+    except ImportError:  # optional dependency
+        return "", ""
+    ctx = trace.get_current_span().get_span_context()
+    if not ctx.is_valid:
+        return "", ""
+    return format(ctx.trace_id, "032x"), format(ctx.span_id, "016x")
+
+
+def service_slug(service_name: str) -> str:
+    """Stable label form of a service name: 'Api Gateway' -> 'api-gateway'."""
+    return re.sub(r"[^a-z0-9]+", "-", (service_name or "").lower()).strip("-")
+
+
 class JSONFormatter(logging.Formatter):
     """Emit each log record as a single JSON object."""
 
@@ -202,6 +223,7 @@ class JSONFormatter(logging.Formatter):
         }
 
         message = _sanitize_for_log(record.getMessage())
+        trace_id, span_id = get_trace_ids()
         log_entry = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "level": record.levelname,
@@ -209,7 +231,10 @@ class JSONFormatter(logging.Formatter):
             "message": message,
             "request_id": request_id_var.get(""),
             "correlation_id": correlation_id_var.get(""),
+            "trace_id": trace_id,
+            "span_id": span_id,
             "service_name": self.service_name,
+            "service": service_slug(self.service_name),
         }
         # Merge any extra structured fields from `logger.info(..., extra={})`.
         # Standard logging puts extra keys directly on the record.
