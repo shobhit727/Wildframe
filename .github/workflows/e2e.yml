@@ -1,0 +1,81 @@
+# Real-stack E2E (pytest + httpx through the gateway, asserting DB rows, Kafka effects, ES, mail).
+#
+# ADVISORY: nothing requires this check, so a failure shows red on the PR but does not block the
+# merge. There is deliberately NO `continue-on-error` here: a failed run must read as failed.
+# It becomes a required check after ~10 consecutive non-flaky green runs (owner decision 2026-12-08).
+#
+# Kept in its own workflow file (not ci-cd.yml) so it changes independently of the main pipeline.
+# What it runs, and how to reproduce locally: tests/e2e/README.md, scripts/README.md.
+name: E2E (real stack)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.13"
+  COMPOSE_PROJECT_NAME: wf-e2e-${{ github.run_id }}
+  COMPOSE_PARALLEL_LIMIT: "3"   # unbounded parallel image builds exhaust the runner
+
+jobs:
+  e2e:
+    name: E2E journeys (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75   # image build ~9 min, stack wait up to 15, journeys, teardown
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install the E2E test dependencies
+        run: python -m pip install --quiet -r tests/e2e/requirements.txt
+
+      # Builds the images, starts every service (kafka-init gates them), waits until each is ready
+      # and bootstraps the schemas inside the containers, exactly as scripts/compose-smoke.sh does,
+      # but keeps the stack running for pytest. Adds docker-compose.e2e-limits.yml (raised rate limits).
+      - name: Build and start the Compose stack
+        timeout-minutes: 40
+        env:
+          COMPOSE_E2E_WAIT_SECONDS: "1200"
+        run: bash scripts/e2e/compose-stack.sh up
+
+      # Compose publishes postgres on 5432 and Elasticsearch on 127.0.0.1:9200; there is no Mailpit
+      # in this stack yet (empty E2E_MAILPIT_URL = tests that need mail fail loudly, none do today).
+      - name: Run the E2E suite
+        env:
+          E2E_BASE_URL: https://localhost:8000
+          E2E_PG_PORT: "5432"
+          E2E_MAILPIT_URL: ""
+          E2E_ES_URL: http://127.0.0.1:9200
+        run: python -m pytest tests/e2e -v
+
+      - name: Collect container logs
+        if: failure()
+        run: bash scripts/e2e/compose-stack.sh logs "${RUNNER_TEMP}/e2e-logs"
+
+      - name: Upload container logs
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: e2e-container-logs-${{ github.run_id }}
+          path: ${{ runner.temp }}/e2e-logs
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Tear down the Compose stack
+        if: always()
+        run: bash scripts/e2e/compose-stack.sh down

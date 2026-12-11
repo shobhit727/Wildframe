@@ -359,3 +359,54 @@ The scripts auto-discover Playwright's cache under `~/.cache/ms-playwright`.
 For the self-signed dev certificate, prefer passing the cert as a CA
 (`NODE_EXTRA_CA_CERTS`) over `ALLOW_INSECURE_TLS=1`. TLS verification is never
 disabled silently.
+
+---
+
+## `e2e-hoststack.sh`
+
+The Wildframe stack for the E2E suite (`tests/e2e/`) **without `docker build`**: infrastructure in
+containers (postgres, redis, Kafka + ZooKeeper from the real compose definitions with SASL_SSL and
+ACLs, Elasticsearch, Mailpit) and the 15 services as host processes (poetry venv + uvicorn), each
+service's environment **generated from `deployments/docker-compose.dev.yml`** so it cannot drift
+from compose. About 5 GB of RAM, about 90 s cold start once the venvs exist.
+
+```bash
+scripts/e2e-hoststack.sh --help           # usage, env vars, exit codes
+scripts/e2e-hoststack.sh venv             # once: poetry venvs, one at a time (HS_LOCK_FILE=... to serialise on a shared box)
+scripts/e2e-hoststack.sh up               # idempotent; waits for health + real-route probes; exit 1 if anything is unhealthy
+scripts/e2e-hoststack.sh status           # exit 1 if a running component is unhealthy
+scripts/e2e-hoststack.sh logs user-service 200
+scripts/e2e-hoststack.sh stop user-service && scripts/e2e-hoststack.sh up user-service
+scripts/e2e-hoststack.sh down             # remove containers AND volumes: the next `up` is a fresh-volume boot
+pytest tests/e2e -v
+```
+
+Exit codes: `0` ok, `1` a component failed / is unhealthy, `2` usage error, `3` prerequisite missing
+(docker, compose, poetry, PyYAML). State (logs, pids, generated env, JWT key) is in `.e2e-stack/`
+(gitignored; `HS_STATE_DIR` moves it).
+
+Traps it keeps solved, each of which cost real time:
+
+- **Names.** The gateway hard-codes `http://<service>:8000` and every container listens on `:8000`
+  (AGENTS.md 16). Each service binds its own loopback address (`127.10.0.N`), and
+  `scripts/e2e/shim/sitecustomize.py` maps the compose names in `socket.getaddrinfo`. `/etc/hosts`
+  is untouched. **uvloop bypasses `getaddrinfo`**, so uvicorn runs with `--loop asyncio`; without
+  it the symptom is a confusing 502 "Name or service not known".
+- **JWT key.** In development auth-service signs with an in-memory key that changes on every start,
+  so any restart invalidates all tokens. One key is generated once and passed as `JWT_PRIVATE_KEY`.
+- **kafka-init.** Topics and ACLs only exist after the one-shot `kafka-init` (one JVM per ACL: minutes).
+  Run once per Kafka volume; `up` fails loudly if it fails (producers would hit `TOPIC_AUTHORIZATION_FAILED`).
+- **Rate limits.** `HS_E2E_LIMITS=1` (default) raises the gateway and auth-service limits for this stack
+  only; `HS_E2E_LIMITS=0` runs the shipped values.
+- **Docker Hub 429.** Images are pulled one at a time with retry (`scripts/e2e/pull_images.sh`).
+  Elasticsearch defaults to the Docker Hub `elasticsearch:8.9.2` (`ES_IMAGE`) because `docker.elastic.co`
+  is not reachable from every network.
+- **`/health` is not health.** `up` also probes real routes (JWKS, content genres, gateway health).
+
+Temporary: `scripts/e2e/overrides/billing-service.env` copies billing's settings under the wrong
+`COMPLIANCE_` prefix because billing ignores its environment until PR #1226 merges
+(`TODO(#1226)`: delete the file then). Billing's schema bootstrap is a warning, not a failure,
+while `HS_SCHEMA_TOLERATE` defaults to `billing-service` (duplicate `payout_ledger` model).
+
+Helpers live in `scripts/e2e/`: `hoststack_env.py` (compose env -> shell exports), `pull_images.sh`,
+`shim/`, `overrides/`.
