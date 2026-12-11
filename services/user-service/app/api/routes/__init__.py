@@ -2,6 +2,7 @@ from typing import Annotated
 
 """API routes for User Service."""
 import logging
+from dataclasses import dataclass
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
@@ -87,9 +88,7 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
             )
 
 
-async def get_current_user_id(
-    authorization: str | None = Header(None, alias="Authorization"),
-) -> UUID:
+async def _authenticate(authorization: str | None) -> tuple[UUID, dict]:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -117,13 +116,82 @@ async def get_current_user_id(
         )
     await _enforce_auth_version(authorization, payload)
     try:
-        return UUID(payload["sub"])
+        return UUID(payload["sub"]), payload
     except (ValueError, TypeError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token subject",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+
+@dataclass(frozen=True)
+class Principal:
+    """The authenticated caller, taken from the verified token and nothing else."""
+
+    user_id: UUID
+    role: str | None = None
+
+    @property
+    def is_admin(self) -> bool:
+        return self.role == "admin"
+
+
+async def get_current_user_id(
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> UUID:
+    user_id, _payload = await _authenticate(authorization)
+    return user_id
+
+
+async def get_current_principal(
+    authorization: str | None = Header(None, alias="Authorization"),
+) -> Principal:
+    """Like ``get_current_user_id`` but also carries the token's ``role`` claim."""
+    user_id, payload = await _authenticate(authorization)
+    role = payload.get("role")
+    return Principal(user_id=user_id, role=role if isinstance(role, str) else None)
+
+
+def assert_body_subject_is_caller(body_user_id: UUID | None, caller_id: UUID) -> None:
+    """A body-supplied user id is never trusted: omit it, or it must be the caller."""
+    if body_user_id is not None and body_user_id != caller_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Not authorized to act for this user",
+        )
+
+
+async def require_self_or_admin(
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    request: Request,
+) -> UUID:
+    """Resolve the ``user_id`` (path or query) a request may act on.
+
+    No ``user_id`` means the caller. Another user's id is allowed only for an
+    admin token; anyone else gets 403.
+    """
+    raw = request.path_params.get("user_id") or request.query_params.get("user_id")
+    if raw is None:
+        return principal.user_id
+    try:
+        target = UUID(str(raw))
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid user_id parameter",
+        )
+    if target != principal.user_id:
+        if not principal.is_admin:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Not authorized to access this user",
+            )
+        logger.info(
+            "Admin accessed another user's data",
+            extra={"admin_user_id": str(principal.user_id), "target_user_id": str(target)},
+        )
+    return target
 
 
 async def require_self(
@@ -384,3 +452,14 @@ async def upgrade_subscription(
 ) -> UserSubscriptionProfileResponse:
     """Upgrade user subscription."""
     return await user_service.upgrade_subscription(user_id, new_tier)
+
+
+# Routers that used to be defined but never mounted. Each handler derives the caller
+# from the token via the dependencies above; imported last because they import them.
+from app.api.routes.child import router as _child_router  # noqa: E402
+from app.api.routes.dsar import router as _dsar_router  # noqa: E402
+from app.api.routes.privacy import router as _privacy_router  # noqa: E402
+
+router.include_router(_child_router)
+router.include_router(_dsar_router)
+router.include_router(_privacy_router)

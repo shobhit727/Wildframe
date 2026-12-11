@@ -7,20 +7,27 @@ mounts them, so 99 lines of handlers had no coverage at all.
 Each router is mounted here into a THROWAWAY `FastAPI()` with the real
 dependency providers overridden by a real aiosqlite session - i.e. the handler
 code (validation, repository calls, status codes, response serialisation) runs
-for real, only the transport is stubbed. Production `main.py` is untouched.
+for real, only the transport is stubbed.
+
+The routers are now mounted in production behind JWT auth. The handler tests here
+stub only the token check: `_AsSubject` signs each request as the user the request
+is about (its `parent_user_id`/`user_id`, query or path id; for id-only URLs, the
+caller of the previous request). The authentication and authorization contract
+itself (401/403/2xx, token-derived identity) is tested in `test_privacy_routers_auth.py`.
 """
 
 import asyncio
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
-from fastapi import FastAPI
+from fastapi import FastAPI, Header
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app.api.routes import Principal, get_current_principal, get_current_user_id
 from app.api.routes.child import router as child_router
 from app.api.routes.dsar import get_dsar_repo, router as dsar_router
 from app.api.routes.privacy import get_consent_repo, router as privacy_router
@@ -28,6 +35,45 @@ from app.core.database import get_db, get_db_session
 from app.models import Base
 from app.repositories.dsar import DSARRepository
 from app.repositories.privacy import UserConsentRepository
+
+
+def _subject_of(kwargs, url):
+    candidates = []
+    body = kwargs.get("json")
+    if isinstance(body, dict):
+        candidates += [body.get("parent_user_id"), body.get("user_id")]
+    candidates.append((kwargs.get("params") or {}).get("user_id"))
+    if "child-accounts" in url and not url.endswith("/verify"):
+        candidates.append(url.rstrip("/").split("/")[-1])  # list_children's {user_id}
+    for raw in candidates:
+        try:
+            return UUID(str(raw))
+        except (ValueError, TypeError):
+            continue
+    return None
+
+
+class _AsSubject(TestClient):
+    """TestClient that signs each request as the subject the request is about."""
+
+    last = None
+
+    def request(self, method, url, **kwargs):
+        who = _subject_of(kwargs, str(url)) or self.last or uuid4()
+        type(self).last = who
+        kwargs["headers"] = {**(kwargs.get("headers") or {}), "X-Test-Subject": str(who)}
+        return super().request(method, url, **kwargs)
+
+
+def _stub_auth(app):
+    async def _uid(x_test_subject: str = Header()) -> UUID:
+        return UUID(x_test_subject)
+
+    async def _principal(x_test_subject: str = Header()) -> Principal:
+        return Principal(user_id=UUID(x_test_subject))
+
+    app.dependency_overrides[get_current_user_id] = _uid
+    app.dependency_overrides[get_current_principal] = _principal
 
 
 @pytest.fixture
@@ -52,7 +98,8 @@ def child_client(sqlite_session):
     app = FastAPI()
     app.include_router(child_router)
     app.dependency_overrides[get_db_session] = lambda: sqlite_session
-    with TestClient(app) as client:
+    _stub_auth(app)
+    with _AsSubject(app) as client:
         yield client
 
 
@@ -62,7 +109,8 @@ def privacy_client(sqlite_session):
     app.include_router(privacy_router)
     app.dependency_overrides[get_db] = lambda: sqlite_session
     app.dependency_overrides[get_consent_repo] = lambda: UserConsentRepository(sqlite_session)
-    with TestClient(app) as client:
+    _stub_auth(app)
+    with _AsSubject(app) as client:
         yield client
 
 
@@ -72,7 +120,8 @@ def dsar_client(sqlite_session):
     app.include_router(dsar_router)
     app.dependency_overrides[get_db_session] = lambda: sqlite_session
     app.dependency_overrides[get_dsar_repo] = lambda: DSARRepository(sqlite_session)
-    with TestClient(app) as client:
+    _stub_auth(app)
+    with _AsSubject(app) as client:
         yield client
 
 
@@ -241,7 +290,8 @@ def test_list_children_returns_an_empty_list_for_an_unknown_parent(child_client)
 
 
 def test_list_children_rejects_a_non_uuid_parent(child_client):
-    assert child_client.get("/child-accounts/not-a-uuid").status_code == 422
+    # 400, not 422: `require_self` rejects the path id before FastAPI's own validation.
+    assert child_client.get("/child-accounts/not-a-uuid").status_code == 400
 
 
 # ---------------------------------------------------------------------------
@@ -414,9 +464,10 @@ def test_preference_center_is_empty_for_a_new_user(privacy_client):
     assert response.json()["consent_records"] == []
 
 
-def test_privacy_endpoints_require_a_user_id(privacy_client):
-    assert privacy_client.get("/privacy/consent").status_code == 422
-    assert privacy_client.get("/privacy/preferences").status_code == 422
+def test_privacy_reads_default_to_the_callers_own_records(privacy_client):
+    """`user_id` is optional now: it defaults to the token's subject (see test_privacy_routers_auth)."""
+    assert privacy_client.get("/privacy/consent").json() == []
+    assert privacy_client.get("/privacy/preferences").json()["consent_records"] == []
 
 
 def test_consent_repo_dependency_is_overridden_not_the_real_provider(privacy_client):

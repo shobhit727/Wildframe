@@ -6,8 +6,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.routes.privacy import _assert_consent_access, get_current_user_id
 from app.core.database import get_db
 from app.models.age_verification import AgeVerification
 from app.schemas.age import AgeVerifyRequest, AgeVerifyResponse
@@ -25,8 +27,21 @@ CONSENT_AGES = {"EU": 16, "US": 13, "IN": 18, "GLOBAL": 16, "US-CA": 16}
 @router.post("/verify", response_model=AgeVerifyResponse, status_code=status.HTTP_201_CREATED)
 async def verify_age(
     request: AgeVerifyRequest,
+    caller_id: Annotated[UUID, Depends(get_current_user_id)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AgeVerifyResponse:
+    """Record the authenticated caller's age. The subject is the token, never the body."""
+    if request.user_id is not None and request.user_id != caller_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Not allowed to verify another user"
+        )
+    # One record per user (unique index). A second self-declaration must not be able to
+    # overwrite a minor flag, and must not surface as a 500 from the index either.
+    existing = await db.execute(select(AgeVerification).where(AgeVerification.user_id == caller_id))
+    if existing.scalar_one_or_none() is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Age already verified for this user"
+        )
     # Validate jurisdiction and get policy
     try:
         jurisdiction = Jurisdiction(request.jurisdiction)
@@ -39,7 +54,7 @@ async def verify_age(
     now = datetime.now(UTC)
     # Persist
     record = AgeVerification(
-        user_id=request.user_id,
+        user_id=caller_id,
         verification_method=request.verification_method,
         declared_age=request.declared_age,
         verified_age=request.declared_age if verified else None,
@@ -62,11 +77,11 @@ async def verify_age(
         "verified_at": now.isoformat(),
     }
     logger.info(
-        f"Age verified: user={request.user_id} age={request.declared_age} "
+        f"Age verified: user={caller_id} age={request.declared_age} "
         f"minor={is_minor} j={request.jurisdiction}"
     )
     return AgeVerifyResponse(
-        user_id=request.user_id,
+        user_id=caller_id,
         verified_age=record.verified_age,
         is_minor=is_minor,
         jurisdiction=request.jurisdiction,
@@ -80,10 +95,13 @@ async def verify_age(
 @router.get("/check/{user_id}", response_model=AgeVerifyResponse)
 async def check_age(
     user_id: UUID,
+    caller_id: Annotated[UUID, Depends(get_current_user_id)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AgeVerifyResponse:
-    from sqlalchemy import select
-
+    """The caller's own age record, or any user's for an admin."""
+    await _assert_consent_access(
+        user_id, caller_id, db, detail="Not allowed to read another user's age verification"
+    )
     stmt = select(AgeVerification).where(AgeVerification.user_id == user_id)
     result = await db.execute(stmt)
     record = result.scalar_one_or_none()
