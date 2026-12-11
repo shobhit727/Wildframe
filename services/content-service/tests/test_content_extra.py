@@ -738,12 +738,12 @@ class TestContentLifecycleAgainstPostgres:
         service = ContentService(db_session)
         created = await service.create_content(_content_request(slug=f"gone-{uuid4().hex[:8]}"))
         await service.publish_content(created.id, ContentPublishRequest(status="published"))
-        assert (await get_content_route(created.id, service)).id == created.id
+        assert (await get_content_route(created.id, service, (None, False))).id == created.id
 
         assert await service.delete_content(created.id) is True
 
         with pytest.raises(HTTPException) as exc:
-            await get_content_route(created.id, service)
+            await get_content_route(created.id, service, (None, False))
         assert exc.value.status_code == 404
 
     async def test_tvod_price_survives_the_round_trip(self, db_session):
