@@ -17,7 +17,7 @@ from fastapi import HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from wildframe_auth import JWKSUnavailableError, JWTError, verify_token_with_jwks
 from starlette.middleware.base import BaseHTTPMiddleware
-from wildframe_observability.tracing import TracingTransport
+from wildframe_observability.httpx_tracing import TracingTransport
 
 logger = logging.getLogger(__name__)
 

@@ -26,8 +26,8 @@ from wildframe_events.event import DomainEvent
 from wildframe_events.publisher import KafkaEventPublisher
 from wildframe_events.subscriber import KafkaEventSubscriber
 from wildframe_events.topics import Topic
+from wildframe_observability.httpx_tracing import TracingTransport
 from wildframe_observability.logging import correlation_id_var, request_id_var
-from wildframe_observability.tracing import TracingTransport
 
 
 class _Producer:
