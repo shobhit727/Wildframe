@@ -156,6 +156,16 @@ class ConsentRecord(Base, BaseModel):
     consent_metadata: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (
+        # One record per (user, type, jurisdiction): every read path uses
+        # scalar_one_or_none(), so a duplicate row poisons GET/PATCH/withdraw
+        # with MultipleResultsFound. The constraint, not the route's
+        # check-then-insert, is what keeps concurrent creates from racing.
+        UniqueConstraint(
+            "user_id",
+            "consent_type",
+            "jurisdiction",
+            name="uq_consent_record_user_type_jurisdiction",
+        ),
         Index("idx_consent_record_user_type", "user_id", "consent_type"),
         Index("idx_consent_record_jurisdiction", "jurisdiction", "granted"),
         Index("idx_consent_record_withdrawn", "withdrawn_at"),

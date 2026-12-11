@@ -10,6 +10,8 @@ from uuid import UUID
 
 from app.models import ConsentRecord, PrivacyNotice
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -169,6 +171,43 @@ class ConsentRecordRepository:
         await self.db.flush()
         logger.info(f"Consent record created: {consent.consent_type} for user {consent.user_id}")
         return consent
+
+    async def create_if_absent(self, consent: ConsentRecord) -> ConsentRecord | None:
+        """Insert a consent record unless one exists for (user, type, jurisdiction).
+
+        The unique constraint ``uq_consent_record_user_type_jurisdiction`` arbitrates
+        concurrent creates (``ON CONFLICT DO NOTHING``), so exactly one caller gets
+        the row and every other gets ``None``, with no check-then-insert window.
+
+        Args:
+            consent: Unsaved ConsentRecord carrying the values to insert
+
+        Returns:
+            The persisted ConsentRecord, or None if a record already existed
+        """
+        insert = pg_insert if self.db.get_bind().dialect.name == "postgresql" else sqlite_insert
+        stmt = (
+            insert(ConsentRecord)
+            .values(
+                user_id=consent.user_id,
+                consent_type=consent.consent_type,
+                jurisdiction=consent.jurisdiction,
+                granted=consent.granted,
+                granted_at=consent.granted_at,
+                version=consent.version,
+                ip_address=consent.ip_address,
+                user_agent=consent.user_agent,
+                consent_metadata=consent.consent_metadata,
+            )
+            .on_conflict_do_nothing(index_elements=["user_id", "consent_type", "jurisdiction"])
+            .returning(ConsentRecord)
+        )
+        created = (await self.db.execute(stmt)).scalar_one_or_none()
+        if created is not None:
+            logger.info(
+                f"Consent record created: {created.consent_type} for user {created.user_id}"
+            )
+        return created
 
     async def get_by_user_type_jurisdiction(
         self, user_id: UUID, consent_type: str, jurisdiction: str

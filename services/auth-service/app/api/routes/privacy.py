@@ -308,17 +308,6 @@ async def create_consent(
     """Record user consent (own record, or any user's when called by an admin)."""
     await _assert_consent_access(request.user_id, caller_id, db)
     jurisdiction = _validate_jurisdiction(request.jurisdiction)
-    existing = await repo.get_by_user_type_jurisdiction(
-        request.user_id, request.consent_type, jurisdiction
-    )
-    if existing:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Consent record already exists for user {request.user_id}, "
-                f"type {request.consent_type}, jurisdiction {jurisdiction}"
-            ),
-        )
     consent = ConsentRecord(
         user_id=request.user_id,
         consent_type=request.consent_type,
@@ -330,7 +319,18 @@ async def create_consent(
         user_agent=request.user_agent,
         consent_metadata=request.consent_metadata,
     )
-    created = await repo.create(consent)
+    # The unique constraint arbitrates concurrent creates: ON CONFLICT DO NOTHING
+    # returns no row for every caller but the first, so duplicates cannot exist.
+    created = await repo.create_if_absent(consent)
+    if created is None:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Consent record already exists for user {request.user_id}, "
+                f"type {request.consent_type}, jurisdiction {jurisdiction}"
+            ),
+        )
     await db.commit()
     await db.refresh(created)
     return ConsentRecordResponse.model_validate(created)
