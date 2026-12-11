@@ -27,6 +27,35 @@ infra:
   kafkaPort: 9092
   jaegerAgentHost: jaeger-agent
   jaegerAgentPort: 6831
+# Distributed tracing. Services export spans over OTLP/gRPC when enabled; the
+# JAEGER_ENABLED switch the SDK reads is set from `tracing.enabled`.
+# Off here (local/dev); values-staging.yaml and values-production.yaml turn it on.
+tracing:
+  enabled: false
+  # OTLP gRPC endpoint every service exports to (the in-chart backend's Service
+  # by default; point at an external collector when backend.enabled is false).
+  otlpEndpoint: "http://jaeger-collector:4317"
+  # Head sampling. parentbased_traceidratio keeps whole traces together; 1.0 samples all.
+  sampler: parentbased_traceidratio
+  samplerArg: "1.0"
+  # In-chart trace backend: Jaeger all-in-one (OTLP ingest, UI on 16686).
+  backend:
+    enabled: false
+    image: jaegertracing/all-in-one:1.62.0
+    # memory (lost on restart) or badger (kept on a PVC when persistence.enabled)
+    storage: memory
+    persistence:
+      enabled: false
+      size: 10Gi
+      storageClassName: ""
+    maxTraces: 50000
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
 strategy:
   maxSurge: 1
   maxUnavailable: 0
