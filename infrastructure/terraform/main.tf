@@ -437,9 +437,13 @@ resource "aws_rds_cluster" "postgres" {
   manage_master_user_password = true
   backup_retention_period     = var.db_backup_retention
   preferred_backup_window     = "03:00-04:00"
+  # Aurora continuous backup gives point-in-time restore to within ~5 min
+  # (RPO 15 min in-region, see docs/runbooks/disaster-recovery.md). Keep the
+  # automated backups if the cluster is ever deleted so PITR survives it.
+  delete_automated_backups = false
 
   # Deletion protection + final snapshot in production (#362/#364/#400).
-  deletion_protection       = var.environment == "production"
+  deletion_protection       = var.environment != "development"
   skip_final_snapshot       = var.environment != "production"
   final_snapshot_identifier = var.environment == "production" ? "wildframe-${var.environment}-final" : null
   copy_tags_to_snapshot     = true
