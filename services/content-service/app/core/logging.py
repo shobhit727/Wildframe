@@ -7,7 +7,7 @@ import logging
 import logging.config
 from contextvars import ContextVar
 
-from pythonjsonlogger import jsonlogger
+from app.core.settings import settings
 
 # Context variables for tracking request flow
 correlation_id: ContextVar[str | None] = ContextVar("correlation_id", default=None)
@@ -35,7 +35,6 @@ def setup_logging():
             "class": "logging.StreamHandler",
             "level": "DEBUG",
             "formatter": "json",
-            "filters": ["context_filter"],
         },
     }
     if not in_test:
@@ -44,7 +43,6 @@ def setup_logging():
             "level": "INFO",
             "formatter": "json",
             "filename": "content_service.log",
-            "filters": ["context_filter"],
         }
 
     logging.config.dictConfig(
@@ -52,13 +50,13 @@ def setup_logging():
             "version": 1,
             "disable_existing_loggers": False,
             "formatters": {
+                # The shared SDK formatter: same schema as every other service (#1300).
                 "json": {
-                    "()": jsonlogger.JsonFormatter,
-                    "format": "%(asctime)s %(name)s %(levelname)s %(message)s %(correlation_id)s %(request_id)s",
+                    "()": "wildframe_observability.logging.JSONFormatter",
+                    "service_name": settings.SERVICE_NAME,
                 },
                 "standard": {"format": "%(asctime)s [%(levelname)s] %(name)s: %(message)s"},
             },
-            "filters": {"context_filter": {"()": ContextFilter}},
             "handlers": handlers,
             "loggers": {
                 "": {"handlers": list(handlers.keys()), "level": "DEBUG", "propagate": True},

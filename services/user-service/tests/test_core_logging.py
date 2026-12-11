@@ -14,6 +14,7 @@ import logging.config
 import uuid
 
 import pytest
+import wildframe_observability.logging as sdk_logging
 from pythonjsonlogger import jsonlogger
 
 from app.core.logging import (
@@ -142,8 +143,8 @@ def test_setup_logging_wires_the_json_console_handler():
     assert len(handlers) == 1
     assert isinstance(handlers[0], logging.StreamHandler)
     assert handlers[0].level == logging.INFO
-    assert isinstance(handlers[0].formatter, jsonlogger.JsonFormatter)
-    assert any(isinstance(f, ContextFilter) for f in handlers[0].filters)
+    # The shared SDK formatter (#1300): one schema across every service.
+    assert isinstance(handlers[0].formatter, sdk_logging.JSONFormatter)
 
 
 def test_setup_logging_honours_the_requested_level():
@@ -181,15 +182,18 @@ def test_context_filter_runs_before_the_json_formatter_formats_the_line():
     handler = logging.getLogger().handlers[0]
     handler.setStream(stream)
 
-    set_correlation_id("corr-json")
-    set_request_id("req-json")
+    # IDs come from the SDK contextvars (set per request by CorrelationMiddleware).
+    sdk_logging.set_correlation_id("corr-json")
+    sdk_logging.set_request_id("req-json")
     logging.getLogger("app.core.logging.test").info("structured message")
 
     payload = json.loads(stream.getvalue().strip())
     assert payload["message"] == "structured message"
     assert payload["correlation_id"] == "corr-json"
     assert payload["request_id"] == "req-json"
-    assert payload["name"].startswith("app.core.logging.test")
+    assert payload["logger"].startswith("app.core.logging.test")
+    # Trace correlation keys are always present in the schema (#1299).
+    assert {"trace_id", "span_id", "service_name", "service"} <= payload.keys()
 
 
 def test_json_lines_carry_a_real_level_and_timestamp():
@@ -202,12 +206,9 @@ def test_json_lines_carry_a_real_level_and_timestamp():
     service shipped ``"level": null, "timestamp": null``. Log-level alerting
     cannot fire on those lines and downstream consumers cannot time-order them.
 
-    The keys are asserted as ``levelname``/``asctime`` because that is the
-    established convention for this exact formatter shape in
-    ``content-service/app/core/logging.py:57`` and
-    ``streaming-service/app/core/logging.py:31``, and no service in the tree
-    remaps them via ``rename_fields``. Emitting ``level``/``timestamp`` here
-    would make user-service the only service with a different log schema.
+    The keys are the shared SDK schema (``level``/``timestamp``/``logger``), the
+    same as every other service (#1300); the raw ``levelname``/``asctime`` names
+    must not come back.
 
     Regression test for #850.
     """
@@ -217,19 +218,32 @@ def test_json_lines_carry_a_real_level_and_timestamp():
     setup_logging("INFO")
     stream = io.StringIO()
     logging.getLogger().handlers[0].setStream(stream)
-    set_correlation_id("c")
-    set_request_id("r")
+    sdk_logging.set_correlation_id("c")
+    sdk_logging.set_request_id("r")
 
     logging.getLogger("app.core.logging.test").warning("level check")
 
     payload = json.loads(stream.getvalue().strip())
-    assert payload["levelname"] == "WARNING"
-    # asctime is emitted as "YYYY-MM-DD HH:MM:SS,mmm"; assert it parses rather
-    # than pinning an exact string.
-    assert datetime.strptime(payload["asctime"], "%Y-%m-%d %H:%M:%S,%f")
+    assert payload["level"] == "WARNING"
+    assert datetime.fromisoformat(payload["timestamp"]).tzinfo is not None
     assert payload["correlation_id"] == "c"
     assert payload["request_id"] == "r"
-    # The defect was these resolving to None; assert they are absent entirely
-    # rather than silently null, so a re-introduction is caught.
-    assert "timestamp" not in payload
-    assert "level" not in payload
+    # The pre-#1300 names must not be emitted alongside the unified ones.
+    assert "levelname" not in payload
+    assert "asctime" not in payload
+
+
+def test_user_service_lines_match_the_shared_sdk_schema():
+    """Same keys as the SDK formatter, so `| json | level=` works everywhere (#1300)."""
+    import io
+
+    setup_logging("INFO")
+    stream = io.StringIO()
+    logging.getLogger().handlers[0].setStream(stream)
+    logging.getLogger("app.x").info("m")
+    payload = json.loads(stream.getvalue().strip())
+    assert {
+        "timestamp", "level", "logger", "message", "request_id", "correlation_id",
+        "trace_id", "span_id", "service_name", "service",
+    } <= payload.keys()
+    assert payload["service"] == "user-service"

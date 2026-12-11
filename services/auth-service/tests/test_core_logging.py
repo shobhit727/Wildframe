@@ -438,14 +438,14 @@ class TestSetupLogging:
         assert record["correlation_id"] == "file-correlation"
         assert record["authorization"] == "[REDACTED]"
 
-    def test_uses_detailed_formatter_in_development(self, isolated_logging):
+    def test_uses_json_formatter_in_development_too(self, isolated_logging):
+        """Plain-text dev logs carried no request/trace IDs (#1300)."""
         setup_logging()
 
         console = next(
             h for h in logging.getLogger().handlers if not isinstance(h, logging.FileHandler)
         )
-        assert console.formatter is not None
-        assert not isinstance(console.formatter, CorrelationIdJsonFormatter)
+        assert isinstance(console.formatter, CorrelationIdJsonFormatter)
 
     def test_uses_json_formatter_outside_development(self, isolated_logging, monkeypatch):
         monkeypatch.setattr(settings, "ENVIRONMENT", "production")
@@ -578,3 +578,17 @@ def test_redaction_constants_match_documented_policy():
 def test_logs_directory_is_configured_relative_to_cwd():
     """The handler filename in the config is the documented 'logs/...path'."""
     assert Path("logs").name == "logs"
+
+
+def test_auth_lines_carry_trace_ids_and_unified_keys():
+    """auth-service lines join Loki -> trace like every other service (#1299/#1300)."""
+    from opentelemetry.sdk.trace import TracerProvider
+
+    rec = logging.LogRecord("app.x", logging.INFO, "f", 1, "m", None, None)
+    tracer = TracerProvider().get_tracer("t")
+    with tracer.start_as_current_span("op") as span:
+        payload = json.loads(CorrelationIdJsonFormatter("%(message)s").format(rec))
+    assert payload["trace_id"] == format(span.get_span_context().trace_id, "032x")
+    assert payload["span_id"] == format(span.get_span_context().span_id, "016x")
+    assert payload["logger"] == "app.x"
+    assert payload["service_name"] == "auth-service" and payload["service"] == "auth-service"

@@ -147,8 +147,11 @@ class TestSetupLogging:
     def test_console_handler_writes_json_with_correlation_ids(self, monkeypatch):
         monkeypatch.setenv("PYTEST_CURRENT_TEST", "test::case (call)")
         setup_logging()
-        set_correlation_id("cid-json")
-        set_request_id("rid-json")
+        # The shared SDK formatter reads the SDK contextvars (#1300).
+        import wildframe_observability.logging as sdk_logging
+
+        sdk_logging.set_correlation_id("cid-json")
+        sdk_logging.set_request_id("rid-json")
 
         # Attach our own stream to the console handler dictConfig installed so
         # the assertion reads the record the *configured* pipeline produced.
@@ -161,11 +164,11 @@ class TestSetupLogging:
 
         payload = json.loads(stream.getvalue().strip())
         assert payload["message"] == "probe-message"
-        assert payload["levelname"] == "INFO"
-        assert payload["name"] == "app.probe"
+        assert payload["level"] == "INFO"
+        assert payload["logger"] == "app.probe"
         assert payload["correlation_id"] == "cid-json"
         assert payload["request_id"] == "rid-json"
-        assert "asctime" in payload
+        assert "timestamp" in payload and "trace_id" in payload
 
     def test_root_logger_and_noisy_loggers_are_tuned(self, monkeypatch):
         monkeypatch.setenv("PYTEST_CURRENT_TEST", "test::case (call)")
