@@ -182,3 +182,37 @@ variable "tags" {
     CostCenter = "Engineering"
   }
 }
+
+# ---------------------------------------------------------------------------
+# Disaster recovery (RPO 15 min, RTO 4 h, cross-region). See dr.tf and
+# docs/runbooks/disaster-recovery.md.
+# ---------------------------------------------------------------------------
+
+variable "dr_enabled" {
+  description = "Create cross-region backup copies and the S3 replica in dr_region. Keep true for production; staging/development may set false to save cost."
+  type        = bool
+  default     = true
+}
+
+variable "dr_region" {
+  description = "AWS region that receives cross-region backup copies and S3 replicas. Must differ from aws_region."
+  type        = string
+  default     = "us-west-2"
+}
+
+variable "dr_backup_schedule" {
+  description = "AWS Backup cron expression for the Aurora snapshot that is copied to dr_region (AWS Backup minimum is hourly)."
+  type        = string
+  default     = "cron(0 * * * ? *)"
+}
+
+variable "dr_backup_retention_days" {
+  description = "Days a cross-region Aurora recovery point is kept in the DR vault"
+  type        = number
+  default     = 35
+
+  validation {
+    condition     = var.dr_backup_retention_days >= 7
+    error_message = "DR backup retention must be at least 7 days."
+  }
+}
