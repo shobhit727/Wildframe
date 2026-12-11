@@ -378,6 +378,17 @@ class AuthService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Refresh token not found",
             )
+        # A password change bumps auth_version. A refresh token minted before it
+        # (including one inserted by a refresh that raced the change, after the
+        # change's revoke-all had already read the table) carries an older "av"
+        # and must not mint new tokens. The consumed row stays consumed.
+        if self.token_manager.refresh_token_auth_version(refresh_token) != user.auth_version:
+            await self.token_repo.commit()
+            logger.warning(f"Token refresh failed: auth version changed: {user_id}")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Refresh token not found",
+            )
         expires_at = stored_token.expires_at
         if expires_at.tzinfo is None:
             expires_at = expires_at.replace(tzinfo=UTC)

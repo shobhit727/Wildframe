@@ -219,7 +219,9 @@ async def register(
         access_token = TokenManager.create_access_token(
             user_id, email, orm_user.auth_version if orm_user else 0
         )
-        refresh_token = TokenManager.create_refresh_token(user_id)
+        refresh_token = TokenManager.create_refresh_token(
+            user_id, orm_user.auth_version if orm_user else 0
+        )
         refresh_hash = TokenManager.hash_refresh_token(refresh_token)
         expires_at = datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_EXPIRATION_DAYS)
         token_repo = RefreshTokenRepository(db)
