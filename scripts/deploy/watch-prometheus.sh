@@ -15,6 +15,8 @@
 #   MIN_RPS               default 0.2    (below this the sample is "no signal", not a breach)
 #   BREACH_SAMPLES        consecutive bad samples that trip the rollback, default 3
 #
+# Before the window starts, PROM_SELECTOR must match at least one series
+# (count(http_requests_total{...}) > 0), else the script exits 1.
 # A sample is bad when traffic >= MIN_RPS and (error ratio > MAX_ERROR_RATE or
 # p95 > MAX_P95_SECONDS), OR when Prometheus cannot be queried. An unobservable
 # production release is treated as a failed one: the job rolls back rather than
@@ -67,6 +69,20 @@ PY
 
 gt() { python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) > float(sys.argv[2]) else 1)' "$1" "$2"; }
 ge() { python3 -c 'import sys; sys.exit(0 if float(sys.argv[1]) >= float(sys.argv[2]) else 1)' "$1" "$2"; }
+
+# Preflight: the selector must match real series, otherwise every sample below
+# would read "no signal" and the watch would pass vacuously. Fail closed (the
+# deploy job rolls back), same as Prometheus being unreachable.
+series="$(query "count(http_requests_total{${SEL}})")"
+if [ "$series" = ERROR ]; then
+  echo "[watch] PREFLIGHT FAILED: prometheus query failed. Cannot observe this release. Roll back."
+  exit 1
+fi
+if [ "$series" = ERROR ] || [ "$series" = NODATA ] || ! gt "$series" 0; then
+  echo "[watch] PREFLIGHT FAILED: PROM_SELECTOR='${SEL}' matches no http_requests_total series (got: $series). Cannot observe this release. Roll back."
+  exit 1
+fi
+echo "[watch] preflight ok: $series series match"
 
 end=$(( $(date +%s) + MINUTES * 60 ))
 streak=0

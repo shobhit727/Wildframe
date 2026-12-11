@@ -286,13 +286,15 @@ def test_smoke_fails_when_anonymous_requests_are_not_rejected():
     assert r.returncode == 1
 
 
-def _prom(rps: str, err: str, p95: str):
+def _prom(rps: str, err: str, p95: str, series: str = "3"):
     def vec(v):
         return json.dumps({"status": "success", "data": {"result": [{"value": [0, v]}] if v else []}})
 
     class H(BaseHTTPRequestHandler):
         def _answer(self, query: str):
-            if "histogram_quantile" in query:
+            if query.startswith("count("):
+                body = vec(series)
+            elif "histogram_quantile" in query:
                 body = vec(p95)
             elif "5.." in query:
                 body = vec(err)
@@ -374,3 +376,23 @@ def test_watch_ignores_a_breach_when_there_is_no_traffic():
 def test_watch_fails_closed_when_prometheus_is_unreachable():
     r = _watch("http://127.0.0.1:9")
     assert r.returncode == 1 and "prometheus query failed" in r.stdout
+
+
+def test_watch_fails_closed_when_the_selector_matches_no_series():
+    # Healthy-looking numbers, but the count query returns an empty vector:
+    # the selector matches nothing, so the watch could never see a breach.
+    srv = _Server(_prom("5", "0.001", "0.2", series=""))
+    try:
+        r = _watch(srv.url, WATCH_MINUTES="0", PROM_SELECTOR='namespace="typo"')
+    finally:
+        srv.close()
+    assert r.returncode == 1 and "PREFLIGHT FAILED" in r.stdout
+
+
+def test_watch_with_matching_series_and_low_traffic_still_passes():
+    srv = _Server(_prom("0.01", "0.9", "9.0"))
+    try:
+        r = _watch(srv.url, WATCH_MINUTES="0")
+    finally:
+        srv.close()
+    assert r.returncode == 0 and "preflight ok" in r.stdout
