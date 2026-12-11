@@ -22,8 +22,11 @@ def _line(fmt: JSONFormatter) -> dict:
 def test_log_inside_a_span_carries_its_trace_and_span_ids():
     tracer = TracerProvider().get_tracer("t")
     set_request_id("req-corr-0001")
-    with tracer.start_as_current_span("op") as span:
-        out = _line(JSONFormatter(service_name="Api Gateway"))
+    try:
+        with tracer.start_as_current_span("op") as span:
+            out = _line(JSONFormatter(service_name="Api Gateway"))
+    finally:
+        set_request_id("")  # do not leak into other tests
     ctx = span.get_span_context()
     assert out["trace_id"] == format(ctx.trace_id, "032x")
     assert out["span_id"] == format(ctx.span_id, "016x")
