@@ -1,5 +1,7 @@
 """Tests for wildframe_observability: health responses, JSON logging, middleware, metrics."""
 
+import uuid
+import pytest
 import logging
 import json
 
@@ -311,3 +313,29 @@ class TestJSONFormatterRedaction:
         log_data = jsonlib.loads(log_output)
         assert log_data.get("user", {}).get("password") == "***REDACTED***"
         assert log_data.get("user", {}).get("name") == "john"
+
+
+class TestInboundIdValidation:
+    def _client(self, **kw):
+        app = FastAPI()
+        app.add_middleware(CorrelationMiddleware, **kw)
+
+        @app.get("/ping")
+        async def ping():
+            return {"ok": True}
+
+        return TestClient(app, base_url="http://localhost")
+
+    @pytest.mark.parametrize("bad", ["has space", "a" * 65, "semi;colon", "x\ty", '"quoted"'])
+    def test_malformed_ids_are_regenerated(self, bad):
+        resp = self._client().get("/ping", headers={"x-request-id": bad, "x-correlation-id": bad})
+        for h in ("x-request-id", "x-correlation-id"):
+            assert resp.headers[h] != bad
+            uuid.UUID(resp.headers[h])
+
+    def test_edge_mode_ignores_inbound_request_id_only(self):
+        resp = self._client(trust_inbound_request_id=False).get(
+            "/ping", headers={"x-request-id": "good-id-123", "x-correlation-id": "good-corr-1"}
+        )
+        assert resp.headers["x-request-id"] != "good-id-123"
+        assert resp.headers["x-correlation-id"] == "good-corr-1"

@@ -232,6 +232,8 @@ def create_app() -> FastAPI:
         service_name=settings.SERVICE_NAME,
         log_level=settings.LOG_LEVEL,
         register_metrics=False,
+        # Public edge: the request ID users quote must be server-generated.
+        trust_inbound_request_id=False,
     )
 
     # Middleware to track in-flight requests for graceful shutdown (#426)

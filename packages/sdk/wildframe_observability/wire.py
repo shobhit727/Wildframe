@@ -92,6 +92,7 @@ def wire_observability(
     log_level: str = "INFO",
     *,
     register_metrics: bool = True,
+    trust_inbound_request_id: bool = True,
 ) -> None:
     """Add all observability middleware and endpoints to a FastAPI app.
 
@@ -103,6 +104,8 @@ def wire_observability(
         service_name: Used as a label on all Prometheus metrics and log entries.
         log_level: Log level string (DEBUG, INFO, WARNING, ERROR, CRITICAL).
         register_metrics: Disable when the service owns an authenticated scrape route.
+        trust_inbound_request_id: Set False at the public edge (api-gateway) so
+            the request ID is always generated server-side.
     """
     # Set up structured JSON logging.
     obs_setup_logging(service_name=service_name, log_level=log_level)
@@ -115,7 +118,9 @@ def wire_observability(
     # before request logging and metrics see the request.
     app.add_middleware(MetricsMiddleware, service_name=service_name)
     app.add_middleware(RequestLoggingMiddleware, service_name=service_name)
-    app.add_middleware(CorrelationMiddleware)
+    app.add_middleware(
+        CorrelationMiddleware, trust_inbound_request_id=trust_inbound_request_id
+    )
 
     # Add Prometheus scrape endpoint.
     if not register_metrics:
