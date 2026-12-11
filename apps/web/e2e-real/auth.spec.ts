@@ -1,5 +1,5 @@
 /** Journeys 1, 2, 3, 9: signup, logout, hard reload, wrong password. Real web, real gateway, real services. */
-import { test, expect, expectRendered, uiLogin, refreshCookie, signOut } from './support/fixtures';
+import { test, expect, expectRendered, uiLogin, refreshCookie, signOut, KNOWN_BILLING_500 } from './support/fixtures';
 import { api, newUser, registerViaApi } from './support/api';
 
 async function openProfileMenu(page: import('@playwright/test').Page) {
@@ -60,7 +60,8 @@ test('2. sign out clears the session and a protected route redirects to /login',
   await expectRendered(page, 'Sign In');
 });
 
-test('3. a hard reload while signed in keeps the session (no bounce to /login)', async ({ page }) => {
+test('3. a hard reload while signed in keeps the session (no bounce to /login)', async ({ page, expected }) => {
+  expected.allow(KNOWN_BILLING_500); // /account is visited; see 7x in account-admin.spec.ts
   const u = newUser('reload');
   await registerViaApi(await api(), u);
 
