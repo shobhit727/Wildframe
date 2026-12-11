@@ -69,7 +69,7 @@ The root module is regional. Use a **separate state key** so the DR stack never 
 
 ```bash
 cd infrastructure/terraform
-terraform init -backend-config=env/production-dr.hcl   # key: production-dr/terraform.tfstate
+terraform init -backend-config=backends/production-dr.hcl   # key: production-dr/terraform.tfstate
 terraform apply -var environment=production -var aws_region=us-west-2 \
   -var 'availability_zones=["us-west-2a","us-west-2b","us-west-2c"]' \
   -var dr_enabled=false -var eks_public_access_cidrs='["<corp-egress-cidr>"]' \
