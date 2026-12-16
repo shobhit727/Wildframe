@@ -1362,3 +1362,86 @@ def test_create_signed_url_409_when_session_is_not_active(client, fake_service):
     assert r.status_code == 409
     assert r.json()["detail"] == "Session is not active"
     fake_service.generate_signed_url.assert_not_called()
+
+
+# ===== transcoding-job reads are operational data: admin only (issue #1305) =====
+
+JOB_READ_PATHS = [
+    pytest.param("/api/v1/transcoding-jobs/pending", "get_pending_jobs", [], id="pending"),
+    pytest.param(
+        f"/api/v1/transcoding-jobs/{uuid4()}", "get_transcoding_job", None, id="by-id"
+    ),
+]
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("path,service_method,empty", JOB_READ_PATHS)
+def test_transcoding_job_reads_refuse_anonymous_callers(
+    client, fake_service, path, service_method, empty
+):
+    """No Authorization header: 401, and the service is never queried.
+
+    Before the fix both handlers had no auth dependency, so the anonymous call
+    answered 200 and enumerated the transcoding queue.
+    """
+    getattr(fake_service, service_method).return_value = empty
+
+    r = client.get(path)
+
+    assert r.status_code == 401
+    getattr(fake_service, service_method).assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("path,service_method,empty", JOB_READ_PATHS)
+def test_transcoding_job_reads_refuse_a_garbage_bearer_token(
+    client, fake_service, path, service_method, empty
+):
+    getattr(fake_service, service_method).return_value = empty
+
+    r = client.get(path, headers=auth("not-a-jwt"))
+
+    assert r.status_code == 401
+    getattr(fake_service, service_method).assert_not_called()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("path,service_method,empty", JOB_READ_PATHS)
+def test_transcoding_job_reads_refuse_a_non_admin_user(
+    client, fake_service, path, service_method, empty
+):
+    getattr(fake_service, service_method).return_value = empty
+
+    r = client.get(path, headers=auth(mint(role="user")))
+
+    assert r.status_code == 403
+    assert r.json()["detail"] == "Administrator privileges required"
+    getattr(fake_service, service_method).assert_not_called()
+
+
+@pytest.mark.unit
+def test_pending_jobs_served_to_an_admin(client, fake_service):
+    fake_service.get_pending_jobs.return_value = []
+
+    r = client.get(
+        "/api/v1/transcoding-jobs/pending",
+        headers=auth(mint(role="admin", arv=settings.ADMIN_ROLE_VERSION)),
+    )
+
+    assert r.status_code == 200
+    assert r.json() == []
+    fake_service.get_pending_jobs.assert_awaited_once_with(10)
+
+
+@pytest.mark.unit
+def test_transcoding_job_by_id_served_to_an_admin(client, fake_service):
+    job = _admin_response("transcoding-jobs")
+    fake_service.get_transcoding_job.return_value = job
+
+    r = client.get(
+        f"/api/v1/transcoding-jobs/{job.id}",
+        headers=auth(mint(role="admin", arv=settings.ADMIN_ROLE_VERSION)),
+    )
+
+    assert r.status_code == 200
+    assert r.json()["id"] == str(job.id)

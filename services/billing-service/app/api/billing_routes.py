@@ -382,7 +382,12 @@ async def get_floor(
     region_code: str,
     service: Annotated[BillingService, Depends(get_billing_service)],
 ):
-    """Get the living-wage floor for a region."""
+    """Get the living-wage floor for a region.
+
+    Public by design (#1305): the floor is the platform's published creator-pay
+    commitment (docs/PRODUCT_VISION.md 2.1), not account data. Aggregate
+    configuration only; no user, creator or payment identifiers.
+    """
     floor = await service.get_floor(region_code)
     if not floor:
         raise HTTPException(
@@ -400,7 +405,10 @@ async def get_floor(
 async def list_floors(
     service: Annotated[BillingService, Depends(get_billing_service)],
 ):
-    """List all regional floor configurations."""
+    """List all regional floor configurations.
+
+    Public by design (#1305): see ``get_floor``.
+    """
     floors = await service.list_floors()
     return [
         {
@@ -422,7 +430,12 @@ async def list_floors(
 async def get_pool_status(
     service: Annotated[BillingService, Depends(get_billing_service)],
 ):
-    """Get the current Creator Pool balance and latest cycle info."""
+    """Get the current Creator Pool balance and latest cycle info.
+
+    Public by design (#1305): the pool split is meant to be "transparent and
+    auditable" (docs/PRODUCT_VISION.md 2.2). Returns cycle-level aggregates only,
+    never per-creator payouts (those are behind ``require_self``).
+    """
     pool = await service.get_pool_status()
     if not pool:
         return {"status": "no_cycles_yet"}
