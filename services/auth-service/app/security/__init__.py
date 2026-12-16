@@ -8,8 +8,8 @@ from uuid import UUID
 
 import bcrypt
 from app.core.settings import settings
-from jose import JWTError, jwt
-from jose.exceptions import ExpiredSignatureError
+import jwt
+from wildframe_auth import ExpiredSignatureError, JWTError
 
 from app.models import User
 
@@ -81,12 +81,17 @@ def _get_signing_key() -> str:
     return get_private_key_pem()
 
 
+#: Present on every token auth-service mints. The subject is checked separately
+#: because email-verification tokens carry ``user_id`` but no ``sub``.
+REQUIRED_TOKEN_CLAIMS = ("exp", "iat", "iss", "aud", "type")
+
+
 def _verify_via_jwks(token: str, token_type: str) -> dict:
     from app.security.jwks import get_jwk_for_kid
 
     try:
         header = jwt.get_unverified_header(token)
-    except JWTError as e:
+    except jwt.PyJWTError as e:
         raise JWTError(f"invalid header: {e}") from e
     alg = header.get("alg")
     kid = header.get("kid")
@@ -97,14 +102,31 @@ def _verify_via_jwks(token: str, token_type: str) -> dict:
     jwk = get_jwk_for_kid(kid)
     if jwk is None:
         raise JWTError(f"unknown kid {kid}")
-    payload = jwt.decode(
-        token,
-        jwk,
-        algorithms=[settings.JWT_ALGORITHM],
-        issuer=settings.JWT_ISSUER,
-        audience=settings.JWT_AUDIENCE,
-        options={"leeway": settings.JWT_LEEWAY_SECONDS},
-    )
+    try:
+        payload = jwt.decode(
+            token,
+            jwt.PyJWK(jwk).key,
+            algorithms=[settings.JWT_ALGORITHM],
+            issuer=settings.JWT_ISSUER,
+            audience=settings.JWT_AUDIENCE,
+            leeway=settings.JWT_LEEWAY_SECONDS,
+        )
+    except jwt.ExpiredSignatureError as e:
+        raise ExpiredSignatureError(str(e)) from e
+    except jwt.MissingRequiredClaimError as e:
+        raise JWTError(f"missing required claims: {e.claim}") from e
+    except jwt.PyJWTError as e:
+        raise JWTError(str(e)) from e
+    # Libraries validate exp/iat/aud/iss only when the claim is *present*, so a
+    # correctly signed token that omits them would be honoured (never expires, no
+    # audience restriction). Every token this service issues carries all of
+    # these, so absence is always tampering or a foreign signer. Checked here
+    # rather than via jose options so the rule survives a library swap.
+    missing = sorted(c for c in REQUIRED_TOKEN_CLAIMS if c not in payload)
+    if "sub" not in payload and "user_id" not in payload:
+        missing.append("sub")
+    if missing:
+        raise JWTError(f"missing required claims: {', '.join(missing)}")
     if payload.get("type") != token_type:
         raise JWTError(f"Invalid token type: expected {token_type}")
     return payload

@@ -23,8 +23,7 @@ from typing import Any
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from jose import jwt
-from jose.exceptions import ExpiredSignatureError, JWTError
+import jwt
 
 # ---------------------------------------------------------------------------
 # Make ``wildframe_auth.verifier`` importable (no .pth entry for it).
@@ -36,6 +35,8 @@ if str(_AUTH_ROOT) not in sys.path:
 
 from wildframe_auth.verifier import (  # noqa: E402
     ALLOWED_ALGORITHMS,
+    ExpiredSignatureError,
+    JWTError,
     REQUIRED_CLAIMS,
     clear_jwks_cache,
     fetch_jwks,
@@ -114,7 +115,7 @@ def make_token(
 def _unsigned_token(claims: dict[str, Any], alg: str = "none") -> str:
     """Hand-build a JWS compact token with an unsigned body (alg=none / HS*).
 
-    python-jose refuses to *produce* these, which is exactly why the verifier
+    PyJWT refuses to *produce* these, which is exactly why the verifier
     must reject them itself.
     """
 
@@ -254,14 +255,14 @@ class TestVerifyTokenRejections:
 
     def test_wrong_audience_rejected(self, kp):
         token = make_token(kp, audience="someone-else")
-        with pytest.raises(Exception, match="audience"):
+        with pytest.raises(Exception, match="[Aa]udience"):
             verify_token(token, kp["jwks"], AUDIENCE, ISSUER)
 
     def test_wrong_audience_is_not_accepted_when_token_aud_is_a_list(self, kp):
         token = make_token(kp, audience=["wildframe-api", "other"])
         # audience= must still match one of the listed audiences.
         assert verify_token(token, kp["jwks"], AUDIENCE, ISSUER)["sub"] == "user-123"
-        with pytest.raises(Exception, match="audience"):
+        with pytest.raises(Exception, match="[Aa]udience"):
             verify_token(token, kp["jwks"], "third-party", ISSUER)
 
     def test_token_signed_by_a_different_key_is_rejected(self):
@@ -304,7 +305,7 @@ class TestVerifyTokenRejections:
             verify_token(token, kp["jwks"], AUDIENCE, ISSUER)
 
     def test_alg_none_rejected(self):
-        # python-jose refuses to *mint* alg=none, so the token is hand-built
+        # PyJWT refuses to *mint* alg=none, so the token is hand-built
         # the way an attacker would: header says "none", body unsigned.
         token = _unsigned_token({"iss": ISSUER, "aud": AUDIENCE, "sub": "u", "type": "access"})
         with pytest.raises(Exception, match="unsupported alg none"):
@@ -351,7 +352,7 @@ class TestVerifyTokenRejections:
 
     def test_missing_issuer_rejected(self, kp):
         token = make_token(kp, drop=("iss",))
-        with pytest.raises(Exception, match="[Ii]ssuer"):
+        with pytest.raises(JWTError, match="missing required claims: iss"):
             verify_token(token, kp["jwks"], AUDIENCE, ISSUER)
 
     def test_missing_audience_and_supplied_audience_is_accepted(self, kp):
@@ -746,3 +747,126 @@ class TestClearJwksCache:
         import wildframe_auth.verifier as mod
 
         assert mod._jwks_cache == {}
+
+
+# ---------------------------------------------------------------------------
+# Algorithm-confusion matrix (issue #1303).
+#
+# These are the tests that must stay green through the python-jose -> PyJWT
+# migration. Tokens are signed by hand with ``hmac`` so they do not depend on
+# either JWT library being willing to produce an attacker's token.
+# ---------------------------------------------------------------------------
+
+
+def _public_key_bytes(kp: dict[str, Any], *, der: bool) -> bytes:
+    from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicNumbers
+
+    jwk = kp["jwk"]
+    numbers = RSAPublicNumbers(
+        int.from_bytes(base64.urlsafe_b64decode(jwk["e"] + "=="), "big"),
+        int.from_bytes(base64.urlsafe_b64decode(jwk["n"] + "=="), "big"),
+    )
+    key = numbers.public_key()
+    if der:
+        return key.public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+    return key.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+
+
+def _hmac_token(kp: dict[str, Any], secret: bytes, alg: str = "HS256") -> str:
+    import hashlib
+    import hmac
+
+    def seg(obj: dict[str, Any]) -> str:
+        return base64.urlsafe_b64encode(json.dumps(obj).encode()).rstrip(b"=").decode()
+
+    now = int(time.time())
+    signing_input = (
+        seg({"alg": alg, "typ": "JWT", "kid": kp["jwk"]["kid"]})
+        + "."
+        + seg(
+            {
+                "iss": ISSUER,
+                "aud": AUDIENCE,
+                "sub": "attacker",
+                "av": 1,
+                "type": "access",
+                "iat": now,
+                "exp": now + 300,
+            }
+        )
+    )
+    digest = {"HS256": hashlib.sha256, "HS384": hashlib.sha384, "HS512": hashlib.sha512}[alg]
+    sig = hmac.new(secret, signing_input.encode(), digest).digest()
+    return signing_input + "." + base64.urlsafe_b64encode(sig).rstrip(b"=").decode()
+
+
+class TestAlgorithmConfusion:
+    @pytest.mark.parametrize("der", [False, True], ids=["public-pem", "public-der"])
+    @pytest.mark.parametrize("alg", ["HS256", "HS384", "HS512"])
+    def test_hmac_token_keyed_with_the_public_key_is_rejected(self, kp, alg, der):
+        token = _hmac_token(kp, _public_key_bytes(kp, der=der), alg)
+        with pytest.raises(JWTError, match=f"unsupported alg {alg}"):
+            verify_token(token, kp["jwks"], AUDIENCE, ISSUER)
+
+    @pytest.mark.parametrize("alg", ["none", "None", "NONE", "nOnE", ""])
+    def test_every_spelling_of_alg_none_is_rejected(self, kp, alg):
+        token = _unsigned_token(
+            {"iss": ISSUER, "aud": AUDIENCE, "sub": "u", "type": "access"}, alg=alg
+        )
+        with pytest.raises(JWTError):
+            verify_token(token, kp["jwks"], AUDIENCE, ISSUER)
+
+    @pytest.mark.parametrize("alg", ["ES256", "PS256", "RS384", "RS512", "EdDSA"])
+    def test_other_asymmetric_algorithms_are_rejected(self, kp, alg):
+        token = _unsigned_token(
+            {"iss": ISSUER, "aud": AUDIENCE, "sub": "u", "type": "access"}, alg=alg
+        )
+        with pytest.raises(JWTError, match="unsupported alg"):
+            verify_token(token, kp["jwks"], AUDIENCE, ISSUER)
+
+    def test_a_jwks_entry_advertising_hs256_is_not_a_signing_key(self, kp):
+        hostile = dict(kp["jwk"], alg="HS256")
+        with pytest.raises(JWTError, match="jwk alg not allowed"):
+            verify_token(make_token(kp), {"keys": [hostile]}, AUDIENCE, ISSUER)
+
+    def test_a_truncated_signature_is_rejected(self, kp):
+        header, body, sig = make_token(kp).split(".")
+        with pytest.raises(JWTError):
+            verify_token(f"{header}.{body}.{sig[:-8]}", kp["jwks"], AUDIENCE, ISSUER)
+
+
+class TestFutureIssuedAt:
+    """Behaviour change of the PyJWT migration (#1303): python-jose accepted a
+    token whose ``iat`` was an hour in the future; PyJWT rejects it once it is
+    beyond ``leeway``."""
+
+    def test_iat_an_hour_ahead_is_rejected(self, kp):
+        token = make_token(kp, overrides={"iat": int(time.time()) + 3600})
+        with pytest.raises(JWTError, match="not yet valid"):
+            verify_token(token, kp["jwks"], AUDIENCE, ISSUER)
+
+    def test_iat_inside_leeway_is_accepted(self, kp):
+        token = make_token(kp, overrides={"iat": int(time.time()) + 30})
+        assert verify_token(token, kp["jwks"], AUDIENCE, ISSUER, leeway=60)["sub"] == "user-123"
+
+
+class TestJwtErrorHierarchy:
+    def test_expired_is_a_jwt_error(self):
+        assert issubclass(ExpiredSignatureError, JWTError)
+
+    def test_a_library_error_never_escapes_untranslated(self, kp):
+        import jwt as library
+
+        for token in (
+            "not-a-jwt",
+            make_token(kp, audience="someone-else"),
+            make_token(kp, overrides={"nbf": int(time.time()) + 3600}),
+            make_token(kp, lifetime=-10_000),
+        ):
+            with pytest.raises(JWTError) as exc:
+                verify_token(token, kp["jwks"], AUDIENCE, ISSUER, leeway=0)
+            assert not isinstance(exc.value, library.PyJWTError)

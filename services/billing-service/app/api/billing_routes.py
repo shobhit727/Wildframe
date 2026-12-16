@@ -16,7 +16,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
-from jose import JWTError
+from wildframe_auth import JWTError
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -160,11 +160,11 @@ async def get_current_user_id(
     except JWTError:
         raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token")
     await _enforce_auth_version(authorization, payload)
-    sub = str(payload.get("sub") or payload.get("user_id"))
+    sub = payload.get("sub") or payload.get("user_id")
     if not sub:
         raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token subject")
     try:
-        return UUID(sub)
+        return UUID(str(sub))
     except ValueError:
         raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token subject")
 
