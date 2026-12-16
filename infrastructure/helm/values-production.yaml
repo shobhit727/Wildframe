@@ -27,6 +27,17 @@ infra:
   redisPort: 6379
   kafkaBootstrap: "kafka-prod:9092"
 
+# Tracing is on outside local dev; spans go to the in-chart Jaeger backend.
+# Production keeps traces on a PVC and samples a fraction of requests.
+tracing:
+  enabled: true
+  backend:
+    enabled: true
+    storage: badger
+    persistence:
+      enabled: true
+  samplerArg: "0.1"
+
 ingress:
   enabled: true
   host: app.wildframe.com

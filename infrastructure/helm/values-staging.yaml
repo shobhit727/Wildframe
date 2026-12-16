@@ -13,6 +13,13 @@ infra:
   kafkaBootstrap: "kafka-staging:9092"
 
 
+# Tracing is on outside local dev; spans go to the in-chart Jaeger backend.
+# Production keeps traces on a PVC and samples a fraction of requests.
+tracing:
+  enabled: true
+  backend:
+    enabled: true
+
 ingress:
   enabled: true
   host: staging.wildframe.com
