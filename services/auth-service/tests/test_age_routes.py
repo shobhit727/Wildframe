@@ -1,9 +1,10 @@
 """Behavioural tests for ``app/api/routes/age.py``.
 
-The router is **defined but never mounted** on the production app
-(``app/api/routes/__init__.py`` only includes ``auth`` and ``privacy``), so it
-has zero coverage from the live app. These tests mount it onto a throwaway
-``FastAPI()`` with a fake async session — no production refactor, no Postgres.
+The router is mounted on the production app behind ``get_current_user_id``. These
+handler tests mount it onto a throwaway ``FastAPI()`` with a fake async session — no
+Postgres — and replace only the token check: ``_AsSubject`` signs each request as the
+user it is about (its body ``user_id`` or path id). The authentication and
+authorization contract (401/403/2xx) is tested in ``test_privacy_routers_auth.py``.
 
 The jurisdiction policy lookup is the interesting part: a known
 ``wildframe_compliance.Jurisdiction`` resolves a real
@@ -18,9 +19,10 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from app.api.routes.age import CONSENT_AGES, router as age_router
+from app.api.routes.privacy import get_current_user_id
 from app.core.database import get_db
 from app.models.age_verification import AgeVerification
-from fastapi import FastAPI
+from fastapi import FastAPI, Header
 from fastapi.testclient import TestClient
 from wildframe_compliance.jurisdiction import Jurisdiction
 from wildframe_compliance.policy import get_policy_for_jurisdiction
@@ -41,10 +43,29 @@ def _fake_session(record: AgeVerification | None = None):
     return session
 
 
+class _AsSubject(TestClient):
+    """TestClient that signs each request as the user it is about."""
+
+    def request(self, method, url, **kwargs):
+        body = kwargs.get("json") if isinstance(kwargs.get("json"), dict) else {}
+        raw = body.get("user_id") or str(url).rstrip("/").split("/")[-1]
+        try:
+            who = uuid.UUID(str(raw))
+        except ValueError:
+            who = uuid.uuid4()
+        kwargs["headers"] = {**(kwargs.get("headers") or {}), "X-Test-Subject": str(who)}
+        return super().request(method, url, **kwargs)
+
+
+async def _subject(x_test_subject: str = Header()):
+    return uuid.UUID(x_test_subject)
+
+
 @pytest.fixture
 def age_app():
     app = FastAPI()
     app.include_router(age_router)
+    app.dependency_overrides[get_current_user_id] = _subject
     return app
 
 
@@ -56,10 +77,10 @@ def client_for(age_app):
     def _build(session):
         age_app.dependency_overrides[get_db] = lambda: session
         try:
-            with TestClient(age_app) as client:
+            with _AsSubject(age_app) as client:
                 yield client
         finally:
-            age_app.dependency_overrides.clear()
+            age_app.dependency_overrides.pop(get_db, None)
 
     return _build
 
@@ -251,7 +272,7 @@ class TestVerifyAge:
 
         assert response.status_code == 422
 
-    def test_missing_user_id_is_rejected(self, client_for):
+    def test_missing_user_id_is_taken_from_the_token(self, client_for):
         session = _fake_session()
         body = _payload()
         body.pop("user_id")
@@ -259,7 +280,7 @@ class TestVerifyAge:
         with client_for(session) as client:
             response = client.post("/age/verify", json=body)
 
-        assert response.status_code == 422
+        assert response.status_code == 201
 
     def test_short_jurisdiction_is_rejected(self, client_for):
         session = _fake_session()
@@ -373,14 +394,12 @@ class TestRouterShape:
         assert ("/age/verify", ("POST",)) in paths
         assert ("/age/check/{user_id}", ("GET",)) in paths
 
-    def test_router_is_not_mounted_on_the_production_app(self):
-        """Documents why these tests mount a throwaway app instead."""
-        from app.api.routes import router as mounted_router
+    def test_router_is_mounted_on_the_production_app(self):
         from app.main import create_app
 
         mounted = set(create_app().openapi()["paths"])
-        assert not any(path.startswith("/api/v1/age") for path in mounted)
-        assert not any(getattr(r, "path", "").startswith("/age") for r in mounted_router.routes)
+        assert "/api/v1/age/verify" in mounted
+        assert "/api/v1/age/check/{user_id}" in mounted
 
     def test_consent_ages_table_contents(self):
         assert CONSENT_AGES == {

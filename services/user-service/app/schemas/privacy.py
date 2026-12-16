@@ -9,7 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 class ConsentRecordCreate(BaseModel):
     """Consent creation request."""
 
-    user_id: UUID
+    # Ignored for identity: the subject is the authenticated caller. If sent, it must match.
+    user_id: UUID | None = None
     consent_type: str = Field(..., min_length=1, max_length=100)
     jurisdiction: str = Field(..., min_length=2, max_length=100)
     granted: bool

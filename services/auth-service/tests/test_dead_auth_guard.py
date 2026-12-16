@@ -28,7 +28,8 @@ def test_dead_repo_file_gone():
 
 def test_duplicate_routes_removed():
     text = pathlib.Path("app/api/routes/__init__.py").read_text()
-    assert text.count("router.include_router") == 2
+    # auth, privacy, plus age and dsar_verify (mounted behind get_current_user_id)
+    assert text.count("router.include_router") == 4
     assert "def register" not in text
     assert "get_current_user_id" not in text
 

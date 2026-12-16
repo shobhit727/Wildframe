@@ -8,6 +8,11 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.routes import (
+    assert_body_subject_is_caller,
+    get_current_user_id,
+    require_self_or_admin,
+)
 from app.core.database import get_db
 from app.models.privacy import UserConsentRecord
 from app.repositories.privacy import UserConsentRepository
@@ -25,16 +30,18 @@ async def get_consent_repo(db: Annotated[AsyncSession, Depends(get_db)]) -> User
 @router.post("/consent", response_model=ConsentRecordResponse, status_code=status.HTTP_201_CREATED)
 async def create_consent(
     request: ConsentRecordCreate,
+    caller_id: Annotated[UUID, Depends(get_current_user_id)],
     repo: Annotated[UserConsentRepository, Depends(get_consent_repo)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ConsentRecordResponse:
+    assert_body_subject_is_caller(request.user_id, caller_id)
     existing = await repo.get_by_user_type_jurisdiction(
-        request.user_id, request.consent_type, request.jurisdiction
+        caller_id, request.consent_type, request.jurisdiction
     )
     if existing:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Consent already exists")
     consent = UserConsentRecord(
-        user_id=request.user_id,
+        user_id=caller_id,
         consent_type=request.consent_type,
         jurisdiction=request.jurisdiction,
         granted=request.granted,
@@ -52,19 +59,24 @@ async def create_consent(
 
 @router.get("/consent", response_model=list[ConsentRecordResponse])
 async def list_consent(
-    user_id: UUID, repo: Annotated[UserConsentRepository, Depends(get_consent_repo)]
+    subject_id: Annotated[UUID, Depends(require_self_or_admin)],
+    repo: Annotated[UserConsentRepository, Depends(get_consent_repo)],
+    user_id: UUID | None = None,
 ) -> list[ConsentRecordResponse]:
-    records = await repo.get_by_user(user_id)
+    """The caller's consent records; ``user_id`` is optional and needs admin if not the caller."""
+    records = await repo.get_by_user(subject_id)
     return [ConsentRecordResponse.model_validate(r) for r in records]
 
 
 @router.get("/preferences", response_model=PreferenceCenterResponse)
 async def get_preferences(
-    user_id: UUID, repo: Annotated[UserConsentRepository, Depends(get_consent_repo)]
+    subject_id: Annotated[UUID, Depends(require_self_or_admin)],
+    repo: Annotated[UserConsentRepository, Depends(get_consent_repo)],
+    user_id: UUID | None = None,
 ) -> PreferenceCenterResponse:
-    records = await repo.get_by_user(user_id)
+    records = await repo.get_by_user(subject_id)
     return PreferenceCenterResponse(
-        user_id=user_id,
+        user_id=subject_id,
         consent_records=[ConsentRecordResponse.model_validate(r) for r in records],
         available_consent_types={
             "marketing": "Marketing communications",
