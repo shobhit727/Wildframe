@@ -33,8 +33,13 @@ updates:
     ignore:
       - dependency-name: "setuptools"
 
+  # The npm workspace root (package-lock.json lives here) and the web app.
+  # Minor/patch bumps arrive as one PR per group; majors stay individual so each
+  # gets its own review.
   - package-ecosystem: "npm"
-    directory: "/"
+    directories:
+      - "/"
+      - "/apps/web"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -45,6 +50,12 @@ updates:
     commit-message:
       prefix: "chore(deps)"
       include: "scope"
+    groups:
+      npm-dev-tooling:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+      npm-minor-patch:
+        update-types: ["minor", "patch"]
 
   # Dev-only browser toolkit: playwright is pinned to match the local
   # browser cache; do not open bump PRs for it.
@@ -58,3 +69,111 @@ updates:
     labels:
       - "dependencies"
       - "javascript"
+
+  # Per-service and per-SDK Python manifests. Each directory carries its own
+  # poetry.lock / requirements.txt, so the root "pip" entry above never sees them.
+  # Groups keep PR noise bounded: OpenTelemetry packages pin each other exactly
+  # and must move together (AGENTS.md section 20), the web stack and the
+  # data stack are each one PR, and everything else minor/patch is one PR per
+  # directory. Major bumps are deliberately left ungrouped.
+  - package-ecosystem: "pip"
+    directories:
+      - "/services/admin-service"
+      - "/services/analytics-service"
+      - "/services/api-gateway"
+      - "/services/auth-service"
+      - "/services/billing-service"
+      - "/services/content-service"
+      - "/services/creators-service"
+      - "/services/media-pipeline"
+      - "/services/moderation-service"
+      - "/services/notification-service"
+      - "/services/recommendation-service"
+      - "/services/search-service"
+      - "/services/streaming-service"
+      - "/services/uploads-service"
+      - "/services/user-service"
+      - "/packages/sdk/wildframe_auth"
+      - "/packages/sdk/wildframe_compliance"
+      - "/packages/sdk/wildframe_events"
+      - "/packages/sdk/wildframe_observability"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+      - "python"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+      include: "scope"
+    ignore:
+      - dependency-name: "setuptools"
+    groups:
+      opentelemetry:
+        patterns:
+          - "opentelemetry-*"
+      web-framework:
+        patterns:
+          - "fastapi"
+          - "starlette"
+          - "uvicorn*"
+          - "gunicorn"
+          - "pydantic*"
+        update-types: ["minor", "patch"]
+      data-layer:
+        patterns:
+          - "sqlalchemy*"
+          - "asyncpg"
+          - "alembic"
+          - "redis"
+          - "aiokafka"
+        update-types: ["minor", "patch"]
+      python-dev-tooling:
+        dependency-type: "development"
+        update-types: ["minor", "patch"]
+      python-minor-patch:
+        update-types: ["minor", "patch"]
+
+  # Base images. Every service Dockerfile pins python:3.13-slim by digest, which
+  # is good for reproducibility but never refreshes on its own, so OS-level CVE
+  # fixes would never arrive. apps/web uses node:24-alpine. Major bumps (a new
+  # Python or an odd-numbered, non-LTS Node line) are ignored here: they are a
+  # deliberate migration, not a routine update.
+  - package-ecosystem: "docker"
+    directories:
+      - "/services/admin-service"
+      - "/services/analytics-service"
+      - "/services/api-gateway"
+      - "/services/auth-service"
+      - "/services/billing-service"
+      - "/services/content-service"
+      - "/services/creators-service"
+      - "/services/media-pipeline"
+      - "/services/moderation-service"
+      - "/services/notification-service"
+      - "/services/recommendation-service"
+      - "/services/search-service"
+      - "/services/streaming-service"
+      - "/services/uploads-service"
+      - "/services/user-service"
+      - "/apps/web"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+      - "docker"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(docker)"
+      include: "scope"
+    ignore:
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+    groups:
+      docker-base-images:
+        patterns:
+          - "*"
