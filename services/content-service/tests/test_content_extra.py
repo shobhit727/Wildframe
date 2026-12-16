@@ -18,6 +18,8 @@ Three groups:
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
+from types import SimpleNamespace
+
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
@@ -268,9 +270,10 @@ class TestContentQueries:
         service.content_repo.list_filtered.assert_awaited_once()
 
     async def test_get_content_by_slug_delegates(self, service):
-        service.content_repo.get_by_slug.return_value = "content"
+        content = SimpleNamespace(status=ContentStatus.PUBLISHED)
+        service.content_repo.get_by_slug.return_value = content
 
-        assert await service.get_content_by_slug("slug") == "content"
+        assert await service.get_content_by_slug("slug") is content
         service.content_repo.get_by_slug.assert_awaited_once_with("slug")
 
     async def test_list_content_by_type_converts_the_string(self, service):

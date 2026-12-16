@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 
+from app.core.catalog import ensure_content_available
 from app.core.database import db_manager
 from app.core.settings import settings
 from app.schemas import (
@@ -214,6 +215,7 @@ async def start_playback(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only start sessions for your own account",
         )
+    await ensure_content_available(request.content_id)
     return await service.start_playback_session(request)
 
 
@@ -306,6 +308,7 @@ async def get_manifest(
     manifest = await service.get_manifest(manifest_id)
     if not manifest:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Manifest not found")
+    await ensure_content_available(manifest.content_id)
     await service.require_manifest_session(current_user, manifest.episode_id, manifest.content_id)
     return JSONResponse(
         content=VideoManifestResponse.model_validate(manifest).model_dump(mode="json"),
@@ -348,6 +351,7 @@ async def get_episode_manifest(
     manifest = await service.get_manifest_for_episode(episode_id, protocol)
     if not manifest:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Manifest not found")
+    await ensure_content_available(manifest.content_id)
     if not (session_id and signature and expires):
         # The unsigned branch above already rejected an anonymous caller; the
         # explicit guard keeps the non-optional user_id contract visible.

@@ -45,6 +45,7 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     JWT_ALGORITHM: str = "RS256"
     JWT_JWKS_URL: str = "http://auth-service:8000/.well-known/jwks.json"
     AUTH_SERVICE_URL: str = "http://auth-service:8000"
+    CONTENT_SERVICE_URL: str = "http://content-service:8000"
     JWT_ISSUER: str = "wildframe-auth"
     JWT_AUDIENCE: str = "wildframe-api"
     ADMIN_ROLE_VERSION: int = 0

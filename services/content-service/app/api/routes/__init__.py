@@ -27,6 +27,7 @@ from app.schemas import (
     ContentRecommendationResponse,
     ContentResponse,
     ContentUpdateRequest,
+    EpisodeAvailabilityRequest,
     EpisodeCreateRequest,
     EpisodeResponse,
     EpisodeUpdateRequest,
@@ -83,6 +84,15 @@ async def get_admin_identity(
             detail="Administrator privileges required",
         )
     return str(user_id)
+
+
+async def require_visible_content(
+    content_id: UUID,
+    service: Annotated[ContentService, Depends(get_content_service)],
+) -> None:
+    """404 for content an admin removed (archived); it is hidden from users."""
+    if await service.is_hidden(content_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
 
 
 async def _enforce_auth_version(authorization: str, payload: dict) -> None:
@@ -398,7 +408,11 @@ async def create_season(
     return await service.create_season(content_id, request)
 
 
-@router.get("/content/{content_id}/seasons", response_model=list[SeasonResponse])
+@router.get(
+    "/content/{content_id}/seasons",
+    response_model=list[SeasonResponse],
+    dependencies=[Depends(require_visible_content)],
+)
 async def list_seasons(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
@@ -407,7 +421,11 @@ async def list_seasons(
     return await service.list_seasons(content_id)
 
 
-@router.get("/content/{content_id}/seasons/{season_id}", response_model=SeasonResponse)
+@router.get(
+    "/content/{content_id}/seasons/{season_id}",
+    response_model=SeasonResponse,
+    dependencies=[Depends(require_visible_content)],
+)
 async def get_season(
     content_id: UUID,
     season_id: UUID,
@@ -477,7 +495,9 @@ async def create_episode(
 
 
 @router.get(
-    "/content/{content_id}/seasons/{season_id}/episodes", response_model=list[EpisodeResponse]
+    "/content/{content_id}/seasons/{season_id}/episodes",
+    response_model=list[EpisodeResponse],
+    dependencies=[Depends(require_visible_content)],
 )
 async def list_episodes(
     content_id: UUID,
@@ -491,6 +511,7 @@ async def list_episodes(
 @router.get(
     "/content/{content_id}/seasons/{season_id}/episodes/{episode_id}",
     response_model=EpisodeResponse,
+    dependencies=[Depends(require_visible_content)],
 )
 async def get_episode(
     content_id: UUID,
@@ -541,6 +562,23 @@ async def delete_episode(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Episode not found")
 
 
+@router.put(
+    "/episodes/{episode_id}/availability",
+    response_model=EpisodeResponse,
+    dependencies=[Depends(get_admin_identity)],
+)
+async def set_episode_availability(
+    episode_id: UUID,
+    request: EpisodeAvailabilityRequest,
+    service: Annotated[ContentService, Depends(get_content_service)],
+):
+    """Hide or show one episode by id (admin-only; used by admin "removed")."""
+    episode = await service.set_episode_availability(episode_id, request.is_available)
+    if not episode:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Episode not found")
+    return episode
+
+
 # Rating endpoints
 
 
@@ -559,7 +597,11 @@ async def rate_content(
     return await service.rate_content(content_id, user_id, request)
 
 
-@router.get("/content/{content_id}/ratings", response_model=list[ContentRatingResponse])
+@router.get(
+    "/content/{content_id}/ratings",
+    response_model=list[ContentRatingResponse],
+    dependencies=[Depends(require_visible_content)],
+)
 async def list_ratings(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
@@ -587,7 +629,9 @@ async def add_recommendation(
 
 
 @router.get(
-    "/content/{content_id}/recommendations", response_model=list[ContentRecommendationResponse]
+    "/content/{content_id}/recommendations",
+    response_model=list[ContentRecommendationResponse],
+    dependencies=[Depends(require_visible_content)],
 )
 async def list_recommendations(
     content_id: UUID,
@@ -615,7 +659,11 @@ async def add_cast_member(
     return await service.add_cast_member(content_id, request)
 
 
-@router.get("/content/{content_id}/cast", response_model=list[CastMemberResponse])
+@router.get(
+    "/content/{content_id}/cast",
+    response_model=list[CastMemberResponse],
+    dependencies=[Depends(require_visible_content)],
+)
 async def list_cast(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
