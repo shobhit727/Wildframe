@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from tests._test_jwks import PRIVATE_PEM
 
 from app.api.routes import (
+    get_optional_viewer,
     _enforce_auth_version,
     get_admin_identity,
     get_content_service,
@@ -424,6 +425,40 @@ class TestContentEndpoints:
 
         assert response.status_code == 200
         service.get_content.assert_awaited_once_with(content_id)
+
+    @pytest.mark.parametrize("hidden", [ContentStatus.DRAFT, ContentStatus.ARCHIVED])
+    async def test_get_unpublished_content_is_404_for_anonymous_callers(
+        self, client, service, hidden
+    ):
+        service.get_content.return_value = _content(status=hidden, creator_id=uuid4())
+        client._transport.app.dependency_overrides[get_optional_viewer] = lambda: (None, False)
+
+        response = await client.get(f"/api/v1/content/{uuid4()}")
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Content not found"
+
+    async def test_get_draft_is_404_for_an_unrelated_user(self, client, service):
+        service.get_content.return_value = _content(status=ContentStatus.DRAFT, creator_id=uuid4())
+        client._transport.app.dependency_overrides[get_optional_viewer] = lambda: (uuid4(), False)
+
+        assert (await client.get(f"/api/v1/content/{uuid4()}")).status_code == 404
+
+    async def test_creator_and_admin_can_still_read_their_draft(self, client, service):
+        creator = uuid4()
+        service.get_content.return_value = _content(status=ContentStatus.DRAFT, creator_id=creator)
+        overrides = client._transport.app.dependency_overrides
+
+        overrides[get_optional_viewer] = lambda: (creator, False)
+        assert (await client.get(f"/api/v1/content/{uuid4()}")).status_code == 200
+
+        overrides[get_optional_viewer] = lambda: (uuid4(), True)
+        assert (await client.get(f"/api/v1/content/{uuid4()}")).status_code == 200
+
+    async def test_published_content_stays_public_for_anonymous_callers(self, client, service):
+        client._transport.app.dependency_overrides[get_optional_viewer] = lambda: (None, False)
+
+        assert (await client.get(f"/api/v1/content/{uuid4()}")).status_code == 200
 
     async def test_get_content_missing_returns_404(self, client, service):
         service.get_content.return_value = None
