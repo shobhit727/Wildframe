@@ -1,17 +1,22 @@
+import asyncio
 import logging
+import os
+import socket
 import time
+from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 from sqlalchemy import func, select
-
-from datetime import UTC, datetime
-
 from sqlalchemy.ext.asyncio import AsyncSession
+from wildframe_events import DomainEvent
 
 from app.core.secrets import is_sensitive_config_key, mask_value
+from app.core.settings import settings
 from app.models.admin import ContentModeration, SystemAlert, UserModeration
 from app.repositories.admin import (
     AdminAuditLogRepository,
     ContentModerationRepository,
+    OutboxRepository,
     SystemAlertRepository,
     SystemConfigRepository,
     UserModerationRepository,
@@ -46,31 +51,28 @@ class AdminService:
         self.alert_repo = SystemAlertRepository(db)
         self.config_repo = SystemConfigRepository(db)
         self.audit_repo = AdminAuditLogRepository(db)
+        self.outbox_repo = OutboxRepository(db)
 
     # User Moderation
     async def moderate_user(
         self, user_id: str, status: str, reason: str | None, moderated_by: str, ip_address: str
     ) -> dict:
+        from app.core.events import user_moderated_event
+
         existing = await self.user_repo.get_by_user_id(user_id)
         if existing is not None and existing.status == status:
             # Idempotent: the same decision already stands — do not rewrite the
-            # row or duplicate the audit trail. Still (re)publish the event:
+            # row or duplicate the audit trail. Still (re)deliver the event:
             # the downstream enforcer (auth-service) may not have applied the
             # earlier one (e.g. it was down).
-            from app.core.events import get_event_publisher, user_moderated_event
-
-            try:
-                await get_event_publisher().publish(
-                    user_moderated_event(
-                        user_id,
-                        status,
-                        moderated_by,
-                        _moderated_at_iso(existing.moderated_at),
-                    )
-                )
-            except Exception:
-                logger.exception("failed to republish user.moderated for %s", user_id)
-                raise
+            event = user_moderated_event(
+                user_id,
+                status,
+                moderated_by,
+                _moderated_at_iso(existing.moderated_at),
+            )
+            await self.outbox_repo.enqueue(event.topic, event.key, event.event_id, event.payload)
+            await self.db.commit()
             return self._serialize_user_moderation(existing)
 
         moderation = await self.user_repo.update_status(user_id, status, reason, moderated_by)
@@ -80,27 +82,93 @@ class AdminService:
         await self.audit_repo.create(
             moderated_by, f"user_moderation_{status}", "user", user_id, reason, ip_address
         )
+        # Notify auth-service so suspension/ban is enforced at the login
+        # boundary (admin_db and auth_db are separate by design). The event is
+        # written in the same transaction as the moderation row, so a broker
+        # outage cannot leave auth-service enforcing the old state (#1054).
+        event = user_moderated_event(
+            user_id,
+            status,
+            moderated_by,
+            _moderated_at_iso(moderation.moderated_at),
+        )
+        await self.outbox_repo.enqueue(event.topic, event.key, event.event_id, event.payload)
         await self.db.commit()
 
-        # Notify auth-service so suspension/ban is enforced at the login
-        # boundary (admin_db and auth_db are separate by design). Failures
-        # remain visible to callers; durable delivery requires an outbox.
-        from app.core.events import get_event_publisher, user_moderated_event
-
-        try:
-            await get_event_publisher().publish(
-                user_moderated_event(
-                    user_id,
-                    status,
-                    moderated_by,
-                    _moderated_at_iso(moderation.moderated_at),
-                )
-            )
-        except Exception:
-            logger.exception("failed to publish user.moderated for %s", user_id)
-            raise
-
         return self._serialize_user_moderation(moderation)
+
+    async def drain_outbox(self) -> int:
+        """Publish publishable outbox events; the background worker alone calls this.
+
+        No transaction is open while publishing (#1145). The batch is claimed
+        and the claim committed first; each publish then runs outside any
+        transaction, and each row is settled in its own short transaction that
+        only succeeds while this drain still holds the claim. A slow broker
+        therefore cannot stall a transaction past
+        ``idle_in_transaction_session_timeout``, and other drains skip claimed
+        rows. A failed publish is counted; at ``OUTBOX_MAX_ATTEMPTS`` the row
+        becomes ``failed`` and stops blocking that user's later events.
+        """
+        from app.core.events import get_event_publisher
+
+        claim = f"{socket.gethostname()}:{os.getpid()}:{uuid4().hex}"
+        rows = await self.outbox_repo.claim_pending(
+            claim,
+            settings.OUTBOX_BATCH_SIZE,
+            timedelta(seconds=settings.OUTBOX_CLAIM_TTL_SECONDS),
+        )
+        batch = [
+            (
+                row.id,
+                DomainEvent(
+                    topic=row.topic,
+                    key=row.event_key or "",
+                    event_id=row.event_id,
+                    payload=row.payload,
+                    producer=settings.SERVICE_NAME,
+                ),
+            )
+            for row in rows
+        ]
+        await self.db.commit()
+        # Past half the claim TTL another drain may re-claim the rows, so each
+        # publish is bounded by the time left and the rest are handed back.
+        deadline = time.monotonic() + settings.OUTBOX_CLAIM_TTL_SECONDS / 2
+        for row_id, event in batch:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                await self.outbox_repo.release_unattempted(row_id, claim)
+            else:
+                try:
+                    await asyncio.wait_for(get_event_publisher().publish(event), remaining)
+                except Exception as exc:  # noqa: BLE001 - keep row pending for retry
+                    logger.exception(
+                        "outbox publish failed for event %s (topic=%s); will retry",
+                        row_id,
+                        event.topic,
+                    )
+                    if await self.outbox_repo.release_claim(
+                        row_id,
+                        claim,
+                        error=f"{type(exc).__name__}: {exc}",
+                        max_attempts=settings.OUTBOX_MAX_ATTEMPTS,
+                    ):
+                        logger.error(
+                            "outbox event %s (topic=%s key=%s) marked failed after %d attempts",
+                            row_id,
+                            event.topic,
+                            event.key,
+                            settings.OUTBOX_MAX_ATTEMPTS,
+                        )
+                else:
+                    if not await self.outbox_repo.mark_dispatched(row_id, claim):
+                        logger.warning(
+                            "outbox event %s was re-claimed before it was marked dispatched; "
+                            "it may be published twice",
+                            row_id,
+                        )
+            await self.db.commit()
+        return len(batch)
 
     @staticmethod
     def _serialize_user_moderation(moderation) -> dict:

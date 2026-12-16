@@ -62,6 +62,14 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     EVENT_PUBLISHER: str = "memory"
     KAFKA_BOOTSTRAP_SERVERS: str | None = None
     TRUST_PROXY: bool = False
+    OUTBOX_BATCH_SIZE: int = 100
+    OUTBOX_POLL_INTERVAL_SECONDS: float = 5.0
+    # A drain's claim on a row expires after this long (crashed drain); each
+    # publish is bounded by half of it.
+    OUTBOX_CLAIM_TTL_SECONDS: int = 60
+    # Failed publishes before an event is marked ``failed`` and stops blocking
+    # that user's later events.
+    OUTBOX_MAX_ATTEMPTS: int = 5
 
     @model_validator(mode="before")
     @classmethod
