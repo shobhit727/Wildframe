@@ -2,8 +2,11 @@ import time
 from typing import Any, cast
 
 import httpx
-from wildframe_auth.verifier import ALLOWED_ALGORITHMS as ALLOWED_ALG
-from wildframe_auth.verifier import get_jwk_for_kid as _get_jwk_for_kid
+
+# ALLOWED_ALG and _get_jwk_for_kid are re-exported for tests and callers that
+# import them from this module.
+from wildframe_auth.verifier import ALLOWED_ALGORITHMS as ALLOWED_ALG  # noqa: F401
+from wildframe_auth.verifier import get_jwk_for_kid as _get_jwk_for_kid  # noqa: F401
 from wildframe_auth.verifier import verify_token as sdk_verify_token
 
 from app.core.settings import settings
@@ -11,6 +14,7 @@ from app.core.settings import settings
 _jwks_cache: dict | None = None
 _jwks_expiry: float = 0
 _jwks_url_cached: str | None = None
+
 
 def verify_with_jwks(
     token: str,
