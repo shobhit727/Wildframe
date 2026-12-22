@@ -1368,9 +1368,7 @@ def test_create_signed_url_409_when_session_is_not_active(client, fake_service):
 
 JOB_READ_PATHS = [
     pytest.param("/api/v1/transcoding-jobs/pending", "get_pending_jobs", [], id="pending"),
-    pytest.param(
-        f"/api/v1/transcoding-jobs/{uuid4()}", "get_transcoding_job", None, id="by-id"
-    ),
+    pytest.param(f"/api/v1/transcoding-jobs/{uuid4()}", "get_transcoding_job", None, id="by-id"),
 ]
 
 
