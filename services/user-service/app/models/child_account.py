@@ -3,7 +3,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, DateTime, Index, String
+from sqlalchemy import Boolean, DateTime, Index, String, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -16,9 +16,7 @@ class ChildAccount(Base):
     __tablename__ = "child_accounts"
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    child_user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), nullable=False, index=True, unique=True
-    )
+    child_user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
     parent_user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), nullable=False, index=True
     )
@@ -43,4 +41,15 @@ class ChildAccount(Base):
         nullable=False,
     )
 
-    __table_args__ = (Index("idx_child_parent", "parent_user_id", "child_user_id"),)
+    __table_args__ = (
+        Index("idx_child_parent", "parent_user_id", "child_user_id", unique=True),
+        # A child has at most one CONFIRMED link. Pending requests are not unique per child, so
+        # a stranger's unconfirmed request cannot block the real parent from linking.
+        Index(
+            "uq_child_confirmed_link",
+            "child_user_id",
+            unique=True,
+            postgresql_where=text("confirmed_at IS NOT NULL"),
+            sqlite_where=text("confirmed_at IS NOT NULL"),
+        ),
+    )

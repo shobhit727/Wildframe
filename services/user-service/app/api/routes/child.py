@@ -7,6 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes import (
@@ -41,10 +42,14 @@ async def create_child_account(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="A user cannot be their own child"
         )
-    # Check not already linked
-    stmt = select(ChildAccount).where(ChildAccount.child_user_id == request.child_user_id)
+    # Only a CONFIRMED link (or this parent's own earlier request) blocks a new one, so an
+    # unconfirmed request from someone else cannot squat the child.
+    stmt = select(ChildAccount).where(
+        ChildAccount.child_user_id == request.child_user_id,
+        (ChildAccount.confirmed_at.is_not(None)) | (ChildAccount.parent_user_id == parent_id),
+    )
     result = await db.execute(stmt)
-    if result.scalar_one_or_none():
+    if result.first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Child already linked")
     record = ChildAccount(
         child_user_id=request.child_user_id,
@@ -54,8 +59,11 @@ async def create_child_account(
         parental_consent_verified=False,
     )
     db.add(record)
-    await db.flush()
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Child already linked")
     await db.refresh(record)
     logger.info(f"Child account created: child={request.child_user_id} parent={parent_id}")
     return ChildAccountResponse.model_validate(record)
@@ -84,7 +92,14 @@ async def confirm_child_link(
         )
     if record.confirmed_at is None:
         record.confirmed_at = datetime.now(UTC)
-    await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            # The child already has a different confirmed link (unique partial index).
+            await db.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT, detail="Child already has a confirmed link"
+            )
     await db.refresh(record)
     return ChildAccountResponse.model_validate(record)
 
@@ -129,6 +144,20 @@ async def verify_parental_consent(
     await db.commit()
     await db.refresh(record)
     return ChildAccountResponse.model_validate(record)
+
+
+@router.get("/{user_id}/incoming", response_model=list[ChildAccountResponse])
+async def list_incoming_links(
+    user_id: UUID,
+    _caller: Annotated[UUID, Depends(require_self)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> list[ChildAccountResponse]:
+    """List link requests that name the caller as the child, so they can confirm or decline."""
+    stmt = select(ChildAccount).where(
+        ChildAccount.child_user_id == user_id, ChildAccount.is_active.is_(True)
+    )
+    result = await db.execute(stmt)
+    return [ChildAccountResponse.model_validate(r) for r in result.scalars().all()]
 
 
 @router.get("/{user_id}", response_model=list[ChildAccountResponse])

@@ -199,15 +199,53 @@ def test_admin_cannot_verify_a_link_the_child_has_not_confirmed(client):
     assert r.status_code == 409
 
 
-def test_child_can_decline_a_squatted_link_and_parent_can_cancel_pending(client):
+def test_squatted_pending_link_does_not_block_the_real_parent(client):
+    squatter, parent, child = uuid4(), uuid4(), uuid4()
+    assert _link(client, squatter, child).status_code == 201
+    # an unconfirmed request from a stranger must not 409 the real parent
+    assert _link(client, parent, child).status_code == 201
+    # a repeat by the same requester is still a conflict
+    assert _link(client, parent, child).status_code == 409
+
+
+def test_child_lists_incoming_requests_and_declines_the_squatter(client):
     squatter, parent, child = uuid4(), uuid4(), uuid4()
     rec = _link(client, squatter, child).json()
-    assert _link(client, parent, child).status_code == 409  # squat blocks the real parent
+    inc = f"/api/v1/child-accounts/{child}/incoming"
+    assert client.get(inc).status_code == 401
+    assert client.get(inc, headers=hdr(uuid4())).status_code == 403
+    assert client.get(inc, headers=hdr(squatter)).status_code == 403
+    got = client.get(inc, headers=hdr(child)).json()
+    assert [g["id"] for g in got] == [rec["id"]]
     url = f"/api/v1/child-accounts/{rec['id']}"
     assert client.delete(url).status_code == 401
     assert client.delete(url, headers=hdr(uuid4())).status_code == 403
     assert client.delete(url, headers=hdr(child)).status_code == 204
+    assert client.get(inc, headers=hdr(child)).json() == []
     assert _link(client, parent, child).status_code == 201
+
+
+def test_child_confirms_only_one_link_and_confirmed_blocks_new_requests(client):
+    first, second, child = uuid4(), uuid4(), uuid4()
+    a = _link(client, first, child).json()
+    b = _link(client, second, child).json()
+    assert (
+        client.post(f"/api/v1/child-accounts/{a['id']}/confirm", headers=hdr(child)).status_code
+        == 200
+    )
+    # the second pending link cannot also be confirmed
+    r = client.post(f"/api/v1/child-accounts/{b['id']}/confirm", headers=hdr(child))
+    assert r.status_code == 409
+    # and a brand new request is refused once a link is confirmed
+    assert _link(client, uuid4(), child).status_code == 409
+    # the confirmed link is still intact
+    got = client.get(f"/api/v1/child-accounts/{first}", headers=hdr(first)).json()
+    assert got[0]["confirmed_at"] is not None
+
+
+def test_parent_can_cancel_own_pending_link(client):
+    parent, child = uuid4(), uuid4()
+    _link(client, parent, child)
     pend = client.get(f"/api/v1/child-accounts/{parent}", headers=hdr(parent)).json()[0]
     assert (
         client.delete(f"/api/v1/child-accounts/{pend['id']}", headers=hdr(parent)).status_code

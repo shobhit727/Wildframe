@@ -179,9 +179,7 @@ def test_create_child_account_rejects_a_duplicate_link(child_client):
     payload = {"child_user_id": str(child_id), "parent_user_id": str(parent_id)}
     assert child_client.post("/child-accounts", json=payload).status_code == 201
 
-    response = child_client.post(
-        "/child-accounts", json={**payload, "parent_user_id": str(uuid4())}
-    )
+    response = child_client.post("/child-accounts", json=payload)
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Child already linked"
