@@ -382,7 +382,7 @@ class TestContentEndpoints:
 
         assert response.status_code == 200
         assert len(response.json()) == 1
-        assert service.list_content.await_args.args == (1, 20, None, None, None)
+        assert service.list_content.await_args.args == (1, 20, None, "published", None)
 
     async def test_list_content_forwards_every_filter(self, client, service):
         genre_id = uuid4()
@@ -406,6 +406,24 @@ class TestContentEndpoints:
             "published",
             genre_id,
         )
+
+    @pytest.mark.parametrize("asked", [None, "draft", "archived", "bogus"])
+    async def test_list_content_forces_published_for_non_admins(self, client, service, asked):
+        overrides = client._transport.app.dependency_overrides
+        for viewer in ((None, False), (uuid4(), False)):
+            overrides[get_optional_viewer] = lambda viewer=viewer: viewer
+            params = {} if asked is None else {"status": asked}
+
+            assert (await client.get("/api/v1/content", params=params)).status_code == 200
+            assert service.list_content.await_args.args[3] == "published"
+
+    @pytest.mark.parametrize("asked", [None, "draft", "archived"])
+    async def test_list_content_lets_admins_see_every_status(self, client, service, asked):
+        client._transport.app.dependency_overrides[get_optional_viewer] = lambda: (uuid4(), True)
+        params = {} if asked is None else {"status": asked}
+
+        assert (await client.get("/api/v1/content", params=params)).status_code == 200
+        assert service.list_content.await_args.args[3] == asked
 
     async def test_list_content_rejects_a_page_size_above_100(self, client):
         response = await client.get("/api/v1/content", params={"page_size": 101})

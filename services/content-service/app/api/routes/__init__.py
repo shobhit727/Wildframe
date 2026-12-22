@@ -314,13 +314,22 @@ async def create_content(
 @router.get("/content", response_model=list[ContentListResponse])
 async def list_content(
     service: Annotated[ContentService, Depends(get_content_service)],
+    viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     content_type: Annotated[str | None, Query()] = None,
     status: Annotated[str | None, Query()] = None,
     genre_id: Annotated[UUID | None, Query()] = None,
 ):
-    """List content with pagination and filters."""
+    """List content with pagination and filters.
+
+    Only admins may list unpublished titles (any ``status``, or none for all
+    statuses). Everyone else, anonymous included, is forced to ``published``
+    whatever ``status`` they pass, so drafts cannot be enumerated.
+    """
+    _, is_admin = viewer
+    if not is_admin:
+        status = ContentStatus.PUBLISHED.value
     return await service.list_content(page, page_size, content_type, status, genre_id)
 
 
