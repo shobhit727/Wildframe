@@ -53,7 +53,9 @@ def test_every_service_and_sdk_package_is_watched_for_pip():
 def test_every_dockerfile_directory_is_watched_for_docker():
     expected = _dirs_with("Dockerfile", under=("services", "apps"))
     missing = expected - _watched("docker")
-    assert not missing, f"not covered by a docker entry in .github/dependabot.yml: {sorted(missing)}"
+    assert (
+        not missing
+    ), f"not covered by a docker entry in .github/dependabot.yml: {sorted(missing)}"
 
 
 def test_web_app_and_workflows_are_watched():
