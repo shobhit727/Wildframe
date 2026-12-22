@@ -1,33 +1,23 @@
 /**
- * Two colour contracts for the dark UI, both enforced here.
+ * Colour contracts for the dark spruce-and-amber UI, both enforced here.
  *
- * 1. THE BRAND RED HAS TWO JOBS, AND THEY NEED TWO DIFFERENT VALUES.
+ * 1. AMBER IS THE ACTION COLOUR AND IT CARRIES DARK INK.
  *
- * #e50914 is a FILL colour -- button backgrounds, borders, the focus ring.
- * As TEXT it fails WCAG 2.1 AA: 4.11:1 on the page background (#0b0b0b) and
- * 3.63:1 on a raised card (#1a1a1a), both under the 4.5:1 AA minimum for
- * normal text. The wordmarks, the section eyebrows and the red links were all
- * failing because of it.
+ * `bg-brand` (#ffb443) is a fill. White on it is 1.65:1, so a button on that
+ * fill takes `text-ink` (#10201b, 9.5:1) and never `text-white`. Amber as TEXT
+ * is `text-brand-400` (#ffc166, 6.5:1 or better on every surface). Red is
+ * reserved for danger and failure: `red-400` is the legible red for danger
+ * text; `red-500` and darker reds fail AA as text on the dark surfaces.
  *
- *   brand colour as TEXT  -> `text-brand-400` (or `hover:text-brand-300`)
- *   brand colour as a FILL -> `bg-brand` / `bg-[#E50914]` / `border-brand`
+ * 2. SECONDARY TEXT USES THE MUTED RAMP, NOT THE DARK STOCK GREYS.
  *
- * 2. THE MUTED TEXT RAMP WAS TOO DARK FOR A DARK UI.
+ * Surfaces: page `night` #122822, raised panel `dark.900` #193630, form field
+ * `dark.800` #234640. On these, `zinc-500`/`gray-500` (#7f9a8e is 3.4-5.1:1)
+ * and the 600/700 steps fall under 4.5:1. Use `text-muted` (#abc1b6) and
+ * `text-muted-subtle` (#9fb6ab), or `text-zinc-400` and lighter.
  *
- * The stock `gray-500` (#737373) and `zinc-500` (#71717a) tokens are 3.7-4.2:1
- * against this app's surfaces and `zinc-600` (#52525b) is 2.3:1. A
- * real-browser audit of all 15 routes found 140 failing text nodes and every
- * one of them was one of those three tokens.
- *
- *   secondary text -> `text-muted`        (5.5:1 on the lightest surface)
- *   faintest label -> `text-muted-subtle` (4.8:1)
- *
- * The stock scales stay as they are: `bg-zinc-600` is the secondary button on
- * the admin confirm dialog and needs to stay dark for its white label.
- *
- * Part (a) enforces the rules across the source tree; part (b) re-checks the
- * palette values themselves, so neither rule can be satisfied by a palette
- * that fails.
+ * Part (a) scans the source tree for the banned spellings; part (b) re-checks
+ * the palette values, so neither rule can be met by a palette that fails.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -43,45 +33,42 @@ const GLOBALS_CSS = path.join(SRC_ROOT, 'app', 'globals.css');
 
 /** WCAG 2.1 AA minimum contrast for normal-size text. */
 const AA_TEXT_MIN = 4.5;
-/** The page background set on `body` in src/app/globals.css. */
-const PAGE_BACKGROUND = '#0b0b0b';
-/** The raised card surface -- the palette's `dark.900`, used by Card/Modal. */
-const RAISED_CARD = '#1a1a1a';
+/** The page background (`night`) set on `body` in src/app/globals.css. */
+const PAGE_BACKGROUND = '#122822';
+/** The raised panel surface -- the palette's `dark.900`, used by cards and modals. */
+const RAISED_CARD = '#193630';
 
 /** The raised surface of a form field (palette dark.800) -- lighter than
  *  any card, so muted text has to clear AA on it too. */
-const RAISED_INPUT = '#2f2f2f';
+const RAISED_INPUT = '#234640';
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.css']);
 
 /**
- * Text-colour utilities that resolve to the brand red. `bg-brand`,
- * `bg-[#E50914]`, `border-[#E50914]`, `from-[#E50914]` and `shadow-[#E50914]`
- * are fills and stay legal -- only the TEXT colour utilities are banned.
+ * Text-colour utilities that fail AA on the dark surfaces.
  *
- * The palette tokens are included alongside the hex forms because they are the
- * same colour: `brand` (DEFAULT), `brand.500`, `red.500` and `netflix.500` are
- * all #e50914. `brand.300`/`brand.400` are different values and stay legal.
+ * `red-500` (#ee5d4a) is 3.9:1 on a raised panel and the darker reds are
+ * lower; red text must be `text-red-400`. `gray-500`/`zinc-500` (#7f9a8e) are
+ * 4.3:1 on a panel and 3.4:1 on a field, and the 600/700 steps are darker
+ * still. Use `text-muted` and `text-muted-subtle` instead. Only the TEXT
+ * utilities are banned: `bg-zinc-600` and `bg-red-600` are fills that carry
+ * white labels and stay legal.
  *
  * The match is anchored to a whole class token, so a variant prefix
- * (`hover:text-red-500`) still matches while a fill, a different token, or a
- * URL that merely contains the string does not. A `/opacity` suffix is
- * allowed -- `text-red-500/80` is still a banned text colour.
+ * (`hover:text-red-500`) still matches, a `/opacity` suffix still matches, and
+ * a fill, a different token or a URL that merely contains the string does not.
  */
 const BANNED_TEXT_CLASSES = [
-  /^\.?(?:[!]?[^\s'"`:]*:)*[!]?text-\[(?:color:)?#e50914\](?![A-Za-z0-9_-])/i,
-  /^\.?(?:[!]?[^\s'"`:]*:)*[!]?text-(?:brand|brand-500|netflix-500|red-500)(?![A-Za-z0-9_-])/,
-  // The stock muted-text tokens. `gray-500` and `zinc-500` are 3.7-4.2:1 on
-  // this app's dark surfaces, `zinc-600` is 2.3:1 and `gray-600` is 2.4:1 --
-  // all four fail AA for normal text, and a real-browser audit of all 15
-  // routes found 140 failing text nodes, every one of them one of these.
-  // `gray-700` and `zinc-700` are darker still and would fail the same way;
-  // they have no current use, but a token nobody is allowed to use cannot
-  // come back. Use `text-muted` and `text-muted-subtle` instead. Only the
-  // TEXT utilities are banned -- `bg-zinc-600` is the secondary button on the
-  // admin confirm dialog and must stay dark for its white label.
+  /^\.?(?:[!]?[^\s'"`:]*:)*[!]?text-(?:red-500|red-600|red-700)(?![A-Za-z0-9_-])/,
   /^\.?(?:[!]?[^\s'"`:]*:)*[!]?text-(?:gray-500|gray-600|gray-700|zinc-500|zinc-600|zinc-700)(?![A-Za-z0-9_-])/,
 ];
+
+/** The amber fill (`bg-brand`, `bg-brand-500`, ...) without an opacity tint. */
+const AMBER_FILL = /^\.?(?:[!]?[^\s'"`:]*:)*[!]?bg-brand(?:-(?:300|400|500|600))?(?![A-Za-z0-9_/-])/;
+/** White text, with or without a variant prefix. */
+const WHITE_TEXT = /^\.?(?:[!]?[^\s'"`:]*:)*[!]?text-white(?![A-Za-z0-9_-])/;
+/** A quoted string literal: the unit a class list is written in. */
+const STRING_LITERAL = /(["'`])((?:\\[\s\S]|(?!\1)[^\\])*)\1/g;
 
 /** A class is a whitespace- and quote-delimited token in the source. */
 const CLASS_TOKEN = /[^\s'"`]+/g;
@@ -126,22 +113,31 @@ function lineOf(source: string, index: number): number {
   return source.slice(0, index).split('\n').length;
 }
 
-/**
- * A CSS `color:` declaration is the brand colour as text even though it is
- * not a Tailwind utility. `border-color:`/`background-color:` are excluded --
- * the property name has to start the declaration.
- */
-function cssColorViolations(file: string, source: string): Violation[] {
+/** Class strings that put `text-white` and an amber fill together. */
+function whiteOnAmber(text: string): string[] {
+  const found: string[] = [];
+  for (const literal of text.matchAll(STRING_LITERAL)) {
+    const tokens = literal[2].match(CLASS_TOKEN) ?? [];
+    if (tokens.some((t) => AMBER_FILL.test(t)) && tokens.some((t) => WHITE_TEXT.test(t))) {
+      found.push(literal[2].trim());
+    }
+  }
+  return found;
+}
+
+function findWhiteOnAmber(): Violation[] {
   const violations: Violation[] = [];
-  const declaration = /(^|[;{])\s*color\s*:\s*([^;}]*)/g;
-  for (const match of source.matchAll(declaration)) {
-    const value = match[2];
-    if (!/#e50914/i.test(value)) continue;
-    violations.push({
-      file: path.relative(REPO_ROOT, file),
-      line: lineOf(source, match.index + match[0].indexOf('color')),
-      offender: `color: ${value.trim()}`,
-    });
+  for (const file of sourceFiles(SRC_ROOT)) {
+    const source = stripComments(readFileSync(file, 'utf8'));
+    for (const match of source.matchAll(STRING_LITERAL)) {
+      const [offender] = whiteOnAmber(match[0]);
+      if (offender === undefined) continue;
+      violations.push({
+        file: path.relative(REPO_ROOT, file),
+        line: lineOf(source, match.index),
+        offender,
+      });
+    }
   }
   return violations;
 }
@@ -157,9 +153,6 @@ function findViolations(): Violation[] {
         line: lineOf(source, match.index),
         offender: match[0],
       });
-    }
-    if (file.endsWith('.css')) {
-      violations.push(...cssColorViolations(file, source));
     }
   }
   return violations;
@@ -203,6 +196,14 @@ function tailwindColorScale(name: string): Record<string, string> {
   return scale;
 }
 
+/** A single-value colour such as `night: "#122822"` at the top of `colors`. */
+function tailwindTopLevelColor(name: string): string {
+  const config = readFileSync(TAILWIND_CONFIG, 'utf8');
+  const match = new RegExp(`^\\s*${name}\\s*:\\s*["'](#[0-9a-fA-F]{6})["']`, 'm').exec(config);
+  if (!match) throw new Error(`no top-level "${name}" colour found in ${TAILWIND_CONFIG}`);
+  return match[1];
+}
+
 function linearize(channel: number): number {
   const c = channel / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
@@ -232,7 +233,7 @@ function contrastRatio(a: string, b: string): number {
 
 describe('colour accessibility contract', () => {
   describe('rule enforcement', () => {
-    it('never uses the brand red as a text colour', () => {
+    it('never uses a red or stock grey that fails AA as a text colour', () => {
       const violations = findViolations();
 
       const detail = violations
@@ -242,64 +243,58 @@ describe('colour accessibility contract', () => {
       expect(
         violations,
         [
-          'The brand red is a fill colour. As text it is 4.11:1 on the page',
-          `background and 3.63:1 on a raised card, so it fails WCAG 2.1 AA for`,
-          'normal text (4.5:1). Use `text-brand-400` for brand-coloured text, and',
-          '`hover:text-brand-300` for hover states. `bg-brand`, `bg-[#E50914]`,',
-          '`border-brand` and `shadow-[#E50914]` are fills and stay legal.',
+          'These text colours fail WCAG 2.1 AA (4.5:1) on the dark surfaces.',
+          'Use `text-red-400` for danger text, `text-muted` / `text-muted-subtle`',
+          'for secondary text, and `text-brand-400` for amber text.',
           detail,
         ].join('\n'),
       ).toEqual([]);
     });
 
-    it('accepts the legal fills and hover states', () => {
-      // Guards the scanner itself: a rule that flags `bg-[#E50914]` or
-      // `hover:text-brand-400` blocks the team and gets the rule deleted.
+    it('never puts white text on the amber fill', () => {
+      const violations = findWhiteOnAmber();
+
+      const detail = violations
+        .map((v) => `  ${v.file}:${v.line} — ${v.offender}`)
+        .join('\n');
+
+      expect(
+        violations,
+        [
+          'White on amber (`bg-brand`) is 1.65:1. Amber fills carry `text-ink`',
+          '(9.5:1) and never `text-white`.',
+          detail,
+        ].join('\n'),
+      ).toEqual([]);
+    });
+
+    it('no longer uses the retired red brand colour anywhere', () => {
+      const offenders: string[] = [];
+      for (const file of sourceFiles(SRC_ROOT)) {
+        const source = stripComments(readFileSync(file, 'utf8'));
+        const hit = /#e50914/i.exec(source);
+        if (hit) offenders.push(`${path.relative(REPO_ROOT, file)}:${lineOf(source, hit.index)}`);
+      }
+      expect(offenders, 'the old red brand #e50914 is retired; red means danger only').toEqual([]);
+    });
+
+    it('accepts the legal fills, tints and text colours', () => {
+      // Guards the scanner itself: a rule that flags a legal form blocks the
+      // team and gets the rule deleted.
       const legal = [
-        'bg-[#E50914]',
-        'bg-[#E50914]/10',
-        'border-[#E50914]',
-        'from-[#e50914]',
-        'shadow-[#E50914]',
         'bg-brand',
+        'bg-brand text-ink',
+        'hover:bg-brand-600',
         'border-brand',
         'text-white',
         'text-brand-400',
         'text-brand-300',
-        'hover:text-brand-400',
         'hover:text-brand-300',
-        'focus-visible:ring-[#e50914]',
-      ];
-
-      expect(
-        bannedTokens(legal.join(' ')),
-        `the scanner flagged a legal form: ${legal.join(', ')}`,
-      ).toEqual([]);
-    });
-
-    it('still catches the banned text colours', () => {
-      // A scanner that matches nothing is not a contract.
-      expect(bannedTokens('text-[#E50914]')).toEqual(['text-[#E50914]']);
-      expect(bannedTokens('hover:text-red-500')).toEqual(['hover:text-red-500']);
-      expect(bannedTokens('text-red-500/80')).toEqual(['text-red-500/80']);
-      expect(bannedTokens('text-brand')).toEqual(['text-brand']);
-      expect(bannedTokens('text-brand-500')).toEqual(['text-brand-500']);
-      expect(bannedTokens('text-netflix-500')).toEqual(['text-netflix-500']);
-      expect(bannedTokens('text-gray-500')).toEqual(['text-gray-500']);
-      expect(bannedTokens('text-gray-600')).toEqual(['text-gray-600']);
-      expect(bannedTokens('text-gray-700')).toEqual(['text-gray-700']);
-      expect(bannedTokens('hover:text-zinc-500')).toEqual(['hover:text-zinc-500']);
-      expect(bannedTokens('text-zinc-600')).toEqual(['text-zinc-600']);
-      expect(bannedTokens('text-zinc-700')).toEqual(['text-zinc-700']);
-    });
-
-    it('does not read a URL or a comment as a violation', () => {
-      expect(bannedTokens("'https://example.test/text-red-500'")).toEqual([]);
-      expect(bannedTokens(stripComments('// use text-red-500 for the brand'))).toEqual([]);
-    });
-
-    it('accepts the accessible muted tokens and the dark fills that stay', () => {
-      const legal = [
+        'text-red-400',
+        'bg-red-600 text-white',
+        'bg-red-500/15',
+        'text-mint',
+        'text-coral',
         'text-muted',
         'text-muted-subtle',
         'hover:text-muted',
@@ -316,41 +311,106 @@ describe('colour accessibility contract', () => {
         bannedTokens(legal.join(' ')),
         `the scanner flagged a legal form: ${legal.join(', ')}`,
       ).toEqual([]);
+      for (const classes of legal) expect(whiteOnAmber(`"${classes}"`), classes).toEqual([]);
+      // A tinted amber surface and a separate white label are not a pairing.
+      expect(whiteOnAmber('"bg-brand/10 text-white"')).toEqual([]);
+    });
+
+    it('still catches the banned text colours', () => {
+      // A scanner that matches nothing is not a contract.
+      expect(bannedTokens('text-red-500')).toEqual(['text-red-500']);
+      expect(bannedTokens('hover:text-red-600')).toEqual(['hover:text-red-600']);
+      expect(bannedTokens('text-red-500/80')).toEqual(['text-red-500/80']);
+      expect(bannedTokens('text-red-700')).toEqual(['text-red-700']);
+      expect(bannedTokens('text-gray-500')).toEqual(['text-gray-500']);
+      expect(bannedTokens('text-gray-600')).toEqual(['text-gray-600']);
+      expect(bannedTokens('text-gray-700')).toEqual(['text-gray-700']);
+      expect(bannedTokens('hover:text-zinc-500')).toEqual(['hover:text-zinc-500']);
+      expect(bannedTokens('text-zinc-600')).toEqual(['text-zinc-600']);
+      expect(bannedTokens('text-zinc-700')).toEqual(['text-zinc-700']);
+    });
+
+    it('still catches white text on the amber fill', () => {
+      expect(whiteOnAmber('className="bg-brand text-white px-4"')).toEqual(['bg-brand text-white px-4']);
+      expect(whiteOnAmber("'px-4 text-white bg-brand-500'")).toHaveLength(1);
+      expect(whiteOnAmber('`hover:bg-brand-600 font-bold hover:text-white`')).toHaveLength(1);
+      expect(whiteOnAmber("'bg-brand text-ink' + ' text-white'")).toEqual([]);
+    });
+
+    it('does not read a URL or a comment as a violation', () => {
+      expect(bannedTokens("'https://example.test/text-red-500'")).toEqual([]);
+      expect(bannedTokens(stripComments('// use text-red-500 for the brand'))).toEqual([]);
+      expect(whiteOnAmber(stripComments('// bg-brand text-white'))).toEqual([]);
     });
   });
 
   describe('value enforcement', () => {
-    it('keeps brand.400 legible as text on the page background', () => {
-      const brand400 = tailwindColorScale('brand')['400'];
-      expect(brand400, 'brand.400 is missing from tailwind.config.ts').toBeTruthy();
+    const surfaces: Array<[string, string]> = [
+      ['the page background', PAGE_BACKGROUND],
+      ['a raised card', RAISED_CARD],
+      ['a form field', RAISED_INPUT],
+    ];
 
-      const ratio = contrastRatio(brand400, PAGE_BACKGROUND);
+    it('keeps dark ink legible on the amber fill', () => {
+      const brand = tailwindColorScale('brand')['DEFAULT'];
+      expect(brand, 'brand.DEFAULT is missing from tailwind.config.ts').toBeTruthy();
+      const ink = tailwindTopLevelColor('ink');
+
+      const ratio = contrastRatio(ink, brand);
       expect(
         ratio,
-        `brand.400 (${brand400}) on the page background ${PAGE_BACKGROUND} is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
+        `ink (${ink}) on the amber fill (${brand}) is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
       ).toBeGreaterThanOrEqual(AA_TEXT_MIN);
     });
 
-    it('keeps brand.400 legible as text on a raised card', () => {
+    it('keeps the hover amber fill carrying ink too', () => {
+      const ink = tailwindTopLevelColor('ink');
+      for (const step of ['500', '600']) {
+        const fill = tailwindColorScale('brand')[step];
+        expect(fill, `brand.${step} is missing`).toBeTruthy();
+        expect(contrastRatio(ink, fill)).toBeGreaterThanOrEqual(AA_TEXT_MIN);
+      }
+    });
+
+    it('rules out white text on amber by value, not only by the scan', () => {
+      const brand = tailwindColorScale('brand')['DEFAULT'];
+      expect(
+        contrastRatio('#ffffff', brand),
+        'if white ever clears AA on the fill, the white-on-amber ban can be revisited; until then it is load-bearing',
+      ).toBeLessThan(AA_TEXT_MIN);
+    });
+
+    it.each(surfaces)('keeps brand.400 legible as amber text on %s', (name, surface) => {
       const brand400 = tailwindColorScale('brand')['400'];
       expect(brand400, 'brand.400 is missing from tailwind.config.ts').toBeTruthy();
 
-      const ratio = contrastRatio(brand400, RAISED_CARD);
+      const ratio = contrastRatio(brand400, surface);
       expect(
         ratio,
-        `brand.400 (${brand400}) on the raised card ${RAISED_CARD} is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
+        `brand.400 (${brand400}) on ${name} ${surface} is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
       ).toBeGreaterThanOrEqual(AA_TEXT_MIN);
     });
 
-    it('keeps brand.500 strong enough to carry white button text', () => {
-      const brand500 = tailwindColorScale('brand')['500'];
-      expect(brand500, 'brand.500 is missing from tailwind.config.ts').toBeTruthy();
+    it.each(surfaces)('keeps red-400 legible as danger text on %s', (name, surface) => {
+      const red400 = tailwindColorScale('red')['400'];
+      expect(red400, 'red.400 is missing from tailwind.config.ts').toBeTruthy();
 
-      const ratio = contrastRatio(brand500, '#ffffff');
+      const ratio = contrastRatio(red400, surface);
       expect(
         ratio,
-        `brand.500 (${brand500}) under white text is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
+        `red.400 (${red400}) on ${name} ${surface} is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
       ).toBeGreaterThanOrEqual(AA_TEXT_MIN);
+    });
+
+    it.each(['coral', 'mint'])('keeps %s legible as text on every surface', (token) => {
+      const colour = tailwindTopLevelColor(token);
+      for (const [name, surface] of surfaces) {
+        const ratio = contrastRatio(colour, surface);
+        expect(
+          ratio,
+          `${token} (${colour}) on ${name} ${surface} is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
+        ).toBeGreaterThanOrEqual(AA_TEXT_MIN);
+      }
     });
 
     it('keeps the text colour and the fill colour as different values', () => {
@@ -358,8 +418,8 @@ describe('colour accessibility contract', () => {
       const brand400 = brand['400'];
       const brand500 = brand['500'];
 
-      // Collapsing the scale back to a single value is the regression: the
-      // text colour would silently become the failing fill colour again.
+      // Amber text and the amber fill are distinct steps; collapsing them
+      // would make link and button colours indistinguishable.
       expect(
         brand400.toLowerCase(),
         `brand.400 and brand.500 are both ${brand400} — the brand colour as text and as a fill must be different values`,
@@ -374,6 +434,11 @@ describe('colour accessibility contract', () => {
         globals,
         `the page background is no longer ${PAGE_BACKGROUND} in src/app/globals.css — update PAGE_BACKGROUND in this test and re-check the ratio`,
       ).toContain(PAGE_BACKGROUND);
+
+      expect(
+        tailwindTopLevelColor('night').toLowerCase(),
+        `the page surface is no longer ${PAGE_BACKGROUND} (palette night) — update PAGE_BACKGROUND in this test and re-check the ratio`,
+      ).toBe(PAGE_BACKGROUND);
 
       expect(
         tailwindColorScale('dark')['900']?.toLowerCase(),

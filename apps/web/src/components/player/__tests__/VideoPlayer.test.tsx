@@ -87,7 +87,7 @@ function playerRoot(): HTMLElement {
 
 /** The clickable track that wraps the `role="slider"` progress bar. */
 function progressTrack(): HTMLElement {
-  return screen.getByRole('slider', { name: 'Playback progress' }).parentElement as HTMLElement;
+  return screen.getByRole('slider', { name: 'Playback progress' }).parentElement?.parentElement as HTMLElement;
 }
 
 /** The media element. Queried structurally — the component exposes no test id. */

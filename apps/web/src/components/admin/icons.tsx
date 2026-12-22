@@ -26,7 +26,7 @@ export const UsersIcon = (p: IconProps) => (
 );
 
 export const FlagIcon = (p: IconProps) => (
-  <svg {...base} {...p}><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x="4" y="22" x2="4" y2="15" /></svg>
+  <svg {...base} {...p}><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg>
 );
 
 export const BellIcon = (p: IconProps) => (
@@ -42,7 +42,7 @@ export const ClipboardIcon = (p: IconProps) => (
 );
 
 export const SearchIcon = (p: IconProps) => (
-  <svg {...base} {...p}><circle cx="11" cy="11" r="8" /><line x="21" y="21" x2="16.65" y2="16.65" /></svg>
+  <svg {...base} {...p}><circle cx="11" cy="11" r="8" /><line x1="21" y1="21" x2="16.65" y2="16.65" /></svg>
 );
 
 export const ChevronDownIcon = (p: IconProps) => (

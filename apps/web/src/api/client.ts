@@ -377,6 +377,10 @@ class APIClient {
     return this.unwrap(this.client.post('/users/api/v1/devices', device));
   }
 
+  async removeDevice(deviceRecordId: string): Promise<void> {
+    await this.client.delete(`/users/api/v1/devices/${deviceRecordId}`);
+  }
+
   async getPreferences(userId: string): Promise<UserPreferences> {
     return this.unwrap(this.client.get(`/users/api/v1/preferences/${userId}`));
   }
@@ -560,7 +564,10 @@ class APIClient {
     return this.unwrap(this.client.get(`/billing/api/v1/billing/subscription/${userId}`));
   }
 
-  async subscribe(userId: string, tier: 'avod' | 'svod' | 'tvod') {
+  async subscribe(
+    userId: string,
+    tier: 'avod' | 'svod' | 'tvod'
+  ): Promise<{ status: 'subscribed' | 'checkout_required'; tier: string; checkout_url?: string }> {
     return this.unwrap(this.client.post(`/billing/api/v1/billing/subscribe/${userId}`, { tier }));
   }
 

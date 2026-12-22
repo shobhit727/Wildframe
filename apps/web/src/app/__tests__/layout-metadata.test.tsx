@@ -10,12 +10,12 @@ import RootLayout, { metadata } from '@/app/layout';
  */
 describe('RootLayout metadata (/ layout)', () => {
   it('exposes a document title for the browser tab and SERP', () => {
-    expect(metadata.title).toBe('Wildframe - Stream Movies & Shows');
+    expect(metadata.title).toBe('Wildframe: independent animation, streaming');
   });
 
   it('exposes a search-description blurb', () => {
     expect(metadata.description).toBe(
-      'Watch unlimited movies, TV shows, and more. Stream anywhere, cancel anytime.',
+      'Films and series from independent animators. Watch free with ads, or go ad-free for $7.99 a month.',
     );
   });
 

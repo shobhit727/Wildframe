@@ -4,21 +4,16 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, normalizeContent } from '@/api/client';
 import { MediaCard } from '@/components/browse/MediaCard';
-import { ContentGridSkeleton } from '@/components/common/Skeleton';
+import { ContentGridSkeleton, POSTER_GRID, STILL_GRID } from '@/components/common/Skeleton';
 import { HomeShell } from '@/components/layout/HomeShell';
 import { useIsAuthenticated, useUser } from '@/hooks';
 import { Content } from '@/types';
+import { readMyList, removeFromMyList } from '@/utils/myList';
+import { EmptyState } from '@/components/common/EmptyState';
+import { CloseIcon } from '@/components/common/icons';
+import Link from 'next/link';
+import { toast } from 'sonner';
 
-
-function readMyList(userId?: string): string[] {
-  if (typeof window === 'undefined' || !userId) return [];
-  try {
-    const list: unknown = JSON.parse(localStorage.getItem(`wildframe_my_list:${userId}`) || '[]');
-    return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
-  } catch {
-    return [];
-  }
-}
 
 export default function MyListPage() {
   const isAuthenticated = useIsAuthenticated();
@@ -57,12 +52,15 @@ export default function MyListPage() {
     () =>
       (historyData || [])
         .filter((h) => h.content)
-        .map((h) => ({
-          content: normalizeContent(h.content!),
-          progress: h.session.total_duration_seconds > 0
-            ? (h.session.current_position_seconds / h.session.total_duration_seconds) * 100
-            : h.session.current_position_seconds > 0 ? 10 : 0,
-        })),
+        .sort((a, b) => (b.session.last_activity_at ?? '').localeCompare(a.session.last_activity_at ?? ''))
+        // Each playback opens a new session; the newest one speaks for the title.
+        .filter((h, i, all) => all.findIndex((other) => other.content!.id === h.content!.id) === i)
+        .map((h) => {
+          const content = normalizeContent(h.content!);
+          // The session's own duration is 0 until the backend records it.
+          const seconds = h.session.total_duration_seconds || (content.duration ?? 0) * 60;
+          return { content, progress: seconds > 0 ? (h.session.current_position_seconds / seconds) * 100 : 0 };
+        }),
     [historyData]
   );
 
@@ -70,114 +68,98 @@ export default function MyListPage() {
 
   const removeFromList = (id: string) => {
     if (!user) return;
-    const list = readMyList(user.id).filter((x) => x !== id);
-    localStorage.setItem(`wildframe_my_list:${user.id}`, JSON.stringify(list));
+    removeFromMyList(user.id, id);
+    toast.success('Removed from My List');
     setListVersion((v) => v + 1);
   };
 
   const tabs = [
-    { id: 'history' as const, label: 'Continue Watching', count: continueWatching.length },
+    { id: 'history' as const, label: 'Continue watching', count: continueWatching.length },
     { id: 'watchlist' as const, label: 'My List', count: myList.length },
   ];
 
+  const browseLink = (
+    <Link href="/browse" className="wf-btn wf-btn-primary">
+      Browse titles
+    </Link>
+  );
+
   return (
     <HomeShell>
-      <div className="pt-24 pb-10 px-8">
-        <div className="max-w-7xl mx-auto">
-          <h1 className="text-3xl sm:text-4xl font-semibold text-white mb-6">My List</h1>
+      <div className="wf-gutter pb-20 pt-28">
+        <h1 className="wf-display text-4xl text-white sm:text-5xl">My List</h1>
 
-          {/* Tabs */}
-          <div className="flex gap-6 mb-8 border-b border-white/10">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`pb-3 text-sm text-base font-medium transition-colors ${
-                  activeTab === tab.id
-                    ? 'text-white'
-                    : 'text-gray-400 hover:text-white'
-                }`}
-              >
-                {tab.label}
-                {tab.count > 0 && (
-                  <>
-                    {' '}
-                    <span className="ml-1 text-xs text-brand-400">({tab.count})</span>
-                  </>
-                )}
-              </button>
-            ))}
-          </div>
-
-          {activeTab === 'history' ? (
-            <div>
-              {historyLoading ? (
-                <ContentGridSkeleton count={12} />
-              ) : continueWatching.length > 0 ? (
+        <div className="mb-8 mt-8 flex gap-8 border-b border-dark-700">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              aria-pressed={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`-mb-px border-b-[3px] pb-3 pt-1 text-base font-semibold transition-colors ${
+                activeTab === tab.id
+                  ? 'border-brand text-white'
+                  : 'border-transparent text-muted hover:text-white'
+              }`}
+            >
+              {tab.label}
+              {tab.count > 0 && (
                 <>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-                    {continueWatching.map(({ content, progress }) => (
-                      <MediaCard
-                        key={content.id}
-                        content={content}
-                        variant="backdrop"
-                        showProgress={Math.min(progress, 95)}
-                        showCaption
-                      />
-                    ))}
-                  </div>
-                  <p className="mt-4 text-xs text-muted">
-                    Resume playback and your position saves automatically.
-                  </p>
+                  {' '}
+                  <span className="font-normal text-muted">({tab.count})</span>
                 </>
-              ) : (
-                <EmptyState
-                  emoji="🎬"
-                  title="Nothing in progress"
-                  subtitle="Start watching a title and it will show up here."
-                />
               )}
+            </button>
+          ))}
+        </div>
+
+        {activeTab === 'history' ? (
+          historyLoading ? (
+            <ContentGridSkeleton count={8} wide />
+          ) : continueWatching.length > 0 ? (
+            <div className={STILL_GRID}>
+              {continueWatching.map(({ content, progress }) => (
+                <MediaCard
+                  key={content.id}
+                  content={content}
+                  variant="backdrop"
+                  showProgress={Math.min(progress, 95)}
+                  showCaption
+                />
+              ))}
             </div>
           ) : (
-            <div>
-              {myListLoading ? (
-                <ContentGridSkeleton count={12} />
-              ) : myList.length > 0 ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
-                  {myList.map((item) => (
-                    <div key={item.id} className="relative group">
-                      <MediaCard content={item} showCaption />
-                      <button
-                        onClick={() => removeFromList(item.id)}
-                        className="absolute top-2 left-2 bg-black/70 text-gray-200 hover:text-white text-xs px-2 py-1 opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 transition-opacity"
-                        aria-label={`Remove ${item.title} from My List`}
-                      >
-                        Remove ✕
-                      </button>
-                    </div>
-                  ))}
+            <EmptyState title="Nothing in progress" action={browseLink}>
+              Start watching a title and it will show up here.
+            </EmptyState>
+          )
+        ) : myListLoading ? (
+          <ContentGridSkeleton count={12} />
+        ) : myList.length > 0 ? (
+          <>
+            <div className={POSTER_GRID}>
+              {myList.map((item) => (
+                <div key={item.id} className="relative">
+                  <MediaCard content={item} showCaption />
+                  <button
+                    type="button"
+                    onClick={() => removeFromList(item.id)}
+                    className="absolute right-2 top-2 grid h-9 w-9 place-items-center rounded-full bg-black/75 text-white transition-colors hover:bg-black"
+                    aria-label={`Remove ${item.title} from My List`}
+                  >
+                    <CloseIcon className="h-4 w-4" />
+                  </button>
                 </div>
-              ) : (
-                <EmptyState
-                  emoji="📺"
-                  title="Your list is empty"
-                  subtitle="Tap the My List button on any title to save it here."
-                />
-              )}
+              ))}
             </div>
-          )}
-        </div>
+            <p className="mt-10 text-sm text-muted">This list is saved in this browser only.</p>
+          </>
+        ) : (
+          <EmptyState title="Your list is empty" action={browseLink}>
+            Choose “Add to My List” on any title to save it here.
+          </EmptyState>
+        )}
       </div>
     </HomeShell>
-  );
-}
-
-function EmptyState({ emoji, title, subtitle }: { emoji: string; title: string; subtitle: string }) {
-  return (
-    <div className="text-center py-20">
-      <div className="text-5xl mb-4">{emoji}</div>
-      <h3 className="text-lg font-medium text-gray-300">{title}</h3>
-      <p className="text-sm text-muted mt-1">{subtitle}</p>
-    </div>
   );
 }

@@ -57,8 +57,8 @@ export default function AdminAlertsPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-white sm:text-3xl">System Alerts</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h1 className="wf-display text-3xl text-white sm:text-4xl">System alerts</h1>
+          <p className="mt-2 text-base text-muted">
             Monitor and broadcast operational alerts across services.
           </p>
         </div>
@@ -74,7 +74,7 @@ export default function AdminAlertsPage() {
           ))}
         </div>
       ) : (alerts.data?.length ?? 0) === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-zinc-900/40 px-6 py-16 text-center">
+        <div className="flex flex-col items-center justify-center rounded-xl border border-white/10 bg-zinc-900/40 px-6 py-16 text-center">
           <Icons.BellIcon className="mb-3 text-muted-subtle" />
           <h3 className="text-base font-semibold text-white">All clear</h3>
           <p className="mt-1 text-sm text-zinc-400">No unacknowledged alerts right now.</p>

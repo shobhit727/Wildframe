@@ -15,8 +15,8 @@ import { Toaster } from 'sonner';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Wildframe - Stream Movies & Shows',
-  description: 'Watch unlimited movies, TV shows, and more. Stream anywhere, cancel anytime.',
+  title: 'Wildframe: independent animation, streaming',
+  description: 'Films and series from independent animators. Watch free with ads, or go ad-free for $7.99 a month.',
 };
 
 export default function RootLayout({
@@ -26,7 +26,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <body className="bg-dark-950 text-white antialiased">
+      <body className="bg-night text-white antialiased">
         <Providers>
           {children}
           <Toaster
@@ -34,9 +34,10 @@ export default function RootLayout({
             position="top-right"
             toastOptions={{
               style: {
-                background: '#1f2937',
-                border: '1px solid #374151',
-                color: '#f9fafb',
+                background: '#2a1e6b',
+                border: '1px solid #5e4fb8',
+                color: '#ffffff',
+                fontFamily: 'inherit',
               },
             }}
           />

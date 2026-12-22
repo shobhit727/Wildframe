@@ -230,7 +230,7 @@ export interface UserPreferences {
 export interface Subscription {
   id: string;
   tier: 'avod' | 'svod' | 'tvod';
-  subscription_status: string;
+  is_active: boolean;
   monthly_price?: string;
   max_concurrent_streams?: number;
   can_download?: boolean;

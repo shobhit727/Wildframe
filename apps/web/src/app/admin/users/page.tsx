@@ -120,7 +120,7 @@ export default function AdminUsersPage() {
       sortable: true,
       render: (u) => (
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 grid place-items-center rounded-full bg-red-600/15 text-xs font-bold uppercase text-red-400">
+          <div className="h-9 w-9 grid place-items-center rounded-full bg-dark-700 text-xs font-bold uppercase text-pale">
             {(u.first_name?.[0] ?? 'U').toUpperCase()}
             {(u.last_name?.[0] ?? '').toUpperCase()}
           </div>
@@ -214,8 +214,8 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white sm:text-3xl">Users</h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <h1 className="wf-display text-3xl text-white sm:text-4xl">Users</h1>
+        <p className="mt-2 text-base text-muted">
           Manage platform users and moderation status.
         </p>
       </div>
@@ -239,7 +239,7 @@ export default function AdminUsersPage() {
                 className={clsx(
                   'min-h-8 rounded-md px-3 py-1.5 text-xs font-medium transition',
                   status === f.value
-                    ? 'bg-red-600/20 text-red-300'
+                    ? 'bg-brand text-ink'
                     : 'text-zinc-400 hover:bg-white/5 hover:text-white',
                 )}
               >

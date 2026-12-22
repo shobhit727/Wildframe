@@ -24,15 +24,15 @@ describe('Navbar', () => {
   it('shows sign in links when logged out', () => {
     render(<Navbar />);
 
-    expect(screen.getByRole('link', { name: 'Sign In' })).toHaveAttribute('href', '/login');
-    expect(screen.getByRole('link', { name: 'Sign Up' })).toHaveAttribute('href', '/signup');
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login');
+    expect(screen.getByRole('link', { name: 'Create account' })).toHaveAttribute('href', '/signup');
   });
 
   it('hides search and profile menu when logged out', () => {
     render(<Navbar />);
 
     expect(screen.queryByLabelText('Search')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Notifications')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Profile menu')).not.toBeInTheDocument();
   });
 
   it('shows navigation links for authenticated users', () => {
@@ -40,7 +40,7 @@ describe('Navbar', () => {
 
     render(<Navbar />);
 
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/browse');
+    expect(screen.getByRole('link', { name: 'Browse' })).toHaveAttribute('href', '/browse');
     expect(screen.getByRole('link', { name: 'My List' })).toHaveAttribute('href', '/my-list');
   });
 
@@ -60,7 +60,7 @@ describe('Navbar', () => {
     const searchToggle = screen.getByLabelText('Search');
     fireEvent.click(searchToggle);
 
-    const input = screen.getByPlaceholderText('Titles, people, genres');
+    const input = screen.getByLabelText('Search titles, people, or genres');
     fireEvent.change(input, { target: { value: 'matrix' } });
     expect(onSearchChange).toHaveBeenCalledWith('matrix');
   });
