@@ -212,6 +212,15 @@ class SubscriptionRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def get_by_stripe_subscription_id(
+        self, stripe_subscription_id: str
+    ) -> Subscription | None:
+        stmt = select(Subscription).where(
+            Subscription.stripe_subscription_id == stripe_subscription_id
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().first()
+
     async def get_by_user_for_update(self, user_id: UUID) -> Subscription | None:
         """Read the subscription and lock its row until the transaction ends.
 

@@ -17,6 +17,7 @@ Handled events:
   - charge.refunded / refund.created -> process refund idempotently
 """
 
+import asyncio
 import logging
 from decimal import Decimal
 from uuid import UUID
@@ -96,11 +97,12 @@ async def _handle_checkout_session_completed(
             logger.warning("Unknown tier '%s' in checkout.session.completed", tier)
             return
 
-        sub = await service.sub_repo.get_by_user(user_id)
-        if sub:
-            await service.subscribe(user_id, tier_enum.value)
-        else:
-            await service.subscribe(user_id, tier_enum.value)
+        sub = await service.subscribe(user_id, tier_enum.value)
+        stripe_sub_id = session.get("subscription")
+        if isinstance(stripe_sub_id, str) and stripe_sub_id:
+            # Remember which Stripe subscription backs this row, so later
+            # events that carry no user_id metadata still resolve to the user.
+            sub.stripe_subscription_id = stripe_sub_id
 
         logger.info("SVOD subscription activated for user %s (tier=%s)", user_id, tier)
 
@@ -168,6 +170,38 @@ def _subscription_tier_and_price(
     return tier, price
 
 
+async def _resolve_subscription_user(
+    sub_obj: dict[str, Any], service: BillingService
+) -> UUID | None:
+    """The local user a Stripe subscription belongs to.
+
+    1. ``metadata.user_id`` (set by checkout since ``subscription_data``).
+    2. The stored ``stripe_subscription_id`` (set when checkout completed).
+    3. Subscriptions created before either existed: the Checkout Session that
+       created them still carries our ``client_reference_id``.
+    """
+    stripe_sub_id = sub_obj.get("id")
+    raw = (sub_obj.get("metadata") or {}).get("user_id")
+    if not raw and stripe_sub_id:
+        stored = await service.sub_repo.get_by_stripe_subscription_id(stripe_sub_id)
+        if stored is not None:
+            return stored.user_id
+        checkout = await asyncio.to_thread(
+            StripeClient.find_checkout_session_for_subscription, stripe_sub_id
+        )
+        raw = (checkout or {}).get("client_reference_id") or (
+            ((checkout or {}).get("metadata") or {}).get("user_id")
+        )
+    if not raw:
+        logger.warning("Subscription event %s has no resolvable user", stripe_sub_id)
+        return None
+    try:
+        return UUID(str(raw))
+    except ValueError:
+        logger.warning("Subscription event %s has an invalid user id", stripe_sub_id)
+        return None
+
+
 async def _handle_subscription_updated(
     event: dict[str, Any],
     service: BillingService,
@@ -178,17 +212,19 @@ async def _handle_subscription_updated(
     which enforces a monotonic guard on event.created.
     """
     sub_obj = event["data"]["object"]
-    metadata = sub_obj.get("metadata", {})
-    user_id_str = metadata.get("user_id")
-    if not user_id_str:
+    user_id = await _resolve_subscription_user(sub_obj, service)
+    if user_id is None:
         return
-
-    user_id = UUID(user_id_str)
     stripe_status = sub_obj.get("status")  # active, past_due, canceled, etc.
     event_created = event.get("created", 0)
     tier, monthly_price = _subscription_tier_and_price(sub_obj)
     await service.sync_subscription_from_stripe(
-        user_id, stripe_status, event_created, tier=tier, monthly_price=monthly_price
+        user_id,
+        stripe_status,
+        event_created,
+        tier=tier,
+        monthly_price=monthly_price,
+        stripe_subscription_id=sub_obj.get("id"),
     )
     logger.info("Subscription synced for user %s (stripe_status=%s)", user_id, stripe_status)
 
@@ -202,14 +238,13 @@ async def _handle_subscription_deleted(
     Cancels the local subscription, reverting the user to AVOD.
     """
     sub_obj = event["data"]["object"]
-    metadata = sub_obj.get("metadata", {})
-    user_id_str = metadata.get("user_id")
-    if not user_id_str:
+    user_id = await _resolve_subscription_user(sub_obj, service)
+    if user_id is None:
         return
-
-    user_id = UUID(user_id_str)
     event_created = event.get("created", 0)
-    await service.sync_subscription_from_stripe(user_id, "canceled", event_created)
+    await service.sync_subscription_from_stripe(
+        user_id, "canceled", event_created, stripe_subscription_id=sub_obj.get("id")
+    )
     logger.info("Subscription cancelled for user %s (reverted to AVOD)", user_id)
 
 

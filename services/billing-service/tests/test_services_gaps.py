@@ -33,6 +33,7 @@ from app.models import (
     SubscriptionStatus,
     TrancheStatus,
 )
+from app.core.stripe_client import StripeClient
 from app.services import (
     INVOICE_TRANSITIONS,
     PAYOUT_TRANSITIONS,
@@ -771,11 +772,16 @@ class TestSyncSubscriptionFromStripe:
         assert await svc.sync_subscription_from_stripe(uuid4(), "active", 100) is None
         svc.sub_repo.session.flush.assert_not_awaited()
 
-    async def test_active_status_activates_the_subscription(self):
+    async def test_active_status_activates_the_subscription(self, monkeypatch):
+        monkeypatch.setattr(
+            StripeClient, "retrieve_subscription", lambda sub_id: {"id": sub_id, "status": "active"}
+        )
         sub = _sub(status=SubscriptionStatus.CANCELLED, is_active=False, tier=RevenueTier.AVOD)
         svc = _service()
         svc.sub_repo.get_by_user_for_update = AsyncMock(return_value=sub)
-        result = await svc.sync_subscription_from_stripe(uuid4(), "active", 200)
+        result = await svc.sync_subscription_from_stripe(
+            uuid4(), "active", 200, stripe_subscription_id="sub_1"
+        )
         assert result is sub
         assert sub.status == SubscriptionStatus.ACTIVE
         assert sub.is_active is True

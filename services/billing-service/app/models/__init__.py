@@ -194,6 +194,12 @@ class Subscription(Base):
         nullable=True,
         comment="Epoch seconds of the newest Stripe event applied; monotonic guard (#482).",
     )
+    stripe_subscription_id: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        index=True,
+        comment="Stripe subscription (sub_...) behind this row; lets events without metadata resolve the user.",
+    )
     started_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: naive_utc_now())
     renewal_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -31,10 +31,17 @@ from app.api.webhook_routes import (
     stripe_webhook,
 )
 from app.core.settings import settings
-from app.core.stripe_client import StripeError
+from app.core.stripe_client import StripeClient, StripeError
 from app.main import create_app
 from app.models import InvoiceStatus
 from app.services import BillingError
+
+
+@pytest.fixture(autouse=True)
+def _no_checkout_session_lookup(monkeypatch):
+    """No Stripe network: a subscription event without metadata finds no session."""
+    monkeypatch.setattr(StripeClient, "find_checkout_session_for_subscription", lambda sub_id: None)
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -54,6 +61,7 @@ def _service_mock() -> MagicMock:
         return_value=(Decimal("9.99"), uuid4()),
     )
     svc.sub_repo.get_by_user = AsyncMock(return_value=None)
+    svc.sub_repo.get_by_stripe_subscription_id = AsyncMock(return_value=None)
     svc.inv_repo.get_by_stripe_invoice_id = AsyncMock(return_value=None)
     svc.inv_repo.get_by_purchase_id = AsyncMock(return_value=None)
     svc.inv_repo.create = AsyncMock(side_effect=lambda **kw: SimpleNamespace(**kw))
@@ -264,7 +272,12 @@ class TestSubscriptionUpdated:
             svc,
         )
         svc.sync_subscription_from_stripe.assert_awaited_once_with(
-            user, "past_due", 1700000000, tier=None, monthly_price=None
+            user,
+            "past_due",
+            1700000000,
+            tier=None,
+            monthly_price=None,
+            stripe_subscription_id="sub_1",
         )
 
     async def test_missing_created_defaults_to_zero(self):
@@ -277,7 +290,7 @@ class TestSubscriptionUpdated:
         svc = _service_mock()
         await _handle_subscription_updated(event, svc)
         svc.sync_subscription_from_stripe.assert_awaited_once_with(
-            user, "active", 0, tier=None, monthly_price=None
+            user, "active", 0, tier=None, monthly_price=None, stripe_subscription_id=None
         )
 
     @pytest.mark.parametrize("status", ["active", "past_due", "canceled", "unpaid", "trialing"])
@@ -293,7 +306,7 @@ class TestSubscriptionUpdated:
             svc,
         )
         svc.sync_subscription_from_stripe.assert_awaited_once_with(
-            user, status, 5, tier=None, monthly_price=None
+            user, status, 5, tier=None, monthly_price=None, stripe_subscription_id="sub_1"
         )
 
 
@@ -317,7 +330,9 @@ class TestSubscriptionDeleted:
             svc,
         )
         # A deleted event means canceled, even if the object's status says otherwise.
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(user, "canceled", 42)
+        svc.sync_subscription_from_stripe.assert_awaited_once_with(
+            user, "canceled", 42, stripe_subscription_id="sub_1"
+        )
 
     async def test_missing_created_defaults_to_zero(self):
         user = uuid4()
@@ -328,7 +343,9 @@ class TestSubscriptionDeleted:
         }
         svc = _service_mock()
         await _handle_subscription_deleted(event, svc)
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(user, "canceled", 0)
+        svc.sync_subscription_from_stripe.assert_awaited_once_with(
+            user, "canceled", 0, stripe_subscription_id=None
+        )
 
 
 # ---------------------------------------------------------------------------

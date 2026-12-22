@@ -32,8 +32,9 @@ Monetary invariants (#477/#478):
     boundaries (stripe_client, service methods, settings validator).
 """
 
+import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 import httpx
 from typing import Mapping
@@ -272,6 +273,11 @@ class BillingService:
         sub.cancelled_at = naive_utc_now()
         sub.is_active = False
         sub.status = SubscriptionStatus.CANCELLED
+        # Watermark the cancel: Stripe events created before it are stale and
+        # must not re-grant access (later ones still need Stripe's confirmation).
+        sub.last_stripe_event_ts = max(
+            sub.last_stripe_event_ts or 0, int(datetime.now(timezone.utc).timestamp())
+        )
         return sub
 
     # -----------------------------------------------------------------------
@@ -370,6 +376,7 @@ class BillingService:
         *,
         tier: RevenueTier | None = None,
         monthly_price: Decimal | None = None,
+        stripe_subscription_id: str | None = None,
     ) -> Subscription | None:
         """Reconcile local subscription from a Stripe event (#482).
 
@@ -383,6 +390,14 @@ class BillingService:
         Stripe subscription item (``tier`` / ``monthly_price``), defaulting to
         SVOD at its list price, the only paid subscription tier. Without this a
         re-activated subscriber stayed on the AVOD/0.00 a cancel had set (#1343).
+
+        Paid access is never re-granted on event order alone. ``created`` has
+        1 s resolution, so a ``deleted`` and a late ``updated(active)`` can tie,
+        and a local cancel leaves Stripe untouched. A CANCELLED -> ACTIVE move
+        therefore asks Stripe's API for the subscription's current status and
+        grants only if it is ``active``. No subscription id, or a non-active
+        answer, refuses the grant; an API failure raises ``StripeError`` so the
+        webhook returns 5xx and Stripe redelivers (fail closed, retried).
         """
         # Lock the row so the guard below and the write are one atomic step:
         # a concurrent event for the same user waits here, then re-reads the
@@ -407,6 +422,12 @@ class BillingService:
         if target is None:
             return sub
 
+        if target == SubscriptionStatus.ACTIVE and sub.status == SubscriptionStatus.CANCELLED:
+            if not await self._stripe_confirms_active(user_id, stripe_subscription_id):
+                return sub
+
+        if stripe_subscription_id and sub.stripe_subscription_id is None:
+            sub.stripe_subscription_id = stripe_subscription_id
         if sub.status != target:
             validate_transition(sub.status, target, SUBSCRIPTION_TRANSITIONS, context="stripe_sync")
             sub.status = target
@@ -425,6 +446,25 @@ class BillingService:
         sub.last_stripe_event_ts = event_created
         await self.sub_repo.session.flush()
         return sub
+
+    async def _stripe_confirms_active(
+        self, user_id: UUID, stripe_subscription_id: str | None
+    ) -> bool:
+        if not stripe_subscription_id:
+            self._logger.warning(
+                "Refusing to re-grant access for user %s: event has no subscription id", user_id
+            )
+            return False
+        remote = await asyncio.to_thread(StripeClient.retrieve_subscription, stripe_subscription_id)
+        if remote.get("status") != "active":
+            self._logger.warning(
+                "Refusing to re-grant access for user %s: Stripe reports %s is %r",
+                user_id,
+                stripe_subscription_id,
+                remote.get("status"),
+            )
+            return False
+        return True
 
     async def process_refund(
         self,

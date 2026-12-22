@@ -112,6 +112,15 @@ class StripeClient:
                     "user_id": str(user_id),
                     "tier": tier,
                 },
+                # Session metadata is NOT copied to the Subscription Stripe
+                # creates. Without this the subscription.updated/deleted events
+                # carry no user_id and are never applied.
+                subscription_data={
+                    "metadata": {
+                        "user_id": str(user_id),
+                        "tier": tier,
+                    },
+                },
             )
             logger.info(
                 "Created SVOD checkout session for user %s (tier=%s): %s",
@@ -298,6 +307,35 @@ class StripeClient:
         except _StripeError as exc:
             logger.error("Stripe transfer_to_creator failed: %s", exc)
             raise StripeError(f"Failed to transfer to creator: {exc}") from exc
+
+    @staticmethod
+    def retrieve_subscription(subscription_id: str) -> dict[str, Any]:
+        """Current state of a Stripe subscription (the source of truth)."""
+        try:
+            obj = stripe.Subscription.retrieve(subscription_id)
+            return dict(obj) if not isinstance(obj, dict) else obj
+        except _StripeError as exc:
+            raise StripeError(f"Failed to retrieve subscription {subscription_id}: {exc}") from exc
+
+    @staticmethod
+    def find_checkout_session_for_subscription(subscription_id: str) -> dict[str, Any] | None:
+        """The Checkout Session that created ``subscription_id``, if any.
+
+        Used for subscriptions created before checkout set
+        ``subscription_data.metadata``: the session still carries our
+        ``client_reference_id`` (the user id).
+        """
+        try:
+            page = stripe.checkout.Session.list(subscription=subscription_id, limit=1)
+            data = page["data"] if isinstance(page, dict) else page.data
+            if not data:
+                return None
+            first = data[0]
+            return dict(first) if not isinstance(first, dict) else first
+        except _StripeError as exc:
+            raise StripeError(
+                f"Failed to look up checkout session for subscription {subscription_id}: {exc}"
+            ) from exc
 
     @staticmethod
     def retrieve_refund(refund_id: str) -> dict[str, Any]:
