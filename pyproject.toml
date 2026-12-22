@@ -76,7 +76,7 @@ opentelemetry-exporter-otlp = "^1.45.2"
 opentelemetry-instrumentation-fastapi = "^0.66b2"
 opentelemetry-instrumentation-sqlalchemy = "^0.66b2"
 opentelemetry-instrumentation-redis = "^0.66b2"
-prometheus-client = ">=0.18,<0.27"
+prometheus-client = ">=0.18,<0.28"
 python-json-logger = ">=2,<5"
 
 # Utils
