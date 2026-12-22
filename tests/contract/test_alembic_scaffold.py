@@ -55,7 +55,11 @@ def test_alembic_is_pinned_in_requirements_and_pyproject():
 
 def test_alembic_pin_is_one_version_everywhere():
     pins = {
-        next(l for l in (_svc(n) / "requirements.txt").read_text().splitlines() if l.startswith("alembic=="))
+        next(
+            ln
+            for ln in (_svc(n) / "requirements.txt").read_text().splitlines()
+            if ln.startswith("alembic==")
+        )
         for n in DB_SERVICES
     }
     assert len(pins) == 1, pins
@@ -70,5 +74,5 @@ def test_helm_job_command_resolves_in_the_image():
         assert "WORKDIR /app" in dockerfile, name
         ignore = _svc(name) / ".dockerignore"
         if ignore.exists():
-            lines = [l.strip().rstrip("/") for l in ignore.read_text().splitlines()]
+            lines = [ln.strip().rstrip("/") for ln in ignore.read_text().splitlines()]
             assert "migrations" not in lines and "alembic.ini" not in lines, name

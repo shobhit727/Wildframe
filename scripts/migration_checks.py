@@ -106,7 +106,10 @@ async def _reflect(url: str) -> dict:
                     )
                     for c in insp.get_columns(table)
                 ),
-                "pk": (insp.get_pk_constraint(table)["name"], insp.get_pk_constraint(table)["constrained_columns"]),
+                "pk": (
+                    insp.get_pk_constraint(table)["name"],
+                    insp.get_pk_constraint(table)["constrained_columns"],
+                ),
                 "fks": sorted(
                     (
                         f["name"],
@@ -118,7 +121,8 @@ async def _reflect(url: str) -> dict:
                     for f in insp.get_foreign_keys(table)
                 ),
                 "uniques": sorted(
-                    (u["name"], tuple(u["column_names"])) for u in insp.get_unique_constraints(table)
+                    (u["name"], tuple(u["column_names"]))
+                    for u in insp.get_unique_constraints(table)
                 ),
                 "checks": sorted(
                     (c["name"], c["sqltext"]) for c in insp.get_check_constraints(table)
@@ -171,7 +175,9 @@ def table_names(url: str) -> set[str]:
         try:
             async with engine.connect() as conn:
                 rows = await conn.execute(
-                    text("select table_name from information_schema.tables where table_schema='public'")
+                    text(
+                        "select table_name from information_schema.tables where table_schema='public'"
+                    )
                 )
                 return {r[0] for r in rows}
         finally:

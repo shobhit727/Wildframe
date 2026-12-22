@@ -64,7 +64,9 @@ def test_alembic_check_reports_no_drift(admin_url):
     with mc.scratch_database(admin_url) as url:
         _ok(mc.alembic(SERVICE_DIR, url, "upgrade", "head"), "alembic upgrade head")
         proc = mc.alembic(SERVICE_DIR, url, "check")
-        assert proc.returncode == 0, f"drift between models and migrations:\n{proc.stdout}\n{proc.stderr}"
+        assert (
+            proc.returncode == 0
+        ), f"drift between models and migrations:\n{proc.stdout}\n{proc.stderr}"
 
 
 def test_stamp_head_adopts_an_existing_create_all_database(admin_url):
