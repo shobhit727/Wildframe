@@ -118,8 +118,9 @@ models declare.
 `consent_records` is unique on `(user_id, consent_type, jurisdiction)`
 (`uq_consent_record_user_type_jurisdiction`, #1239). `init_schemas.py` creates it
 on a fresh database but never alters an existing table, so an existing `auth_db`
-needs [`services/auth-service/sql/0001_consent_unique.sql`](../services/auth-service/sql/0001_consent_unique.sql)
-run by hand before that image takes traffic. It deletes duplicate rows, keeping the newest.
+needs auth-service Alembic revision `0002` (`alembic upgrade head`, after
+`alembic stamp 0001` on a database built by `create_all`) before that image takes
+traffic. It deletes duplicate rows, keeping the newest, then adds the constraint.
 
 ### `users_db` — user-service (7)
 

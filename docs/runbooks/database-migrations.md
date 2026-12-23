@@ -56,7 +56,7 @@ stamp: `alembic upgrade head` builds the whole schema.
 |---|---|
 | `services/analytics-service/sql/0001_client_event_key.sql` | Already part of the baseline `0001`: the models on `main` contain `client_event_key` and its unique indexes. An existing analytics DB must have had the script applied **before** `alembic stamp 0001`; `alembic check` after stamping confirms it. |
 | `services/media-pipeline/sql/0001_pipeline_stage_logs_status.sql` | Same: the baseline matches the current model. Apply the script to old databases before stamping. |
-| `services/auth-service/sql/0001_consent_unique.sql` (PR #1257, unmerged at the time of writing) | Not in the baseline. When #1257 merges it must add revision `0002` to auth-service: a data step equivalent to the dedupe in the script, then `op.create_unique_constraint('uq_consent_record_user_type_jurisdiction', 'consent_records', ['user_id','consent_type','jurisdiction'])`. The `.sql` file is then retired. Until `0002` exists, `alembic check` on auth-service reports the constraint as drift on a database that has it. |
+| `services/auth-service/sql/0001_consent_unique.sql` (PR #1257, merged) | Retired. Revision `0002` in auth-service does the same: it deletes duplicate `consent_records` rows (keeps the newest per user, type, jurisdiction; irreversible) and adds `uq_consent_record_user_type_jurisdiction`. Idempotent, so a database `init_schemas.py` created after #1257 is unaffected. Existing `auth_db`: `alembic stamp 0001` then `alembic upgrade head`. |
 
 New schema changes are Alembic revisions, never new `sql/` files.
 

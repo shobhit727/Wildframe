@@ -11,6 +11,7 @@ job already does. The SQLite tests below cover the route contract and the DDL.
 """
 
 import asyncio
+import importlib.util
 import os
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -31,7 +32,7 @@ from app.repositories import ConsentRecordRepository
 from app.schemas import ConsentRecordCreate
 
 CONSTRAINT = "uq_consent_record_user_type_jurisdiction"
-MIGRATION = Path(__file__).parents[1] / "sql" / "0001_consent_unique.sql"
+MIGRATION = Path(__file__).parents[1] / "migrations" / "versions" / "0002_consent_unique.py"
 CONCURRENCY = 10
 ROUNDS = 5
 
@@ -231,6 +232,14 @@ async def test_database_rejects_a_duplicate_row_directly(pg):
 # ------------------------------------------------------------------- the migration
 
 
+def _migration_sql() -> str:
+    """The SQL revision 0002 executes, wrapped in a transaction as alembic runs it."""
+    spec = importlib.util.spec_from_file_location("consent_unique_0002", MIGRATION)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return f"BEGIN;\n{module.CONSENT_UNIQUE_SQL}\nCOMMIT;"
+
+
 async def _run_script(engine, sql: str) -> None:
     conn = await engine.connect()
     try:
@@ -287,7 +296,7 @@ async def test_migration_dedupes_keeping_newest_then_adds_constraint(pg):
         await session.commit()
     assert await _count(sm, dup_user) == 4
 
-    sql = MIGRATION.read_text()
+    sql = _migration_sql()
     await _run_script(engine, sql)
 
     async with sm() as session:
@@ -324,5 +333,5 @@ async def test_migration_is_a_noop_on_a_database_created_from_the_model(pg):
     engine, sm = pg
     user_id = uuid.uuid4()
     assert await _create(sm, _request(user_id)) == 201
-    await _run_script(engine, MIGRATION.read_text())
+    await _run_script(engine, _migration_sql())
     assert await _count(sm, user_id) == 1
