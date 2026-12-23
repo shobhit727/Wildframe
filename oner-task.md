@@ -2,7 +2,7 @@
 
 **Branch:** `audit/fix-open-github-issues` · **PR:** [#938](https://github.com/shobhit727/Wildframe/pull/938) (OPEN, MERGEABLE, no review yet) · **Base:** `main` (protected — do not push, merge, or force-push it)
 
-Last updated: 2026-12-16 (items 34-40 added). New agents should start with `ONBOARDING.md`. Produced while fixing the Docker stack on the audit branch.
+Last updated: 2026-12-16 (items 34-41 added). New agents should start with `ONBOARDING.md`. Produced while fixing the Docker stack on the audit branch.
 Every item below is a decision, a review, or a piece of work an agent deliberately
 did not do. Nothing here is a surprise left at the end — the reasoning is in the
 commit messages and on `Message-board.md`.
@@ -599,6 +599,21 @@ The `Rollback` workflow (`.github/workflows/rollback.yml`, PR #1311) uses `envir
 PR #1289 replicates Kafka topics in production with `min.insync.replicas` and retention. Under Strimzi, changing the replication factor of topics that already exist does not happen just by applying the new config: the Topic Operator needs its replication-factor change support (Cruise Control) enabled, otherwise the change is rejected or ignored for existing topics and only new topics get the new factor. Confirm this before rollout, and check with `kafka-topics.sh --describe` that every topic shows the expected replica count afterwards.
 
 **BLOCKED: owner has no AWS access yet** if the cluster runs on AWS. Nothing has been applied to a real cluster. Source: PR #1289 body.
+
+### 41. Post-quantum migration: decisions and AWS steps (ADR-0002)
+
+**Owner: decisions now, AWS steps once you have access.**
+
+Design: `docs/adr/0002-post-quantum-cryptography-migration.md`. Nothing has been applied.
+
+Decided on 2026-12-23: an AWS Application Load Balancer serves the API, and TLS 1.2 stays allowed (ADR section 3.1).
+
+- **Create the API load balancer** (#1375, code in #1382), following `docs/runbooks/alb-ingress.md`: apply Terraform once, add the certificate's DNS records, set `alb_controller_enabled = true`, and apply again from a machine inside the VPC. Then deploy the chart and add the CNAME for `app.wildframe.com`. Costs about $35 a month before traffic.
+- **Confirm that ML-DSA token signing waits** for the trigger in section 4 of the ADR.
+- **Give the video domain its own certificate:** issue an ACM certificate in `us-east-1`, set `cloudfront_acm_certificate_arn`, and add the domain as an alias on the distribution, which Terraform does not do yet. Until then CloudFront also accepts TLS 1.0 from viewers.
+- **After each edge goes live**, run this with OpenSSL 3.5 or later; it must print `X25519MLKEM768`:
+  `openssl s_client -connect <host>:443 -groups X25519MLKEM768 </dev/null 2>/dev/null | grep 'Negotiated TLS1.3 group'`
+- **Plan the Aurora PostgreSQL 15 to 18 upgrade** (#1376). Post-quantum database connections need version 18.
 
 ## A correction I owe, recorded so it is not re-derived
 

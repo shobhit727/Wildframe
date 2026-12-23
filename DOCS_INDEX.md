@@ -55,6 +55,7 @@ merged; completion reports and audit snapshots moved to `docs/archive/`)
 | [`docs/TIMEOUT_ORDERING.md`](docs/TIMEOUT_ORDERING.md) | Timeout propagation and ordering notes. **Partly aspirational**: it describes a reverse-proxy `proxy_read_timeout` and a `WithTimeout` wrapper that do not exist in the source. |
 | [`docs/adr/README.md`](docs/adr/README.md) | Architecture decision record index and numbering convention. |
 | [`docs/adr/0001-aws-eks-with-cloudflare-edge.md`](docs/adr/0001-aws-eks-with-cloudflare-edge.md) | **Proposed** ADR: keep AWS EKS for compute, put Cloudflare in front of app/API/admin hostnames; the video edge (keep Terraform's CloudFront+WAFv2 or not) is left to the owner — options A–C (D rejected), B (split edge) recommended. |
+| [`docs/adr/0002-post-quantum-cryptography-migration.md`](docs/adr/0002-post-quantum-cryptography-migration.md) | **Proposed** ADR: inventory of all cryptography, hybrid key exchange first, ML-DSA token signing deferred to a stated trigger, phases and rollback. |
 
 ---
 
