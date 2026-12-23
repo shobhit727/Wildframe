@@ -8,6 +8,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build --workspace=wildframe-web
 
 FROM node:24-alpine AS runner
+# Patch OS packages the base tag still ships old, and drop npm: the server runs
+# with `node` alone, and npm bundles its own dependencies (tar).
+RUN apk upgrade --no-cache \
+    && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 WORKDIR /workspace
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
