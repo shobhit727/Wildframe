@@ -136,7 +136,7 @@ def test_rendered_env_satisfies_every_service_settings(name, tmp_path):
     )
 
 
-@pytest.mark.parametrize("key", ["jwtPrivateKeyKey", "playbackUrlSigningSecretKey"])
+@pytest.mark.parametrize("key", ["jwtPrivateKeyKey", "mfaEncryptionKeyKey", "playbackUrlSigningSecretKey"])
 @pytest.mark.parametrize("blank", ["", "   "])
 def test_production_render_fails_when_secret_key_name_is_empty(key, blank, tmp_path):
     override = tmp_path / "override.yaml"

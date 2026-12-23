@@ -281,6 +281,7 @@ JWT_SECRET_KEY
 POSTGRES_PASSWORD
 SEARCH_CURSOR_SECRET
 METRICS_TOKEN
+MFA_ENCRYPTION_KEY
 ```
 
 (`JWT_SECRET_KEY` is a legacy value, kept only because services still validate
@@ -299,6 +300,7 @@ Do not commit real credentials to `values.yaml`, `values-staging.yaml`, `values-
 | `POSTGRES_PASSWORD` | all services | must match the database deployment |
 | `SEARCH_CURSOR_SECRET` | `search-service` only | >= 32 chars, not a known-insecure value |
 | `METRICS_TOKEN` | all services (`/metrics` guard) | high-entropy random value (e.g. `openssl rand -hex 32`); the cluster Prometheus must send the same value |
+| `MFA_ENCRYPTION_KEY` | `auth-service` only | >= 32 chars, differs from `JWT_SECRET_KEY`; keep a copy, losing it makes stored MFA secrets unreadable |
 
 `SEARCH_CURSOR_SECRET` signs the search pagination cursor. It is deliberately a
 **separate key** from `JWT_SECRET_KEY`: the two have different lifecycles, and
@@ -344,6 +346,7 @@ kubectl -n wildframe-production create secret generic wildframe-runtime \
   --from-literal=POSTGRES_PASSWORD="$WILDFRAME_POSTGRES_PASSWORD" \
   --from-literal=SEARCH_CURSOR_SECRET="$NEW_CURSOR_SECRET" \
   --from-literal=METRICS_TOKEN="$WILDFRAME_METRICS_TOKEN" \
+  --from-literal=MFA_ENCRYPTION_KEY="$WILDFRAME_MFA_ENCRYPTION_KEY" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # secretKeyRef values are read at container start, so pods must roll to pick

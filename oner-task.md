@@ -553,6 +553,17 @@ The production chart now renders settings the services accept, so pods fail to s
 
 **BLOCKED: owner has no AWS access yet** for any part that lives in an AWS-hosted cluster or Kafka. Source: PR #1286.
 
+#### MFA encryption key (PR #1340)
+
+auth-service now refuses to start outside development without `MFA_ENCRYPTION_KEY`, and the chart reads it from `wildframe-runtime`. Before deploying, in **each** of staging and production:
+
+1. Generate one key per environment: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`.
+2. Add it to the `wildframe-runtime` Secret under `MFA_ENCRYPTION_KEY`, without a trailing newline. It must differ from `JWT_SECRET_KEY`. Never commit it.
+3. Keep a copy in your secret manager. Losing it makes enrolled users' MFA secrets unreadable.
+4. Keep `JWT_SECRET_KEY` unchanged while MFA secrets written with the old fallback still exist: it is still used to decrypt them.
+
+**BLOCKED: owner has no AWS access yet** if the cluster runs on AWS.
+
 ### 36. Terraform per-environment state move (PR #1312)
 
 **Owner: runs the move. An agent must not.**

@@ -71,7 +71,8 @@ PROD_KWARGS = {
     "DATABASE_URL": "postgresql+asyncpg://app:realpass@db.example.com:5432/auth_db",
     "REDIS_URL": "redis://redis.example.com:6379/0",
     "JWT_PRIVATE_KEY": PROD_JWT,
-    "KAFKA_BOOTSTRAP_SERVERS": "kafka.example.com:9092",    "MFA_ENCRYPTION_KEY": PROD_MFA_KEY,
+    "KAFKA_BOOTSTRAP_SERVERS": "kafka.example.com:9092",
+    "MFA_ENCRYPTION_KEY": PROD_MFA_KEY,
 }
 
 

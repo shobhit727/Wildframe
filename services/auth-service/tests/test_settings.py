@@ -50,7 +50,8 @@ PROD_KWARGS = {
     "DATABASE_URL": PROD_DB,
     "REDIS_URL": PROD_REDIS,
     "JWT_PRIVATE_KEY": PROD_JWT,
-    "KAFKA_BOOTSTRAP_SERVERS": PROD_KAFKA,    "MFA_ENCRYPTION_KEY": PROD_MFA_KEY,
+    "KAFKA_BOOTSTRAP_SERVERS": PROD_KAFKA,
+    "MFA_ENCRYPTION_KEY": PROD_MFA_KEY,
 }
 
 
@@ -172,7 +173,11 @@ class TestMfaEncryptionKeyRequiredInProduction:
     def test_key_equal_to_the_jwt_secret_fails_startup(self):
         with pytest.raises(ValueError, match="must differ from JWT_SECRET_KEY"):
             Settings(
-                **{**PROD_KWARGS, "JWT_SECRET_KEY": PROD_MFA_KEY, "MFA_ENCRYPTION_KEY": PROD_MFA_KEY}
+                **{
+                    **PROD_KWARGS,
+                    "JWT_SECRET_KEY": PROD_MFA_KEY,
+                    "MFA_ENCRYPTION_KEY": PROD_MFA_KEY,
+                }
             )
 
     def test_a_legacy_jwt_secret_is_not_accepted_in_place_of_the_key(self):
