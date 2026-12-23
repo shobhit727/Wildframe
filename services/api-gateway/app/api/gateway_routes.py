@@ -6,6 +6,8 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
+from wildframe_observability.logging import get_correlation_id, get_request_id
+
 from app.core.settings import settings
 from app.middleware import (
     ServiceRegistry,
@@ -39,7 +41,7 @@ _HOP_BY_HOP_HEADERS = frozenset(
 
 def _error_response(status_code: int, detail: str, request: Request) -> HTTPException:
     """Create HTTPException with request ID in detail for correlation (#466)."""
-    request_id = request.headers.get("x-request-id", "unknown")
+    request_id = get_request_id() or request.headers.get("x-request-id") or "unknown"
     return HTTPException(
         status_code=status_code,
         detail={"error": detail, "request_id": request_id},
@@ -155,6 +157,15 @@ async def proxy_request(
         }
         if original_host:
             headers["host"] = original_host
+        # Propagate the gateway-generated IDs upstream so the ID a user quotes
+        # appears in every backend log line and event (the client's copies were
+        # stripped by HeaderSanitizerMiddleware).
+        for name, value in (
+            ("x-request-id", get_request_id()),
+            ("x-correlation-id", get_correlation_id()),
+        ):
+            if value:
+                headers[name] = value
         forward_url = f"{url}{path}"
         if request.url.query:
             forward_url = f"{forward_url}?{request.url.query}"
