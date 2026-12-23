@@ -14,7 +14,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, test/e2e-commerce-creators]  # TEMPORARY: full run for #1250, removed next commit
+    branches: [main]
   schedule:
     - cron: "37 2 * * *"
   workflow_dispatch:
