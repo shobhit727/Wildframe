@@ -116,6 +116,13 @@ jobs:
           python -m pip install --quiet "pytest<8" "PyYAML>=6.0,<7"
           python -m pytest tests/test_kafka_init.py -q
 
+      - name: Test service images carry the shared packages they import
+        # A missing COPY or pin only shows up when a production image starts,
+        # because dev compose mounts packages/sdk over the image.
+        run: |
+          python -m pip install --quiet "pytest<8"
+          python -m pytest tests/test_service_images_copy_shared_packages.py -q
+
       - name: Report active scanner suppressions
         if: always()
         run: |
