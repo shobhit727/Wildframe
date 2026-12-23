@@ -10,6 +10,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from prometheus_client import Counter
 from wildframe_events import DomainEvent
+from wildframe_events.event import PayloadValidationError
+from wildframe_events.publisher import EventTooLargeError
 
 from app.core.secrets import is_sensitive_config_key, mask_value
 from app.core.settings import settings
@@ -119,9 +121,11 @@ class AdminService:
         therefore cannot stall a transaction past
         ``idle_in_transaction_session_timeout``, and other drains skip claimed
         rows. A failed publish is retried with backoff for as long as it takes.
-        Only an event the publisher rejects as invalid or oversized
-        (``ValueError``) is retired as ``failed`` after
-        ``OUTBOX_MAX_ATTEMPTS``, so it stops blocking that user's later events.
+        Only an event the publisher rejects as invalid or oversized is retired
+        as ``failed`` after ``OUTBOX_MAX_ATTEMPTS``, so it stops blocking that
+        user's later events. Any other error (broker or client configuration,
+        ``ValueError`` included) is never retired. At ``OUTBOX_MAX_ATTEMPTS``
+        failures a critical system alert is raised either way.
         """
         from app.core.events import get_event_publisher
 
@@ -134,6 +138,7 @@ class AdminService:
         batch = [
             (
                 row.id,
+                row.attempts,
                 DomainEvent(
                     topic=row.topic,
                     key=row.event_key or "",
@@ -148,7 +153,7 @@ class AdminService:
         # Past half the claim TTL another drain may re-claim the rows, so each
         # publish is bounded by the time left and the rest are handed back.
         deadline = time.monotonic() + settings.OUTBOX_CLAIM_TTL_SECONDS / 2
-        for row_id, event in batch:
+        for row_id, attempts, event in batch:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 await self.outbox_repo.release_unattempted(row_id, claim)
@@ -159,23 +164,32 @@ class AdminService:
                     logger.exception(
                         "outbox publish failed for event %s (topic=%s)", row_id, event.topic
                     )
-                    # A broker outage must never retire a ban: only an event
-                    # that can never be published (ValueError) is bounded.
-                    unpublishable = isinstance(exc, ValueError)
+                    # Nothing outside the event itself may retire a ban: aiokafka
+                    # raises plain ValueError for client configuration.
+                    unpublishable = isinstance(exc, (PayloadValidationError, EventTooLargeError))
                     OUTBOX_PUBLISH_FAILURES.labels(topic=event.topic).inc()
-                    if await self.outbox_repo.release_claim(
+                    retired = await self.outbox_repo.release_claim(
                         row_id,
                         claim,
                         error=f"{type(exc).__name__}: {exc}",
                         max_attempts=settings.OUTBOX_MAX_ATTEMPTS if unpublishable else None,
-                    ):
+                    )
+                    if retired:
                         OUTBOX_EVENTS_FAILED.labels(topic=event.topic).inc()
-                        logger.error(
-                            "outbox event %s (topic=%s key=%s) marked failed after %d attempts",
-                            row_id,
-                            event.topic,
-                            event.key,
-                            settings.OUTBOX_MAX_ATTEMPTS,
+                    if retired or attempts + 1 == settings.OUTBOX_MAX_ATTEMPTS:
+                        outcome = "was dropped" if retired else "is still being retried"
+                        message = (
+                            f"outbox event {row_id} (key={event.key} "
+                            f"status={event.payload.get('status')}) failed "
+                            f"{attempts + 1} times and {outcome}: {type(exc).__name__}; "
+                            "auth-service is not enforcing this decision"
+                        )
+                        logger.error(message)
+                        await self.alert_repo.create(
+                            "moderation_event_undelivered",
+                            "critical",
+                            message,
+                            settings.SERVICE_NAME,
                         )
                 else:
                     if not await self.outbox_repo.mark_dispatched(row_id, claim):

@@ -17,6 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from wildframe_events import InMemoryEventPublisher
+from wildframe_events.publisher import EventTooLargeError
 
 from app.core import events as events_mod
 from app.core.events import reset_event_publisher
@@ -272,7 +273,7 @@ async def test_an_unpublishable_event_is_retired_and_stops_blocking_its_user(ser
 
     class Rejecting:
         async def publish(self, _event):
-            raise ValueError("payload rejected")
+            raise EventTooLargeError("payload rejected")
 
     svc, session, _ = service
     monkeypatch.setattr(events_mod, "_publisher", Rejecting())
@@ -330,3 +331,49 @@ async def test_the_claim_uses_for_update_skip_locked(service, monkeypatch):
     assert any(
         "FOR UPDATE SKIP LOCKED" in str(s.compile(dialect=postgresql.dialect())) for s in statements
     )
+
+
+async def test_a_client_configuration_error_never_retires_a_ban_and_alerts(service, monkeypatch):
+    """aiokafka raises ValueError for bad client settings; that is not the event's fault."""
+    from app.core.settings import settings
+    from app.models.admin import OutboxEvent, SystemAlert
+
+    class Misconfigured:
+        async def publish(self, _event):
+            raise ValueError("`ssl_context` is mandatory if security_protocol=='SSL'")
+
+    svc, session, _ = service
+    monkeypatch.setattr(events_mod, "_publisher", Misconfigured())
+    await _moderate(svc, "banned")
+    for _ in range(settings.OUTBOX_MAX_ATTEMPTS + 2):
+        await _skip_backoff(session)
+        await svc.drain_outbox()
+
+    row = (await session.execute(select(OutboxEvent))).scalar_one()
+    await session.refresh(row)
+    assert row.status == "pending", "a ban was retired for a configuration error"
+    alerts = (await session.execute(select(SystemAlert))).scalars().all()
+    assert [(a.severity, a.alert_type) for a in alerts] == [
+        ("critical", "moderation_event_undelivered")
+    ]
+
+
+async def test_the_locked_read_sees_a_decision_committed_since_the_first_read(service):
+    """Otherwise a newer "banned" can be stamped older than a concurrent "active"."""
+    from app.models.admin import UserModeration
+
+    svc, session, _ = service
+    await _moderate(svc, "suspended")
+    stale = await svc.user_repo.get_by_user_id("u-1")  # as moderate_user's first read does
+    assert stale is not None
+    await session.commit()
+
+    ahead = datetime.now(UTC) + timedelta(hours=1)
+    async with async_sessionmaker(session.bind, class_=AsyncSession)() as other:
+        await other.execute(update(UserModeration).values(moderated_at=ahead, status="active"))
+        await other.commit()
+
+    fresh = await svc.user_repo.update_status("u-1", "banned", "fraud", "admin-1")
+
+    assert fresh is not None
+    assert fresh.moderated_at.replace(tzinfo=UTC) > ahead

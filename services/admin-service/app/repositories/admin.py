@@ -38,7 +38,9 @@ class UserModerationRepository:
             .order_by(desc(UserModeration.created_at), UserModeration.id.desc())
         )
         if for_update:
-            query = query.with_for_update()
+            # The caller has usually loaded this row already; without
+            # populate_existing the locked read hands back that stale object.
+            query = query.with_for_update().execution_options(populate_existing=True)
         result = await self.db.execute(query)
         return result.scalars().first()
 
