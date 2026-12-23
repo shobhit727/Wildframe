@@ -68,6 +68,7 @@ async def verify_age(
     )
     db.add(record)
     try:
+        await db.flush()
         await db.commit()
     except IntegrityError:
         # A concurrent submission won the unique index; same answer as a later one.
