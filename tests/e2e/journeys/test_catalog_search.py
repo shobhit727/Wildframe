@@ -45,6 +45,7 @@ def _published_title(client, admin, genre):
     return item
 
 
+@pytest.mark.smoke
 def test_publish_indexes_title_and_makes_it_searchable(client, admin, unique_user):
     genre = make_genre(client, admin, "idx")
     item = _published_title(client, admin, genre)

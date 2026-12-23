@@ -8,11 +8,15 @@
 # What it runs, and how to reproduce locally: tests/e2e/README.md, scripts/README.md.
 name: E2E (real stack)
 
+# Pull requests run only the smoke set (-m smoke). The full set runs on pushes to main, nightly and on demand,
+# split into suites that run in parallel, each on its own stack.
 on:
   pull_request:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    - cron: "37 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -20,7 +24,8 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Only a newer push to the same PR cancels a run: main moves often and its full runs must finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHON_VERSION: "3.13"
@@ -29,9 +34,13 @@ env:
 
 jobs:
   e2e:
-    name: E2E journeys (advisory)
+    name: E2E ${{ matrix.suite }} (advisory)
     runs-on: ubuntu-latest
     timeout-minutes: 75   # image build ~9 min, stack wait up to 15, journeys, teardown
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(github.event_name == 'pull_request' && '["smoke"]' || '["identity","catalog","commerce","shipped-limits","browser"]') }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,11 +60,14 @@ jobs:
         timeout-minutes: 40
         env:
           COMPOSE_E2E_WAIT_SECONDS: "1200"
+          # shipped-limits tests need the stack without the raised CI rate limits.
+          E2E_COMPOSE_LIMITS: ${{ matrix.suite == 'shipped-limits' && '0' || '1' }}
         run: bash scripts/e2e/compose-stack.sh up
 
       # Compose publishes postgres on 5432 and Elasticsearch on 127.0.0.1:9200; there is no Mailpit
       # in this stack yet (empty E2E_MAILPIT_URL = tests that need mail fail loudly, none do today).
       - name: Run the E2E suite
+        if: matrix.suite != 'browser'
         env:
           E2E_BASE_URL: https://localhost:8000
           E2E_PG_PORT: "5432"
@@ -63,20 +75,34 @@ jobs:
           E2E_ES_URL: http://127.0.0.1:9200
           # The dev compose file's public, committed auth JWT_SECRET_KEY (not a secret): #767 journey.
           E2E_JWT_SECRET_KEY: dev-secret-key
-        run: python -m pytest tests/e2e -v
+          SUITE: ${{ matrix.suite }}
+        run: |
+          # "commerce" is everything that is not identity or catalog, so a new journey file always runs somewhere.
+          case "$SUITE" in
+            smoke) args=(tests/e2e -m smoke) ;;
+            identity) args=(tests/e2e/journeys/test_identity_*.py) ;;
+            catalog) args=(tests/e2e/journeys/test_catalog_*.py) ;;
+            commerce) args=(tests/e2e "--ignore-glob=*test_identity_*" "--ignore-glob=*test_catalog_*") ;;
+            shipped-limits) args=(tests/e2e -m shipped_limits) ;;
+            *) echo "unknown suite $SUITE" >&2; exit 2 ;;
+          esac
+          python -m pytest "${args[@]}" -v
 
       # Real-browser journeys (apps/web/e2e-real, NO mocks) against the same Compose stack: the web
       # container (published on 3000 by the dev compose file) in front of the gateway on 8000.
       # Uses Playwright's bundled chromium (WF_BROWSER_PATH/WF_BROWSER_CHANNEL are for local runs).
       - name: Set up Node
+        if: matrix.suite == 'browser'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
       - name: Install web dependencies and the Playwright browser
+        if: matrix.suite == 'browser'
         run: |
           npm ci
           npx --workspace apps/web playwright install --with-deps chromium
       - name: Wait for the web container
+        if: matrix.suite == 'browser'
         run: |
           for i in $(seq 1 60); do
             [ "$(curl -sk -o /dev/null -w '%{http_code}' https://localhost:3000/login)" = 200 ] && exit 0
@@ -85,6 +111,7 @@ jobs:
           echo "web did not serve /login with 200 within 5 minutes" >&2
           exit 1
       - name: Run the real-browser journeys
+        if: matrix.suite == 'browser'
         working-directory: apps/web
         env:
           CI: "true"
@@ -100,7 +127,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: e2e-container-logs-${{ github.run_id }}
+          name: e2e-container-logs-${{ github.run_id }}-${{ matrix.suite }}
           path: ${{ runner.temp }}/e2e-logs
           if-no-files-found: warn
           retention-days: 7

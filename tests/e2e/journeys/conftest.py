@@ -6,6 +6,7 @@ import os
 
 import httpx
 import pytest
+from catalog_helpers import Account, admin_login
 
 from wfe2e import SETTINGS
 
@@ -24,3 +25,9 @@ def auth_target(client):
         return
     with httpx.Client(base_url=direct.rstrip("/"), timeout=SETTINGS.request_timeout) as c:
         yield c, "/api/v1/auth"
+
+
+@pytest.fixture(scope="session")
+def admin(client: httpx.Client) -> Account:
+    """Session-wide admin identity (read-only credential; every test still creates its own content)."""
+    return admin_login(client)

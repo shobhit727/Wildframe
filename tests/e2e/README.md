@@ -99,6 +99,12 @@ e.g. `pytest tests/e2e -m "journey and not slow"`.
 
 ## CI
 
-`.github/workflows/e2e.yml` builds the compose stack, bootstraps schemas and runs `pytest tests/e2e -v`.
+`.github/workflows/e2e.yml` builds the compose stack and bootstraps schemas, one stack per suite:
+
+| When | Suites |
+|---|---|
+| pull request to `main` | `smoke`: `pytest tests/e2e -m smoke` |
+| push to `main`, nightly, `workflow_dispatch` | in parallel: `identity`, `catalog`, `commerce` (every other file under `tests/e2e`), `shipped-limits` (`-m shipped_limits`, without the raised limits), `browser` (`apps/web/e2e-real`) |
+
 It is **advisory** (a red run does not block merging) until it has been green about 10 consecutive
 runs without flakes, then it becomes a required check.

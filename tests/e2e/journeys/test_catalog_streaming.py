@@ -69,6 +69,7 @@ def _active_count(user_id: str) -> int:
     )["n"]
 
 
+@pytest.mark.smoke
 def test_session_and_manifest_for_entitled_viewer(client, admin):
     item, episode_id, manifest = _series_with_manifest(client, admin)
     viewer = signup(client, "viewer")
