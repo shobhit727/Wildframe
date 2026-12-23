@@ -33,8 +33,7 @@ def test_no_service_imports_jose_directly():
         if rel not in ALLOWED and JOSE_IMPORT.search(path.read_text(encoding="utf-8"))
     )
     assert not offenders, (
-        "import JWTError/ExpiredSignatureError from wildframe_auth instead of jose: "
-        f"{offenders}"
+        "import JWTError/ExpiredSignatureError from wildframe_auth instead of jose: " f"{offenders}"
     )
 
 
