@@ -399,13 +399,35 @@ class BillingService:
         answer, refuses the grant; an API failure raises ``StripeError`` so the
         webhook returns 5xx and Stripe redelivers (fail closed, retried).
         """
+        target: SubscriptionStatus | None = None
+        if stripe_status == "active":
+            target = SubscriptionStatus.ACTIVE
+        elif stripe_status in {"canceled", "unpaid", "incomplete_expired"}:
+            target = SubscriptionStatus.CANCELLED
+
+        # A re-grant asks Stripe BEFORE the row is locked, so no lock is held
+        # across the network call. What the answer was based on is remembered
+        # and re-checked under the lock.
+        confirmed_for: tuple[SubscriptionStatus, int | None] | None = None
+        if target == SubscriptionStatus.ACTIVE:
+            seen = await self.sub_repo.get_by_user(user_id)
+            if (
+                seen is not None
+                and seen.status == SubscriptionStatus.CANCELLED
+                and not self._is_stale(seen, event_created)
+            ):
+                based_on = (seen.status, seen.last_stripe_event_ts)
+                if not await self._stripe_confirms_active(user_id, stripe_subscription_id):
+                    return seen
+                confirmed_for = based_on
+
         # Lock the row so the guard below and the write are one atomic step:
         # a concurrent event for the same user waits here, then re-reads the
         # committed timestamp, so an older event can never overwrite a newer one.
         sub = await self.sub_repo.get_by_user_for_update(user_id)
         if not sub:
             return None
-        if sub.last_stripe_event_ts is not None and event_created < sub.last_stripe_event_ts:
+        if self._is_stale(sub, event_created):
             self._logger.warning(
                 "Ignoring stale Stripe event for user %s: event_created=%d < last_applied=%d",
                 user_id,
@@ -413,20 +435,31 @@ class BillingService:
                 sub.last_stripe_event_ts,
             )
             return sub
-
-        target: SubscriptionStatus | None = None
-        if stripe_status == "active":
-            target = SubscriptionStatus.ACTIVE
-        elif stripe_status in {"canceled", "unpaid", "incomplete_expired"}:
-            target = SubscriptionStatus.CANCELLED
         if target is None:
             return sub
 
-        if target == SubscriptionStatus.ACTIVE and sub.status == SubscriptionStatus.CANCELLED:
-            if not await self._stripe_confirms_active(user_id, stripe_subscription_id):
-                return sub
+        other_subscription = bool(
+            stripe_subscription_id
+            and sub.stripe_subscription_id
+            and stripe_subscription_id != sub.stripe_subscription_id
+        )
+        if target == SubscriptionStatus.CANCELLED and other_subscription:
+            # An old subscription ending must not revoke the one that is paid for.
+            self._logger.warning(
+                "Ignoring %s for user %s: %s is not the current subscription %s",
+                stripe_status,
+                user_id,
+                stripe_subscription_id,
+                sub.stripe_subscription_id,
+            )
+            return sub
 
-        if stripe_subscription_id and sub.stripe_subscription_id is None:
+        regrant = target == SubscriptionStatus.ACTIVE and sub.status == SubscriptionStatus.CANCELLED
+        if regrant and confirmed_for != (sub.status, sub.last_stripe_event_ts):
+            # Changed while we were asking: redeliver rather than trust the answer.
+            raise StripeError(f"Subscription of user {user_id} changed during confirmation")
+
+        if stripe_subscription_id and (regrant or sub.stripe_subscription_id is None):
             sub.stripe_subscription_id = stripe_subscription_id
         if sub.status != target:
             validate_transition(sub.status, target, SUBSCRIPTION_TRANSITIONS, context="stripe_sync")
@@ -446,6 +479,10 @@ class BillingService:
         sub.last_stripe_event_ts = event_created
         await self.sub_repo.session.flush()
         return sub
+
+    @staticmethod
+    def _is_stale(sub: Subscription, event_created: int) -> bool:
+        return sub.last_stripe_event_ts is not None and event_created < sub.last_stripe_event_ts
 
     async def _stripe_confirms_active(
         self, user_id: UUID, stripe_subscription_id: str | None

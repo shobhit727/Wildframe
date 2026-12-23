@@ -39,7 +39,10 @@ from app.services import BillingError
 
 @pytest.fixture(autouse=True)
 def _no_checkout_session_lookup(monkeypatch):
-    """No Stripe network: a subscription event without metadata finds no session."""
+    """No Stripe network: a subscription is active; a metadata-less event finds no session."""
+    monkeypatch.setattr(
+        StripeClient, "retrieve_subscription", lambda sub_id: {"id": sub_id, "status": "active"}
+    )
     monkeypatch.setattr(StripeClient, "find_checkout_session_for_subscription", lambda sub_id: None)
 
 
@@ -138,7 +141,12 @@ class TestCheckoutSessionCompleted:
         await _handle_checkout_session_completed(
             _event(
                 "checkout.session.completed",
-                {"id": "cs_1", "client_reference_id": str(user), "metadata": {"tier": "svod"}},
+                {
+                    "id": "cs_1",
+                    "subscription": "sub_1",
+                    "client_reference_id": str(user),
+                    "metadata": {"tier": "svod"},
+                },
             ),
             svc,
         )
@@ -151,7 +159,11 @@ class TestCheckoutSessionCompleted:
         await _handle_checkout_session_completed(
             _event(
                 "checkout.session.completed",
-                {"id": "cs_1", "metadata": {"user_id": str(user), "tier": tier}},
+                {
+                    "id": "cs_1",
+                    "subscription": "sub_1",
+                    "metadata": {"user_id": str(user), "tier": tier},
+                },
             ),
             svc,
         )
@@ -165,7 +177,11 @@ class TestCheckoutSessionCompleted:
         await _handle_checkout_session_completed(
             _event(
                 "checkout.session.completed",
-                {"id": "cs_1", "metadata": {"user_id": str(user), "tier": "premium-plus"}},
+                {
+                    "id": "cs_1",
+                    "subscription": "sub_1",
+                    "metadata": {"user_id": str(user), "tier": "premium-plus"},
+                },
             ),
             svc,
         )
@@ -180,7 +196,11 @@ class TestCheckoutSessionCompleted:
         await _handle_checkout_session_completed(
             _event(
                 "checkout.session.completed",
-                {"id": "cs_1", "metadata": {"user_id": str(user), "tier": "svod"}},
+                {
+                    "id": "cs_1",
+                    "subscription": "sub_1",
+                    "metadata": {"user_id": str(user), "tier": "svod"},
+                },
             ),
             svc,
         )
@@ -193,7 +213,11 @@ class TestCheckoutSessionCompleted:
         await _handle_checkout_session_completed(
             _event(
                 "checkout.session.completed",
-                {"id": "cs_1", "metadata": {"user_id": str(user), "tier": "svod"}},
+                {
+                    "id": "cs_1",
+                    "subscription": "sub_1",
+                    "metadata": {"user_id": str(user), "tier": "svod"},
+                },
             ),
             svc,
         )

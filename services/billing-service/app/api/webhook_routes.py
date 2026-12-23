@@ -97,11 +97,34 @@ async def _handle_checkout_session_completed(
             logger.warning("Unknown tier '%s' in checkout.session.completed", tier)
             return
 
-        sub = await service.subscribe(user_id, tier_enum.value)
         stripe_sub_id = session.get("subscription")
+        if tier_enum != RevenueTier.AVOD:
+            # This event can be a retry that arrives after the subscription
+            # already ended, so Stripe's current state decides, not the order.
+            if not isinstance(stripe_sub_id, str) or not stripe_sub_id:
+                logger.warning(
+                    "Refusing to grant %s to user %s: session %s has no subscription",
+                    tier,
+                    user_id,
+                    session.get("id"),
+                )
+                return
+            remote = await asyncio.to_thread(StripeClient.retrieve_subscription, stripe_sub_id)
+            if remote.get("status") not in {"active", "trialing"}:
+                logger.warning(
+                    "Refusing to grant %s to user %s: Stripe reports %s is %r",
+                    tier,
+                    user_id,
+                    stripe_sub_id,
+                    remote.get("status"),
+                )
+                return
+
+        sub = await service.subscribe(user_id, tier_enum.value)
         if isinstance(stripe_sub_id, str) and stripe_sub_id:
             # Remember which Stripe subscription backs this row, so later
-            # events that carry no user_id metadata still resolve to the user.
+            # events that carry no user_id metadata still resolve to the user,
+            # and so another subscription's end cannot revoke this one.
             sub.stripe_subscription_id = stripe_sub_id
 
         logger.info("SVOD subscription activated for user %s (tier=%s)", user_id, tier)

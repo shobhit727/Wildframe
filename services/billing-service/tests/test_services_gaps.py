@@ -778,6 +778,7 @@ class TestSyncSubscriptionFromStripe:
         )
         sub = _sub(status=SubscriptionStatus.CANCELLED, is_active=False, tier=RevenueTier.AVOD)
         svc = _service()
+        svc.sub_repo.get_by_user = AsyncMock(return_value=sub)
         svc.sub_repo.get_by_user_for_update = AsyncMock(return_value=sub)
         result = await svc.sync_subscription_from_stripe(
             uuid4(), "active", 200, stripe_subscription_id="sub_1"

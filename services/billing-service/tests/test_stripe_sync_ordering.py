@@ -38,13 +38,15 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from app.api.billing_routes import get_billing_service
-from app.core.stripe_client import StripeClient
+from app.core.stripe_client import StripeClient, StripeError
 from app.models import Base, RevenueTier, Subscription, SubscriptionStatus
 from app.repositories import SubscriptionRepository
+from tests._fake_stripe import install
 
 _DEADLINE_SECONDS = 30
 ACTIVE, CANCELLED = SubscriptionStatus.ACTIVE, SubscriptionStatus.CANCELLED
 SUB_ID = "sub_test"
+_REAL_RETRIEVE = StripeClient.retrieve_subscription
 
 
 @pytest.fixture(autouse=True)
@@ -122,6 +124,23 @@ async def _finished_or_blocked(task: asyncio.Task, engine: AsyncEngine, pid: int
             await asyncio.sleep(0.005)
 
 
+async def _deliver(factory, user_id: UUID, stripe_status: str, created: int) -> None:
+    """One webhook delivery, redelivered as Stripe does when we answer 5xx."""
+    for attempt in range(3):
+        async with factory() as session:
+            svc = await get_billing_service(session)
+            try:
+                await svc.sync_subscription_from_stripe(
+                    user_id, stripe_status, created, stripe_subscription_id=SUB_ID
+                )
+                await session.commit()
+                return
+            except StripeError:
+                await session.rollback()
+                if attempt == 2:
+                    raise
+
+
 # (start status, [(stripe status, created), ...], expected final status, expected watermark)
 SCENARIOS = {
     "stale-cancel-vs-newer-reactivation": (
@@ -171,8 +190,12 @@ async def test_first_event_uncommitted_second_arrives(engine, scenario, arrival_
             try:
                 await _finished_or_blocked(task, engine, pid)
                 await first.commit()
-                await task
-                await second.commit()
+                try:
+                    await task
+                    await second.commit()
+                except StripeError:  # 500 to Stripe, which redelivers
+                    await second.rollback()
+                    await _deliver(factory, user_id, st2, ts2)
             finally:
                 if not task.done():
                     task.cancel()
@@ -191,18 +214,10 @@ async def test_concurrent_events_repeated(engine, scenario):
     start, events, want_status, want_ts = SCENARIOS[scenario]
     factory = async_sessionmaker(engine, expire_on_commit=False)
 
-    async def deliver(user_id: UUID, stripe_status: str, created: int) -> None:
-        async with factory() as session:
-            svc = await get_billing_service(session)
-            await svc.sync_subscription_from_stripe(
-                user_id, stripe_status, created, stripe_subscription_id=SUB_ID
-            )
-            await session.commit()
-
     async with asyncio.timeout(_DEADLINE_SECONDS):
         for _ in range(20):
             user_id = await _seed(factory, start)
-            await asyncio.gather(*(deliver(user_id, st, ts) for st, ts in events))
+            await asyncio.gather(*(_deliver(factory, user_id, st, ts) for st, ts in events))
             sub = await _committed(factory, user_id)
             assert (sub.status, sub.last_stripe_event_ts) == (want_status, want_ts)
 
@@ -363,8 +378,6 @@ async def test_regrant_without_a_subscription_id_is_refused(engine, monkeypatch)
 
 
 async def test_stripe_api_failure_refuses_and_raises_so_stripe_redelivers(engine, monkeypatch):
-    from app.core.stripe_client import StripeError
-
     def boom(sub_id: str):
         raise StripeError("down")
 
@@ -494,4 +507,115 @@ async def test_event_with_no_way_to_find_the_user_changes_nothing(engine, monkey
         await _handle_subscription_updated(
             _event("customer.subscription.updated", {"id": "sub_x", "status": "active"}, 9000), svc
         )
+    assert (await _committed(factory, user_id)).status == CANCELLED
+
+
+# ---------------------------------------------------------------------------
+# Two subscriptions, retried checkouts, and no row lock across Stripe.
+# Stripe is faked at the HTTP boundary.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def fake_stripe(monkeypatch, stripe_says_active):
+    monkeypatch.setattr(StripeClient, "retrieve_subscription", _REAL_RETRIEVE)
+    return install(monkeypatch)
+
+
+async def _checkout(factory, user_id, sub_id):
+    from app.api.webhook_routes import _handle_checkout_session_completed
+
+    session, svc = await _handler_session(factory)
+    async with session:
+        await _handle_checkout_session_completed(
+            _event(
+                "checkout.session.completed",
+                {
+                    "id": f"cs_{sub_id}",
+                    "subscription": sub_id,
+                    "metadata": {"user_id": str(user_id), "tier": "svod"},
+                },
+                1,
+            ),
+            svc,
+        )
+        await session.commit()
+
+
+@pytest.mark.parametrize("status", ["canceled", "unpaid"])
+async def test_old_subscription_ending_does_not_revoke_the_paid_one(engine, fake_stripe, status):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = uuid4()
+    fake_stripe.add("sub_A")
+    fake_stripe.add("sub_B")
+    await _checkout(factory, user_id, "sub_A")
+    await _checkout(factory, user_id, "sub_B")
+    await _sync(factory, user_id, status, 5000, sub_id="sub_A")
+    sub = await _committed(factory, user_id)
+    assert (sub.status, sub.tier, sub.stripe_subscription_id) == (ACTIVE, RevenueTier.SVOD, "sub_B")
+    await _sync(factory, user_id, "canceled", 5001, sub_id="sub_B")
+    assert (await _committed(factory, user_id)).status == CANCELLED
+
+
+async def test_confirmed_regrant_replaces_the_stored_subscription_id(engine, fake_stripe):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = uuid4()
+    fake_stripe.add("sub_A")
+    fake_stripe.add("sub_B")
+    await _checkout(factory, user_id, "sub_A")
+    await _sync(factory, user_id, "canceled", 10, sub_id="sub_A")
+    await _sync(factory, user_id, "active", 20, sub_id="sub_B")
+    sub = await _committed(factory, user_id)
+    assert (sub.status, sub.stripe_subscription_id) == (ACTIVE, "sub_B")
+
+
+async def test_checkout_retried_after_deleted_grants_nothing(engine, fake_stripe):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = uuid4()
+    fake_stripe.add("sub_A", status="canceled")
+    await _checkout(factory, user_id, "sub_A")
+    async with factory() as session:
+        assert await SubscriptionRepository(session).get_by_user(user_id) is None
+
+
+async def test_row_is_not_locked_while_stripe_is_asked(engine, fake_stripe):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = await _seed(factory, CANCELLED)
+    fake_stripe.add(SUB_ID)
+    loop = asyncio.get_running_loop()
+    locked_elsewhere: list[str] = []
+
+    async def grab() -> None:
+        async with factory() as other:
+            await other.execute(
+                select(Subscription)
+                .where(Subscription.user_id == user_id)
+                .with_for_update(nowait=True)
+            )
+            locked_elsewhere.append("free")
+
+    def during_request(method, path):
+        asyncio.run_coroutine_threadsafe(grab(), loop).result(timeout=10)
+
+    fake_stripe.on_request = during_request
+    await _sync(factory, user_id, "active", 100)
+    assert locked_elsewhere == ["free"]
+    assert (await _committed(factory, user_id)).status == ACTIVE
+
+
+async def test_cancel_applied_while_asking_stripe_forces_redelivery(engine, fake_stripe):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = await _seed(factory, CANCELLED)
+    fake_stripe.add(SUB_ID)
+    loop = asyncio.get_running_loop()
+
+    def during_request(method, path):
+        fake_stripe.on_request = None
+        asyncio.run_coroutine_threadsafe(_sync(factory, user_id, "canceled", 100), loop).result(
+            timeout=10
+        )
+
+    fake_stripe.on_request = during_request
+    with pytest.raises(StripeError):
+        await _sync(factory, user_id, "active", 100)
     assert (await _committed(factory, user_id)).status == CANCELLED
