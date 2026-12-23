@@ -3,24 +3,24 @@
  "empty_total": 1607,
  "summary": {
   "routes.authn": {
-   "filled": 0,
-   "total": 225
+   "filled": 1,
+   "total": 226
   },
   "routes.authz": {
-   "filled": 0,
-   "total": 225
+   "filled": 1,
+   "total": 226
   },
   "routes.contract": {
-   "filled": 54,
-   "total": 225
+   "filled": 55,
+   "total": 226
   },
   "routes.fuzz": {
-   "filled": 0,
-   "total": 225
+   "filled": 1,
+   "total": 226
   },
   "routes.ratelimit": {
-   "filled": 0,
-   "total": 225
+   "filled": 1,
+   "total": 226
   },
   "services.slo": {
    "filled": 0,
@@ -1193,6 +1193,16 @@
       "contract": null,
       "fuzz": null,
       "ratelimit": null
+     }
+    },
+    {
+     "id": "content-service PUT /api/v1/episodes/{episode_id}/availability",
+     "cells": {
+      "authn": "services/content-service/tests/test_episode_availability_hardening.py",
+      "authz": "services/content-service/tests/test_episode_availability_hardening.py",
+      "contract": "services/content-service/tests/test_episode_availability_hardening.py",
+      "fuzz": "services/content-service/tests/test_episode_availability_hardening.py",
+      "ratelimit": "services/content-service/tests/test_episode_availability_hardening.py"
      }
     },
     {
