@@ -92,12 +92,17 @@ def test_list_filters_and_pagination_match_database(client, admin):
             for c in client.get(
                 f"{CONTENT}/content",
                 params={"genre_id": genre["id"], "status": status, "page_size": 100},
+                headers=admin.h,
             ).json()
         }
 
     assert item["id"] in ids("published") and item["id"] not in ids("archived")
     set_status(client, admin, item["id"], "archived")
     assert item["id"] not in ids("published") and item["id"] in ids("archived")
+    anonymous = client.get(
+        f"{CONTENT}/content", params={"genre_id": genre["id"], "status": "archived"}
+    )
+    assert anonymous.status_code == 200 and anonymous.json() == [], anonymous.text
 
     # type filter
     typed = client.get(
@@ -157,9 +162,6 @@ def test_reviews_route_is_not_exposed(client, admin):
         assert client.post(path, json=body, headers=user.h).status_code in (404, 405), path
 
 
-# ---- known defects (strict xfail: they turn red when fixed, then delete the marker) -------------------------------
-
-
 def test_genre_can_hold_many_titles(client, admin):
     genre = make_genre(client, admin, "shared")
     first = make_content(client, admin, genre_ids=[genre["id"]])
@@ -171,16 +173,13 @@ def test_genre_can_hold_many_titles(client, admin):
     )
     assert sorted(r["c"] for r in rows) == sorted([first["id"], second["id"]])
     listed = client.get(
-        f"{CONTENT}/content", params={"genre_id": genre["id"], "page_size": 100}
+        f"{CONTENT}/content",
+        params={"genre_id": genre["id"], "page_size": 100},
+        headers=admin.h,  # both titles are drafts
     ).json()
     assert sorted(c["id"] for c in listed) == sorted([first["id"], second["id"]])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="rc2-races #4 + e3 report D2: ContentRepository.get_by_id ignores deleted_at, so a "
-    "soft-deleted title is still served by GET /content/{id} (also rc2-races #4)",
-)
 def test_deleted_content_detail_is_404(client, admin):
     item = make_content(client, admin)
     assert client.delete(f"{CONTENT}/content/{item['id']}", headers=admin.h).status_code == 204
@@ -194,19 +193,18 @@ def test_deleted_content_detail_is_404(client, admin):
     assert r.status_code == 404, f"deleted title still served: {r.status_code} {r.text[:120]}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="UNFILED (e3 report D3): GET /content/{id} and GET /content serve DRAFT titles to "
-    "anonymous callers (no status filter, no auth)",
-)
 def test_draft_content_is_not_public(client, admin):
     item = make_content(client, admin)
-    r = client.get(f"{CONTENT}/content/{item['id']}")  # no Authorization header at all
-    assert r.status_code in (
-        401,
-        403,
-        404,
-    ), f"draft served anonymously: {r.status_code} {r.json().get('title')!r}"
+    url = f"{CONTENT}/content/{item['id']}"
+    r = client.get(url)  # no Authorization header at all
+    assert r.status_code == 404, f"draft served anonymously: {r.status_code} {r.text[:120]}"
+    user = signup(client, "nodraft")
+    assert client.get(url, headers=user.h).status_code == 404
+    r = client.get(url, headers=admin.h)
+    assert r.status_code == 200 and r.json()["status"] == "draft", r.text
+
+
+# ---- known defects (strict xfail: they turn red when fixed, then delete the marker) -------------------------------
 
 
 @pytest.mark.xfail(
