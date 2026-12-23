@@ -3,24 +3,24 @@
  "empty_total": 1607,
  "summary": {
   "routes.authn": {
-   "filled": 1,
-   "total": 226
+   "filled": 2,
+   "total": 227
   },
   "routes.authz": {
-   "filled": 1,
-   "total": 226
+   "filled": 2,
+   "total": 227
   },
   "routes.contract": {
-   "filled": 55,
-   "total": 226
+   "filled": 56,
+   "total": 227
   },
   "routes.fuzz": {
-   "filled": 1,
-   "total": 226
+   "filled": 2,
+   "total": 227
   },
   "routes.ratelimit": {
-   "filled": 1,
-   "total": 226
+   "filled": 2,
+   "total": 227
   },
   "services.slo": {
    "filled": 0,
@@ -1197,6 +1197,16 @@
     },
     {
      "id": "content-service PUT /api/v1/episodes/{episode_id}/availability",
+     "cells": {
+      "authn": "services/content-service/tests/test_episode_availability_hardening.py",
+      "authz": "services/content-service/tests/test_episode_availability_hardening.py",
+      "contract": "services/content-service/tests/test_episode_availability_hardening.py",
+      "fuzz": "services/content-service/tests/test_episode_availability_hardening.py",
+      "ratelimit": "services/content-service/tests/test_episode_availability_hardening.py"
+     }
+    },
+    {
+     "id": "content-service GET /api/v1/episodes/{episode_id}/playable",
      "cells": {
       "authn": "services/content-service/tests/test_episode_availability_hardening.py",
       "authz": "services/content-service/tests/test_episode_availability_hardening.py",

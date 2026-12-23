@@ -132,6 +132,107 @@ class TestHandlePublished:
         search_service.index_content.assert_not_awaited()
 
 
+class TestHandlePublishedConvergesOnCurrentState:
+    """A (re)delivered content.published must not resurrect removed titles."""
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", ["archived", "draft", "unpublished"])
+    async def test_non_published_title_is_removed_not_indexed(
+        self, catalog, search_service, status
+    ):
+        content_id = str(uuid4())
+        catalog._fetch_detail = AsyncMock(return_value={"title": "Old", "status": status})
+
+        await _handle(
+            catalog,
+            search_service,
+            {"topic": "content.published", "payload": {"content_id": content_id}},
+        )
+
+        search_service.index_content.assert_not_awaited()
+        search_service.delete_content.assert_awaited_once_with(UUID(content_id))
+
+    @pytest.mark.asyncio
+    async def test_soft_deleted_title_is_removed_even_if_status_says_published(
+        self, catalog, search_service
+    ):
+        content_id = str(uuid4())
+        catalog._fetch_detail = AsyncMock(
+            return_value={
+                "title": "Old",
+                "status": "published",
+                "deleted_at": "2026-12-01T00:00:00",
+            }
+        )
+
+        await _handle(
+            catalog,
+            search_service,
+            {"topic": "content.published", "payload": {"content_id": content_id}},
+        )
+
+        search_service.index_content.assert_not_awaited()
+        search_service.delete_content.assert_awaited_once_with(UUID(content_id))
+
+    @pytest.mark.asyncio
+    async def test_title_the_catalog_no_longer_has_is_removed(self, catalog, search_service):
+        from app.services import CatalogContentGone
+
+        content_id = str(uuid4())
+        catalog._fetch_detail = AsyncMock(side_effect=CatalogContentGone("404"))
+
+        await _handle(
+            catalog,
+            search_service,
+            {"topic": "content.published", "payload": {"content_id": content_id}},
+        )
+
+        search_service.index_content.assert_not_awaited()
+        search_service.delete_content.assert_awaited_once_with(UUID(content_id))
+
+    @pytest.mark.asyncio
+    async def test_published_title_is_still_indexed(self, catalog, search_service):
+        content_id = str(uuid4())
+        catalog._fetch_detail.return_value = {
+            **catalog._fetch_detail.return_value,
+            "status": "published",
+        }
+
+        await _handle(
+            catalog,
+            search_service,
+            {"topic": "content.published", "payload": {"content_id": content_id}},
+        )
+
+        search_service.index_content.assert_awaited_once()
+        search_service.delete_content.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_redelivered_published_after_removal_leaves_the_index_empty(
+        self, catalog, search_service
+    ):
+        """End to end over a fake index: remove, then the stale publish arrives."""
+        content_id = str(uuid4())
+        index: dict[UUID, dict] = {}
+
+        async def index_content(cid, **kwargs):
+            index[cid] = kwargs
+
+        async def delete_content(cid):
+            return index.pop(cid, None) is not None
+
+        search_service.index_content = AsyncMock(side_effect=index_content)
+        search_service.delete_content = AsyncMock(side_effect=delete_content)
+        catalog._fetch_detail = AsyncMock(return_value={"title": "T", "status": "archived"})
+
+        for topic in ("content.unpublished", "content.published"):
+            await _handle(
+                catalog, search_service, {"topic": topic, "payload": {"content_id": content_id}}
+            )
+
+        assert index == {}
+
+
 class TestHandleRemoval:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("topic", ["content.deleted", "content.unpublished"])

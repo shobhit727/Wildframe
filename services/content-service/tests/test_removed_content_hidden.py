@@ -4,14 +4,15 @@ Owner decision (2026-12-09): "removed" stops the content being listed or
 searched; the row (and the S3 objects its URLs point at) are never deleted.
 """
 
+from datetime import datetime
 from uuid import uuid4
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from app.api.routes import get_content_service, router
-from app.models import ContentStatus, ContentType
+from app.api.routes import get_content_service, get_optional_viewer, router
+from app.models import ContentStatus, ContentType, Episode, Season
 from app.repositories import ContentRecommendationRepository, ContentRepository
 from app.schemas import ContentPublishRequest
 from app.services import ContentService
@@ -61,11 +62,15 @@ async def test_removed_content_is_hidden_but_not_deleted(db_session):
     await db_session.commit()
     service = ContentService(db_session)
 
-    listed = {c.slug for c in await service.list_content()}
-    assert listed == {"live"}
-    # A caller-supplied status filter cannot reveal removed content.
-    assert await service.list_content(status="archived") == []
-    assert await service.get_content(gone.id) is None
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_content_service] = lambda: service
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        # A caller-supplied status filter cannot reveal removed content to a user.
+        for query in ("", "?status=archived"):
+            listed = (await ac.get(f"/api/v1/content{query}")).json()
+            assert {c["slug"] for c in listed} == {"live"}, query
+        assert (await ac.get(f"/api/v1/content/{gone.id}")).status_code == 404
     assert await service.get_content_by_slug("gone") is None
     assert await service.is_hidden(gone.id) is True
     assert await service.is_hidden(live.id) is False
@@ -212,3 +217,108 @@ async def test_episode_availability_endpoint_hides_and_404s_unknown(admin_episod
     assert missing.status_code == 404
     bad = await admin_episode_client.put(url, json={})
     assert bad.status_code == 422
+
+
+SUB_PATHS = [
+    "/api/v1/content/{c}/seasons",
+    "/api/v1/content/{c}/seasons/{s}",
+    "/api/v1/content/{c}/seasons/{s}/episodes",
+    "/api/v1/content/{c}/seasons/{s}/episodes/{e}",
+    "/api/v1/content/{c}/ratings",
+    "/api/v1/content/{c}/recommendations",
+    "/api/v1/content/{c}/cast",
+]
+OWNER = uuid4()
+# state -> who may still read the title and its children
+STATES = {
+    "published": {"anon", "other", "owner", "admin"},
+    "draft": {"owner", "admin"},
+    "archived": {"admin"},
+    "deleted": set(),
+}
+
+
+async def _series(session, state):
+    repo = ContentRepository(session)
+    title = await _make(repo, f"series-{uuid4().hex}", ContentStatus.PUBLISHED)
+    title.creator_id = OWNER
+    title.content_type = ContentType.SERIES
+    season = Season(content_id=title.id, season_number=1, title="s1")
+    session.add(season)
+    await session.flush()
+    episode = Episode(
+        content_id=title.id,
+        season_id=season.id,
+        episode_number=1,
+        title="e1",
+        duration_minutes=20,
+    )
+    session.add(episode)
+    if state == "draft":
+        title.status = ContentStatus.DRAFT
+    elif state == "archived":
+        title.status = ContentStatus.ARCHIVED
+    elif state == "deleted":
+        title.deleted_at = datetime.utcnow()
+    await session.commit()
+    return {"c": title.id, "s": season.id, "e": episode.id}
+
+
+def _app(session, viewer):
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_content_service] = lambda: ContentService(session)
+    app.dependency_overrides[get_optional_viewer] = lambda: {
+        "anon": (None, False),
+        "other": (uuid4(), False),
+        "owner": (OWNER, False),
+        "admin": (uuid4(), True),
+    }[viewer]
+    return AsyncClient(transport=ASGITransport(app=app), base_url="http://test")
+
+
+@pytest.mark.parametrize("viewer", ["anon", "other", "owner", "admin"])
+@pytest.mark.parametrize("state", STATES)
+async def test_children_are_only_as_visible_as_their_title(db_session, state, viewer):
+    ids = await _series(db_session, state)
+    expected = 200 if viewer in STATES[state] else 404
+    async with _app(db_session, viewer) as ac:
+        for template in ["/api/v1/content/{c}", *SUB_PATHS]:
+            response = await ac.get(template.format(**ids))
+            assert response.status_code == expected, (template, state, viewer, response.text)
+
+
+@pytest.mark.parametrize("state", STATES)
+async def test_only_a_published_title_is_playable(db_session, state):
+    ids = await _series(db_session, state)
+    service = ContentService(db_session)
+    assert await service.is_playable(ids["e"], ids["c"]) is (state == "published")
+
+
+async def test_removed_or_foreign_episodes_are_not_playable(db_session):
+    live = await _series(db_session, "published")
+    other = await _series(db_session, "published")
+    async with _app(db_session, "anon") as ac:
+        url = f"/api/v1/episodes/{live['e']}/playable"
+        assert (await ac.get(url, params={"content_id": str(live["c"])})).status_code == 204
+        # a removed episode cannot be borrowed under another title's id
+        assert (await ac.get(url, params={"content_id": str(other["c"])})).status_code == 404
+        await ContentService(db_session).set_episode_availability(live["e"], False)
+        for params in ({"content_id": str(live["c"])}, {}):
+            assert (await ac.get(url, params=params)).status_code == 404
+    service = ContentService(db_session)
+    # a series has no playable media without an episode row
+    assert await service.is_playable(uuid4(), live["c"]) is False
+
+
+async def test_film_media_ids_follow_their_title(db_session):
+    repo = ContentRepository(db_session)
+    film = await _make(repo, "film", ContentStatus.PUBLISHED)
+    await db_session.commit()
+    service = ContentService(db_session)
+    assert await service.is_playable(uuid4(), film.id) is True
+    assert await service.is_playable(film.id) is True
+    film.status = ContentStatus.ARCHIVED
+    await db_session.commit()
+    assert await service.is_playable(uuid4(), film.id) is False
+    assert await service.is_playable(film.id) is False

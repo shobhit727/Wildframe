@@ -215,7 +215,7 @@ async def start_playback(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only start sessions for your own account",
         )
-    await ensure_content_available(request.content_id)
+    await ensure_content_available(request.content_id, request.episode_id)
     return await service.start_playback_session(request)
 
 
@@ -262,6 +262,9 @@ async def update_playback_session(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only access your own sessions",
         )
+    # Resume, pause and progress all keep playback going; only ending it is always allowed.
+    if request.status not in ("completed", "interrupted"):
+        await ensure_content_available(session.content_id, session.episode_id)
     return await service.update_playback_session(session_id, request)
 
 
@@ -308,7 +311,7 @@ async def get_manifest(
     manifest = await service.get_manifest(manifest_id)
     if not manifest:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Manifest not found")
-    await ensure_content_available(manifest.content_id)
+    await ensure_content_available(manifest.content_id, manifest.episode_id)
     await service.require_manifest_session(current_user, manifest.episode_id, manifest.content_id)
     return JSONResponse(
         content=VideoManifestResponse.model_validate(manifest).model_dump(mode="json"),
@@ -351,7 +354,7 @@ async def get_episode_manifest(
     manifest = await service.get_manifest_for_episode(episode_id, protocol)
     if not manifest:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Manifest not found")
-    await ensure_content_available(manifest.content_id)
+    await ensure_content_available(manifest.content_id, episode_id)
     if not (session_id and signature and expires):
         # The unsigned branch above already rejected an anonymous caller; the
         # explicit guard keeps the non-optional user_id contract visible.
@@ -384,17 +387,20 @@ async def create_transcoding_job(
 @router.get("/transcoding-jobs/pending", response_model=list[TranscodingJobResponse])
 async def get_pending_jobs(
     service: Annotated[StreamingService, Depends(get_streaming_service)],
+    current_user: Annotated[UUID, Depends(require_admin)],
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ):
-    """Get pending transcoding jobs."""
+    """Get pending transcoding jobs (administrators only: operational queue data)."""
     return await service.get_pending_jobs(limit)
 
 
 @router.get("/transcoding-jobs/{job_id}", response_model=TranscodingJobResponse)
 async def get_transcoding_job(
-    job_id: UUID, service: Annotated[StreamingService, Depends(get_streaming_service)]
+    job_id: UUID,
+    service: Annotated[StreamingService, Depends(get_streaming_service)],
+    current_user: Annotated[UUID, Depends(require_admin)],
 ):
-    """Get transcoding job."""
+    """Get transcoding job (administrators only: exposes source paths and errors)."""
     job = await service.get_transcoding_job(job_id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
@@ -500,6 +506,7 @@ async def create_download(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="You can only create downloads for your own account",
         )
+    await ensure_content_available(None, request.episode_id)
     return await service.create_download_session(request)
 
 
@@ -580,6 +587,7 @@ async def create_signed_playback_url(
 
     if session.content_id != request.content_id or session.episode_id is None:
         raise HTTPException(status_code=409, detail="Session does not match the requested asset")
+    await ensure_content_available(session.content_id, session.episode_id)
     signed_url, expires_at = service.generate_signed_url(request, session.episode_id)
     return SignedPlaybackUrlResponse(
         signed_url=signed_url,

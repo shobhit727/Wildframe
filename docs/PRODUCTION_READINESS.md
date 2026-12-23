@@ -35,11 +35,11 @@ line that mentions the `#N` or the 7+ char sha.
 
 | Column | Filled | Total | Empty |
 |---|---:|---:|---:|
-| routes.authn | 1 | 226 | 225 |
-| routes.authz | 1 | 226 | 225 |
-| routes.contract | 55 | 226 | 171 |
-| routes.fuzz | 1 | 226 | 225 |
-| routes.ratelimit | 1 | 226 | 225 |
+| routes.authn | 2 | 227 | 225 |
+| routes.authz | 2 | 227 | 225 |
+| routes.contract | 56 | 227 | 171 |
+| routes.fuzz | 2 | 227 | 225 |
+| routes.ratelimit | 2 | 227 | 225 |
 | services.slo | 0 | 15 | 15 |
 | services.dashboard | 0 | 15 | 15 |
 | services.trace_id | 0 | 15 | 15 |
@@ -170,6 +170,7 @@ line that mentions the `#N` or the 7+ char sha.
 | `content-service GET /api/v1/content/{content_id}/seasons/{season_id}/episodes/{episode_id}` | · | · | · | · | · |
 | `content-service PUT /api/v1/content/{content_id}/seasons/{season_id}/episodes/{episode_id}` | · | · | · | · | · |
 | `content-service PUT /api/v1/episodes/{episode_id}/availability` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `content-service GET /api/v1/episodes/{episode_id}/playable` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `content-service GET /api/v1/genres` | · | · | ✔ | · | · |
 | `content-service POST /api/v1/genres` | · | · | ✔ | · | · |
 | `content-service DELETE /api/v1/genres/{genre_id}` | · | · | · | · | · |

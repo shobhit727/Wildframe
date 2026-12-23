@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from datetime import UTC, datetime
+from functools import partial
 
 from typing import Annotated
 
@@ -368,8 +369,11 @@ async def flag_content(
         # those transitions behind the same security gate as /content/resolve.
         admin_id = await verify_admin_reauth(admin_id, x_admin_reauth, authorization)
 
+    before_commit = None
     if request.status == "removed":
-        await _hide_content_in_catalog(request.content_id, request.content_type, authorization)
+        before_commit = partial(
+            _hide_content_in_catalog, request.content_id, request.content_type, authorization
+        )
 
     service = AdminService(db)
     return await service.flag_content(
@@ -379,6 +383,7 @@ async def flag_content(
         admin_id,
         _client_ip(request_meta),
         status=request.status,
+        before_commit=before_commit,
     )
 
 
@@ -396,13 +401,22 @@ async def resolve_content_flag(
     Step-up reauth required.
     """
     service = AdminService(db)
+    before_commit = None
     if status == "removed":
         known = await service.content_repo.get_by_content_id(content_id)
-        await _hide_content_in_catalog(
-            content_id, known.content_type if known else "movie", authorization
+        before_commit = partial(
+            _hide_content_in_catalog,
+            content_id,
+            known.content_type if known else "movie",
+            authorization,
         )
     result = await service.resolve_content_flag(
-        content_id, status, admin_id, _client_ip(request_meta)
+        content_id,
+        status,
+        admin_id,
+        _client_ip(request_meta),
+        before_commit=before_commit,
+        create_if_unflagged=status == "removed",
     )
     if not result:
         raise HTTPException(status_code=404, detail="Not found")

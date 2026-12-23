@@ -15,6 +15,7 @@ from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 
 from app.core.database import db_manager
 from app.core.settings import settings
+from app.models import ContentStatus
 from app.schemas import (
     CastMemberCreateRequest,
     CastMemberResponse,
@@ -86,12 +87,42 @@ async def get_admin_identity(
     return str(user_id)
 
 
+async def get_optional_viewer(
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> tuple[UUID | None, bool]:
+    """(user_id, is_admin) of the caller, or (None, False) when anonymous.
+
+    Public catalog reads stay open to anonymous callers. An absent or invalid
+    token is treated as anonymous, never as an error, so it can only ever see
+    published content.
+    """
+    if not authorization:
+        return None, False
+    try:
+        user_id, role, arv = await _require_identity(authorization, with_role=True)
+    except HTTPException:
+        return None, False
+    return user_id, role == "admin" and arv == settings.ADMIN_ROLE_VERSION
+
+
+def _may_view(content, viewer: tuple[UUID | None, bool]) -> bool:
+    """Published: everyone. Draft: admin or creator. Removed (archived): admin only."""
+    user_id, is_admin = viewer
+    if is_admin or content.status == ContentStatus.PUBLISHED:
+        return True
+    is_creator = user_id is not None and content.creator_id == user_id
+    return is_creator and content.status != ContentStatus.ARCHIVED
+
+
 async def require_visible_content(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
+    viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
 ) -> None:
-    """404 for content an admin removed (archived); it is hidden from users."""
-    if await service.is_hidden(content_id):
+    """Seasons, episodes, cast and ratings are only as visible as their title."""
+    removed = not viewer[1] and await service.is_hidden(content_id)
+    content = None if removed else await service.get_content(content_id)
+    if content is None or not _may_view(content, viewer):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
 
 
@@ -305,13 +336,22 @@ async def create_content(
 @router.get("/content", response_model=list[ContentListResponse])
 async def list_content(
     service: Annotated[ContentService, Depends(get_content_service)],
+    viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     content_type: Annotated[str | None, Query()] = None,
     status: Annotated[str | None, Query()] = None,
     genre_id: Annotated[UUID | None, Query()] = None,
 ):
-    """List content with pagination and filters."""
+    """List content with pagination and filters.
+
+    Only admins may list unpublished titles (any ``status``, or none for all
+    statuses). Everyone else, anonymous included, is forced to ``published``
+    whatever ``status`` they pass, so drafts cannot be enumerated.
+    """
+    _, is_admin = viewer
+    if not is_admin:
+        status = ContentStatus.PUBLISHED.value
     return await service.list_content(page, page_size, content_type, status, genre_id)
 
 
@@ -333,10 +373,17 @@ async def list_trending(
 async def get_content(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
+    viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
 ):
-    """Get content by ID."""
+    """Get content by ID.
+
+    Soft-deleted titles are always 404 (service layer). Drafts are visible only
+    to admins and to the title's creator, everyone else gets 404 so a draft's
+    existence is not disclosed. Removed (archived) titles are admin-only: the
+    creator does not see them either.
+    """
     content = await service.get_content(content_id)
-    if not content:
+    if not content or not _may_view(content, viewer):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
     return content
 
@@ -577,6 +624,21 @@ async def set_episode_availability(
     if not episode:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Episode not found")
     return episode
+
+
+@router.get("/episodes/{episode_id}/playable", status_code=status.HTTP_204_NO_CONTENT)
+async def check_episode_playable(
+    episode_id: UUID,
+    service: Annotated[ContentService, Depends(get_content_service)],
+    content_id: Annotated[UUID | None, Query()] = None,
+):
+    """204 when the asset may be played, 404 when removed or not published.
+
+    Called by streaming before every playback, manifest, resume and token path.
+    Anonymous on purpose: a removed episode is unplayable for everyone.
+    """
+    if not await service.is_playable(episode_id, content_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not available")
 
 
 # Rating endpoints

@@ -4,6 +4,7 @@ Orchestrates repositories and business rules.
 """
 
 import logging
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import insert
@@ -178,15 +179,50 @@ class ContentService:
             raise
 
     async def get_content(self, content_id: UUID):
-        """Get content by ID. Removed (archived) content is not served."""
+        """Get content by ID. Soft-deleted content is treated as absent (#433).
+
+        ``ContentRepository.get_by_id`` stays unfiltered because admin
+        mutations (delete/publish/update) need to load the row; the public
+        read path must not serve a deleted title as published, or consumers
+        such as search-service re-index it.
+        """
         content = await self.content_repo.get_by_id(content_id)
-        if content is not None and content.status == ContentStatus.ARCHIVED:
+        if content is not None and content.deleted_at is not None:
             return None
         return content
 
     async def is_hidden(self, content_id: UUID) -> bool:
-        """True when content was archived/removed and must be hidden from users."""
+        """True when content was removed (archived or deleted) and must be hidden."""
         return await self.content_repo.is_hidden(content_id)
+
+    async def is_playable(self, episode_id: UUID, content_id: UUID | None = None) -> bool:
+        """Whether users may play ``episode_id`` (optionally claimed to be of ``content_id``).
+
+        Ids with no episode row are media of a single title (a film): they are judged by
+        that title. A series has no playable media without an episode row.
+        """
+        # The models use untyped ``Column`` attributes; Any keeps mypy on their runtime values.
+        episode: Any = await self.episode_repo.get_by_id(episode_id)
+        title: Any
+        if episode is not None:
+            if episode.is_available is False:
+                return False
+            if content_id is not None and episode.content_id != content_id:
+                return False
+            title = await self.content_repo.get_by_id(episode.content_id)
+        elif content_id is not None:
+            title = await self.content_repo.get_by_id(content_id)
+            if title is not None and title.content_type == ContentType.SERIES:
+                return False
+        else:
+            title = await self.content_repo.get_by_id(episode_id)
+            if title is None:
+                return True
+        return (
+            title is not None
+            and title.deleted_at is None
+            and title.status == ContentStatus.PUBLISHED
+        )
 
     async def list_content(
         self,

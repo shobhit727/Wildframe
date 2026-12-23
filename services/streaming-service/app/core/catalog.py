@@ -13,11 +13,17 @@ from fastapi import HTTPException, status
 from app.core.settings import settings
 
 
-async def ensure_content_available(content_id: UUID) -> None:
-    """Raise 404 when content-service no longer serves the title; 503 if unreachable."""
+async def ensure_content_available(content_id: UUID | None, episode_id: UUID | None = None) -> None:
+    """Raise 404 when the title or episode was removed; 503 if content-service is unreachable."""
+    url = f"{settings.CONTENT_SERVICE_URL}/api/v1/content/{content_id}"
+    params = {}
+    if episode_id is not None:
+        url = f"{settings.CONTENT_SERVICE_URL}/api/v1/episodes/{episode_id}/playable"
+        if content_id is not None:
+            params["content_id"] = str(content_id)
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
-            resp = await client.get(f"{settings.CONTENT_SERVICE_URL}/api/v1/content/{content_id}")
+            resp = await client.get(url, params=params)
     except httpx.HTTPError as exc:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

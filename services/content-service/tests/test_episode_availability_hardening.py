@@ -1,8 +1,9 @@
 """Auth, contract, hostile-input and error-shape checks for the episode availability route."""
 
 # covers: content-service | PUT /api/v1/episodes/{episode_id}/availability | authn,authz,contract,fuzz,ratelimit
+# covers: content-service | GET /api/v1/episodes/{episode_id}/playable | authn,authz,contract,fuzz,ratelimit
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -104,3 +105,41 @@ async def test_hostile_body(availability, body):
     )
     _assert_error_shape(response)
     service.set_episode_availability.assert_not_awaited()
+
+
+PLAYABLE = "/api/v1/episodes/{episode_id}/playable"
+
+
+@pytest.mark.parametrize("playable,expected", [(True, 204), (False, 404)])
+@pytest.mark.parametrize("role", [None, "user", "admin"])
+async def test_playable_answer_is_the_same_for_every_caller(availability, role, playable, expected):
+    """Public on purpose (streaming calls it anonymously); no role can override a removal."""
+    client, service, _ = availability
+    service.is_playable = AsyncMock(return_value=playable)
+    response = await client.get(
+        PLAYABLE.format(episode_id=uuid4()), headers=_headers(role) if role else {}
+    )
+    assert response.status_code == expected
+    if expected == 404:
+        _assert_error_shape(response)
+
+
+async def test_playable_openapi_contract(availability):
+    _, _, app = availability
+    assert "204" in app.openapi()["paths"][PLAYABLE]["get"]["responses"]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        PLAYABLE.format(episode_id="not-a-uuid"),
+        PLAYABLE.format(episode_id="a" * 2000),
+        PLAYABLE.format(episode_id=uuid4()) + "?content_id=junk",
+        PLAYABLE.format(episode_id=uuid4()) + "?content_id=%00",
+    ],
+)
+async def test_playable_hostile_input(availability, url):
+    client, service, _ = availability
+    service.is_playable = AsyncMock(return_value=True)
+    _assert_error_shape(await client.get(url))
+    service.is_playable.assert_not_awaited()
