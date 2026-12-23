@@ -326,8 +326,8 @@ class StripeClient:
         ``client_reference_id`` (the user id).
         """
         try:
-            page = stripe.checkout.Session.list(subscription=subscription_id, limit=1)
-            data = page["data"] if isinstance(page, dict) else page.data
+            page: Any = stripe.checkout.Session.list(subscription=subscription_id, limit=1)
+            data = page["data"]
             if not data:
                 return None
             first = data[0]
