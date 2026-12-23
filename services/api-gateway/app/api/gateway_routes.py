@@ -10,6 +10,7 @@ from wildframe_observability.logging import get_correlation_id, get_request_id
 
 from app.core.settings import settings
 from app.middleware import (
+    RequestBodyLimitError,
     ServiceRegistry,
     _derive_real_ip,
     get_current_user,
@@ -38,6 +39,18 @@ _HOP_BY_HOP_HEADERS = frozenset(
         "upgrade",
     }
 )
+
+
+def _find_body_limit_error(exc: BaseException) -> RequestBodyLimitError | None:
+    """Return the first RequestBodyLimitError inside a (nested) exception group."""
+    if isinstance(exc, RequestBodyLimitError):
+        return exc
+    if isinstance(exc, BaseExceptionGroup):
+        for inner in exc.exceptions:
+            found = _find_body_limit_error(inner)
+            if found is not None:
+                return found
+    return None
 
 
 def _error_response(status_code: int, detail: str, request: Request) -> HTTPException:
@@ -237,11 +250,36 @@ async def proxy_request(
             return payload
     except HTTPException:
         raise
-    except httpx.TimeoutException:
-        logger.error(f"Timeout calling {url}{path}")
+    except BaseExceptionGroup as group:
+        # Starlette's BaseHTTPMiddleware reads the request body inside an anyio
+        # task group, so an error raised by the body stream reaches us wrapped
+        # in an ExceptionGroup. The over-limit case is the CLIENT's fault: say
+        # 413 instead of blaming the upstream with a 502 (#801). Anything else
+        # in the group is an upstream/gateway failure and keeps the 502 below.
+        too_large = _find_body_limit_error(group)
+        if too_large is None:
+            logger.error(
+                "Error proxying request to %s%s: %s",
+                url,
+                path,
+                group,
+                exc_info=group,
+            )
+            raise _error_response(502, "Bad gateway", request)
+        logger.warning("Rejected oversized request body for %s%s: %s", url, path, too_large)
+        raise _error_response(413, "Request body too large", request)
+    except RequestBodyLimitError as exc:
+        logger.warning("Rejected oversized request body for %s%s: %s", url, path, exc)
+        raise _error_response(413, "Request body too large", request)
+    except httpx.TimeoutException as exc:
+        logger.error("Timeout calling %s%s: %s", url, path, exc.__class__.__name__)
         raise _error_response(504, "Service timeout", request)
     except Exception as e:  # noqa: BLE001
-        logger.error(f"Error proxying request to {url}{path}: {e}")
+        # Still a catch-all for everything the upstream hop can throw (connect
+        # and protocol errors, a missing shared client, ...) -- two existing
+        # tests pin that contract as 502. It no longer sees body-limit errors
+        # (handled above) and it now logs the traceback.
+        logger.error("Error proxying request to %s%s: %s", url, path, e, exc_info=True)
         raise _error_response(502, "Bad gateway", request)
     finally:
         if rate_limiter and concurrency_lease:

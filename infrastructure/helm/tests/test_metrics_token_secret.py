@@ -44,6 +44,10 @@ def deployments(stdout: str) -> list[dict]:
         doc
         for doc in yaml.safe_load_all(stdout)
         if isinstance(doc, dict) and doc.get("kind") == "Deployment"
+        # The in-chart trace backend is infrastructure, not a service with a
+        # /metrics guard (#1298).
+        and doc["metadata"].get("labels", {}).get("app.kubernetes.io/component")
+        != "tracing-backend"
     ]
 
 

@@ -19,6 +19,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from starlette.types import Message
+from wildframe_observability.logging import get_correlation_id as sdk_correlation_id
+from wildframe_observability.logging import get_request_id as sdk_request_id
 from wildframe_observability.wire import wire_observability
 
 logger = logging.getLogger(__name__)
@@ -130,14 +132,15 @@ def create_app() -> FastAPI:
             Response with added headers
         """
         # Extract or generate correlation ID
-        correlation_id = request.headers.get(
-            "X-Correlation-ID",
-            set_correlation_id(),
+        # The SDK CorrelationMiddleware (outermost) already validated or
+        # generated both IDs; reuse them so this service's logs, response
+        # headers and the gateway's logs all show the same request ID.
+        correlation_id = set_correlation_id(
+            sdk_correlation_id() or request.headers.get("X-Correlation-ID") or None
         )
-        set_correlation_id(correlation_id)
 
         # Generate request ID
-        request_id = set_request_id()
+        request_id = set_request_id(sdk_request_id() or None)
 
         # Add to response headers
         request.state.correlation_id = correlation_id

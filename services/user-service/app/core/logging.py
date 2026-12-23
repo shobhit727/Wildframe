@@ -5,11 +5,13 @@ import logging.config
 from contextvars import ContextVar
 from uuid import uuid4
 
-from pythonjsonlogger import jsonlogger
+from app.core.settings import settings
 
 # Context variables for correlation IDs
-correlation_id: ContextVar[str] = ContextVar("correlation_id", default=str(uuid4()))
-request_id: ContextVar[str] = ContextVar("request_id", default=str(uuid4()))
+# Empty defaults: a default of str(uuid4()) is evaluated once at import, so every
+# log line outside a request shared one fake ID.
+correlation_id: ContextVar[str] = ContextVar("correlation_id", default="")
+request_id: ContextVar[str] = ContextVar("request_id", default="")
 
 
 def set_correlation_id(cid: str | None = None) -> str:
@@ -53,9 +55,12 @@ def setup_logging(log_level: str = "INFO"):
         "version": 1,
         "disable_existing_loggers": False,
         "formatters": {
+            # The shared SDK formatter, so this service emits the same schema
+            # (timestamp, level, logger, request_id, correlation_id, trace_id,
+            # span_id, service_name, service) as every other one (#1300).
             "json": {
-                "()": jsonlogger.JsonFormatter,
-                "format": "%(asctime)s %(levelname)s %(name)s %(message)s %(correlation_id)s %(request_id)s",
+                "()": "wildframe_observability.logging.JSONFormatter",
+                "service_name": settings.SERVICE_NAME,
             },
             "standard": {
                 "format": "%(asctime)s [%(levelname)s] %(name)s: %(message)s [correlation_id=%(correlation_id)s]",
@@ -71,7 +76,6 @@ def setup_logging(log_level: str = "INFO"):
                 "class": "logging.StreamHandler",
                 "level": log_level,
                 "formatter": "json",
-                "filters": ["context"],
             },
         },
         "root": {
