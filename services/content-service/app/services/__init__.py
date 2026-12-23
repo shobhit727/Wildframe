@@ -178,8 +178,17 @@ class ContentService:
             raise
 
     async def get_content(self, content_id: UUID):
-        """Get content by ID."""
-        return await self.content_repo.get_by_id(content_id)
+        """Get content by ID. Soft-deleted content is treated as absent (#433).
+
+        ``ContentRepository.get_by_id`` stays unfiltered because admin
+        mutations (delete/publish/update) need to load the row; the public
+        read path must not serve a deleted title as published, or consumers
+        such as search-service re-index it.
+        """
+        content = await self.content_repo.get_by_id(content_id)
+        if content is not None and content.deleted_at is not None:
+            return None
+        return content
 
     async def list_content(
         self,
