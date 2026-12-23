@@ -35,11 +35,11 @@ line that mentions the `#N` or the 7+ char sha.
 
 | Column | Filled | Total | Empty |
 |---|---:|---:|---:|
-| routes.authn | 0 | 225 | 225 |
-| routes.authz | 0 | 225 | 225 |
-| routes.contract | 54 | 225 | 171 |
-| routes.fuzz | 0 | 225 | 225 |
-| routes.ratelimit | 0 | 225 | 225 |
+| routes.authn | 15 | 240 | 225 |
+| routes.authz | 15 | 240 | 225 |
+| routes.contract | 69 | 240 | 171 |
+| routes.fuzz | 15 | 240 | 225 |
+| routes.ratelimit | 15 | 240 | 225 |
 | services.slo | 0 | 15 | 15 |
 | services.dashboard | 0 | 15 | 15 |
 | services.trace_id | 3 | 15 | 12 |
@@ -99,6 +99,8 @@ line that mentions the `#N` or the 7+ char sha.
 | `api-gateway PUT /{service:path}` | · | · | · | · | · |
 | `auth-service GET /` | · | · | · | · | · |
 | `auth-service GET /.well-known/jwks.json` | · | · | · | · | · |
+| `auth-service GET /api/v1/age/check/{user_id}` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `auth-service POST /api/v1/age/verify` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `auth-service POST /api/v1/auth/change-password` | · | · | · | · | · |
 | `auth-service POST /api/v1/auth/login` | · | · | ✔ | · | · |
 | `auth-service POST /api/v1/auth/logout` | · | · | ✔ | · | · |
@@ -112,6 +114,7 @@ line that mentions the `#N` or the 7+ char sha.
 | `auth-service POST /api/v1/auth/resend-verification` | · | · | · | · | · |
 | `auth-service POST /api/v1/auth/step-up` | · | · | ✔ | · | · |
 | `auth-service POST /api/v1/auth/verify-email` | · | · | · | · | · |
+| `auth-service POST /api/v1/dsar/verify` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `auth-service GET /api/v1/privacy/consent` | · | · | · | · | · |
 | `auth-service POST /api/v1/privacy/consent` | · | · | · | · | · |
 | `auth-service GET /api/v1/privacy/consent/active` | · | · | · | · | · |
@@ -266,13 +269,25 @@ line that mentions the `#N` or the 7+ char sha.
 | `uploads-service GET /metrics` | · | · | · | · | · |
 | `uploads-service GET /ready` | · | · | · | · | · |
 | `user-service GET /` | · | · | · | · | · |
+| `user-service POST /api/v1/child-accounts` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `user-service DELETE /api/v1/child-accounts/{child_id}` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `user-service POST /api/v1/child-accounts/{child_id}/block` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `user-service POST /api/v1/child-accounts/{child_id}/confirm` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `user-service POST /api/v1/child-accounts/{child_id}/verify` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `user-service GET /api/v1/child-accounts/{user_id}` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `user-service GET /api/v1/child-accounts/{user_id}/incoming` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `user-service POST /api/v1/devices` | · | · | ✔ | · | · |
 | `user-service DELETE /api/v1/devices/{device_id}` | · | · | ✔ | · | · |
 | `user-service PATCH /api/v1/devices/{device_id}` | · | · | ✔ | · | · |
 | `user-service POST /api/v1/devices/{device_id}/deactivate` | · | · | · | · | · |
 | `user-service GET /api/v1/devices/{user_id}` | · | · | ✔ | · | · |
+| `user-service POST /api/v1/dsar` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `user-service GET /api/v1/dsar/{dsar_id}` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `user-service GET /api/v1/preferences/{user_id}` | · | · | ✔ | · | · |
 | `user-service PATCH /api/v1/preferences/{user_id}` | · | · | ✔ | · | · |
+| `user-service GET /api/v1/privacy/consent` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `user-service POST /api/v1/privacy/consent` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `user-service GET /api/v1/privacy/preferences` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `user-service POST /api/v1/profiles` | · | · | ✔ | · | · |
 | `user-service GET /api/v1/profiles/{user_id}` | · | · | ✔ | · | · |
 | `user-service PATCH /api/v1/profiles/{user_id}` | · | · | ✔ | · | · |

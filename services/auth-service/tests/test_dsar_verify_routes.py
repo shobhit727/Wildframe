@@ -1,8 +1,12 @@
 """Behavioural tests for ``app/api/routes/dsar_verify.py``.
 
 Like ``age.py``, this router is **defined but never mounted** on the production
-app (``app/api/routes/__init__.py`` only includes ``auth`` and ``privacy``), so
-these tests mount it on a throwaway ``FastAPI()`` with a fake async session.
+app until now (it is mounted since the privacy-router change), so these handler tests
+mount it on a throwaway ``FastAPI()`` with a fake async session. Production wires the
+subject through ``get_current_user_id`` (blacklist and auth-version checked against the
+database); here that dependency is replaced by ``_token_subject`` so the handler's
+own rules are tested with real signed tokens and no database. The real dependency is
+exercised end to end in ``test_privacy_routers_auth.py``.
 
 The endpoint is the DSAR identity gate: a caller must present a live access
 token whose subject is the *same* user id they are asking about, otherwise the
@@ -17,10 +21,12 @@ from unittest.mock import MagicMock
 
 import pytest
 from app.api.routes.dsar_verify import router as dsar_router
+from app.api.routes.privacy import get_current_user_id
 from app.core.database import get_db
 from app.core.settings import settings
 from app.security import TokenManager
-from fastapi import FastAPI
+from fastapi import FastAPI, Header, HTTPException
+from jose import JWTError
 from fastapi.testclient import TestClient
 
 
@@ -33,10 +39,24 @@ def _fake_session():
     return session
 
 
+def _token_subject(authorization: str | None = Header(None, alias="Authorization")):
+    """Stand-in for ``get_current_user_id``: verify the bearer token, no database."""
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Missing or invalid authorization header")
+    try:
+        payload = TokenManager.verify_token(authorization.removeprefix("Bearer "), "access")
+    except JWTError:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return uuid.UUID(payload["user_id"])
+
+
 @pytest.fixture
 def dsar_app():
     app = FastAPI()
     app.include_router(dsar_router)
+    app.dependency_overrides[get_current_user_id] = _token_subject
     return app
 
 
@@ -50,6 +70,7 @@ def client_for(dsar_app):
                 yield client
         finally:
             dsar_app.dependency_overrides.clear()
+            dsar_app.dependency_overrides[get_current_user_id] = _token_subject
 
     return _build
 
@@ -157,7 +178,7 @@ class TestVerifyDsarIdentity:
             response = client.post("/dsar/verify", json=_payload(uuid.uuid4()))
 
         assert response.status_code == 401
-        assert response.json()["detail"] == "Missing auth"
+        assert response.json()["detail"] == "Missing or invalid authorization header"
 
     def test_non_bearer_authorization_is_401(self, client_for):
         session = _fake_session()
@@ -170,7 +191,7 @@ class TestVerifyDsarIdentity:
             )
 
         assert response.status_code == 401
-        assert response.json()["detail"] == "Missing auth"
+        assert response.json()["detail"] == "Missing or invalid authorization header"
 
     def test_empty_bearer_prefix_is_401(self, client_for):
         session = _fake_session()
@@ -319,7 +340,7 @@ class TestVerifyDsarIdentity:
 
         assert response.status_code == 422
 
-    def test_missing_user_id_is_rejected_by_the_schema(self, client_for):
+    def test_missing_user_id_is_taken_from_the_token(self, client_for):
         user_id = uuid.uuid4()
         body = _payload(user_id)
         body.pop("user_id")
@@ -330,7 +351,8 @@ class TestVerifyDsarIdentity:
                 "/dsar/verify", json=body, headers={"Authorization": _bearer_for(user_id)}
             )
 
-        assert response.status_code == 422
+        assert response.status_code == 200
+        assert response.json()["user_id"] == str(user_id)
 
     def test_missing_email_is_rejected_by_the_schema(self, client_for):
         user_id = uuid.uuid4()
@@ -383,11 +405,7 @@ class TestRouterShape:
         paths = {(route.path, tuple(sorted(route.methods))) for route in dsar_router.routes}
         assert ("/dsar/verify", ("POST",)) in paths
 
-    def test_router_is_not_mounted_on_the_production_app(self):
-        """Documents why these tests mount a throwaway app instead."""
-        from app.api.routes import router as mounted_router
+    def test_router_is_mounted_on_the_production_app(self):
         from app.main import create_app
 
-        mounted = set(create_app().openapi()["paths"])
-        assert not any(path.startswith("/api/v1/dsar") for path in mounted)
-        assert not any(getattr(r, "path", "").startswith("/dsar") for r in mounted_router.routes)
+        assert "/api/v1/dsar/verify" in set(create_app().openapi()["paths"])

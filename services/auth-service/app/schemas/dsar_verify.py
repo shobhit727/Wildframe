@@ -9,7 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field
 class DSARVerifyRequest(BaseModel):
     """Verify identity for DSAR initiation."""
 
-    user_id: UUID
+    # Ignored for identity: the subject is the authenticated caller. If sent, it must match.
+    user_id: UUID | None = None
     email: str = Field(..., max_length=255)
     verification_method: str = Field(..., pattern="^(email_otp|id_document|knowledge)$")
     token: str | None = None  # OTP or document verification token

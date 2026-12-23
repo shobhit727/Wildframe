@@ -3,24 +3,24 @@
  "empty_total": 1604,
  "summary": {
   "routes.authn": {
-   "filled": 0,
-   "total": 225
+   "filled": 15,
+   "total": 240
   },
   "routes.authz": {
-   "filled": 0,
-   "total": 225
+   "filled": 15,
+   "total": 240
   },
   "routes.contract": {
-   "filled": 54,
-   "total": 225
+   "filled": 69,
+   "total": 240
   },
   "routes.fuzz": {
-   "filled": 0,
-   "total": 225
+   "filled": 15,
+   "total": 240
   },
   "routes.ratelimit": {
-   "filled": 0,
-   "total": 225
+   "filled": 15,
+   "total": 240
   },
   "services.slo": {
    "filled": 0,
@@ -496,6 +496,26 @@
      }
     },
     {
+     "id": "auth-service GET /api/v1/age/check/{user_id}",
+     "cells": {
+      "authn": "services/auth-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/auth-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/auth-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/auth-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/auth-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "auth-service POST /api/v1/age/verify",
+     "cells": {
+      "authn": "services/auth-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/auth-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/auth-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/auth-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/auth-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
      "id": "auth-service POST /api/v1/auth/change-password",
      "cells": {
       "authn": null,
@@ -623,6 +643,16 @@
       "contract": null,
       "fuzz": null,
       "ratelimit": null
+     }
+    },
+    {
+     "id": "auth-service POST /api/v1/dsar/verify",
+     "cells": {
+      "authn": "services/auth-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/auth-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/auth-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/auth-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/auth-service/tests/test_privacy_routes_hardening.py"
      }
     },
     {
@@ -2166,6 +2196,76 @@
      }
     },
     {
+     "id": "user-service POST /api/v1/child-accounts",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "user-service DELETE /api/v1/child-accounts/{child_id}",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "user-service POST /api/v1/child-accounts/{child_id}/block",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "authz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "user-service POST /api/v1/child-accounts/{child_id}/confirm",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "user-service POST /api/v1/child-accounts/{child_id}/verify",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "user-service GET /api/v1/child-accounts/{user_id}",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "user-service GET /api/v1/child-accounts/{user_id}/incoming",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "authz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
      "id": "user-service POST /api/v1/devices",
      "cells": {
       "authn": null,
@@ -2216,6 +2316,26 @@
      }
     },
     {
+     "id": "user-service POST /api/v1/dsar",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "user-service GET /api/v1/dsar/{dsar_id}",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
      "id": "user-service GET /api/v1/preferences/{user_id}",
      "cells": {
       "authn": null,
@@ -2233,6 +2353,36 @@
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
       "ratelimit": null
+     }
+    },
+    {
+     "id": "user-service GET /api/v1/privacy/consent",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "user-service POST /api/v1/privacy/consent",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "user-service GET /api/v1/privacy/preferences",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routers_auth.py",
+      "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
      }
     },
     {
