@@ -861,7 +861,9 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
                         continue
                     total += len(chunk)
                     if total > limit:
-                        raise RequestBodyLimitError(f"Request body exceeds limit: {total} > {limit}")
+                        raise RequestBodyLimitError(
+                            f"Request body exceeds limit: {total} > {limit}"
+                        )
                     if is_compressed:
                         if decompressor is not None:
                             try:
