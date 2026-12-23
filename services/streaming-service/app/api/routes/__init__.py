@@ -380,17 +380,20 @@ async def create_transcoding_job(
 @router.get("/transcoding-jobs/pending", response_model=list[TranscodingJobResponse])
 async def get_pending_jobs(
     service: Annotated[StreamingService, Depends(get_streaming_service)],
+    current_user: Annotated[UUID, Depends(require_admin)],
     limit: Annotated[int, Query(ge=1, le=50)] = 10,
 ):
-    """Get pending transcoding jobs."""
+    """Get pending transcoding jobs (administrators only: operational queue data)."""
     return await service.get_pending_jobs(limit)
 
 
 @router.get("/transcoding-jobs/{job_id}", response_model=TranscodingJobResponse)
 async def get_transcoding_job(
-    job_id: UUID, service: Annotated[StreamingService, Depends(get_streaming_service)]
+    job_id: UUID,
+    service: Annotated[StreamingService, Depends(get_streaming_service)],
+    current_user: Annotated[UUID, Depends(require_admin)],
 ):
-    """Get transcoding job."""
+    """Get transcoding job (administrators only: exposes source paths and errors)."""
     job = await service.get_transcoding_job(job_id)
     if not job:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")

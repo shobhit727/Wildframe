@@ -6,10 +6,14 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
+from wildframe_observability.logging import get_correlation_id, get_request_id
+
 from app.core.settings import settings
 from app.middleware import (
+    RequestBodyLimitError,
     ServiceRegistry,
     _derive_real_ip,
+    get_current_user,
     get_optional_user,
     get_shared_client,
 )
@@ -37,9 +41,21 @@ _HOP_BY_HOP_HEADERS = frozenset(
 )
 
 
+def _find_body_limit_error(exc: BaseException) -> RequestBodyLimitError | None:
+    """Return the first RequestBodyLimitError inside a (nested) exception group."""
+    if isinstance(exc, RequestBodyLimitError):
+        return exc
+    if isinstance(exc, BaseExceptionGroup):
+        for inner in exc.exceptions:
+            found = _find_body_limit_error(inner)
+            if found is not None:
+                return found
+    return None
+
+
 def _error_response(status_code: int, detail: str, request: Request) -> HTTPException:
     """Create HTTPException with request ID in detail for correlation (#466)."""
-    request_id = request.headers.get("x-request-id", "unknown")
+    request_id = get_request_id() or request.headers.get("x-request-id") or "unknown"
     return HTTPException(
         status_code=status_code,
         detail={"error": detail, "request_id": request_id},
@@ -92,9 +108,26 @@ async def gateway_ready(request: Request):
     return payload
 
 
+async def require_gateway_admin(
+    current_user: Annotated[dict, Depends(get_current_user)],
+) -> dict:
+    """Require a verified admin bearer token for the gateway's own operator routes.
+
+    The proxy is transparent and defers authorization to upstream services, but
+    ``/gateway/services`` is answered by the gateway itself, so nothing upstream
+    can protect it: without this an anonymous caller could enumerate the
+    internal service registry (#1305).
+    """
+    if current_user.get("role") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Administrator privileges required"
+        )
+    return current_user
+
+
 @router.get("/gateway/services")
-async def list_services():
-    """List available services."""
+async def list_services(_admin: Annotated[dict, Depends(require_gateway_admin)]):
+    """List available services (administrators only: exposes the internal service map)."""
     return {
         "services": list(ServiceRegistry.SERVICES.keys()),
         "total": len(ServiceRegistry.SERVICES),
@@ -155,6 +188,15 @@ async def proxy_request(
         }
         if original_host:
             headers["host"] = original_host
+        # Propagate the gateway-generated IDs upstream so the ID a user quotes
+        # appears in every backend log line and event (the client's copies were
+        # stripped by HeaderSanitizerMiddleware).
+        for name, value in (
+            ("x-request-id", get_request_id()),
+            ("x-correlation-id", get_correlation_id()),
+        ):
+            if value:
+                headers[name] = value
         forward_url = f"{url}{path}"
         if request.url.query:
             forward_url = f"{forward_url}?{request.url.query}"
@@ -208,11 +250,36 @@ async def proxy_request(
             return payload
     except HTTPException:
         raise
-    except httpx.TimeoutException:
-        logger.error(f"Timeout calling {url}{path}")
+    except BaseExceptionGroup as group:
+        # Starlette's BaseHTTPMiddleware reads the request body inside an anyio
+        # task group, so an error raised by the body stream reaches us wrapped
+        # in an ExceptionGroup. The over-limit case is the CLIENT's fault: say
+        # 413 instead of blaming the upstream with a 502 (#801). Anything else
+        # in the group is an upstream/gateway failure and keeps the 502 below.
+        too_large = _find_body_limit_error(group)
+        if too_large is None:
+            logger.error(
+                "Error proxying request to %s%s: %s",
+                url,
+                path,
+                group,
+                exc_info=group,
+            )
+            raise _error_response(502, "Bad gateway", request)
+        logger.warning("Rejected oversized request body for %s%s: %s", url, path, too_large)
+        raise _error_response(413, "Request body too large", request)
+    except RequestBodyLimitError as exc:
+        logger.warning("Rejected oversized request body for %s%s: %s", url, path, exc)
+        raise _error_response(413, "Request body too large", request)
+    except httpx.TimeoutException as exc:
+        logger.error("Timeout calling %s%s: %s", url, path, exc.__class__.__name__)
         raise _error_response(504, "Service timeout", request)
     except Exception as e:  # noqa: BLE001
-        logger.error(f"Error proxying request to {url}{path}: {e}")
+        # Still a catch-all for everything the upstream hop can throw (connect
+        # and protocol errors, a missing shared client, ...) -- two existing
+        # tests pin that contract as 502. It no longer sees body-limit errors
+        # (handled above) and it now logs the traceback.
+        logger.error("Error proxying request to %s%s: %s", url, path, e, exc_info=True)
         raise _error_response(502, "Bad gateway", request)
     finally:
         if rate_limiter and concurrency_lease:

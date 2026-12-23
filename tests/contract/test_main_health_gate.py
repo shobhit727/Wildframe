@@ -68,6 +68,34 @@ def test_mypy_services_match_ci() -> None:
     assert services(WF) == services(CI)
 
 
+def test_installs_every_dependency_the_ci_contract_job_installs() -> None:
+    def packages(job: dict) -> set[str]:
+        installs = " ".join(s["run"] for s in job["steps"] if "pip install" in s.get("run", ""))
+        return set(re.findall(r'"([^"]+)"', installs))
+
+    jobs = yaml.safe_load(CI.read_text(encoding="utf-8"))["jobs"].values()
+    contract = [
+        j
+        for j in jobs
+        if any("pytest tests/contract" in s.get("run", "") for s in j.get("steps", []))
+    ]
+    assert len(contract) == 1
+    missing = packages(contract[0]) - packages(_wf()["jobs"]["main-health"])
+    assert not missing, f"main-health.yml does not install {sorted(missing)}"
+
+
+def test_checkout_fetches_origin_main_for_the_readiness_ratchet() -> None:
+    # tests/contract/test_production_readiness.py fails in CI without origin/main,
+    # which a default (depth 1) checkout does not create.
+    checkout = [
+        s
+        for s in _wf()["jobs"]["main-health"]["steps"]
+        if s.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert len(checkout) == 1
+    assert checkout[0].get("with", {}).get("fetch-depth") == 0
+
+
 def test_issue_step_is_conditional_and_labelled() -> None:
     steps = _wf()["jobs"]["main-health"]["steps"]
     red = [s for s in steps if "main_health_issue.py red" in s.get("run", "")]
