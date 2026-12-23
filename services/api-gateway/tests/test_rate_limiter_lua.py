@@ -90,7 +90,8 @@ def _limiter(client, concurrency: int) -> RateLimiter:
 
 
 def _ip() -> str:
-    return f"203.0.113.{uuid.uuid4().int % 250}"
+    # Unique per call: leases outlive the run, and CI runs the suite twice.
+    return f"ip-{uuid.uuid4().hex}"
 
 
 def _inflight_key(ip: str, service: str = "uploads") -> str:
@@ -184,12 +185,12 @@ async def test_a_partially_taken_lease_is_rolled_back(live_redis):
     account key leaves the ip key holding two leases unless the rollback runs.
     """
     limiter = _limiter(live_redis, concurrency=1)
-    ip = _ip()
+    ip, account = _ip(), _ip()
 
-    first = await limiter.acquire_rate_limits(ip, "uploads", account_id="acct")
+    first = await limiter.acquire_rate_limits(ip, "uploads", account_id=account)
     assert first[0] is True
 
-    second = await limiter.acquire_rate_limits(ip, "uploads", account_id="acct")
+    second = await limiter.acquire_rate_limits(ip, "uploads", account_id=account)
     assert second == (False, None)
 
     # One live lease, not two: the refused acquire gave its ip key back.
