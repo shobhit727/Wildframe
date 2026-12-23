@@ -9,6 +9,7 @@ Exposes the Sustenance Engine endpoints:
   - Payout ledger history
 """
 
+from datetime import datetime
 from decimal import Decimal
 from http import HTTPStatus as http_status
 from typing import Annotated
@@ -37,7 +38,13 @@ from app.repositories import (
     SubscriptionRepository,
     WebhookEventRepository,
 )
-from app.services import BillingError, BillingService, MilestoneAuthorizationError, TierInvalidError
+from app.services import (
+    BillingError,
+    BillingService,
+    MilestoneAuthorizationError,
+    TierInvalidError,
+    CancellationFailed,
+)
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
@@ -235,6 +242,27 @@ class SubscriptionResponse(BaseModel):
     tier: str
     monthly_price: str
     is_active: bool
+    cancel_at_period_end: bool = False
+    access_ends_at: str | None = None
+
+
+def _iso_utc(value: datetime | None) -> str | None:
+    return value.isoformat() + "Z" if value else None
+
+
+async def _cancel(user_id: UUID, service: BillingService) -> dict:
+    try:
+        sub = await service.cancel_subscription(user_id)
+    except CancellationFailed as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if not sub:
+        raise HTTPException(status_code=404, detail="Subscription not found")
+    return {
+        "status": "cancellation_pending" if sub.cancel_at_period_end else "not_subscribed",
+        "tier": sub.tier.value,
+        "cancel_at_period_end": sub.cancel_at_period_end,
+        "access_ends_at": _iso_utc(sub.access_ends_at),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -256,6 +284,8 @@ async def get_subscription(
         tier=sub.tier.value,
         monthly_price=str(sub.monthly_price),
         is_active=sub.is_active,
+        cancel_at_period_end=sub.cancel_at_period_end,
+        access_ends_at=_iso_utc(sub.access_ends_at),
     )
 
 
@@ -281,7 +311,12 @@ async def subscribe(
             status_code=400,
             detail="TVOD titles are purchased per title via POST /api/v1/billing/purchase",
         )
+    current = await service.get_subscription(user_id)
+    paid = current is not None and current.is_active and current.tier != RevenueTier.AVOD
     if tier == RevenueTier.AVOD.value:
+        if paid:
+            # Downgrading a paying user is a cancellation: Stripe must stop billing.
+            return await _cancel(user_id, service)
         try:
             sub = await service.subscribe(user_id, tier)
         except TierInvalidError as exc:
@@ -291,6 +326,23 @@ async def subscribe(
             "tier": sub.tier.value,
             "monthly_price": str(sub.monthly_price),
         }
+
+    if paid and current is not None and current.cancel_at_period_end:
+        # A new checkout would bill a second subscription; keep the current one.
+        try:
+            resumed = await service.resume_subscription(user_id)
+        except StripeError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Your subscription was NOT resumed. Please try again.",
+            ) from exc
+        if resumed:
+            return {
+                "status": "resumed",
+                "tier": resumed.tier.value,
+                "cancel_at_period_end": False,
+                "access_ends_at": None,
+            }
 
     try:
         session = StripeClient.create_checkout_session(
@@ -310,11 +362,8 @@ async def cancel_subscription(
     user_id: Annotated[UUID, Depends(require_self)],
     service: Annotated[BillingService, Depends(get_billing_service)],
 ):
-    """Cancel a subscription (reverts to AVOD free tier)."""
-    sub = await service.cancel_subscription(user_id)
-    if not sub:
-        raise HTTPException(status_code=404, detail="Subscription not found")
-    return {"status": "cancelled", "tier": sub.tier.value}
+    """Cancel at the end of the paid period; 502 means it was NOT cancelled."""
+    return await _cancel(user_id, service)
 
 
 # ---------------------------------------------------------------------------

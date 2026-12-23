@@ -622,25 +622,15 @@ class TestSubscriptionIdempotency:
         svc.sub_repo.get_by_user = AsyncMock(return_value=None)
         assert await svc.cancel_subscription(uuid4()) is None
 
-    async def test_cancel_subscription_is_idempotent_when_already_cancelled(self):
-        existing = _sub(status=SubscriptionStatus.CANCELLED)
+    async def test_cancel_without_a_stripe_subscription_changes_nothing(self, monkeypatch):
+        monkeypatch.setattr(StripeClient, "find_live_subscriptions", lambda u, s: [])
+        existing = _sub(status=SubscriptionStatus.CANCELLED, stripe_subscription_id=None)
         svc = _service()
         svc.sub_repo.get_by_user = AsyncMock(return_value=existing)
         result = await svc.cancel_subscription(uuid4())
         assert result is existing
         # A second cancel must not re-stamp cancelled_at.
         assert existing.cancelled_at is None
-
-    async def test_cancel_subscription_reverts_to_free_avod(self):
-        existing = _sub(status=SubscriptionStatus.ACTIVE, tier=RevenueTier.SVOD)
-        svc = _service()
-        svc.sub_repo.get_by_user = AsyncMock(return_value=existing)
-        await svc.cancel_subscription(uuid4())
-        assert existing.tier == RevenueTier.AVOD
-        assert existing.monthly_price == Decimal("0.00")
-        assert existing.is_active is False
-        assert existing.status == SubscriptionStatus.CANCELLED
-        assert existing.cancelled_at is not None
 
 
 # ---------------------------------------------------------------------------

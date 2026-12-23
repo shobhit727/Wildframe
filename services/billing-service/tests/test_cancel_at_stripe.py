@@ -1,0 +1,245 @@
+"""Cancelling here must stop the billing at Stripe (#1370).
+
+Real PostgreSQL, the real app and services, the real Stripe SDK with only its
+HTTP transport faked.
+"""
+
+from datetime import datetime
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.api.webhook_routes import _handle_subscription_deleted, _handle_subscription_updated
+from app.core.database import get_db
+from app.core.metrics import CANCEL_DRIFT, CANCELLATION_FAILURES
+from app.core.reconcile import reconcile_cancellations
+from app.main import create_app
+from app.models import RevenueTier, Subscription, SubscriptionStatus
+from app.repositories import SubscriptionRepository
+from tests._auth_tokens import bearer
+from tests._fake_stripe import install
+from tests.test_stripe_sync_ordering import (  # noqa: F401 - fixtures
+    _committed,
+    _event,
+    _handler_session,
+    engine,
+    postgres_url,
+)
+
+ACTIVE, CANCELLED = SubscriptionStatus.ACTIVE, SubscriptionStatus.CANCELLED
+END = 2_000_000_000
+END_ISO = "2033-05-18T03:33:20Z"
+
+
+@pytest.fixture
+def fake(monkeypatch):
+    return install(monkeypatch)
+
+
+@pytest.fixture
+def factory(engine):  # noqa: F811
+    return async_sessionmaker(engine, expire_on_commit=False)
+
+
+async def _user(factory, sub_id="sub_A", tier=RevenueTier.SVOD, status=ACTIVE):
+    user_id = uuid4()
+    async with factory() as session:
+        row = await SubscriptionRepository(session).create(user_id, tier, Decimal("7.99"))
+        row.stripe_subscription_id = sub_id
+        row.status = status
+        row.is_active = status == ACTIVE
+        await session.commit()
+    return user_id
+
+
+async def _post(factory, user_id, path, **kw):
+    app = create_app()
+
+    async def _db():
+        async with factory() as session:
+            yield session
+            await session.commit()
+
+    app.dependency_overrides[get_db] = _db
+    async with AsyncClient(
+        transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://test"
+    ) as client:
+        method = kw.pop("method", "POST")
+        return await client.request(
+            method,
+            f"/api/v1/billing/{path}/{user_id}",
+            headers=bearer(user_id),
+            **kw,
+        )
+
+
+def _modifies(fake):
+    return [c for c in fake.calls if c[0] == "post"]
+
+
+async def test_cancel_stops_renewal_and_keeps_access_until_period_end(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    resp = await _post(factory, user_id, "cancel")
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "status": "cancellation_pending",
+        "tier": "svod",
+        "cancel_at_period_end": True,
+        "access_ends_at": END_ISO,
+    }
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is True
+    [call] = _modifies(fake)
+    assert {k.lower() for k in call[3]} >= {"idempotency-key"}
+    row = await _committed(factory, user_id)
+    assert (row.status, row.tier, row.is_active) == (ACTIVE, RevenueTier.SVOD, True)
+    assert (row.cancel_at_period_end, row.access_ends_at) == (
+        True,
+        datetime(2033, 5, 18, 3, 33, 20),
+    )
+    got = await _post(factory, user_id, "subscription", method="GET")
+    assert got.json()["cancel_at_period_end"] is True and got.json()["access_ends_at"] == END_ISO
+
+
+@pytest.mark.parametrize("fault", ["timeout", 500])
+async def test_stripe_failure_is_a_502_and_nothing_is_recorded(factory, fake, fault):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    fake.fail, fake.fail_on = fault, ("post",)
+    before = CANCELLATION_FAILURES.labels(reason="stripe_error")._value.get()
+    resp = await _post(factory, user_id, "cancel")
+    assert resp.status_code == 502
+    assert "NOT cancelled" in resp.text
+    row = await _committed(factory, user_id)
+    assert (row.status, row.cancel_at_period_end, row.access_ends_at) == (ACTIVE, False, None)
+    assert CANCELLATION_FAILURES.labels(reason="stripe_error")._value.get() == before + 1
+
+
+async def test_second_cancel_is_idempotent(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    first = await _post(factory, user_id, "cancel")
+    second = await _post(factory, user_id, "cancel")
+    assert second.status_code == 200 and second.json() == first.json()
+    assert len(_modifies(fake)) == 1
+
+
+async def test_subscription_without_stored_id_is_looked_up(factory, fake):
+    user_id = await _user(factory, sub_id=None)
+    fake.add("sub_found", user_id=user_id)
+    assert (await _post(factory, user_id, "cancel")).status_code == 200
+    assert fake.subs["sub_found"]["cancel_at_period_end"] is True
+    assert (await _committed(factory, user_id)).stripe_subscription_id == "sub_found"
+
+
+async def test_paid_user_with_no_findable_subscription_fails_loudly(factory, fake):
+    user_id = await _user(factory, sub_id=None)
+    before = CANCELLATION_FAILURES.labels(reason="subscription_not_found")._value.get()
+    resp = await _post(factory, user_id, "cancel")
+    assert resp.status_code == 502
+    row = await _committed(factory, user_id)
+    assert (row.status, row.tier, row.cancel_at_period_end) == (ACTIVE, RevenueTier.SVOD, False)
+    assert CANCELLATION_FAILURES.labels(reason="subscription_not_found")._value.get() == before + 1
+
+
+async def test_never_paid_user_has_nothing_to_cancel(factory, fake):
+    user_id = await _user(factory, sub_id=None, tier=RevenueTier.AVOD)
+    resp = await _post(factory, user_id, "cancel")
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "not_subscribed"
+    assert not _modifies(fake)
+
+
+async def test_both_subscriptions_are_cancelled_and_the_longest_decides(factory, fake):
+    user_id = await _user(factory, sub_id="sub_A")
+    fake.add("sub_A", user_id=user_id, current_period_end=END - 1000)
+    fake.add("sub_B", user_id=user_id)
+    resp = await _post(factory, user_id, "cancel")
+    assert resp.json()["access_ends_at"] == END_ISO
+    assert all(s["cancel_at_period_end"] for s in fake.subs.values())
+    assert (await _committed(factory, user_id)).stripe_subscription_id == "sub_B"
+
+
+async def test_one_of_two_failing_is_not_recorded(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    fake.add("sub_B", user_id=user_id)
+    fake.fail, fake.fail_on, fake.fail_ids = 500, ("post",), {"sub_B"}
+    assert (await _post(factory, user_id, "cancel")).status_code == 502
+    assert (await _committed(factory, user_id)).cancel_at_period_end is False
+
+
+async def test_only_the_deleted_event_ends_access(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    await _post(factory, user_id, "cancel")
+    obj = {"id": "sub_A", "status": "active", "metadata": {"user_id": str(user_id)}}
+    for handler, kind in (
+        (_handle_subscription_updated, "customer.subscription.updated"),
+        (_handle_subscription_deleted, "customer.subscription.deleted"),
+    ):
+        session, svc = await _handler_session(factory)
+        async with session:
+            await handler(_event(kind, obj, 100), svc)
+            await session.commit()
+        row = await _committed(factory, user_id)
+        if handler is _handle_subscription_updated:
+            assert (row.status, row.cancel_at_period_end) == (ACTIVE, True)
+    assert (row.status, row.tier, row.cancel_at_period_end, row.access_ends_at) == (
+        CANCELLED,
+        RevenueTier.AVOD,
+        False,
+        None,
+    )
+
+
+async def test_choosing_avod_cancels_at_stripe(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    resp = await _post(factory, user_id, "subscribe", json={"tier": "avod"})
+    assert resp.json()["status"] == "cancellation_pending"
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is True
+    assert (await _committed(factory, user_id)).tier == RevenueTier.SVOD
+
+
+async def test_subscribing_again_before_the_end_resumes_instead_of_charging_twice(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    await _post(factory, user_id, "cancel")
+    resp = await _post(factory, user_id, "subscribe", json={"tier": "svod"})
+    assert resp.json()["status"] == "resumed"
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is False
+    assert not [c for c in fake.calls if c[0] == "post" and "checkout" in c[1]]
+    row = await _committed(factory, user_id)
+    assert (row.cancel_at_period_end, row.access_ends_at) == (False, None)
+
+
+async def test_failed_resume_is_a_502_and_stays_pending(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    await _post(factory, user_id, "cancel")
+    fake.fail, fake.fail_on = 500, ("post",)
+    resp = await _post(factory, user_id, "subscribe", json={"tier": "svod"})
+    assert resp.status_code == 502 and "NOT resumed" in resp.text
+    assert (await _committed(factory, user_id)).cancel_at_period_end is True
+
+
+async def test_reconciliation_reports_cancelled_here_still_billing_there(factory, fake):
+    charged = await _user(factory, sub_id="sub_A", status=CANCELLED)
+    stopped = await _user(factory, sub_id="sub_B", status=CANCELLED)
+    await _user(factory, sub_id=None, status=CANCELLED)
+    fake.add("sub_A", user_id=charged)
+    fake.add("sub_B", status="canceled", user_id=stopped)
+    async with factory() as session:
+        counts = await reconcile_cancellations(session)
+    assert counts == {"still_billing": 1, "unverifiable": 1, "check_failed": 0}
+    assert CANCEL_DRIFT.labels(state="still_billing")._value.get() == 1
+    assert not _modifies(fake)
+
+
+async def test_cancel_of_an_unknown_user_is_404(factory, fake):
+    assert (await _post(factory, uuid4(), "cancel")).status_code == 404
+    assert Subscription.__table__.c.cancel_at_period_end.nullable is False

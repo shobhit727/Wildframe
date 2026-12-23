@@ -328,32 +328,25 @@ async def test_tied_active_regrants_only_when_stripe_confirms_active(engine, mon
     assert (sub.status, sub.tier, sub.monthly_price) == (ACTIVE, RevenueTier.SVOD, Decimal("7.99"))
 
 
-async def test_older_active_after_a_local_cancel_is_ignored_even_if_stripe_says_active(
+async def test_older_active_after_a_cancel_is_ignored_even_if_stripe_says_active(
     engine, monkeypatch
 ):
-    """cancel_subscription watermarks the cancel; an older event is stale."""
     asked = _stripe_status(monkeypatch, "active")
     factory = async_sessionmaker(engine, expire_on_commit=False)
     user_id = await _seed(factory, ACTIVE)
-    async with factory() as session:
-        svc = await get_billing_service(session)
-        await svc.cancel_subscription(user_id)
-        await session.commit()
+    await _sync(factory, user_id, "canceled", 1000)
     await _sync(factory, user_id, "active", 1)
     sub = await _committed(factory, user_id)
     assert (sub.status, sub.is_active, sub.tier) == (CANCELLED, False, RevenueTier.AVOD)
-    assert sub.last_stripe_event_ts and sub.last_stripe_event_ts > 1
+    assert sub.last_stripe_event_ts == 1000
     assert asked == []
 
 
-async def test_newer_active_after_a_local_cancel_needs_stripe_confirmation(engine, monkeypatch):
+async def test_newer_active_after_a_cancel_needs_stripe_confirmation(engine, monkeypatch):
     factory = async_sessionmaker(engine, expire_on_commit=False)
     user_id = await _seed(factory, ACTIVE)
-    async with factory() as session:
-        svc = await get_billing_service(session)
-        await svc.cancel_subscription(user_id)
-        await session.commit()
-    future = (await _committed(factory, user_id)).last_stripe_event_ts + 10
+    await _sync(factory, user_id, "canceled", 1000)
+    future = 1010
 
     _stripe_status(monkeypatch, "canceled")
     await _sync(factory, user_id, "active", future)

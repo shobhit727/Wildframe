@@ -112,6 +112,7 @@ def _svc(**attrs):
         "get_payout_history",
     ):
         setattr(svc, name, AsyncMock())
+    svc.get_subscription.return_value = None
     for key, value in attrs.items():
         setattr(svc, key, value)
     return svc
@@ -131,6 +132,8 @@ def _sub(**overrides):
         "tier": RevenueTier.SVOD,
         "monthly_price": Decimal("7.99"),
         "is_active": True,
+        "cancel_at_period_end": False,
+        "access_ends_at": None,
     }
     sub = SimpleNamespace(**defaults)
     for key, value in overrides.items():
@@ -182,6 +185,8 @@ async def test_get_subscription_returns_the_current_tier():
         "tier": "svod",
         "monthly_price": "7.99",
         "is_active": True,
+        "cancel_at_period_end": False,
+        "access_ends_at": None,
     }
 
 
@@ -348,15 +353,18 @@ async def test_subscribe_blocks_another_user():
 
 
 @pytest.mark.asyncio
-async def test_cancel_reverts_to_avod():
+async def test_cancel_reports_the_pending_end_date():
     user = uuid4()
-    svc = _svc(
-        cancel_subscription=AsyncMock(return_value=_sub(user_id=user, tier=RevenueTier.AVOD))
-    )
-    app = _app(svc)
-    resp = await _call(app, "POST", f"/api/v1/billing/cancel/{user}", headers=_auth(user))
+    pending = _sub(user_id=user, cancel_at_period_end=True, access_ends_at=datetime(2030, 1, 2))
+    svc = _svc(cancel_subscription=AsyncMock(return_value=pending))
+    resp = await _call(_app(svc), "POST", f"/api/v1/billing/cancel/{user}", headers=_auth(user))
     assert resp.status_code == 200
-    assert resp.json() == {"status": "cancelled", "tier": "avod"}
+    assert resp.json() == {
+        "status": "cancellation_pending",
+        "tier": "svod",
+        "cancel_at_period_end": True,
+        "access_ends_at": "2030-01-02T00:00:00Z",
+    }
 
 
 @pytest.mark.asyncio

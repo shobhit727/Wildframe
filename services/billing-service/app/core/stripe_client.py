@@ -338,6 +338,47 @@ class StripeClient:
             ) from exc
 
     @staticmethod
+    def find_live_subscriptions(user_id: UUID, stored_id: str | None) -> list[dict[str, Any]]:
+        """Every Stripe subscription of this user that can still charge them.
+
+        The stored id covers subscriptions made before checkout set metadata; the
+        metadata search covers a second subscription the row does not know about.
+        """
+        found: dict[str, Any] = {}
+        try:
+            if stored_id:
+                try:
+                    found[stored_id] = stripe.Subscription.retrieve(stored_id)
+                except stripe.InvalidRequestError as exc:
+                    if exc.code != "resource_missing":
+                        raise
+            page: Any = stripe.Subscription.search(
+                query=f"metadata['user_id']:'{user_id}'", limit=100
+            )
+            for item in page["data"]:
+                found.setdefault(item["id"], item)
+        except _StripeError as exc:
+            raise StripeError(f"Failed to find subscriptions of user {user_id}: {exc}") from exc
+        return [
+            dict(s) for s in found.values() if s["status"] not in {"canceled", "incomplete_expired"}
+        ]
+
+    @staticmethod
+    def set_cancel_at_period_end(
+        subscription_id: str, cancel: bool, idempotency_key: str
+    ) -> dict[str, Any]:
+        """Stop (or restore) renewal; the paid period itself is untouched."""
+        try:
+            obj = stripe.Subscription.modify(
+                subscription_id,
+                cancel_at_period_end=cancel,
+                idempotency_key=idempotency_key,
+            )
+            return dict(obj)
+        except _StripeError as exc:
+            raise StripeError(f"Failed to update subscription {subscription_id}: {exc}") from exc
+
+    @staticmethod
     def retrieve_refund(refund_id: str) -> dict[str, Any]:
         try:
             obj = stripe.Refund.retrieve(refund_id)

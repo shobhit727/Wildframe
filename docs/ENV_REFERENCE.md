@@ -271,7 +271,7 @@ Source: `services/auth-service/app/core/settings.py` (83 settings, case-sensitiv
 
 ## billing-service
 
-Source: `services/billing-service/app/core/settings.py` (45 settings, case-insensitive).
+Source: `services/billing-service/app/core/settings.py` (46 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -307,6 +307,7 @@ Source: `services/billing-service/app/core/settings.py` (45 settings, case-insen
 | `STRIPE_API_BASE` | `str \| None` | `None` | no | Optional Stripe API base URL. None (the default) means the real Stripe. Set it to point the SDK at a local stand-in such as stripe-mock (http://stripe-mock:12111) in the compose ``e2e`` profile. |
 | `STRIPE_WEBHOOK_SECRET` | `str` | `<required>` | yes | - |
 | `STRIPE_SVOD_PRICE_ID` | `str` | `'price_default_svod'` | no | - |
+| `CANCELLATION_RECONCILE_INTERVAL_SECONDS` | `int` | `3600` | no | How often users cancelled here are checked against Stripe; 0 disables. |
 | `STRIPE_SUCCESS_URL` | `str` | `'https://wildframe.com/billing/success'` | no | - |
 | `STRIPE_CANCEL_URL` | `str` | `'https://wildframe.com/billing/cancel'` | no | - |
 | `CREATORS_SERVICE_URL` | `str` | `'http://creators-service:8000'` | no | - |

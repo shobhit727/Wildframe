@@ -34,6 +34,7 @@ Monetary invariants (#477/#478):
 
 import asyncio
 import logging
+import time
 from datetime import datetime, timezone
 from decimal import Decimal
 import httpx
@@ -41,6 +42,7 @@ from typing import Mapping
 from uuid import UUID
 
 from app.core.datetime_utils import naive_utc_now
+from app.core.metrics import CANCELLATION_FAILURES
 from app.core.money import from_minor_units, validate_currency
 from app.core.stripe_client import StripeClient, StripeError
 from app.models import (
@@ -158,6 +160,23 @@ PAYOUT_TRANSITIONS: Mapping[PayoutStatus, tuple[PayoutStatus, ...]] = {
 }
 
 
+class CancellationFailed(BillingError):
+    """Stripe did not accept the cancellation; nothing was recorded."""
+
+
+def _period_end(remote: Mapping) -> datetime | None:
+    """End of the paid period as naive UTC (item level in newer Stripe APIs)."""
+    ends = [remote.get("current_period_end"), remote.get("cancel_at")]
+    try:
+        ends += [item["current_period_end"] for item in remote["items"]["data"]]
+    except (KeyError, TypeError):
+        pass
+    values = [int(v) for v in ends if v]
+    if not values:
+        return None
+    return datetime.fromtimestamp(max(values), timezone.utc).replace(tzinfo=None)
+
+
 def validate_transition(
     current: str | SubscriptionStatus | InvoiceStatus | TrancheStatus,
     target: str | SubscriptionStatus | InvoiceStatus | TrancheStatus,
@@ -256,29 +275,87 @@ class BillingService:
         return await self.sub_repo.create(user_id, tier, price)
 
     async def cancel_subscription(self, user_id: UUID) -> Subscription | None:
-        """Cancel a subscription (reverts to AVOD).
+        """Stop the billing at Stripe at the end of the paid period (#1370).
 
-        Idempotent: already CANCELLED is a no-op (returns current).
+        Access is untouched here: ``customer.subscription.deleted`` ends it.
+        Every live subscription of the user is cancelled. Nothing is recorded
+        unless Stripe accepted all of them; otherwise ``CancellationFailed``.
+        Returns the row (``cancel_at_period_end`` False when there was nothing to
+        cancel, as for a user who never paid), or None without a row.
         """
         sub = await self.sub_repo.get_by_user(user_id)
         if not sub:
             return None
-        if sub.status == SubscriptionStatus.CANCELLED:
-            return sub  # Idempotent no-op.
-        validate_transition(
-            sub.status, SubscriptionStatus.CANCELLED, SUBSCRIPTION_TRANSITIONS, context="cancel"
-        )
-        sub.tier = RevenueTier.AVOD
-        sub.monthly_price = Decimal("0.00")
-        sub.cancelled_at = naive_utc_now()
-        sub.is_active = False
-        sub.status = SubscriptionStatus.CANCELLED
-        # Watermark the cancel: Stripe events created before it are stale and
-        # must not re-grant access (later ones still need Stripe's confirmation).
-        sub.last_stripe_event_ts = max(
-            sub.last_stripe_event_ts or 0, int(datetime.now(timezone.utc).timestamp())
-        )
+        paid = sub.status == SubscriptionStatus.ACTIVE and sub.tier != RevenueTier.AVOD
+        stored_id = sub.stripe_subscription_id
+        version = sub.updated_at.isoformat() if sub.updated_at else ""
+        try:
+            live = await asyncio.to_thread(StripeClient.find_live_subscriptions, user_id, stored_id)
+            ends: dict[str, datetime | None] = {}
+            for remote in live:
+                if not remote.get("cancel_at_period_end"):
+                    # Same key for a retry of this attempt, a new one after a
+                    # resume (row changed) or a minute later (Stripe caches errors).
+                    key = f"cancel:{remote['id']}:{version}:{int(time.time() // 60)}"
+                    remote = await asyncio.to_thread(
+                        StripeClient.set_cancel_at_period_end, remote["id"], True, key
+                    )
+                ends[remote["id"]] = _period_end(remote)
+        except StripeError as exc:
+            raise self._cancellation_failed(user_id, "stripe_error", str(exc)) from exc
+        if not ends:
+            if paid:
+                raise self._cancellation_failed(
+                    user_id, "subscription_not_found", "paid user with no Stripe subscription"
+                )
+            return sub
+
+        sub = await self.sub_repo.get_by_user_for_update(user_id)
+        if not sub:
+            return None
+        # The one that runs longest decides when access ends: its deleted event
+        # revokes, and the others are ignored as not current.
+        last = max(ends, key=lambda i: ends[i] or datetime.min)
+        sub.stripe_subscription_id = last
+        sub.cancel_at_period_end = True
+        sub.access_ends_at = ends[last]
+        await self.sub_repo.session.flush()
         return sub
+
+    async def resume_subscription(self, user_id: UUID) -> Subscription | None:
+        """Undo a pending cancellation. None if there is nothing to resume."""
+        sub = await self.sub_repo.get_by_user(user_id)
+        if (
+            not sub
+            or sub.status != SubscriptionStatus.ACTIVE
+            or not sub.cancel_at_period_end
+            or not sub.stripe_subscription_id
+        ):
+            return None
+        current = sub.stripe_subscription_id
+        remote = await asyncio.to_thread(StripeClient.retrieve_subscription, current)
+        if remote.get("status") not in {"active", "trialing"}:
+            return None
+        key = f"resume:{current}:{sub.updated_at.isoformat() if sub.updated_at else ''}"
+        key = f"{key}:{int(time.time() // 60)}"
+        await asyncio.to_thread(StripeClient.set_cancel_at_period_end, current, False, key)
+        sub = await self.sub_repo.get_by_user_for_update(user_id)
+        if not sub:
+            return None
+        sub.cancel_at_period_end = False
+        sub.access_ends_at = None
+        await self.sub_repo.session.flush()
+        return sub
+
+    def _cancellation_failed(self, user_id: UUID, reason: str, detail: str) -> CancellationFailed:
+        CANCELLATION_FAILURES.labels(reason=reason).inc()
+        self._logger.error(
+            "ALERT cancellation failed for user %s (%s): %s. The user may still be charged.",
+            user_id,
+            reason,
+            detail,
+        )
+        return CancellationFailed("Your subscription was NOT cancelled. Please try again.")
 
     # -----------------------------------------------------------------------
     # TVOD purchases
@@ -474,6 +551,8 @@ class BillingService:
                 sub.cancelled_at = None
             if target == SubscriptionStatus.CANCELLED:
                 sub.cancelled_at = naive_utc_now()
+                sub.cancel_at_period_end = False
+                sub.access_ends_at = None
                 sub.tier = RevenueTier.AVOD
                 sub.monthly_price = Decimal("0.00")
         sub.last_stripe_event_ts = event_created

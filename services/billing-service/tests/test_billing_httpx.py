@@ -8,6 +8,7 @@ from tests._auth_tokens import mint_access_token
 
 from app.core.stripe_client import StripeClient
 from app.main import create_app
+from app.services import BillingService
 
 
 @pytest.mark.asyncio
@@ -84,6 +85,11 @@ async def test_paid_subscribe_requires_checkout_not_a_local_entitlement(monkeypa
         return type("Session", (), {"url": "https://checkout.test/session"})()
 
     monkeypatch.setattr(StripeClient, "create_checkout_session", _fake_checkout)
+
+    async def _no_subscription(self, user_id):
+        return None
+
+    monkeypatch.setattr(BillingService, "get_subscription", _no_subscription)
 
     token, user_id = _access_token(role=None)
     app = create_app()

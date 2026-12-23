@@ -439,6 +439,15 @@ annotation variable; the HTTP alerts derive the service from `$labels.service`.
   `histogram_quantile(0.95, sum by (endpoint, le) (rate(http_request_duration_seconds_bucket{service="<service>"}[5m])))`;
   check for database pool exhaustion or slow upstreams.
 
+#### Alert: BillingCancellationNotStopped <a id="alert-billingcancellationnotstopped"></a>
+
+- **Rule:** `billing_stripe_cancel_drift` above 0, or any
+  `billing_cancellation_failures_total` increase in 15m (critical). Money is at stake.
+- **First steps:** search the billing logs for `ALERT cancellation failed` and
+  `still bills`; cancel the named subscriptions in the Stripe dashboard at period
+  end and refund charges made after the user cancelled. `unverifiable` rows need
+  a manual Stripe customer search by email.
+
 #### Alert: WildframeSLOAvailabilityFastBurn <a id="alert-wildframesloavailabilityfastburn"></a>
 
 - **Rule:** one service's 5xx ratio is above 1.44 % (14.4x the 0.1 % budget of the

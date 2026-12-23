@@ -38,6 +38,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    false,
 )
 from sqlalchemy import (
     Enum as SQLEnum,
@@ -199,6 +200,12 @@ class Subscription(Base):
         nullable=True,
         index=True,
         comment="Stripe subscription (sub_...) behind this row; lets events without metadata resolve the user.",
+    )
+    cancel_at_period_end: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    access_ends_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, comment="End of the paid period once a cancellation is pending."
     )
     started_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: naive_utc_now())
     renewal_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

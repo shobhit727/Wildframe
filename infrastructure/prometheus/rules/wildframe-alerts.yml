@@ -146,3 +146,18 @@ groups:
           summary: "{{ $labels.service }}: p95 latency above 500ms"
           description: "{{ $labels.service }} p95 request latency is {{ $value | humanizeDuration }} over the last 5 minutes."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframehighlatencyp95"
+
+  - name: wildframe-billing
+    rules:
+      - alert: BillingCancellationNotStopped
+        # PROPOSED threshold — owner approval required
+        expr: >-
+          max(billing_stripe_cancel_drift) > 0
+          or sum(increase(billing_cancellation_failures_total[15m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A user who cancelled may still be charged"
+          description: "A cancellation failed, or reconciliation found users cancelled here whose Stripe billing is not confirmed stopped."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-billingcancellationnotstopped"

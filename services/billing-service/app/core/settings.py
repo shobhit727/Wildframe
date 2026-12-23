@@ -76,6 +76,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     STRIPE_API_BASE: str | None = None
     STRIPE_WEBHOOK_SECRET: str = "whsec_default_change_me"
     STRIPE_SVOD_PRICE_ID: str = "price_default_svod"
+    # How often users cancelled here are checked against Stripe; 0 disables.
+    CANCELLATION_RECONCILE_INTERVAL_SECONDS: int = 3600
     STRIPE_SUCCESS_URL: str = "https://wildframe.com/billing/success"
     STRIPE_CANCEL_URL: str = "https://wildframe.com/billing/cancel"
     CREATORS_SERVICE_URL: str = "http://creators-service:8000"

@@ -126,6 +126,8 @@ async def _handle_checkout_session_completed(
             # events that carry no user_id metadata still resolve to the user,
             # and so another subscription's end cannot revoke this one.
             sub.stripe_subscription_id = stripe_sub_id
+            sub.cancel_at_period_end = False
+            sub.access_ends_at = None
 
         logger.info("SVOD subscription activated for user %s (tier=%s)", user_id, tier)
 
