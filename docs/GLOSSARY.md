@@ -496,7 +496,7 @@ A record of content a user has started watching.
 *Fields: Content ID, watch position, timestamp*
 
 **Wildframe**
-An open-source OTT (Over-The-Top) streaming platform for video content delivery.
+A proprietary OTT (Over-The-Top) streaming platform for video content delivery.
 
 ---
 

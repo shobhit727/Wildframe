@@ -233,8 +233,7 @@ wildframe/
 ## 🚀 Getting Help
 
 ### Quick Links
-- **Issues**: [GitHub Issues](https://github.com/shobhit727/Wildframe/issues)
-- **Discussions**: [GitHub Discussions](https://github.com/shobhit727/Wildframe/discussions)
+- **Issues** (owner and authorised people): [GitHub Issues](https://github.com/shobhit727/Wildframe/issues)
 - **Slack**: #engineering channel
 
 ### Documentation Search
@@ -243,6 +242,10 @@ Use keyboard shortcut `Cmd/Ctrl + F` to search within any document.
 ---
 
 ## 🤝 Contributing
+
+Outside pull requests and feature requests are not accepted and will be closed without merging; see [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as [SECURITY.md](../SECURITY.md) says.
+
+For the owner and authorised people:
 
 1. Read [DEVELOPMENT.md](DEVELOPMENT.md#development-workflow) for workflow
 2. Follow [code conventions](DEVELOPMENT.md#code-conventions)

@@ -104,7 +104,7 @@ class TestContentManagement:
     async def test_get_content(self, content_service, mock_repositories):
         """Test getting content."""
         content_id = uuid4()
-        mock_repositories["content_repo"].get_by_id.return_value = MagicMock()
+        mock_repositories["content_repo"].get_by_id.return_value = MagicMock(deleted_at=None)
 
         result = await content_service.get_content(content_id)
 

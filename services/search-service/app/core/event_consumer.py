@@ -32,8 +32,26 @@ async def _handle(catalog, search_service, event: dict) -> None:
         return
 
     if topic == "content.published":
-        detail = await catalog._fetch_detail(content_id)
-        from app.services import content_to_doc
+        from app.services import CatalogContentGone, content_to_doc
+
+        # The event only says "this was published at some point". Redelivery,
+        # a rebalance or cross-topic reordering can hand it to us after the
+        # title was unpublished or deleted, so converge on the catalog's
+        # current state instead of trusting the event.
+        try:
+            detail = await catalog._fetch_detail(content_id)
+        except CatalogContentGone:
+            await search_service.delete_content(UUID(content_id))
+            logger.info("content %s no longer exists; removed from index", content_id)
+            return
+        if detail.get("status", "published") != "published" or detail.get("deleted_at"):
+            await search_service.delete_content(UUID(content_id))
+            logger.info(
+                "content %s is %s, not published; removed from index",
+                content_id,
+                "deleted" if detail.get("deleted_at") else detail.get("status"),
+            )
+            return
 
         doc = content_to_doc(detail)
         await search_service.index_content(

@@ -15,6 +15,7 @@ import httpx
 import redis.asyncio as redis
 from fastapi import HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
+from wildframe_observability.logging import get_request_id
 from wildframe_auth import JWKSUnavailableError, JWTError, verify_token_with_jwks
 from starlette.middleware.base import BaseHTTPMiddleware
 from wildframe_observability.httpx_tracing import TracingTransport
@@ -90,6 +91,11 @@ _STRIP_HEADERS = frozenset(
         "x-is-minor",
     }
 )
+
+
+def _request_id(request: Request) -> str:
+    """The server-generated request ID (contextvar), falling back to the header."""
+    return get_request_id() or request.headers.get("x-request-id", "")
 
 
 def _sanitize_message(message: str) -> str:
@@ -710,6 +716,17 @@ def _validate_decompressor_complete(decompressor) -> None:
         raise ValueError("Incomplete compressed stream")
 
 
+class RequestBodyLimitError(ValueError):
+    """The request body broke the size / decompression budget (maps to 413).
+
+    A ``ValueError`` subclass so existing ``except ValueError`` callers keep
+    working. It is raised from inside the body stream, i.e. while the proxy
+    route is reading the request, so the route has to translate it itself:
+    by the time it crosses Starlette's receive wrapper it is wrapped in an
+    ``ExceptionGroup`` that ``BodyLimitMiddleware.dispatch`` never sees (#801).
+    """
+
+
 class BodyLimitMiddleware(BaseHTTPMiddleware):
     def __init__(self, app):
         super().__init__(app)
@@ -729,7 +746,7 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
             return Response(
                 content=f"Too many headers: {header_count} > {self.max_header_count}",
                 status_code=431,
-                headers={"X-Request-ID": request.headers.get("x-request-id", "")},
+                headers={"X-Request-ID": _request_id(request)},
             )
         total_header_size = 0
         for k, v in request.headers.items():
@@ -737,14 +754,14 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
                 return Response(
                     content=f"Header field too large (max {self.max_header_field_size})",
                     status_code=431,
-                    headers={"X-Request-ID": request.headers.get("x-request-id", "")},
+                    headers={"X-Request-ID": _request_id(request)},
                 )
             total_header_size += len(k) + len(v)
             if total_header_size > self.max_header_total_size:
                 return Response(
                     content=f"Total header size too large (max {self.max_header_total_size})",
                     status_code=431,
-                    headers={"X-Request-ID": request.headers.get("x-request-id", "")},
+                    headers={"X-Request-ID": _request_id(request)},
                 )
         _seen: dict[bytes, int] = {}
         for raw_k, _ in request.headers.raw:
@@ -755,7 +772,7 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
                     return Response(
                         content=f"Duplicate header not allowed: {lowered.decode('latin-1')}",
                         status_code=400,
-                        headers={"X-Request-ID": request.headers.get("x-request-id", "")},
+                        headers={"X-Request-ID": _request_id(request)},
                     )
         content_type = request.headers.get("content-type", "").lower()
         is_multipart = content_type.startswith("multipart/")
@@ -774,7 +791,7 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
                     return Response(
                         content=f"Request body too large: {cl} > {body_limit}",
                         status_code=413,
-                        headers={"X-Request-ID": request.headers.get("x-request-id", "")},
+                        headers={"X-Request-ID": _request_id(request)},
                     )
             except ValueError:
                 cl = None
@@ -811,23 +828,48 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
                     return Response(
                         content="Global body budget exceeded",
                         status_code=429,
-                        headers={"X-Request-ID": request.headers.get("x-request-id", "")},
+                        headers={"X-Request-ID": _request_id(request)},
                     )
         try:
             original_stream = request.stream
             limit = body_limit
             decompressor = _create_decompressor(enc) if is_compressed else None
-            decompressed_total = 0
 
-            async def bounded_stream():
-                nonlocal decompressed_total
+            async def _bounded_chunks():
+                """Yield the body once, enforcing the byte budget cumulatively.
+
+                This is ONE generator for the whole request. Starlette's
+                ``BaseHTTPMiddleware`` calls ``request.stream()`` afresh for
+                every ASGI ``receive()`` the downstream app makes and takes a
+                single chunk from each, so per-call state (the running total,
+                the decompressor) would reset on every message and the limit
+                would only ever apply to one message at a time (#801).
+                """
                 total = 0
+                decompressed_total = 0
+                validated = False
                 async for chunk in original_stream():
                     if not chunk:
+                        # An empty chunk is the end-of-body marker. It MUST
+                        # reach the caller: Starlette's receive wrapper takes
+                        # one item per receive() and treats an exhausted
+                        # generator as an unhandled StopAsyncIteration, which
+                        # surfaced as a 502 for every body-less POST.
+                        if is_compressed and decompressor is not None and not validated:
+                            validated = True
+                            try:
+                                _validate_decompressor_complete(decompressor)
+                            except Exception as exc:
+                                raise RequestBodyLimitError(
+                                    f"Invalid compressed body: {exc}"
+                                ) from exc
+                        yield chunk
                         continue
                     total += len(chunk)
                     if total > limit:
-                        raise ValueError(f"Request body exceeds limit: {total} > {limit}")
+                        raise RequestBodyLimitError(
+                            f"Request body exceeds limit: {total} > {limit}"
+                        )
                     if is_compressed:
                         if decompressor is not None:
                             try:
@@ -835,22 +877,33 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
                                     decompressor, chunk, limit - decompressed_total
                                 )
                             except Exception as exc:
-                                raise ValueError(f"Invalid compressed body: {exc}") from exc
+                                raise RequestBodyLimitError(
+                                    f"Invalid compressed body: {exc}"
+                                ) from exc
                             decompressed_total += len(out)
                             if decompressed_total > limit:
-                                raise ValueError(
+                                raise RequestBodyLimitError(
                                     f"Decompressed body exceeds limit: {decompressed_total} > {limit}"
                                 )
                         else:
-                            raise ValueError(
+                            raise RequestBodyLimitError(
                                 "Compressed encoding does not support bounded decompression"
                             )
                     yield chunk
-                if is_compressed and decompressor is not None:
+                if is_compressed and decompressor is not None and not validated:
                     try:
                         _validate_decompressor_complete(decompressor)
                     except Exception as exc:
-                        raise ValueError(f"Invalid compressed body: {exc}") from exc
+                        raise RequestBodyLimitError(f"Invalid compressed body: {exc}") from exc
+
+            body_chunks = _bounded_chunks()
+
+            async def bounded_stream():
+                # Each call hands out the next chunk(s) of the single shared
+                # generator above; abandoning this wrapper after one chunk (as
+                # Starlette does) does not close the shared generator.
+                async for chunk in body_chunks:
+                    yield chunk
 
             request.stream = bounded_stream  # type: ignore[method-assign]
 
@@ -867,7 +920,7 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
                     return Response(
                         content=msg,
                         status_code=413,
-                        headers={"X-Request-ID": request.headers.get("x-request-id", "")},
+                        headers={"X-Request-ID": _request_id(request)},
                     )
                 raise
             try:
@@ -883,7 +936,7 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
                     return Response(
                         content=f"Response body too large: {body_len} > {self.max_response_body}",
                         status_code=502,
-                        headers={"X-Request-ID": request.headers.get("x-request-id", "")},
+                        headers={"X-Request-ID": _request_id(request)},
                     )
             # Passed through untouched, so the downstream response keeps its
             # exact raw headers (names, casing, duplicate fields) — rebuilding

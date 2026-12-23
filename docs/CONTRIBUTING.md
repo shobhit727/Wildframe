@@ -1,11 +1,24 @@
 # 🔨 Contributing to Wildframe
 
+## Outside contributions are not accepted
+
+Wildframe is proprietary software. No licence is granted to use, copy, modify or distribute it.
+
+Outside pull requests and feature requests are not accepted and will be closed without merging.
+Please do not open them.
+
+Please still report security problems, in the way [`SECURITY.md`](../SECURITY.md) describes.
+
+The rest of this file is the internal guide for the owner and people the owner has authorised.
+
+---
+
 **Version**: 2.0.0  
 **Last Updated**: May 27, 2026  
 
 ## Overview
 
-Welcome to Wildframe development! This guide covers code conventions, development workflow, testing standards, and our git workflow.
+This internal guide covers code conventions, development workflow, testing standards, and our git workflow.
 
 **Time to read**: 10 minutes  
 **Prerequisites**: Python 3.14+, Docker, Git
@@ -628,8 +641,6 @@ mypy app/
 - Review similar code in the codebase
 - Ask in pull request comments
 - Create an issue for clarification
-
-**Thank you for contributing!** 🙏
 
 ## Required before merge: check the merge result, not the branch
 
