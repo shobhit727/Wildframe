@@ -32,7 +32,7 @@ Services: [admin-service](#admin-service), [analytics-service](#analytics-servic
 
 ## admin-service
 
-Source: `services/admin-service/app/core/settings.py` (30 settings, case-sensitive).
+Source: `services/admin-service/app/core/settings.py` (34 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -61,6 +61,10 @@ Source: `services/admin-service/app/core/settings.py` (30 settings, case-sensiti
 | `EVENT_PUBLISHER` | `str` | `'memory'` | no | - |
 | `KAFKA_BOOTSTRAP_SERVERS` | `str \| None` | `None` | yes | - |
 | `TRUST_PROXY` | `bool` | `False` | no | - |
+| `OUTBOX_BATCH_SIZE` | `int` | `100` | no | - |
+| `OUTBOX_POLL_INTERVAL_SECONDS` | `float` | `5.0` | no | - |
+| `OUTBOX_CLAIM_TTL_SECONDS` | `int` | `60` | no | A drain's claim on a row expires after this long (crashed drain); each publish is bounded by half of it. |
+| `OUTBOX_MAX_ATTEMPTS` | `int` | `5` | no | Attempts before an unpublishable (invalid/oversized) event is marked ``failed``. Broker outages are retried without limit. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
