@@ -639,11 +639,33 @@ async def test_gateway_ready_reports_timeout_when_redis_never_answers():
     assert resp.json()["detail"]["checks"] == {"redis": "timeout"}
 
 
+def _role_bearer(role, sub="user-42"):
+    """Like ``_bearer`` but with a ``role`` claim (must be called inside ``gateway()``)."""
+    assert _SIGNING_KEY_PEM is not None
+    return jwt.encode(
+        {
+            "sub": sub,
+            "type": "access",
+            "role": role,
+            "aud": "wildframe-api",
+            "iss": "wildframe-auth",
+            "av": 0,
+            "exp": int(time.time()) + 600,
+            "iat": int(time.time()) - 1,
+        },
+        _SIGNING_KEY_PEM,
+        algorithm="RS256",
+        headers={"kid": "test-k1"},
+    )
+
+
 def test_list_services_enumerates_the_every_registered_service():
     from app.middleware import ServiceRegistry
 
     with gateway(_upstream()) as (client, _cap, _lim):
-        resp = client.get("/gateway/services")
+        resp = client.get(
+            "/gateway/services", headers={"Authorization": f"Bearer {_role_bearer('admin')}"}
+        )
 
     body = resp.json()
     assert resp.status_code == 200
@@ -651,6 +673,29 @@ def test_list_services_enumerates_the_every_registered_service():
     assert body["services"] == list(ServiceRegistry.SERVICES.keys())
     for expected in ("auth", "users", "content", "streaming", "uploads"):
         assert expected in body["services"]
+
+
+def test_list_services_refuses_anonymous_callers():
+    """#1305: the service map is answered by the gateway itself, so it must not be public."""
+    with gateway(_upstream()) as (client, _cap, _lim):
+        resp = client.get("/gateway/services")
+    assert resp.status_code == 401
+    assert "services" not in resp.text
+
+
+def test_list_services_refuses_a_garbage_bearer_token():
+    with gateway(_upstream()) as (client, _cap, _lim):
+        resp = client.get("/gateway/services", headers={"Authorization": "Bearer not-a-jwt"})
+    assert resp.status_code == 401
+
+
+def test_list_services_refuses_a_non_admin_user():
+    with gateway(_upstream()) as (client, _cap, _lim):
+        resp = client.get(
+            "/gateway/services", headers={"Authorization": f"Bearer {_role_bearer('user')}"}
+        )
+    assert resp.status_code == 403
+    assert "services" not in resp.text
 
 
 # -- routing ---------------------------------------------------------------
