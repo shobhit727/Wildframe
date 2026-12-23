@@ -30,7 +30,7 @@ python = ">=3.11,<3.16"
 
 # FastAPI ecosystem
 fastapi = ">=0.111,<0.142"
-uvicorn = {extras = ["standard"], version = ">=0.24,<0.55"}
+uvicorn = {extras = ["standard"], version = ">=0.24,<0.56"}
 pydantic = "^2.4.0"
 pydantic-settings = "^2.0.0"
 
@@ -76,7 +76,7 @@ opentelemetry-exporter-otlp = "^1.45.2"
 opentelemetry-instrumentation-fastapi = "^0.66b2"
 opentelemetry-instrumentation-sqlalchemy = "^0.66b2"
 opentelemetry-instrumentation-redis = "^0.66b2"
-prometheus-client = ">=0.18,<0.27"
+prometheus-client = ">=0.18,<0.28"
 python-json-logger = ">=2,<5"
 
 # Utils

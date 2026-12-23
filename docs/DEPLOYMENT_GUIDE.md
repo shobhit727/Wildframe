@@ -35,30 +35,88 @@ before the E2E suite, so both work from a clean checkout with no manual step.
 ```text
 Pull request
     |
-    +--> lint / type-check / tests
-    +--> Helm lint + render
-    +--> Docker build smoke
-    +--> Trivy + Semgrep
-
-push develop
-    |
-    +--> publish 15 backend images + frontend to GHCR
-    +--> deploy staging EKS
-    +--> rollout verification
-    +--> in-cluster /ready checks
+    +--> lint / type-check / tests / Helm lint / Docker build smoke / Trivy + Semgrep
 
 push main
     |
-    +--> publish 15 backend images + frontend to GHCR
-    +--> production Environment protection/approval
-    +--> deploy production EKS
-    +--> rollout verification
-    +--> in-cluster /ready checks
+    +--> build 15 backend images + web-app, tagged sha-<commit>, push to GHCR
+    +--> scan-images: Trivy on each PUSHED image (CRITICAL/HIGH with a fix fails)
+    +--> Deploy Staging          (environment: staging)
+    |      migrations (gated, no-op until Alembic) -> helm upgrade --atomic --wait
+    |      -> rollout + endpoint checks -> scripts/deploy/smoke.sh
+    |      any failure after the upgrade: helm rollback to the prior revision
+    +--> Deploy Production       (environment: production = manual approval)
+           same steps, then scripts/deploy/watch-prometheus.sh for 10 minutes;
+           breach or failure: helm rollback to the prior revision, job red
 ```
 
-## CI Pipeline Details (17 jobs, several matrixed)
+There is no `develop` branch; staging deploys from `main`. Both deploy jobs use
+`concurrency` groups `deploy-staging` / `deploy-production` with
+`cancel-in-progress: false`, so deploys queue and are never cancelled mid-flight
+(the workflow-level group cancels pull-request runs only). A deploy for a commit
+that is no longer the head of `main` is refused as "superseded".
 
-`.github/workflows/ci-cd.yml` defines **17 jobs**. `backend-test`,
+**A deploy that is not configured does not look like a success.** If the
+environment's secrets/variables below are missing, the job logs a warning,
+writes `NOT DEPLOYED` plus the missing names to the run summary, sets
+`deployed=false`, and Production is skipped (no approval is requested for
+nothing).
+
+### Environment secrets and variables (names only)
+
+Create the GitHub environments `staging` and `production` and set, in **each**:
+
+| Name | Kind | Purpose |
+|---|---|---|
+| `AWS_DEPLOY_ROLE_ARN` | secret | IAM role assumed through GitHub OIDC; per environment so staging cannot touch production |
+| `EKS_CLUSTER_NAME` | variable | cluster to deploy to |
+| `SMOKE_BASE_URL` | variable | public base URL the smoke test calls (ingress, `/api` only) |
+| `AWS_REGION` | variable, optional | defaults to `us-east-1` |
+| `PROMETHEUS_URL` | variable, production only | Prometheus the watch queries; **required**, deploy is NOT DEPLOYED without it |
+| `PROMETHEUS_TOKEN` | secret, optional | bearer token for that Prometheus |
+| `PROM_SELECTOR` | variable, optional | label matchers, e.g. `namespace="wildframe-production"` |
+| `WATCH_MINUTES` | variable, optional | watch window, default 10 |
+
+Production's required reviewers are the approval step. The previous repo-level
+`vars.AWS_DEPLOY_ROLE_ARN` is no longer read.
+
+### Smoke test
+
+`scripts/deploy/smoke.sh` (replaces the old placeholder) checks gateway
+`/health` and `/ready` (through a `kubectl port-forward`, since the ingress only
+exposes `/api`), `GET /api/v1/genres`, `GET /api/v1/content`, and that
+`GET /api/v1/auth/me` without a token is 401/403. It is read-only and runs every
+check before failing. Run it by hand with `SMOKE_BASE_URL=... scripts/deploy/smoke.sh`.
+
+### Rollout watch and automatic rollback
+
+`scripts/deploy/watch-prometheus.sh` samples `http_requests_total` and
+`http_request_duration_seconds_bucket` (the metrics the alert rules use). It
+fails after 3 consecutive bad samples (5xx ratio > 2% or p95 > 1.5 s, with at
+least 0.2 req/s so an idle system is not judged), or if Prometheus cannot be
+queried. Thresholds are env vars in the script header. The deploy then runs
+`helm rollback` to the revision recorded before the upgrade. Manual rollback:
+the **Rollback** workflow, runbook: [runbooks/rollback.md](runbooks/rollback.md).
+
+### Migrations
+
+`scripts/deploy/migrate.sh` runs as its own step before the app rollout, with
+the chart's migration hook switched off for the upgrade. Until a
+`services/*/alembic.ini` exists (#1137) it prints `SKIPPED` and does nothing, so
+**no schema change is applied by the pipeline today**. Helm rollback never
+reverts a migration; keep migrations backward compatible.
+
+### What has not been verified
+
+None of this has run against a real cluster, registry or Prometheus: it was
+written and tested without deployment infrastructure. Tests prove the workflow
+structure and the scripts' exit codes against fake servers only. The web-app
+image is built and scanned but the chart has no web Deployment (#1275 item 4,
+#1124), so the frontend is not deployed.
+
+## CI Pipeline Details (18 jobs, several matrixed)
+
+`.github/workflows/ci-cd.yml` defines **18 jobs**. `backend-test`,
 `docker-build-smoke`, `build-images` and `backend-lint` fan out over a
 **15-service** matrix.
 
@@ -125,15 +183,9 @@ helm lint infrastructure/helm/wildframe
 
 ## GitHub configuration
 
-Create GitHub Environments named `staging` and `production`.
+Create GitHub Environments named `staging` and `production` and set the per-environment secrets and variables listed under "Environment secrets and variables" in the Pipeline section above.
 
-Configure the following secrets in each environment:
-
-| Secret | Purpose |
-|---|---|
-| `AWS_DEPLOY_ROLE_ARN` | IAM role assumed through GitHub OIDC |
-| `WILDFRAME_JWT_SECRET` | JWT signing secret |
-| `WILDFRAME_POSTGRES_PASSWORD` | PostgreSQL password |
+`WILDFRAME_JWT_SECRET` and `WILDFRAME_POSTGRES_PASSWORD` are not read by the workflow. They are only shell variables used in the manual `kubectl create secret` command in the "Runtime secrets" section below.
 
 For production, configure required reviewers on the `production` Environment. The deployment job itself is not an approval mechanism; GitHub Environment protection is.
 
@@ -212,7 +264,8 @@ helm upgrade --install wildframe-prod infrastructure/helm/wildframe \
   --create-namespace \
   --set-string image.tag="sha-${GITHUB_SHA}" \
   --set-string imagePullSecrets[0].name=ghcr-pull \
-  --atomic --timeout 15m
+  --set migration.enabled=false \
+  --atomic --wait --timeout 15m
 ```
 
 `--atomic` causes Helm to roll back if the upgrade fails.
@@ -227,7 +280,12 @@ The deployment contract is a Kubernetes Secret named `wildframe-runtime` contain
 JWT_SECRET_KEY
 POSTGRES_PASSWORD
 SEARCH_CURSOR_SECRET
+METRICS_TOKEN
 ```
+
+(`JWT_SECRET_KEY` is a legacy value, kept only because services still validate
+it at startup; token signing uses `JWT_PRIVATE_KEY`, see "Rotating JWT signing
+keys" below. Every setting is listed in [ENV_REFERENCE.md](ENV_REFERENCE.md).)
 
 The deployment workflow must create/update that secret from GitHub Environment secrets before running Helm.
 
@@ -237,9 +295,10 @@ Do not commit real credentials to `values.yaml`, `values-staging.yaml`, `values-
 
 | Key | Consumed by | Requirements |
 | --- | --- | --- |
-| `JWT_SECRET_KEY` | all services | >= 32 chars, not a known-insecure value |
+| `JWT_SECRET_KEY` | all services (legacy) | >= 32 chars, not a known-insecure value; not used to sign or verify tokens |
 | `POSTGRES_PASSWORD` | all services | must match the database deployment |
 | `SEARCH_CURSOR_SECRET` | `search-service` only | >= 32 chars, not a known-insecure value |
+| `METRICS_TOKEN` | all services (`/metrics` guard) | high-entropy random value (e.g. `openssl rand -hex 32`); the cluster Prometheus must send the same value |
 
 `SEARCH_CURSOR_SECRET` signs the search pagination cursor. It is deliberately a
 **separate key** from `JWT_SECRET_KEY`: the two have different lifecycles, and
@@ -257,6 +316,18 @@ service's known-insecure list. It satisfies the length check and is still
 rejected — this is why a placeholder that looks strong enough is not safe to
 copy into a real environment.
 
+`METRICS_TOKEN` is the bearer token every service's `/metrics` endpoint
+requires. The chart sets `ENVIRONMENT=production` on every service unless a
+service overrides it. In that mode, a request without
+`Authorization: Bearer <METRICS_TOKEN>` gets a 401, and so does every request
+when the token is unset. The chart injects it from `secrets.existingSecret`
+under the key named by `secrets.metricsTokenKey` (default `METRICS_TOKEN`). A
+production render fails if `secrets.metricsTokenKey` is empty. As with the
+other keys, a Secret that lacks the key stops every pod from starting. Seed it
+before the first deploy (or before upgrading to a chart that injects it), and
+give the cluster Prometheus the same value: see `docs/MONITORING.md`
+("Kubernetes scrape authentication").
+
 ### Rotating runtime secrets
 
 The chart never rotates secrets. Rotation is an out-of-band cluster operation
@@ -272,6 +343,7 @@ kubectl -n wildframe-production create secret generic wildframe-runtime \
   --from-literal=JWT_SECRET_KEY="$WILDFRAME_JWT_SECRET" \
   --from-literal=POSTGRES_PASSWORD="$WILDFRAME_POSTGRES_PASSWORD" \
   --from-literal=SEARCH_CURSOR_SECRET="$NEW_CURSOR_SECRET" \
+  --from-literal=METRICS_TOKEN="$WILDFRAME_METRICS_TOKEN" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # secretKeyRef values are read at container start, so pods must roll to pick
@@ -291,9 +363,100 @@ What breaks while rotating `SEARCH_CURSOR_SECRET`:
 - **Staging is independent.** It reads the same Secret name in the
   `wildframe-staging` namespace, so rotate each namespace separately.
 
-Rotate `JWT_SECRET_KEY` and `POSTGRES_PASSWORD` the same way, but note that
-rotating `JWT_SECRET_KEY` invalidates existing access tokens and forces a
-re-login across all services.
+Rotate `POSTGRES_PASSWORD` the same way (and change it in the database
+first or at the same time). Do **not** treat `JWT_SECRET_KEY` as the token
+signing key: access and refresh tokens are RS256 and are rotated as described
+in the next section.
+
+Rotating `METRICS_TOKEN` requires a rollout restart of every service
+Deployment. Update the Prometheus credential at the same time: until both
+sides agree, scrapes return 401 and the targets show as down.
+
+### Rotating JWT signing keys (RS256 / JWKS)
+
+Tokens are RS256. `auth-service` signs them with `JWT_PRIVATE_KEY` and
+publishes the public key at `/.well-known/jwks.json`; every other service (and
+the SDK verifier) fetches that JWKS and picks the key by the token's `kid`
+header. No shared secret is involved in verification. The mechanism is in
+`services/auth-service/app/security/jwks.py`.
+
+| Variable | Service | Meaning |
+|---|---|---|
+| `JWT_PRIVATE_KEY` | auth-service | PEM PKCS#8 private key (`BEGIN PRIVATE KEY`). Required when `ENVIRONMENT` is not `development`/`test`; startup fails without it. Literal `\n` is accepted for newlines. |
+| `JWT_KEY_ID` | auth-service | `kid` stamped on new tokens and on the published key (default `k1`). **Must change on every rotation.** |
+| `JWT_PUBLIC_KEY` | auth-service | Optional. If set it is published *instead of* the key derived from `JWT_PRIVATE_KEY`. Leave it unset, or update it with the private key. |
+| `JWT_PREVIOUS_JWKS` | auth-service | JSON list of JWK objects (or a `{"keys": [...]}` document) for retired keys that must still verify. Entries with the current `kid` are ignored. |
+| `JWT_EXPIRATION_MINUTES` / `REFRESH_TOKEN_EXPIRATION_DAYS` | auth-service | Token lifetimes (defaults 15 minutes and 7 days). They set how long an old key must stay published. |
+
+`JWT_SECRET_KEY` and `JWT_PREVIOUS_SECRETS` are **legacy** (from the removed
+HS256 scheme). Changing them does not rotate or revoke any token. Two caveats:
+`auth-service` still uses `JWT_SECRET_KEY` as an MFA-secret encryption key
+when `MFA_ENCRYPTION_KEY` is unset (see `MFA_ENCRYPTION_KEY` and
+`MFA_ENCRYPTION_KEY_PREVIOUS` in `docs/ENV_REFERENCE.md`), so changing it can
+make stored MFA secrets undecryptable; and most other services still refuse to
+start in production without a 32+ character `JWT_SECRET_KEY` even though they
+no longer verify with it.
+
+> Provisioning gap (#1271): the Helm chart currently injects only
+> `JWT_SECRET_KEY` from the runtime Secret. It does not inject
+> `JWT_PRIVATE_KEY`, `JWT_KEY_ID` or `JWT_PREVIOUS_JWKS`, so the steps below
+> need those variables added to the `auth-service` Deployment (and the keys
+> added to the `wildframe-runtime` Secret) before they apply in-cluster.
+
+#### Planned rotation (no downtime)
+
+Rotation never has to log anyone out as long as the old public key stays in the
+JWKS until every token it signed has expired. Refresh tokens are JWTs signed
+with the same key, so the old key must stay published for
+`REFRESH_TOKEN_EXPIRATION_DAYS` (7 days by default), not just the 15-minute
+access-token lifetime.
+
+1. Capture the *current* public key as a JWK, from a running auth-service pod
+   (it prints the key it is publishing right now):
+
+   ```bash
+   kubectl -n wildframe-production exec deploy/auth-service -- \
+     python -c "from app.security.jwks import get_current_jwk; import json; print(json.dumps(get_current_jwk()))"
+   ```
+
+2. Generate the new key pair and pick a new, never-used `kid`:
+
+   ```bash
+   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out new-jwt-key.pem
+   ```
+
+3. Update the auth-service configuration: `JWT_PRIVATE_KEY` = contents of
+   `new-jwt-key.pem`, `JWT_KEY_ID` = the new kid (for example `2026-12`),
+   `JWT_PREVIOUS_JWKS` = `[<JWK from step 1>]` (append to the list if one is
+   already present), and remove any `JWT_PUBLIC_KEY` that belongs to the old key.
+4. Roll `auth-service` (`kubectl rollout restart deployment/auth-service`).
+   Environment is read at container start. New tokens carry the new `kid`;
+   old tokens still verify because the JWKS now lists both keys.
+5. Check the published set: `curl -s https://<auth-host>/.well-known/jwks.json`
+   must list the new kid first and the old kid second.
+6. Wait for old tokens to expire: `REFRESH_TOKEN_EXPIRATION_DAYS` after the
+   roll (default 7 days). Verifiers cache the JWKS for 300 seconds and refetch
+   once on an unknown `kid`, so no restart of other services is needed.
+7. Remove the old entry from `JWT_PREVIOUS_JWKS`, roll `auth-service` again, and
+   delete the old private key from every store.
+
+Mechanism checked locally (auth-service code, development environment): a token
+signed with key `2026-06` verifies after switching to key `2026-12` with the
+old JWK in `JWT_PREVIOUS_JWKS`; without it the same token is rejected
+(`unknown kid`); and reusing the old `kid` with a new key is rejected
+(signature failure), which is why `JWT_KEY_ID` must change. A malformed
+`JWT_PREVIOUS_JWKS` is ignored silently (old tokens simply stop verifying), so
+check step 5 after every change. This was not dry-run on a Compose or
+Kubernetes stack.
+
+#### Emergency rotation (key compromised)
+
+Do the planned steps but leave `JWT_PREVIOUS_JWKS` empty (do not publish the
+compromised key). Every outstanding access and refresh token then fails
+verification, so all users must sign in again. Expect 401s from other services
+until their JWKS cache refreshes (up to 300 seconds, sooner on the unknown-`kid`
+refetch). Delete the compromised private key everywhere and review the audit
+trail for the exposure window.
 
 > Provisioning gap: the deployment workflow currently does not create or update
 > `wildframe-runtime`; it only creates the `ghcr-pull` image-pull secret. Until
@@ -320,7 +483,7 @@ for svc in $SERVICES; do
 done
 ```
 
-The rollout gate waits for each deployment to become ready. The workflow does not currently run a separate in-cluster curl probe against every service; use the readiness probe status and the service-specific verification steps when diagnosing a deployment.
+The rollout gate waits for each deployment to become ready. After the rollout gate, `scripts/deploy/smoke.sh` makes real HTTP requests (see Pipeline > Smoke test).
 
 ## Failure behavior
 
@@ -346,9 +509,8 @@ Before enabling automatic production deployment, verify:
 - [ ] EKS cluster exists and is reachable by the deployment IAM role.
 - [ ] GitHub OIDC trust policy is restricted to this repository/environment.
 - [ ] `production` Environment requires approval.
-- [ ] `AWS_DEPLOY_ROLE_ARN` is configured.
-- [ ] `WILDFRAME_JWT_SECRET` is configured.
-- [ ] `WILDFRAME_POSTGRES_PASSWORD` matches the database deployment.
+- [ ] `AWS_DEPLOY_ROLE_ARN` environment secret and the other names in the Pipeline section are configured in both environments.
+- [ ] The `wildframe-runtime` Secret is seeded in the cluster (see "Runtime secrets"); `POSTGRES_PASSWORD` in it matches the database deployment.
 - [ ] `WILDFRAME_SEARCH_CURSOR_SECRET` is configured (>= 32 chars, not a known-insecure value) and present in the `wildframe-runtime` Secret.
 - [ ] GHCR package access works from the cluster.
 - [ ] PostgreSQL, Redis, Kafka, and Elasticsearch endpoints are configured.

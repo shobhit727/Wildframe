@@ -96,6 +96,78 @@ Every service gates `/metrics` with `require_metrics_token`: when `ENVIRONMENT=p
 curl -H "Authorization: Bearer $METRICS_TOKEN" http://auth-service:8000/metrics
 ```
 
+#### Kubernetes scrape authentication
+
+Every service gates `/metrics` behind a bearer token whenever
+`ENVIRONMENT=production`, which is the chart's default for every service. A
+scrape without `Authorization: Bearer <METRICS_TOKEN>` gets a 401, and so does
+every scrape if the service has no token. The Helm chart injects `METRICS_TOKEN`
+into every service Deployment from the `wildframe-runtime` Secret
+(`secrets.existingSecret`), using the key named by `secrets.metricsTokenKey`
+(default `METRICS_TOKEN`). A production render fails if
+`secrets.metricsTokenKey` is empty.
+
+Operator step: add the key to the runtime Secret in each namespace before
+deploying. The full command, which keeps the other keys, is in
+`docs/DEPLOYMENT_GUIDE.md` ("Runtime secrets"):
+
+```bash
+export WILDFRAME_METRICS_TOKEN="$(openssl rand -hex 32)"
+# include JWT_SECRET_KEY, POSTGRES_PASSWORD and SEARCH_CURSOR_SECRET too:
+# `create secret ... | kubectl apply` replaces the whole Secret.
+kubectl -n wildframe-production create secret generic wildframe-runtime \
+  --from-literal=METRICS_TOKEN="$WILDFRAME_METRICS_TOKEN" ... \
+  --dry-run=client -o yaml | kubectl apply -f -
+```
+
+Use `--from-literal` (or a file written with `printf '%s'`), not `--from-file`
+on a file that ends in a newline. The guard compares the header exactly against
+`Bearer <METRICS_TOKEN>`, while Prometheus trims whitespace from its credentials
+file. If the token in the Secret ends with `\n`, every scrape still returns 401.
+
+The cluster Prometheus must present the same token. The chart does not deploy
+Prometheus or a ServiceMonitor, so configure whichever scraper you run.
+
+- Plain Prometheus (pod-annotation discovery): mount the token as a file in
+  the Prometheus pod, then reference it from the scrape job:
+
+  ```yaml
+  - job_name: wildframe-pods
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces: { names: [wildframe-production] }
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/wildframe-metrics/METRICS_TOKEN
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+        action: keep
+        regex: "true"
+  ```
+
+  `bearer_token_file: <path>` is the older spelling of the same setting, and
+  `infrastructure/prometheus/prometheus.yml` (dev compose) uses it.
+- Prometheus Operator: a `ServiceMonitor`/`PodMonitor` endpoint can read the
+  token from a Secret in the monitor's namespace:
+
+  ```yaml
+  endpoints:
+    - port: http
+      path: /metrics
+      authorization:
+        type: Bearer
+        credentials:
+          name: wildframe-runtime   # or a copy holding only METRICS_TOKEN
+          key: METRICS_TOKEN
+  ```
+
+The chart's NetworkPolicies do not currently admit traffic from a monitoring
+namespace, so the scraper also needs an ingress rule to reach the pods.
+
+Rotation: update the Secret, run `kubectl rollout restart` on every service
+Deployment, and update the Prometheus credential at the same time. Until both
+sides match, the targets report 401.
+
 ### Application metrics
 
 Application metrics come from one shared middleware, `wildframe_observability.metrics.MetricsMiddleware` (`packages/sdk/wildframe_observability/metrics.py`). No service defines its own business metrics.
@@ -318,20 +390,39 @@ Kubernetes commands below use the base chart namespace `wildframe` (`values.yaml
 
 ## SLOs & SLIs
 
-### Service Level Objectives (targets, not yet encoded)
+### Service Level Objectives
 
-These targets are not implemented as recording rules or alerts anywhere in the repo.
+Encoded in `infrastructure/prometheus/rules/wildframe-slo.yml` (per `service`, 30-day window):
 
 | Metric | Target | SLI |
 |--------|--------|-----|
-| **Availability** | 99.9% | `avg_over_time(up{job="wildframe-services"}[15d])` (Prometheus retention is 15 days, so a 30-day window needs longer retention or remote storage) |
-| **Latency** | P95 < 500ms | `histogram_quantile(0.95, sum by (le, service) (rate(http_request_duration_seconds_bucket[5m])))` |
-| **Error Rate** | < 0.1% | `sum(rate(http_requests_total{status_code=~"5.."}[5m])) / sum(rate(http_requests_total[5m]))` |
+| **Availability** | 99.9% of requests non-5xx | `service:http_error_ratio:rate<window>` |
+| **Latency** | P95 < 500ms (95% of requests within 500 ms) | `service:http_slow_ratio:rate<window>` (requests slower than the `le="0.5"` bucket) |
+
+The earlier target-state SLI `avg_over_time(up{...})` measures scrape success, not user
+requests, so burn-rate alerts use the request-based ratios above. The error-rate objective
+(< 0.1%) is the same ratio as availability.
+
+Recording rules exist for the 5m, 30m, 1h, 2h, 6h, 1d, 3d and 30d windows. Burn-rate alerts
+(multiwindow, all thresholds still `PROPOSED` pending owner approval):
+
+| Alert | Condition | Severity |
+|-------|-----------|----------|
+| `WildframeSLOAvailabilityFastBurn` | 14.4x burn, 1h and 5m | critical |
+| `WildframeSLOAvailabilitySlowBurn` | 6x burn, 6h and 30m | critical |
+| `WildframeSLOAvailabilityBudgetDrain` | 1x burn, 3d and 6h | warning |
+| `WildframeSLOLatencyFastBurn` | 6x burn of the 5% budget, 1h and 5m | critical |
+| `WildframeSLOLatencyBudgetDrain` | 1x burn, 3d and 6h | warning |
+
+Runbooks: [OPERATIONS.md](OPERATIONS.md#alert-wildframesloavailabilityfastburn). Unit tests:
+`infrastructure/prometheus/tests/wildframe-slo.test.yml` (promtool).
 
 ### Error Budget
 
-- Monthly availability target: 99.9% = 43.2 minutes of downtime allowed (30-day month); a full month cannot be measured yet with 15-day retention
-- Budget consumption is not tracked yet (no SLO recording rules).
+- Monthly availability target: 99.9% = 43.2 minutes of downtime allowed (30-day month).
+- Prometheus retention is 30 days (`deployments/docker-compose.dev.yml`) so the full window can be evaluated.
+- Remaining budget: `service:slo_availability_error_budget_remaining:ratio30d` and
+  `service:slo_latency_error_budget_remaining:ratio30d` (1 = untouched, 0 = spent).
 
 ---
 

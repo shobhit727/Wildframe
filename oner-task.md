@@ -2,7 +2,7 @@
 
 **Branch:** `audit/fix-open-github-issues` · **PR:** [#938](https://github.com/shobhit727/Wildframe/pull/938) (OPEN, MERGEABLE, no review yet) · **Base:** `main` (protected — do not push, merge, or force-push it)
 
-Last updated: 2026-09-30. New agents should start with `ONBOARDING.md`. Produced while fixing the Docker stack on the audit branch.
+Last updated: 2026-12-16 (items 34-40 added). New agents should start with `ONBOARDING.md`. Produced while fixing the Docker stack on the audit branch.
 Every item below is a decision, a review, or a piece of work an agent deliberately
 did not do. Nothing here is a surprise left at the end — the reasoning is in the
 commit messages and on `Message-board.md`.
@@ -386,6 +386,219 @@ because their Poetry virtualenvs are absent. Both were verified by other means
 (lock inspection and a live container rebuild), so this is a gap in the type-check
 coverage, not a known failure — but a human wanting a full local sweep needs to
 `poetry install` in both first.
+
+### 25. Stripe secrets before any billing deploy (#1226)
+
+**Owner: ops (the production Kubernetes Secret and Helm values).**
+
+PR #1226 (open) makes billing honour `ENVIRONMENT=production` and refuse to start without Stripe config. The production Helm render also fails if the key names are empty.
+
+Steps, before the billing deploy:
+1. In the Kubernetes Secret named by the chart's `secrets.existingSecret`, add the keys `STRIPE_API_KEY` (a live `sk_live_` key) and `STRIPE_WEBHOOK_SECRET`.
+2. Confirm both key names exist in that Secret. Do not paste values into git, tickets or chat.
+3. Then deploy billing with #1226 merged.
+
+### 26. One-time `payout_ledger` cleanup (#1230)
+
+**Owner: whoever runs schema changes on existing databases.**
+
+PR #1230 (open) declares `payout_ledger` once so the schema bootstraps (#999). It does not remove the old columns from databases that already have them. Any existing database whose `payout_ledger` still has the 6 leftover columns (`payout_id`, `gross_cents`, `tax_cents`, `net_cents`, `treaty`, `reconciled`) needs the cleanup.
+
+Steps, once per affected database:
+1. Take a backup.
+2. Run the single `BEGIN; ... COMMIT;` block in `docs/DATABASE_SCHEMA.md` (on #1230's branch until it merges). It aborts if the table holds rows. It drops the 6 columns and the index `idx_ledger_creator`, which a plain `DROP COLUMN` does not remove.
+
+### 27. Decide on #717 (treaty tax withholding and payout reconciliation)
+
+**Owner: product and compliance decision.**
+
+`docs/COMPLIANCE_MASTER_PLAN.md` marks #717 DONE and cites `payout_ledger.py` (`treaty`, `tax_cents`, `reconciled`) as the implementation of "Tax withholding per treaty" and "Payout reconciliation". That model was never written to, and #1230 removed it, so neither feature exists.
+
+Steps:
+1. Decide whether treaty withholding and payout reconciliation are real requirements.
+2. If yes, file a new issue for the work and link it from the plan. If no, say so in the plan.
+3. Correct the plan's #717 row either way. Check first which #717 the plan means: GitHub issue #717 is closed under a different title (EU audiovisual compliance), while the plan's #717 is creator payout.
+
+### 28. Wire or delete dead security code
+
+**Owner: backend and security decision.**
+
+Two pieces are unit-tested but never run in production:
+- `services/api-gateway/app/middleware.py`, `AuthenticationMiddleware.__call__`. `app/main.py` creates the instance (line 50) but never adds it as middleware, so `__call__` never runs.
+- `services/streaming-service/app/api/routes/maturity.py`. Its router is not mounted in `app/main.py` and has no auth dependency. `tests/test_unmounted_routers.py` tests it.
+
+For each, decide:
+1. Mount it, with auth, and add a test that calls the mounted route without credentials and expects a rejection; or
+2. Delete it and its tests.
+
+Do not leave the tests in place without one of these, since they pass while the code is unreachable.
+
+### 29. Rotate the leaked key (#788)
+
+**Owner: whoever holds the provider account.**
+
+Issue #788 (open) asks to remove a committed localhost TLS private key and purge it from Git history. Code-scanning alert #531 and item 4 suggest it is the generated dev cert `apps/web/certificates/localhost-key.pem`.
+
+Steps:
+1. Confirm what the key is. If it is a real key, rotate it at the provider now.
+2. Decide separately whether to purge history. That rewrites refs and needs a force-push to protected `main`, so it is the owner's call and is not automated.
+3. If it is the key from item 4, settle item 4's authorization question first.
+
+### 30. Delete 35 merged or stale branches
+
+**Owner: repo admin.** The automation cannot delete branches because the session proxy blocks ref deletes.
+
+The owner approved these deletions on 2026-12-06 (`STATE.md`). The script is in the swarm workspace at `/home/user/swarm/delete-branches.sh`, not in the repo. It deletes each branch only if its tip still matches the SHA checked on 2026-12-06 (`--force-with-lease`), so a branch that has moved since is kept.
+
+```
+dependabot/github_actions/actions/setup-python-7.1.0
+dependabot/npm_and_yarn/axios-1.20.0
+dependabot/npm_and_yarn/hls.js-1.7.3
+dependabot/npm_and_yarn/multi-de36fa8f59
+dependabot/pip/aiokafka-0.15.0
+dependabot/pip/alembic-1.20.1
+dependabot/pip/kafka-python-3.0.12
+dependabot/pip/mypy-2.4.1
+dependabot/pip/pip-a4c152d079
+dependabot/pip/pydantic-2.14.2
+dependabot/pip/pydantic-settings-2.16.2
+dependabot/pip/sqlalchemy-2.1.6
+docs/1125-monitoring-docs-accuracy
+docs/adr-aws-eks-cloudflare-edge
+docs/agents-verified-traps
+fix/1115-auth-consumer-ack-on-failure
+fix/1116-gateway-rate-limit-atomic
+fix/1123-user-service-row-locks
+fix/1136-consent-authz
+fix/1141-media-pipeline-lease-commit
+fix/1142-billing-milestone-race
+fix/1144-billing-refund-savepoint
+fix/1150-remove-expired-trivyignore
+fix/1153-black-format
+fix/1153-moderation-ready-route-test
+fix/1153-watch-page-tests
+fix/1162-event-consumer-mypy
+fix/auth-rate-limit-redis-state
+fix/billing-db-engine-reset
+fix/dev-certs-dynamic-san
+fix/root-lockfile-stale
+fix/user-profile-create-idempotent
+alert-autofix-161
+audit/code-audit-20260918
+docs/verify-all-documentation-2026-09-27
+```
+
+Run it from any clone of the repo: `bash delete-branches.sh`.
+
+### 31. Turn on required status checks
+
+**Owner: repo admin (ruleset `prod`).**
+
+The `prod` ruleset requires no status checks, and admins can bypass it, so nothing stops a merge on red CI.
+
+Steps:
+1. Make these required: Backend Lint, the backend test jobs, Frontend CI and Security Scan.
+2. Optional, from the CI audit: add one aggregator job that `needs` every check and fails if any is not `success`, then require only that job. This stops skipped or renamed matrix legs from passing.
+3. Review the bypass list.
+4. E2E (`.github/workflows/e2e.yml`) stays advisory. Make it required after about 10 clean runs.
+
+### 32. Deploys skip silently (`AWS_DEPLOY_ROLE_ARN`)
+
+**Owner: AWS and CI admin.**
+
+`AWS_DEPLOY_ROLE_ARN` appears unset. The deploy jobs in `ci-cd.yml` have `if: vars.AWS_DEPLOY_ROLE_ARN != ''`, so they are skipped, and a skipped job reads as a pass. The last production deployment was 2026-08-22. The audit could not read Actions variables from the session, so confirm the value directly.
+
+Steps:
+1. Set `AWS_DEPLOY_ROLE_ARN` as an Actions variable (the `if:` reads `vars.`, not secrets).
+2. Run a build on `main`. Confirm Deploy Staging and Deploy Production run and are not skipped, and that `kubectl rollout status` passes.
+3. Decide whether a skipped deploy should fail the run instead of passing. The CI audit recommends failing.
+
+Source: `reports/q1-ci-audit.md`.
+
+### 33. #1108: admin-service `init_schemas` on `admin_db`
+
+**Owner: decision on #1108 before it merges and deploys.**
+
+PR #1108 (open, head `fix/w02-1054-moderation-event-ordering`) adds a transactional outbox table to the admin service. Two things are open:
+1. Run `scripts/init_schemas.py` against `admin_db` before the deploy, to create the `outbox_events` table.
+2. Decide whether the outbox drain (up to 100 events) may run in the request path. This is not in the PR body.
+
+No owner decision is recorded in the swarm reports. `reports/s2-stepup.md` and `STATE.md` (2026-12-06) list both points as decisions needed. `reports/w2-stepup.md` covers CI only.
+
+### 34. GitHub environments for the deploy pipeline (PR #1311; supersedes item 32)
+
+**Owner: GitHub repository admin. Not an AWS step by itself, but the values come from AWS (see "BLOCKED" below).**
+
+PR #1311 (open when written) moves deploys to a staging-then-production pipeline that reads per-environment settings. The old repo variable `AWS_DEPLOY_ROLE_ARN` from item 32 is no longer read. Until these exist the deploy jobs write `NOT DEPLOYED` plus the missing names to the run summary and production is skipped.
+
+1. Create the GitHub environments `staging` and `production`.
+2. On `production`, add required reviewers. This is the manual approval gate between staging and production.
+3. In **each** environment: secret `AWS_DEPLOY_ROLE_ARN` (OIDC role trusted for this repo and that environment); variables `EKS_CLUSTER_NAME`, `SMOKE_BASE_URL` and `AWS_REGION` (optional, defaults to `us-east-1`).
+4. In `production` only: variable `PROMETHEUS_URL` (required for the production deploy watch). Optional: secret `PROMETHEUS_TOKEN`, variables `PROM_SELECTOR` and `WATCH_MINUTES`. An empty selector fails closed.
+5. After the environment secrets exist, delete the old repo variable `AWS_DEPLOY_ROLE_ARN`.
+
+**BLOCKED: owner has no AWS access yet.** The role ARN, cluster name and region cannot be produced until then. Creating the empty environments and reviewers (steps 1-2) is not blocked.
+
+Treat the first real run as a drill: the PR lists known chart issues (#1271, #1269, #1228, #1146, #1137, #1273) and says nothing was deployed. Source: `reports/DEP1.md`, PR #1311.
+
+### 35. Seed runtime and Kafka secrets before the next production deploy (PR #1286, merged)
+
+**Owner: whoever holds the cluster. No secret values belong in this repo.**
+
+The production chart now renders settings the services accept, so pods fail to start (missing `secretKeyRef` key) until these exist:
+1. The ops Secret `wildframe-runtime` must contain `JWT_PRIVATE_KEY` (a PEM private key, auth-service) and `PLAYBACK_URL_SIGNING_SECRET` (streaming-service), besides the existing keys (`METRICS_TOKEN`, the Stripe keys). Store values without a trailing newline (`--from-literal`).
+2. Create the Kafka SASL Secret `wildframe-kafka-sasl` (referenced by `secretRef` in `values.yaml`).
+3. Set a real `infra.kafkaBootstrap` for staging and production. The `kafka-prod:9092` in `values-production.yaml` is a placeholder (#1112), and services now connect for real (`EVENT_PUBLISHER=kafka`).
+4. Staging renders `ENVIRONMENT=staging`, which enforces the same non-development validators, so staging needs the same secrets.
+
+**BLOCKED: owner has no AWS access yet** for any part that lives in an AWS-hosted cluster or Kafka. Source: PR #1286.
+
+### 36. Terraform per-environment state move (PR #1312)
+
+**Owner: runs the move. An agent must not.**
+
+Follow `docs/runbooks/terraform-state-migration.md` (in PR #1312, merge it first). It splits today's single state into one backend per environment (`backends/*.hcl`) and describes the migration order, the checks between steps and the rollback.
+
+**BLOCKED: owner has no AWS access yet.** The state bucket and lock table are in AWS; nothing in the runbook has been run against real state.
+
+### 37. Apply and review the disaster-recovery work (PR #1309)
+
+**Owner: AWS admin and on-call lead.** RPO 15 min, RTO 4 h, cross-region, per the owner's targets.
+
+1. Review the cost: DR vault copies, the replica bucket with replication time control, and the DR-region KMS key. Set `dr_enabled=false` for development and staging if you do not want them.
+2. After merge, run `terraform plan` for production with real credentials, review it, then apply.
+3. S3 replication covers new objects only. Backfill existing objects once with S3 Batch Replication.
+4. Fill in the on-call contacts table in `docs/runbooks/disaster-recovery.md`.
+5. Schedule the first restore drill (runbook section 7) and replace the estimated timings with measured ones.
+6. **Aurora Global Database: the owner chose it, implementation is pending** (a follow-up PR on #1309). The current Aurora copy is an AWS Backup cross-region copy, so its cross-region RPO is about 1-2 hours, not 15 minutes, until Global Database lands. Do not tell anyone the 15-minute RPO is met for Aurora before then.
+
+**BLOCKED: owner has no AWS access yet** (items 1-3, 5). Item 4 is not blocked. Source: `reports/dr1.md`, PR #1309.
+
+### 38. #1257 consent dedupe SQL (hand-run today; may move into Alembic)
+
+**Owner: DBA step on every existing `auth_db`, before the new auth-service image takes traffic.**
+
+PR #1257 adds a unique constraint on consent per (user, type, jurisdiction) and creates rows with `ON CONFLICT`. `init_schemas.py` cannot alter an existing table, so on each existing `auth_db` run:
+
+`psql -v ON_ERROR_STOP=1 -d auth_db -f services/auth-service/sql/0001_consent_unique.sql`
+
+It runs in one transaction, deletes duplicate rows (keeping the newest per key; the delete is irreversible, preview query in the file header) and adds the constraint. Safe to re-run. Without it `POST /privacy/consent` returns 500.
+
+**If superseded:** the owner decided to adopt Alembic per service. When the auth-service Alembic baseline contains this dedupe and constraint, this manual step is dropped and this item should be deleted. Check the merged state of #1257 and the Alembic PR before running the SQL by hand, so the dedupe is not applied twice or skipped.
+
+### 39. Production rollback waits for production reviewers
+
+**Owner: decision, later.**
+
+The `Rollback` workflow (`.github/workflows/rollback.yml`, PR #1311) uses `environment: production`, so every production rollback waits for a production reviewer to approve. That is safe, and slow if the reviewer is asleep during an incident. The automatic rollback inside the production deploy (error-rate or latency breach) is not gated, so the common case is covered. Decide later whether you want a faster manual path, for example a second reviewer group or a separate `production-rollback` environment with a shorter list. Until then, make sure at least two people can approve production deployments.
+
+### 40. Kafka replication factor for existing topics (PR #1289)
+
+**Owner: cluster operator, before or at rollout of #1289.**
+
+PR #1289 replicates Kafka topics in production with `min.insync.replicas` and retention. Under Strimzi, changing the replication factor of topics that already exist does not happen just by applying the new config: the Topic Operator needs its replication-factor change support (Cruise Control) enabled, otherwise the change is rejected or ignored for existing topics and only new topics get the new factor. Confirm this before rollout, and check with `kafka-topics.sh --describe` that every topic shows the expected replica count afterwards.
+
+**BLOCKED: owner has no AWS access yet** if the cluster runs on AWS. Nothing has been applied to a real cluster. Source: PR #1289 body.
 
 ## A correction I owe, recorded so it is not re-derived
 
@@ -1242,7 +1455,7 @@ asserting that allowlist only shrinks — **not** gated, because that is a
 production behaviour change and `test_routes.py::TestReindexEndpoints`
 exercises it unauthenticated, so gating it today breaks that suite.
 
-Owner decision: who may trigger a reindex?
+Owner decision: who may trigger a reindex? **Decided: admin-only (owner, 2026-12-06).** search-service already has the real reindex, `POST /api/v1/search/reindex`, which is admin-only through `get_admin_identity` and lock-protected. Draft PR #1172 (#1138) aligns this duplicate content-service stub to the same admin-only rule, returns an honest 501 that points to the search endpoint, and removes the job registry and status route (no callers). If this ever changes, change both endpoints.
 
 ### auth-service: three real test gaps found by mutation testing
 
@@ -1391,17 +1604,15 @@ Two further points, both mine to record and not to fix unilaterally:
 
 ### `Compose Runtime Smoke (advisory)` has a 15-minute budget for a 16-image stack
 
-The same PR's other red check. The job is `timeout-minutes: 15` and it has to
-build 16 Docker images, start 16 services, wait for health, probe, and tear
-down. On PR #1032 it failed after 13m40s because `elasticsearch-1` never
-became healthy — its own logs show it starting normally (JVM up, heap
-allocated, node elected as the health node) and simply not passing its
-healthcheck in time, while kafka, redis and postgres were all `Healthy`. On
-the re-run it was cancelled by the 15-minute timeout (started 06:37:47,
-cancelled 06:53:29).
+**The budget half of this is fixed; the advisory half is still your call.**
 
-It is marked "(advisory)" with `continue-on-error: true`, so the authors
-already treat it as non-blocking, but it still reports as a failing check.
+The same PR's other red check. The job was `timeout-minutes: 15` and it has to build
+16 Docker images, start 16 services, wait for health, probe, and tear down. On PR
+#1032 it failed after 13m40s because `elasticsearch-1` never became healthy — its own
+logs show it starting normally (JVM up, heap allocated, node elected as the health
+node) and simply not passing its healthcheck in time, while kafka, redis and
+postgres were all `Healthy`. On the re-run it was cancelled by the 15-minute timeout
+(started 06:37:47, cancelled 06:53:29).
 
 **The budget is structurally impossible, and now it is measured rather than
 guessed.** The job's own log on the UI pass shows:
@@ -1411,19 +1622,39 @@ guessed.** The job's own log on the UI pass shows:
 [12:44:51Z] Waiting up to 420s for every Compose service
 ```
 
-`compose up -d --build --remove-orphans` for 16 images took **14m32s of the
-15-minute budget**, so the 420-second health wait never got to run and the job
-was killed at 15m18s. In the earlier attempt the build was faster and the
-stack came up, but `elasticsearch-1` did not pass its healthcheck in time
-while kafka, redis and postgres were all `Healthy`.
+Run `39422598539` measures the budget defect directly: `compose up -d --build` for the
+16 images took **14m32s of the 15-minute budget**, so the 420s health wait had 28
+seconds left and the job was killed before it could judge anything. The stack was one
+service short of ready (`search-service` still `starting`) when it was killed, and the
+check reported "the stack did not come up clean" — a failure mode and a reason that
+were both wrong. In the earlier attempt the build was faster and the stack came up,
+but `elasticsearch-1` did not pass its healthcheck in time while kafka, redis and
+postgres were all `Healthy`.
 
-So the one-line fix is `timeout-minutes: 15` -> something that leaves room
-for the build, but the right value is a judgement about runner capacity and
-CI minutes, and it is the owner's call. I have not opened a PR for it
-because I cannot demonstrate the job going green from a timeout change
-alone: whether Elasticsearch then passes its healthcheck is a separate
-question, and shipping an unverifiable change is how the earlier
-`actions: read` attempt went wrong.
+The right value for the new budget is a judgement about runner capacity and CI
+minutes, and it is the owner's call: the measurement above is what the evidence
+gives, the number below is the value that measurement supports, and whether
+Elasticsearch then passes its healthcheck is a separate question that this change
+does not claim to answer.
+
+Fixed in `fix/ci-compose-smoke-budget` (issue #1045):
+
+- The job's budget is 40 minutes and the step that runs the stack has its own
+  35-minute deadline, derived from the measured 14m32s build plus the 420s health
+  wait, the schema bootstrap, the probes and the teardown.
+- The verdict now distinguishes "the stack did not come up" (`FAIL`) from "the run ran
+  out of time" (`TIMEOUT`), and a run killed before it could report is reported as a
+  timeout with the last stage it reached, so nobody is sent after Elasticsearch
+  because the build ate the clock.
+- `scripts/compose-smoke.sh` bounds the image build separately
+  (`COMPOSE_SMOKE_BUILD_TIMEOUT_SECONDS`, default 1200s) and reports an overrun as a
+  timeout rather than as a broken service.
+
+**Still open, and deliberately not changed here:** the job remains
+`continue-on-error: true`, so it reports as a failing check without blocking a merge.
+That is the gating decision recorded above and in issue #979, and changing it is a
+policy call rather than a bug fix. The Elasticsearch healthcheck's own timing was not
+touched either: nothing in the evidence says Elasticsearch is broken.
 
 This is **not** the certificate change: the same job's log shows the new
 script working on the CI runner, generating a certificate with the runner's
@@ -1479,8 +1710,9 @@ carousel's dots at 24×2 and the player's volume input at 96×8.
 
 ### Manual deploy steps owed before merging the 2026-11 concurrency/Helm PRs
 
-This repo has no migration tool (#1137), so these schema and Secret steps are not automated. If a PR merges and deploys without its step, the affected routes fail.
+This repo has no migration tool (#1137), so these schema and Secret steps are not automated. If a PR merges and deploys without its step, the affected routes fail. PRs #1169, #1170 and #1171 merged on 2026-12-09, so their steps below are still owed before the next deploy.
 
 - **PR #1169 (#1145, uploads + moderation outbox):** on every populated `uploads_db` and `moderation_db`, first run `python scripts/init_schemas.py --allow-add outbox_events.claimed_by,outbox_events.claimed_at`. Without it, the outbox drain raises `UndefinedColumnError`.
 - **PR #1170 (#1143, analytics dedup):** on every existing `analytics_db`, run `services/analytics-service/sql/0001_client_event_key.sql` with `psql -v ON_ERROR_STOP=1 -f` **before** the new image takes traffic. `init_schemas` refuses this UNIQUE column, even with `--allow-add`. Without it, every query on `events` / `content_view_events` fails. The script can safely be re-run, and the old image keeps working after it, so apply the SQL first and deploy after.
 - **PR #1171 (#1133, Helm metrics token):** add a `METRICS_TOKEN` key to the `wildframe-runtime` Secret in every namespace before `helm upgrade`. Production renders `fail` without it. Store the token without a trailing newline (`--from-literal`), because a trailing newline makes every scrape return 401.
+- **Consent unique constraint (#1239, auth):** on every existing `auth_db`, run `services/auth-service/sql/0001_consent_unique.sql` with `psql -v ON_ERROR_STOP=1 -f` **before** the new image takes traffic. It deletes duplicate `consent_records` rows (keeps the newest per user, type, jurisdiction) and adds the unique constraint; `init_schemas` does not alter existing tables. Without it, `POST /privacy/consent` returns 500. Safe to re-run.

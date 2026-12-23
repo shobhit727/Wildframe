@@ -13,7 +13,7 @@ from app.models import (
     User,
 )
 from app.security import normalize_email
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -47,11 +47,11 @@ class UserRepository(BaseRepository):
             user = User(email=normalize_email(email), password_hash=password_hash, **kwargs)
             self.session.add(user)
             await self.flush()
-            logger.info(f"Created user: {email}", extra={"user_id": str(user.id)})
+            logger.info("Created user", extra={"user_id": str(user.id)})
             return user
         except Exception as e:
             await self.rollback()
-            logger.error(f"Error creating user: {e!s}")
+            logger.error("Error creating user: %s", type(e).__name__)
             raise
 
     async def get_by_email(self, email: str) -> User | None:
@@ -98,29 +98,54 @@ class UserRepository(BaseRepository):
             raise
 
     async def increment_login_attempts(self, user_id: UUID) -> User:
-        """Increment failed login attempts.
+        """Atomically increment failed login attempts (#1122).
+
+        The increment is computed SQL-side (``login_attempts + 1``) in a single
+        ``UPDATE ... RETURNING``, so concurrent failed logins cannot lose
+        increments and weaken lockout. The returned row is the session's
+        identity-mapped ``User``, refreshed with the post-increment count.
 
         Raises: ValueError: if the user no longer exists (caller already
             validated the id; absence indicates a race deletion).
         """
-        user = await self.get_by_id(user_id)
+        stmt = (
+            update(User)
+            .where(User.id == user_id, User.is_active.is_(True))
+            .values(login_attempts=User.login_attempts + 1)
+            .returning(User)
+            # The default "evaluate" sync would recompute ``+ 1`` in Python on a
+            # possibly stale identity-mapped instance; overwrite it with the
+            # authoritative RETURNING row instead.
+            .execution_options(synchronize_session=False, populate_existing=True)
+        )
+        result = await self.session.execute(stmt)
+        user = result.scalar_one_or_none()
         if user is None:
             raise ValueError(f"user {user_id} not found")
-        user.login_attempts += 1
-        await self.flush()
         return user
 
     async def reset_login_attempts(self, user_id: UUID) -> User:
-        """Reset login attempts after successful login.
+        """Atomically reset login attempts after successful login (#1122).
+
+        An unconditional ``UPDATE ... RETURNING`` rather than an ORM assignment:
+        if this session's copy already reads 0 while a concurrent failed login
+        has committed a higher count, the ORM dirty-check emits no UPDATE and the
+        reset is silently lost. ``populate_existing`` refreshes the
+        identity-mapped ``User`` with the authoritative row.
 
         Raises: ValueError: if the user no longer exists (race deletion).
         """
-        user = await self.get_by_id(user_id)
+        stmt = (
+            update(User)
+            .where(User.id == user_id, User.is_active.is_(True))
+            .values(login_attempts=0, locked_until=None)
+            .returning(User)
+            .execution_options(synchronize_session=False, populate_existing=True)
+        )
+        result = await self.session.execute(stmt)
+        user = result.scalar_one_or_none()
         if user is None:
             raise ValueError(f"user {user_id} not found")
-        user.login_attempts = 0
-        user.locked_until = None
-        await self.flush()
         return user
 
 
