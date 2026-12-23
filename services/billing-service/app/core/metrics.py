@@ -13,3 +13,8 @@ CANCEL_DRIFT = Gauge(
     "Users cancelled here whose billing is not confirmed stopped, at the last reconciliation.",
     ["state"],
 )
+
+DUPLICATE_SUBSCRIPTIONS = Counter(
+    "billing_duplicate_subscriptions_total",
+    "Checkouts after which a user was found paying two subscriptions.",
+)

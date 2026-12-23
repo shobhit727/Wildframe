@@ -4,6 +4,7 @@ Real PostgreSQL, the real app and services, the real Stripe SDK with only its
 HTTP transport faked.
 """
 
+import asyncio
 from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
@@ -12,9 +13,17 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.api.webhook_routes import _handle_subscription_deleted, _handle_subscription_updated
+from app.api.webhook_routes import (
+    _handle_checkout_session_completed,
+    _handle_subscription_deleted,
+    _handle_subscription_updated,
+)
 from app.core.database import get_db
-from app.core.metrics import CANCEL_DRIFT, CANCELLATION_FAILURES
+from app.core.metrics import (
+    CANCEL_DRIFT,
+    CANCELLATION_FAILURES,
+    DUPLICATE_SUBSCRIPTIONS,
+)
 from app.core.reconcile import reconcile_cancellations
 from app.main import create_app
 from app.models import RevenueTier, Subscription, SubscriptionStatus
@@ -235,7 +244,13 @@ async def test_reconciliation_reports_cancelled_here_still_billing_there(factory
     fake.add("sub_B", status="canceled", user_id=stopped)
     async with factory() as session:
         counts = await reconcile_cancellations(session)
-    assert counts == {"still_billing": 1, "unverifiable": 1, "check_failed": 0}
+    assert counts == {
+        "still_billing": 1,
+        "unverifiable": 1,
+        "check_failed": 0,
+        "duplicate": 0,
+        "duplicates": {},
+    }
     assert CANCEL_DRIFT.labels(state="still_billing")._value.get() == 1
     assert not _modifies(fake)
 
@@ -243,3 +258,78 @@ async def test_reconciliation_reports_cancelled_here_still_billing_there(factory
 async def test_cancel_of_an_unknown_user_is_404(factory, fake):
     assert (await _post(factory, uuid4(), "cancel")).status_code == 404
     assert Subscription.__table__.c.cancel_at_period_end.nullable is False
+
+
+# --- A second checkout while already paying would charge the card twice ---
+
+
+def _creates(fake):
+    return [c for c in fake.calls if c[0] == "post" and c[1] == "/v1/checkout/sessions"]
+
+
+async def _checkout(factory, user_id):
+    return await _post(factory, user_id, "subscribe", json={"tier": "svod"})
+
+
+async def test_paid_user_cannot_open_a_checkout(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    assert (await _checkout(factory, user_id)).status_code == 409
+    assert not _creates(fake)
+
+
+async def test_paid_at_stripe_before_the_webhook_is_refused(factory, fake):
+    user_id = uuid4()
+    first = await _checkout(factory, user_id)
+    session = fake.sessions[first.json()["checkout_url"].rsplit("/", 1)[1]]
+    fake.add("sub_new")  # no metadata: only the completed session shows it
+    session.update(status="complete", subscription="sub_new")
+    assert (await _checkout(factory, user_id)).status_code == 409
+    assert len(_creates(fake)) == 1
+
+
+async def test_two_tabs_get_one_checkout_session(factory, fake):
+    user_id = uuid4()
+    first, second = await asyncio.gather(_checkout(factory, user_id), _checkout(factory, user_id))
+    third = await _checkout(factory, user_id)
+    urls = {r.json()["checkout_url"] for r in (first, second, third)}
+    assert len(urls) == 1 and len(fake.sessions) == 1
+
+
+async def test_expired_session_or_ended_subscription_allows_a_new_one(factory, fake):
+    user_id = uuid4()
+    await _checkout(factory, user_id)
+    fake.sessions["cs_1"]["status"] = "expired"
+    assert (await _checkout(factory, user_id)).json()["checkout_url"].endswith("cs_2")
+    fake.add("sub_old", status="canceled")
+    fake.sessions["cs_2"].update(status="complete", subscription="sub_old")
+    assert (await _checkout(factory, user_id)).json()["checkout_url"].endswith("cs_3")
+
+
+async def test_second_subscription_is_alerted_and_listed_not_refunded(factory, fake, caplog):
+    user_id = await _user(factory, sub_id="sub_A")
+    fake.add("sub_A", user_id=user_id)
+    fake.add("sub_B", user_id=user_id)
+    before = DUPLICATE_SUBSCRIPTIONS._value.get()
+    session, svc = await _handler_session(factory)
+    async with session:
+        await _handle_checkout_session_completed(
+            _event(
+                "checkout.session.completed",
+                {
+                    "id": "cs_b",
+                    "subscription": "sub_B",
+                    "metadata": {"user_id": str(user_id), "tier": "svod"},
+                },
+                1,
+            ),
+            svc,
+        )
+        await session.commit()
+    assert DUPLICATE_SUBSCRIPTIONS._value.get() == before + 1
+    assert "ALERT user" in caplog.text
+    async with factory() as session:
+        result = await reconcile_cancellations(session)
+    assert result["duplicate"] == 1
+    assert result["duplicates"] == {str(user_id): ["sub_A", "sub_B"]}
+    assert not _modifies(fake)

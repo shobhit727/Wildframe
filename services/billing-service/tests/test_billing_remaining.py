@@ -231,27 +231,23 @@ async def test_subscribe_never_grants_a_paid_tier_locally():
     """
     user = uuid4()
     svc = _svc(subscribe=AsyncMock(return_value=_sub(user_id=user, tier=RevenueTier.SVOD)))
+    svc.start_checkout = AsyncMock(return_value="https://checkout.stripe.com/pay/cs_svod")
     app = _app(svc)
-    session = MagicMock(id="cs_svod", url="https://checkout.stripe.com/pay/cs_svod")
-    with patch(
-        "app.api.billing_routes.StripeClient.create_checkout_session",
-        return_value=session,
-    ) as create:
-        resp = await _call(
-            app,
-            "POST",
-            f"/api/v1/billing/subscribe/{user}",
-            headers=_auth(user),
-            json={"tier": "svod"},
-        )
+    resp = await _call(
+        app,
+        "POST",
+        f"/api/v1/billing/subscribe/{user}",
+        headers=_auth(user),
+        json={"tier": "svod"},
+    )
     assert resp.status_code == 200
     assert resp.json() == {
         "status": "checkout_required",
         "tier": "svod",
-        "checkout_url": session.url,
+        "checkout_url": "https://checkout.stripe.com/pay/cs_svod",
     }
     svc.subscribe.assert_not_awaited()
-    create.assert_called_once()
+    svc.start_checkout.assert_awaited_once_with(user, "svod")
 
 
 @pytest.mark.asyncio

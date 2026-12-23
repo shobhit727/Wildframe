@@ -445,7 +445,9 @@ annotation variable; the HTTP alerts derive the service from `$labels.service`.
   `billing_cancellation_failures_total` increase in 15m (critical). Money is at stake.
 - **First steps:** search the billing logs for `ALERT cancellation failed` and
   `still bills`; cancel the named subscriptions in the Stripe dashboard at period
-  end and refund charges made after the user cancelled. `unverifiable` rows need
+  end and refund charges made after the user cancelled. For `duplicate`, or
+  `billing_duplicate_subscriptions_total` rising, cancel the extra subscription
+  and decide the refund by hand. `unverifiable` rows need
   a manual Stripe customer search by email.
 
 #### Alert: WildframeSLOAvailabilityFastBurn <a id="alert-wildframesloavailabilityfastburn"></a>

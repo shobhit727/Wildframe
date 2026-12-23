@@ -219,6 +219,17 @@ class Subscription(Base):
     )
 
 
+class PendingCheckout(Base):
+    """The latest subscription Checkout Session of a user, so only one is open."""
+
+    __tablename__ = "pending_checkouts"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    session_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Part of the Stripe idempotency key; raised when a new session is needed.
+    generation: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+
 # ---------------------------------------------------------------------------
 # Purchases (TVOD — per-title)
 # ---------------------------------------------------------------------------

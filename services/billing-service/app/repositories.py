@@ -20,6 +20,7 @@ from uuid import UUID
 import asyncio
 from sqlalchemy import and_, func, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import naive_utc_now
@@ -36,6 +37,7 @@ from app.models import (
     RegionFloor,
     RevenueTier,
     StripeWebhookEvent,
+    PendingCheckout,
     Subscription,
     WebhookEventStatus,
 )
@@ -211,6 +213,26 @@ class SubscriptionRepository:
         stmt = select(Subscription).where(Subscription.user_id == user_id)
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def get_pending_checkout(self, user_id: UUID) -> tuple[str | None, int]:
+        row = (
+            await self.session.execute(
+                select(PendingCheckout.session_id, PendingCheckout.generation).where(
+                    PendingCheckout.user_id == user_id
+                )
+            )
+        ).first()
+        return (row.session_id, row.generation) if row else (None, 0)
+
+    async def save_pending_checkout(
+        self, user_id: UUID, session_id: str | None, generation: int
+    ) -> None:
+        values = {"session_id": session_id, "generation": generation}
+        await self.session.execute(
+            pg_insert(PendingCheckout)
+            .values(user_id=user_id, **values)
+            .on_conflict_do_update(index_elements=["user_id"], set_=values)
+        )
 
     async def get_by_stripe_subscription_id(
         self, stripe_subscription_id: str

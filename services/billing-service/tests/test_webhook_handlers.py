@@ -58,6 +58,7 @@ def _service_mock() -> MagicMock:
     svc.purchase_title = AsyncMock()
     svc.process_refund = AsyncMock()
     svc.sync_subscription_from_stripe = AsyncMock()
+    svc.alert_duplicate_subscriptions = AsyncMock()
     svc.accrue_payout = AsyncMock()
     svc._fetch_content_price = AsyncMock(return_value=Decimal("9.99"))
     svc._fetch_content_details = AsyncMock(

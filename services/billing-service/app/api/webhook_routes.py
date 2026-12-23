@@ -121,6 +121,9 @@ async def _handle_checkout_session_completed(
                 return
 
         sub = await service.subscribe(user_id, tier_enum.value)
+        previous_id = sub.stripe_subscription_id
+        if tier_enum != RevenueTier.AVOD:
+            await service.alert_duplicate_subscriptions(user_id, previous_id or stripe_sub_id)
         if isinstance(stripe_sub_id, str) and stripe_sub_id:
             # Remember which Stripe subscription backs this row, so later
             # events that carry no user_id metadata still resolve to the user,

@@ -90,6 +90,7 @@ class StripeClient:
         tier: str,
         success_url: str,
         cancel_url: str,
+        idempotency_key: str | None = None,
     ) -> Any:
         """Create a Stripe Checkout Session for an SVOD subscription.
 
@@ -115,6 +116,7 @@ class StripeClient:
                 # Session metadata is NOT copied to the Subscription Stripe
                 # creates. Without this the subscription.updated/deleted events
                 # carry no user_id and are never applied.
+                idempotency_key=idempotency_key,
                 subscription_data={
                     "metadata": {
                         "user_id": str(user_id),
@@ -377,6 +379,13 @@ class StripeClient:
             return dict(obj)
         except _StripeError as exc:
             raise StripeError(f"Failed to update subscription {subscription_id}: {exc}") from exc
+
+    @staticmethod
+    def retrieve_checkout_session(session_id: str) -> dict[str, Any]:
+        try:
+            return dict(stripe.checkout.Session.retrieve(session_id))
+        except _StripeError as exc:
+            raise StripeError(f"Failed to retrieve checkout session {session_id}: {exc}") from exc
 
     @staticmethod
     def retrieve_refund(refund_id: str) -> dict[str, Any]:

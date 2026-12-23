@@ -38,12 +38,14 @@ import time
 from datetime import datetime, timezone
 from decimal import Decimal
 import httpx
+import stripe
 from typing import Mapping
 from uuid import UUID
 
 from app.core.datetime_utils import naive_utc_now
-from app.core.metrics import CANCELLATION_FAILURES
+from app.core.metrics import CANCELLATION_FAILURES, DUPLICATE_SUBSCRIPTIONS
 from app.core.money import from_minor_units, validate_currency
+from app.core.settings import settings
 from app.core.stripe_client import StripeClient, StripeError
 from app.models import (
     CreatorPoolEntry,
@@ -158,6 +160,14 @@ PAYOUT_TRANSITIONS: Mapping[PayoutStatus, tuple[PayoutStatus, ...]] = {
     # FAILED retries by re-attempting the transfer, not by re-accruing.
     PayoutStatus.FAILED: (PayoutStatus.FAILED, PayoutStatus.TRANSFERRING),
 }
+
+
+# Stripe statuses in which a subscription takes, or retries taking, money.
+CHARGING_STATUSES = {"active", "trialing", "past_due"}
+
+
+class AlreadySubscribed(BillingError):
+    """A second subscription would charge the user twice."""
 
 
 class CancellationFailed(BillingError):
@@ -321,6 +331,67 @@ class BillingService:
         sub.access_ends_at = ends[last]
         await self.sub_repo.session.flush()
         return sub
+
+    async def start_checkout(self, user_id: UUID, tier: str) -> str:
+        """URL of the one Checkout Session this user may pay.
+
+        Refuses (``AlreadySubscribed``) while Stripe holds a live subscription.
+        Concurrent calls share an idempotency key, later ones reuse the open
+        session, so a second payment cannot be opened.
+        """
+        sub = await self.sub_repo.get_by_user(user_id)
+        stored_id = sub.stripe_subscription_id if sub else None
+        live = await asyncio.to_thread(StripeClient.find_live_subscriptions, user_id, stored_id)
+        if any(s.get("status") in CHARGING_STATUSES for s in live):
+            raise AlreadySubscribed("You already have a subscription.")
+        session_id, generation = await self.sub_repo.get_pending_checkout(user_id)
+        if session_id:
+            previous = await asyncio.to_thread(StripeClient.retrieve_checkout_session, session_id)
+            if previous.get("status") == "open":
+                return str(previous["url"])
+            paid_for = previous.get("subscription")
+            if previous.get("status") == "complete" and paid_for:
+                remote = await asyncio.to_thread(StripeClient.retrieve_subscription, paid_for)
+                if remote.get("status") in CHARGING_STATUSES:
+                    # Paid, webhook not processed yet.
+                    raise AlreadySubscribed("Your payment is being processed.")
+            generation += 1
+        try:
+            session = await asyncio.to_thread(
+                StripeClient.create_checkout_session,
+                user_id=user_id,
+                price_id=settings.STRIPE_SVOD_PRICE_ID,
+                tier=tier,
+                success_url=settings.STRIPE_SUCCESS_URL,
+                cancel_url=settings.STRIPE_CANCEL_URL,
+                idempotency_key=f"checkout:{user_id}:{tier}:{generation}",
+            )
+        except StripeError as exc:
+            if isinstance(exc.__cause__, stripe.APIError):
+                # Stripe replays a 5xx for the same key for a day. A timeout keeps
+                # the key: the session may exist and must be the one returned.
+                await self.sub_repo.save_pending_checkout(user_id, None, generation + 1)
+                await self.sub_repo.session.commit()
+            raise
+        await self.sub_repo.save_pending_checkout(user_id, session.id, generation)
+        return str(session.url)
+
+    async def alert_duplicate_subscriptions(self, user_id: UUID, stored_id: str | None) -> None:
+        """Two charging subscriptions for one user: say so loudly; never auto-refund."""
+        try:
+            live = await asyncio.to_thread(StripeClient.find_live_subscriptions, user_id, stored_id)
+        except StripeError as exc:
+            self._logger.error("Duplicate subscription check failed for %s: %s", user_id, exc)
+            return
+        charging = sorted(s["id"] for s in live if s.get("status") in CHARGING_STATUSES)
+        if len(charging) > 1:
+            DUPLICATE_SUBSCRIPTIONS.inc()
+            self._logger.error(
+                "ALERT user %s is charged by %d subscriptions: %s",
+                user_id,
+                len(charging),
+                charging,
+            )
 
     async def resume_subscription(self, user_id: UUID) -> Subscription | None:
         """Undo a pending cancellation. None if there is nothing to resume."""

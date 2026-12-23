@@ -24,6 +24,8 @@ class FakeStripe(stripe.HTTPClient):
         self.fail_on: tuple[str, ...] = ("get", "post")
         self.fail_ids: set[str] = set()
         self.on_request = None
+        self.sessions: dict[str, dict] = {}
+        self.by_key: dict[str, str] = {}
 
     def add(self, sub_id: str, status: str = "active", user_id=None, **extra) -> dict:
         self.subs[sub_id] = {
@@ -52,6 +54,23 @@ class FakeStripe(stripe.HTTPClient):
             user = params["query"].split("'")[-2]
             data = [s for s in self.subs.values() if s["metadata"].get("user_id") == user]
             return self._reply(200, {"object": "search_result", "data": data, "has_more": False})
+        if parts.path.startswith("/v1/checkout/sessions/"):
+            return self._reply(200, self.sessions[parts.path.rsplit("/", 1)[1]])
+        if parts.path == "/v1/checkout/sessions" and method == "post":
+            key = {k.lower(): v for k, v in headers.items()}.get("idempotency-key")
+            sid = self.by_key.get(key) if key else None
+            if not sid:
+                sid = f"cs_{len(self.sessions) + 1}"
+                self.sessions[sid] = {
+                    "id": sid,
+                    "object": "checkout.session",
+                    "status": "open",
+                    "url": f"https://checkout.test/{sid}",
+                    "subscription": None,
+                }
+                if key:
+                    self.by_key[key] = sid
+            return self._reply(200, self.sessions[sid])
         if parts.path == "/v1/checkout/sessions":
             return self._reply(200, {"object": "list", "data": [], "has_more": False})
         if sub_id in self.subs:

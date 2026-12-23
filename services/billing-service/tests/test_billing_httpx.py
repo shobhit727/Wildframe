@@ -91,6 +91,11 @@ async def test_paid_subscribe_requires_checkout_not_a_local_entitlement(monkeypa
 
     monkeypatch.setattr(BillingService, "get_subscription", _no_subscription)
 
+    async def _start_checkout(self, user_id, tier):
+        return _fake_checkout(user_id=user_id, tier=tier).url
+
+    monkeypatch.setattr(BillingService, "start_checkout", _start_checkout)
+
     token, user_id = _access_token(role=None)
     app = create_app()
     transport = ASGITransport(app=app)

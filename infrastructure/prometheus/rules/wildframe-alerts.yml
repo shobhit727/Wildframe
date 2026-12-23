@@ -154,10 +154,11 @@ groups:
         expr: >-
           max(billing_stripe_cancel_drift) > 0
           or sum(increase(billing_cancellation_failures_total[15m])) > 0
+          or sum(increase(billing_duplicate_subscriptions_total[15m])) > 0
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: "A user who cancelled may still be charged"
-          description: "A cancellation failed, or reconciliation found users cancelled here whose Stripe billing is not confirmed stopped."
+          description: "A cancellation failed, or reconciliation found users still billed after cancelling or billed by two subscriptions."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-billingcancellationnotstopped"

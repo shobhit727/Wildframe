@@ -44,6 +44,7 @@ from app.services import (
     MilestoneAuthorizationError,
     TierInvalidError,
     CancellationFailed,
+    AlreadySubscribed,
 )
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
@@ -343,18 +344,16 @@ async def subscribe(
                 "cancel_at_period_end": False,
                 "access_ends_at": None,
             }
+    elif paid:
+        raise HTTPException(status_code=409, detail="You already have a subscription.")
 
     try:
-        session = StripeClient.create_checkout_session(
-            user_id=user_id,
-            price_id=settings.STRIPE_SVOD_PRICE_ID,
-            tier=tier,
-            success_url=settings.STRIPE_SUCCESS_URL,
-            cancel_url=settings.STRIPE_CANCEL_URL,
-        )
+        url = await service.start_checkout(user_id, tier)
+    except AlreadySubscribed as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except StripeError as exc:
         raise HTTPException(status_code=502, detail="Payment provider unavailable") from exc
-    return {"status": "checkout_required", "tier": tier, "checkout_url": session.url}
+    return {"status": "checkout_required", "tier": tier, "checkout_url": url}
 
 
 @router.post("/cancel/{user_id}")
