@@ -47,7 +47,7 @@ def _log_tracing_failure() -> None:
     )
 
 
-def _setup_tracing(app: FastAPI, service_name: str) -> None:
+def _setup_tracing(app: FastAPI, service_name: str, *, public_edge: bool = False) -> None:
     """Optionally init OpenTelemetry tracing, exporting spans over OTLP.
 
     Gated on the JAEGER_ENABLED env var, whose name is retained because compose
@@ -62,7 +62,7 @@ def _setup_tracing(app: FastAPI, service_name: str) -> None:
     if os.getenv("JAEGER_ENABLED", "false").lower() != "true":
         return
     try:
-        from opentelemetry import trace
+        from opentelemetry import propagate, trace
         from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (  # type: ignore[import-not-found]
             OTLPSpanExporter,
         )
@@ -71,10 +71,15 @@ def _setup_tracing(app: FastAPI, service_name: str) -> None:
         from opentelemetry.sdk.trace import TracerProvider  # type: ignore[attr-defined]
         from opentelemetry.sdk.trace.export import BatchSpanProcessor  # type: ignore[attr-defined]
 
+        from wildframe_observability.span_privacy import EdgePropagator, RedactingSpanExporter
+
+        if public_edge:
+            propagate.set_global_textmap(EdgePropagator(propagate.get_global_textmap()))
+
         # The exporter reads OTEL_EXPORTER_OTLP_ENDPOINT itself, so no endpoint
         # plumbing is duplicated here.
         provider = TracerProvider(resource=Resource.create({"service.name": service_name}))
-        provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+        provider.add_span_processor(BatchSpanProcessor(RedactingSpanExporter(OTLPSpanExporter())))
         trace.set_tracer_provider(provider)
         FastAPIInstrumentor.instrument_app(app, tracer_provider=provider)
     except Exception:  # noqa: BLE001 - observability must never crash the app
@@ -105,13 +110,15 @@ def wire_observability(
         log_level: Log level string (DEBUG, INFO, WARNING, ERROR, CRITICAL).
         register_metrics: Disable when the service owns an authenticated scrape route.
         trust_inbound_request_id: Set False at the public edge (api-gateway) so
-            the request ID is always generated server-side.
+            the request ID is always generated server-side and inbound trace
+            context is ignored.
     """
     # Set up structured JSON logging.
     obs_setup_logging(service_name=service_name, log_level=log_level)
 
     # Distributed tracing (Jaeger), gated on JAEGER_ENABLED env var.
-    _setup_tracing(app, service_name=service_name)
+    # The edge that does not trust request IDs does not trust trace context either.
+    _setup_tracing(app, service_name=service_name, public_edge=not trust_inbound_request_id)
 
     # Add middleware (order matters: last added = first executed).
     # CorrelationMiddleware runs first (outermost) to set contextvars
