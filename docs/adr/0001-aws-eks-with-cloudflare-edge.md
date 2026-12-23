@@ -273,6 +273,10 @@ Observations:
   `target-type: ip`, ACM certificate via the `certificate-arn` annotation) is
   the AWS-supported path [S39]. This
   is a follow-up chart change, not part of this ADR.
+  **Update 2026-12-23:** decided in
+  [ADR-0002 §3.1](0002-post-quantum-cryptography-migration.md#31-what-terminates-tls-for-the-api)
+  and built in #1382, which also covers restricting the load balancer to
+  Cloudflare.
 - **Two control planes** (AWS + Cloudflare) under Option B: two consoles, two
   WAF policies, two sets of credentials. Cloudflare API tokens can be scoped
   per account/zone/permission with expiry and client-IP filtering [S22].

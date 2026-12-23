@@ -606,8 +606,9 @@ PR #1289 replicates Kafka topics in production with `min.insync.replicas` and re
 
 Design: `docs/adr/0002-post-quantum-cryptography-migration.md`. Nothing has been applied.
 
-- **Choose what terminates TLS for the app and API** (#1375): Cloudflare, an AWS load balancer, or a maintained in-cluster controller. Production currently defines none, and the `nginx` ingress controller it names stopped receiving security fixes in March 2026. This comes first, because logins cross that link.
-- **Confirm that TLS 1.2 stays allowed.** Requiring TLS 1.3 would disconnect older TVs and phones.
+Decided on 2026-12-23: an AWS Application Load Balancer serves the API, and TLS 1.2 stays allowed (ADR section 3.1).
+
+- **Create the API load balancer** (#1375, code in #1382), following `docs/runbooks/alb-ingress.md`: apply Terraform once, add the certificate's DNS records, set `alb_controller_enabled = true`, and apply again from a machine inside the VPC. Then deploy the chart and add the CNAME for `app.wildframe.com`. Costs about $35 a month before traffic.
 - **Confirm that ML-DSA token signing waits** for the trigger in section 4 of the ADR.
 - **Give the video domain its own certificate:** issue an ACM certificate in `us-east-1`, set `cloudfront_acm_certificate_arn`, and add the domain as an alias on the distribution, which Terraform does not do yet. Until then CloudFront also accepts TLS 1.0 from viewers.
 - **After each edge goes live**, run this with OpenSSL 3.5 or later; it must print `X25519MLKEM768`:

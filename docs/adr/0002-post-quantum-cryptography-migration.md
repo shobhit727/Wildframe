@@ -5,7 +5,7 @@
 | Status | **Proposed**; not accepted until the approvals in [§8](#8-approvals-required) are recorded |
 | Date | 2026-12-23 |
 | Scope | Every use of cryptography in the repository and its planned AWS deployment |
-| Related | #1382 (configuration), #1375 to #1380 (later phases), ADR-0001 (edge), #1352 and #1354 (PyJWT) |
+| Related | #1382 (API load balancer), #1375 to #1380 (phases), ADR-0001 (edge), #1352 and #1354 (PyJWT) |
 | Supersedes | none |
 
 Vendor facts were read on **2026-12-23** and carry a tag `[Sn]` resolved in
@@ -44,7 +44,8 @@ The dates come from published summaries; the report's own text is
 |---|---|---|---|---|
 | Browser to CloudFront (video) | TLS, policy `TLSv1.2_2021` (`infrastructure/terraform/main.tf`) | Yes | AWS, browser | **Already offered.** Every CloudFront policy offers X25519MLKEM768 to TLS 1.3 clients [S3] |
 | CloudFront to S3 | TLS | Yes | AWS | "Coming soon" [S4] |
-| Browser to app and API | **Undefined.** Production enables an `nginx` Ingress without a `tls:` block; no load balancer is defined | Yes, or readable today if nothing terminates TLS | Us | Depends on the edge chosen in #1375. Cloudflare, ALB and NLB all offer it [S4][S5][S6] |
+| Browser to API | **Undefined on `main`.** Production enables an `nginx` Ingress without a `tls:` block; no load balancer is defined | Yes, or readable today if nothing terminates TLS | Us, AWS | Decided in [§3.1](#31-what-terminates-tls-for-the-api): an ALB with a hybrid policy [S5], built in #1382 |
+| Load balancer to the gateway pod | Plain HTTP inside the VPC (planned) | Readable by anyone inside the network | Us | Same position as service to service below |
 | Services to Aurora | TLS forced (`rds.force_ssl`), version 15.6 | Yes, from inside the VPC | Us, AWS | Needs Aurora PostgreSQL 18 and a changed `ssl_groups` [S7] |
 | Services to Redis | ElastiCache requires TLS; the chart renders `redis://` (#1277) | Yes, once TLS works | Us, AWS | Control plane only; client connections not listed [S4] |
 | Services to Kafka | Configurable; no production broker (#1112) | Yes, once TLS works | Us | Amazon MSK is not on the AWS list [S4]. Java gets it in OpenJDK 27 [S8]; our development broker runs Java 11 |
@@ -88,6 +89,46 @@ The dates come from published summaries; the report's own text is
 5. **No hand-written cryptography**, and no unaudited library in production.
    Use only what OpenSSL, `cryptography`, AWS and our JWT library ship.
 6. **Leave symmetric encryption, HMACs and password hashes alone.**
+
+7. **An AWS Application Load Balancer terminates TLS for the API**
+   ([§3.1](#31-what-terminates-tls-for-the-api)).
+
+### 3.1 What terminates TLS for the API
+
+**Decision (2026-12-23):** an Application Load Balancer (ALB), created by the AWS
+Load Balancer Controller, with policy
+`ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`. The owner left this choice to us.
+
+**Why:** AWS operates and patches the part that faces the internet. It offers
+the hybrid today and still accepts TLS 1.2 [S5]. It attaches to AWS WAF and ACM,
+and Cloudflare (ADR-0001) can be put in front later without replacing it.
+
+| Alternative | Why it lost |
+|---|---|
+| Keep ingress-nginx | Retired in March 2026; no security fixes |
+| Another in-cluster controller (Traefik, Envoy Gateway) | We would patch an internet-facing TLS server ourselves, and it would still need an AWS load balancer in front |
+| Network Load Balancer | Offers the hybrid too, but cannot route by path or redirect HTTP, so it would still need a controller behind it |
+| Cloudflare only | Still needs an origin with TLS. ADR-0001 is not accepted, and the plan and DNS are open. It fits in front of the ALB |
+| CloudFront in front of the API | Adds a second layer that still needs an origin, and competes with Cloudflare in ADR-0001 |
+| EKS Auto Mode | AWS would run the controller too, but it changes how the whole cluster gets its nodes. AWS does not support moving existing load balancers to it later [S15] |
+
+**We tried to prove the choice wrong.** Nothing blocks it:
+
+| Concern | Finding |
+|---|---|
+| Request limits | ALB: 16 KB per header, 64 KB for all headers [S16]. The gateway's own limits are not higher (8 KB and 64 KB), and an ML-DSA-65 token still fits |
+| Uploads | Video parts go straight to S3 through signed URLs. The gateway takes at most 5 MiB (10 MiB for multipart) |
+| Timeouts | The gateway gives up on a service after 30 s; the ALB waits 60 s |
+| Idle connections | **Needed a fix.** gunicorn closes them after 2 s, and an ALB reusing one answers 502. Reproduced locally; the gateway now waits 75 s |
+| WebSocket and server-sent events | Not used today. An ALB supports WebSocket |
+| Client address | **Needed a fix.** Every client would share the ALB's address and one rate limit. The gateway now trusts `X-Forwarded-For` from the ALB's subnets only: 1 trusted hop, 2 with Cloudflare |
+| WAF | **Needed a fix.** The AWS common rules block bodies over 8 KB, so that rule only counts. The WAF inspects only the first 8 KB of a body [S17] |
+| Cost | About $35 a month before traffic [S18] |
+| Cloudflare in front | The ALB must then refuse everyone else: allow only Cloudflare's addresses and require its client certificate, which an ALB can verify [S19]. Steps in `docs/runbooks/alb-ingress.md` (#1382) |
+
+**What it costs us:** the controller runs in our cluster and is ours to upgrade.
+Traffic from the ALB to the gateway is plain HTTP inside the VPC, like all
+service-to-service traffic today.
 
 ## 4. Token signing: not yet
 
@@ -152,8 +193,8 @@ restore RS256 to the verifiers, then publish the RSA key, then sign with it.
 
 | Phase | Work | Tracked in | When |
 |---|---|---|---|
-| 0 | Chart refuses load balancer policies without the hybrid; tests hold every TLS setting in place | #1382 | Ready for review |
-| 1 | TLS on the app and API hostname at an edge that offers the hybrid; replace the retired ingress controller | #1375 | Before launch |
+| 0 | Tests hold every TLS setting in place | #1382 | Ready for review |
+| 1 | ALB with the hybrid for the API; ingress-nginx removed | #1375, #1382 | Code ready for review; applying it needs AWS access |
 | 2 | Aurora PostgreSQL 18 with hybrid `ssl_groups` | #1376 | Next major database upgrade |
 | 3 | Redis and Kafka | #1377 | When AWS or the chosen broker supports it |
 | 4 | Token verification bound to one algorithm per key, opaque refresh tokens | #1378 | After #1354 |
@@ -175,7 +216,7 @@ restore RS256 to the verifiers, then publish the RSA key, then sign with it.
 | Policy | Cut off |
 |---|---|
 | CloudFront `TLSv1.2_2021` (kept) | TLS 1.0 and 1.1. Applies only with our own certificate; with the default one CloudFront forces the `TLSv1` policy |
-| ALB `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` (chosen in #1382) | TLS 1.0 and 1.1, and TLS 1.2 clients without ECDHE with AES-GCM. Expected: Internet Explorer 11 on Windows 7/8.1, Safari 8 and older, Android 4.3 and older (**UNVERIFIED**) |
+| ALB `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09` (chosen) | TLS 1.0 and 1.1, and TLS 1.2 clients without ECDHE with AES-GCM. Expected: Internet Explorer 11 on Windows 7/8.1, Safari 8 and older, Android 4.3 and older (**UNVERIFIED**) |
 | Any policy requiring TLS 1.3 (not chosen) | Every TLS 1.2-only client, including many older TVs |
 
 ## 7. Consequences and rollback
@@ -188,7 +229,7 @@ restore RS256 to the verifiers, then publish the RSA key, then sign with it.
 | Phase | Rollback |
 |---|---|
 | 0 | Revert the commit; no deployed resource uses it |
-| 1 | Choose another `TLS13-1-2` policy on the listener; clients renegotiate on their next connection |
+| 1 | Before anything is applied: revert. After: set `alb_ssl_policy` to another accepted policy; clients use it on their next connection. Removal is in the runbook |
 | 2 | Restore the default `ssl_groups`; no reboot. The major version upgrade needs its own plan |
 | 4 | Revert. RS256 stays the only algorithm throughout |
 | 5 | The order in §4.2 |
@@ -198,9 +239,11 @@ restore RS256 to the verifiers, then publish the RSA key, then sign with it.
 | Decision | Approver | Status |
 |---|---|---|
 | Accept this ADR | Owner | NOT RECORDED |
-| Edge for the app and API hostname (#1375) | Owner | NOT RECORDED |
-| Keep TLS 1.2 allowed for older devices | Owner | NOT RECORDED |
+| Edge for the API hostname (#1375) | Owner | Delegated on 2026-12-23: "You decide, I trust your judgment on this." Decided in §3.1 |
+| Keep TLS 1.2 allowed for older devices | Owner | Approved on 2026-12-23: "Yes, keep TLS 1.2" |
 | Wait with ML-DSA tokens until the trigger in §4 | Owner | NOT RECORDED |
+
+The two answers above were passed on by the coordinating agent.
 
 Review this record every six months, and at once if a trigger fires.
 
@@ -224,3 +267,8 @@ All read 2026-12-23.
 | S12 | RFC 9964: <https://www.rfc-editor.org/info/rfc9964> |
 | S13 | `cryptography` changelog: <https://cryptography.io/en/latest/changelog/> |
 | S14 | PyJWT changelog: <https://pyjwt.readthedocs.io/en/stable/changelog.html> |
+| S15 | EKS Auto Mode load balancing: <https://docs.aws.amazon.com/eks/latest/userguide/auto-networking.html> |
+| S16 | ALB quotas: <https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-limits.html> |
+| S17 | WAF body inspection: <https://docs.aws.amazon.com/waf/latest/developerguide/web-acl-setting-body-inspection-limit.html> |
+| S18 | Prices: <https://aws.amazon.com/elasticloadbalancing/pricing/>, <https://aws.amazon.com/waf/pricing/>, <https://aws.amazon.com/vpc/pricing/> |
+| S19 | Cloudflare client certificates with an ALB: <https://developers.cloudflare.com/ssl/origin-configuration/authenticated-origin-pull/aws-alb-integration/> |
