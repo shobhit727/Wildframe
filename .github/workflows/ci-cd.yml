@@ -308,6 +308,7 @@ jobs:
             infrastructure/helm/tests/test_billing_stripe_secrets.py \
             infrastructure/helm/tests/test_kafka_topic_cr_names.py \
             infrastructure/helm/tests/test_helm_settings_contract.py \
+            infrastructure/helm/tests/test_pqc_ingress_tls.py \
             --no-cov -q
 
       - name: Run chart security baseline test (#796)

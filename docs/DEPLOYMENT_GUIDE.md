@@ -9,7 +9,9 @@ Wildframe is **not production-ready by default**. The workflow assumes that the 
 ### Dev TLS and Kafka trust material
 
 Production TLS is terminated by your ingress/load balancer and is not managed
-by this repository. **Development** TLS is a separate, self-contained path:
+by this repository; the TLS settings the chart does control are under
+[Ingress TLS and post-quantum key exchange](#ingress-tls-and-post-quantum-key-exchange).
+**Development** TLS is a separate, self-contained path:
 `scripts/generate-dev-certs.sh` mints a self-signed cert/key under
 `apps/web/certificates/` (never committed) and also emits everything the local
 Kafka brokers need to come up with TLS:
@@ -371,6 +373,27 @@ in the next section.
 Rotating `METRICS_TOKEN` requires a rollout restart of every service
 Deployment. Update the Prometheus credential at the same time: until both
 sides agree, scrapes return 401 and the targets show as down.
+
+### Ingress TLS and post-quantum key exchange
+
+Hybrid X25519MLKEM768 key exchange protects traffic recorded today from being
+decrypted by a future quantum computer. It works only in TLS 1.3; clients
+without it fall back to classical key exchange on the same endpoint.
+
+| `ingress.className` | What to set | Result |
+|---|---|---|
+| `nginx` or another in-cluster controller | `ingress.tls.secretName` = a `kubernetes.io/tls` Secret for `ingress.host` | The controller terminates TLS. It offers the hybrid when built with OpenSSL 3.5 or later and no curve list overrides it. |
+| `alb` | `ingress.alb.certificateArn` | HTTPS-only listener with `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`. Rendering fails for a policy outside the accepted list. The NetworkPolicy admits only `ingress.controllerNamespace`, so ALB traffic also needs its own rule. |
+
+Both default to empty: with neither set the Ingress has no TLS of its own.
+
+Check a live endpoint with OpenSSL 3.5 or later:
+
+```bash
+openssl s_client -connect <host>:443 -groups X25519MLKEM768 </dev/null 2>/dev/null | grep 'Negotiated TLS1.3 group'
+```
+
+It prints `X25519MLKEM768`; no output means the endpoint refused the hybrid.
 
 ### Rotating JWT signing keys (RS256 / JWKS)
 

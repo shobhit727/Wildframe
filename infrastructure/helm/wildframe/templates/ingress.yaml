@@ -1,4 +1,15 @@
 {{- if .Values.ingress.enabled }}
+{{- $alb := eq .Values.ingress.className "alb" }}
+{{- if $alb }}
+{{- /* ELB policies that offer hybrid X25519MLKEM768, TLS 1.2 or later, forward secrecy only. */}}
+{{- $hybrid := list "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09" "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09" "ELBSecurityPolicy-TLS13-1-3-PQ-2025-09" }}
+{{- if not (has .Values.ingress.alb.sslPolicy $hybrid) }}
+{{- fail (printf "ingress.alb.sslPolicy %q is not an accepted post-quantum hybrid policy; use one of: %s" (toString .Values.ingress.alb.sslPolicy) (join ", " $hybrid)) }}
+{{- end }}
+{{- if not .Values.ingress.alb.certificateArn }}
+{{- fail "ingress.className alb requires ingress.alb.certificateArn; without it the load balancer serves plain HTTP" }}
+{{- end }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -6,8 +17,20 @@ metadata:
   namespace: {{ .Values.namespace }}
   labels:
     app: api-gateway
+{{- if $alb }}
+  annotations:
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS":443}]'
+    alb.ingress.kubernetes.io/certificate-arn: {{ .Values.ingress.alb.certificateArn | quote }}
+    alb.ingress.kubernetes.io/ssl-policy: {{ .Values.ingress.alb.sslPolicy | quote }}
+{{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.className }}
+{{- if .Values.ingress.tls.secretName }}
+  tls:
+  - hosts:
+    - {{ .Values.ingress.host }}
+    secretName: {{ .Values.ingress.tls.secretName }}
+{{- end }}
   rules:
   - host: {{ .Values.ingress.host }}
     http:
