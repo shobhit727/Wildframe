@@ -44,7 +44,8 @@
     background: #130c33;
     color: #ffffff;
   }
-  :focus-visible { outline: 2px solid #c5a6ff; outline-offset: 3px; }
+  /* White line in an ink band, so it shows on every one of the house inks. */
+  :focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; box-shadow: 0 0 0 6px #0f0928; }
   button:not(:disabled), select { cursor: pointer; }
   p { text-wrap: pretty; }
 }

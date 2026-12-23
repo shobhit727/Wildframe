@@ -8,6 +8,7 @@ import {
   renderWithQuery,
   makeBackendContent,
   makeBackendSeason,
+  makeBackendEpisode,
   makePlaybackSession,
   makeUser,
 } from '@/__tests__/app-helpers';
@@ -19,6 +20,7 @@ const { apiClient } = vi.hoisted(() => ({
     getContentList: vi.fn(),
     startPlaybackSession: vi.fn(),
     getManifestForEpisode: vi.fn(),
+    getPreferences: vi.fn(),
   },
 }));
 
@@ -31,9 +33,22 @@ vi.mock('@/api/client', async (importOriginal) => {
 // only needs to know it received a stream URL, so a stub keeps the test focused
 // on the page's own behaviour.
 vi.mock('@/components/player/VideoPlayer', () => ({
-  VideoPlayer: ({ title, src }: { title?: string; src?: string }) => (
-    <div data-testid="video-player" data-src={src ?? ''}>
+  VideoPlayer: ({
+    title,
+    src,
+    autoPlay,
+    onEnded,
+  }: {
+    title?: string;
+    src?: string;
+    autoPlay?: boolean;
+    onEnded?: () => void;
+  }) => (
+    <div data-testid="video-player" data-src={src ?? ''} data-autoplay={String(!!autoPlay)}>
       {title ?? 'untitled'}
+      <button type="button" onClick={onEnded}>
+        finish playback
+      </button>
     </div>
   ),
 }));
@@ -85,6 +100,7 @@ beforeEach(() => {
   apiClient.getContentList.mockResolvedValue([SIMILAR]);
   apiClient.startPlaybackSession.mockResolvedValue(makePlaybackSession());
   apiClient.getManifestForEpisode.mockResolvedValue(null);
+  apiClient.getPreferences.mockResolvedValue({ autoplay_next_episode: false });
 
   useAuthStore.setState({
     user: makeUser(),
@@ -175,9 +191,8 @@ describe('WatchPage (/watch/[id])', () => {
 
       // media-pipeline emits stub manifests, so the demo stream is the expected
       // path and the page must disclose it rather than pretending it is real.
-      expect(
-        await screen.findByText('Preview stream — no packaged media for this title yet.'),
-      ).toBeInTheDocument();
+      const note = await screen.findByRole('note');
+      expect(note).toHaveTextContent(/test video is playing/);
     });
 
     it('bails out to browse and reports the failure when the session cannot start', async () => {
@@ -211,31 +226,21 @@ describe('WatchPage (/watch/[id])', () => {
       await waitForPlayer();
 
       await screen.findByRole('heading', { level: 1, name: 'Neon Drift' });
-      expect(screen.getByText('2024')).toBeInTheDocument();
-      expect(screen.getByText('1h 58m')).toBeInTheDocument();
-      expect(screen.getByText('PG-13')).toBeInTheDocument();
-      expect(screen.getByText('HD')).toBeInTheDocument();
+      expect(screen.getAllByText('2024').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('1h 58m').length).toBeGreaterThan(0);
+      expect(screen.getAllByText('PG-13').length).toBeGreaterThan(0);
     });
 
-    it('renders the 0-100 audience score as the match percentage', async () => {
-      // The content API supplies audience_score on a 0-100 scale, and the
-      // watch page now displays that value as the percentage match.
+    it('shows the 0-100 audience score as an audience score, not a match', async () => {
       expect(MOVIE.audience_score).toBe(87);
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
-      // The detail badge lives in the row that also holds the title.
-      const heading = await screen.findByRole('heading', { level: 1, name: 'Neon Drift' });
-      const detailRow = heading.parentElement?.parentElement as HTMLElement;
-      expect(within(detailRow).getByText('87% Match')).toBeInTheDocument();
-
-      // The same arithmetic in MediaCard.tsx saturates the suggestion cards too.
-      await screen.findByRole('heading', { level: 2, name: 'More Like This' });
-      expect(screen.getAllByText('87% Match')).toHaveLength(2);
+      expect(await screen.findByText('87% audience score')).toBeInTheDocument();
+      expect(screen.queryByText(/Match/)).toBeNull();
     });
 
-    it('renders a low audience score as a low match percentage', async () => {
-      // A low audience score must remain low; the old 75% floor was removed.
+    it('keeps a low audience score low', async () => {
       apiClient.getContentById.mockResolvedValue(
         makeBackendContent({ id: 'c-1', title: 'Neon Drift', audience_score: 1 }),
       );
@@ -243,7 +248,18 @@ describe('WatchPage (/watch/[id])', () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
-      expect(await screen.findByText('1% Match')).toBeInTheDocument();
+      expect(await screen.findByText('1% audience score')).toBeInTheDocument();
+    });
+
+    it('can be added to My List and shows that it is saved', async () => {
+      renderWithQuery(<WatchPage />);
+      await waitForPlayer();
+
+      const button = await screen.findByRole('button', { name: 'Add to My List' });
+      expect(button).toHaveAttribute('aria-pressed', 'false');
+      fireEvent.click(button);
+
+      expect(await screen.findByRole('button', { name: 'In My List' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('omits the episode list for a movie', async () => {
@@ -269,13 +285,16 @@ describe('WatchPage (/watch/[id])', () => {
       apiClient.getSeasons.mockResolvedValue([makeBackendSeason()]);
     });
 
-    it('lists the active season with its episode count', async () => {
+    it('titles a single season by its number and offers no season picker', async () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
       expect(
-        await screen.findByRole('heading', { level: 2, name: 'Season 1 · 2 episodes' }),
+        await screen.findByRole('heading', { level: 2, name: 'Season 1' }),
       ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Episode 1: Cold Start/ })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Episode 2: Dead Reckoning/ })).toBeInTheDocument();
+      expect(screen.queryByRole('combobox', { name: 'Season' })).toBeNull();
     });
 
     it('starts on the demo stream before an episode is chosen', async () => {
@@ -284,20 +303,21 @@ describe('WatchPage (/watch/[id])', () => {
 
       expect(apiClient.getManifestForEpisode).not.toHaveBeenCalled();
       expect(
-        await screen.findByText('Preview stream — no packaged media for this title yet.'),
+        await screen.findByRole('note'),
       ).toBeInTheDocument();
     });
 
-    it('switches to a new session and names the episode in the heading', async () => {
+    it('switches to a new session and names the season and episode', async () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
-      await screen.findByRole('heading', { level: 2, name: 'Season 1 · 2 episodes' });
+      await screen.findByRole('heading', { level: 2, name: 'Season 1' });
 
       fireEvent.click(screen.getByRole('button', { name: /Episode 2: Dead Reckoning/ }));
 
       expect(
-        await screen.findByRole('heading', { level: 1, name: /Orbital Drift · Ep 2/ }),
+        await screen.findByText('Season 1, episode 2'),
       ).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Orbital Drift' })).toBeInTheDocument();
       await waitFor(() =>
         expect(apiClient.startPlaybackSession).toHaveBeenCalledWith(
           expect.objectContaining({ episode_id: 'ep-2' }),
@@ -308,7 +328,7 @@ describe('WatchPage (/watch/[id])', () => {
     it('shows the starting state again while the new session is created', async () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
-      await screen.findByRole('heading', { level: 2, name: 'Season 1 · 2 episodes' });
+      await screen.findByRole('heading', { level: 2, name: 'Season 1' });
 
       let release: (() => void) | undefined;
       apiClient.startPlaybackSession.mockImplementationOnce(
@@ -339,7 +359,7 @@ describe('WatchPage (/watch/[id])', () => {
 
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
-      await screen.findByRole('heading', { level: 2, name: 'Season 1 · 2 episodes' });
+      await screen.findByRole('heading', { level: 2, name: 'Season 1' });
 
       fireEvent.click(screen.getByRole('button', { name: /Episode 1: Cold Start/ }));
 
@@ -350,9 +370,7 @@ describe('WatchPage (/watch/[id])', () => {
         'data-src',
         'https://cdn.test/ep-1/master.m3u8',
       );
-      expect(
-        screen.queryByText('Preview stream — no packaged media for this title yet.'),
-      ).toBeNull();
+      expect(screen.queryByRole('note')).toBeNull();
     });
 
     it('falls back to the demo stream when the manifest lookup fails', async () => {
@@ -360,14 +378,14 @@ describe('WatchPage (/watch/[id])', () => {
 
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
-      await screen.findByRole('heading', { level: 2, name: 'Season 1 · 2 episodes' });
+      await screen.findByRole('heading', { level: 2, name: 'Season 1' });
 
       fireEvent.click(screen.getByRole('button', { name: /Episode 1: Cold Start/ }));
 
       // getManifestForEpisode swallows its own errors and returns null, so the
       // page must still produce a playable stream.
       expect(
-        await screen.findByText('Preview stream — no packaged media for this title yet.'),
+        await screen.findByRole('note'),
       ).toBeInTheDocument();
     });
 
@@ -379,12 +397,12 @@ describe('WatchPage (/watch/[id])', () => {
     });
   });
 
-  describe('more like this', () => {
+  describe('more to watch', () => {
     it('suggests other titles', async () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
-      expect(await screen.findByRole('heading', { level: 2, name: 'More Like This' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { level: 2, name: 'More to watch' })).toBeInTheDocument();
       expect(similarHrefs()).toEqual(['/watch/c-9']);
     });
 
@@ -394,7 +412,7 @@ describe('WatchPage (/watch/[id])', () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
-      await screen.findByRole('heading', { level: 2, name: 'More Like This' });
+      await screen.findByRole('heading', { level: 2, name: 'More to watch' });
       // Linking the current title into its own "More Like This" rail is a
       // dead end for the viewer.
       expect(similarHrefs()).toEqual(['/watch/c-9']);
@@ -406,16 +424,18 @@ describe('WatchPage (/watch/[id])', () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
-      expect(screen.queryByRole('heading', { level: 2, name: 'More Like This' })).toBeNull();
+      expect(screen.queryByRole('heading', { level: 2, name: 'More to watch' })).toBeNull();
     });
   });
 
   describe('my list', () => {
+    const addButton = () => screen.findByRole('button', { name: /^(Add to|In) My List$/ });
+
     it('adds the title to the local watchlist', async () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Toggle my list' }));
+      fireEvent.click(await addButton());
 
       await waitFor(() =>
         expect(JSON.parse(localStorage.getItem(LIST_KEY) ?? '[]')).toEqual(['c-1']),
@@ -428,7 +448,9 @@ describe('WatchPage (/watch/[id])', () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Toggle my list' }));
+      const button = await addButton();
+      expect(button).toHaveTextContent('In My List');
+      fireEvent.click(button);
 
       await waitFor(() => expect(JSON.parse(localStorage.getItem(LIST_KEY) ?? '[]')).toEqual([]));
     });
@@ -439,7 +461,7 @@ describe('WatchPage (/watch/[id])', () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Toggle my list' }));
+      fireEvent.click(await addButton());
 
       await waitFor(() =>
         expect(JSON.parse(localStorage.getItem(LIST_KEY) ?? '[]')).toEqual(['c-9', 'c-1']),
@@ -452,22 +474,16 @@ describe('WatchPage (/watch/[id])', () => {
       renderWithQuery(<WatchPage />);
       await waitFor(() => expect(push).toHaveBeenCalledWith('/login'));
 
-      // The page never renders its detail view without a session, so there is
-      // no toggle to press; assert the store was left alone regardless.
       expect(localStorage.getItem(LIST_KEY)).toBeNull();
     });
   });
 
   describe('navigation', () => {
-    it('offers a way back to browse from both ends of the page', async () => {
+    it('offers a way back to browse', async () => {
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
-      const backLinks = screen.getAllByRole('link', { name: /Back to Browse/ });
-      expect(backLinks).toHaveLength(2);
-      for (const link of backLinks) {
-        expect(link).toHaveAttribute('href', '/browse');
-      }
+      expect(screen.getByRole('link', { name: /Back to Browse/ })).toHaveAttribute('href', '/browse');
     });
   });
 
@@ -482,7 +498,7 @@ describe('WatchPage (/watch/[id])', () => {
       await waitForPlayer();
       expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
       expect(
-        await screen.findByText('Preview stream — no packaged media for this title yet.'),
+        await screen.findByRole('note'),
       ).toBeInTheDocument();
     });
 
@@ -498,5 +514,157 @@ describe('WatchPage (/watch/[id])', () => {
       expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
       expect(apiClient.getContentById).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('WatchPage seasons and autoplay', () => {
+  const EP = (id: string, n: number, title: string) => makeBackendEpisode({ id, episode_number: n, title });
+  const TWO_SEASONS = [
+    makeBackendSeason({ id: 's-1', season_number: 1, episodes: [EP('ep-1', 1, 'Cold Start'), EP('ep-2', 2, 'Dead Reckoning')] }),
+    makeBackendSeason({ id: 's-2', season_number: 2, episodes: [EP('ep-3', 1, 'Second Wind'), EP('ep-4', 2, 'Last Light')] }),
+  ];
+
+  beforeEach(() => {
+    apiClient.getContentById.mockResolvedValue(SHOW);
+    apiClient.getSeasons.mockResolvedValue(TWO_SEASONS);
+  });
+
+  const play = async (name: RegExp) => {
+    await waitForPlayer();
+    fireEvent.click(await screen.findByRole('button', { name }));
+  };
+  const finish = () => fireEvent.click(screen.getByRole('button', { name: 'finish playback' }));
+  // The router mock hands out a new object per render, which re-runs the session
+  // effect, so assert on which episodes were ever requested, not on call counts.
+  const sessionEpisodes = () => [...new Set(apiClient.startPlaybackSession.mock.calls.map(([arg]) => arg.episode_id))];
+
+  describe('season switching', () => {
+    it('titles several seasons "Episodes" and offers a season picker', async () => {
+      renderWithQuery(<WatchPage />);
+      await waitForPlayer();
+
+      expect(await screen.findByRole('heading', { level: 2, name: 'Episodes' })).toBeInTheDocument();
+      const picker = screen.getByRole('combobox', { name: 'Season' });
+      expect(within(picker).getAllByRole('option').map((o) => o.textContent)).toEqual(['Season 1', 'Season 2']);
+    });
+
+    it('shows the first season, then the chosen season’s episodes', async () => {
+      renderWithQuery(<WatchPage />);
+      await waitForPlayer();
+
+      expect(await screen.findByRole('button', { name: /Episode 1: Cold Start/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Second Wind/ })).toBeNull();
+
+      fireEvent.change(screen.getByRole('combobox', { name: 'Season' }), { target: { value: '1' } });
+
+      expect(await screen.findByRole('button', { name: /Episode 1: Second Wind/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Cold Start/ })).toBeNull();
+    });
+
+    it('starts the chosen season’s episode and labels it with that season', async () => {
+      renderWithQuery(<WatchPage />);
+      await waitForPlayer();
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Season' }), { target: { value: '1' } });
+      fireEvent.click(await screen.findByRole('button', { name: /Episode 2: Last Light/ }));
+
+      expect(await screen.findByText('Season 2, episode 2')).toBeInTheDocument();
+      await waitFor(() => expect(sessionEpisodes()).toContain('ep-4'));
+    });
+
+    it('keeps the label of the season that is playing when the dropdown changes', async () => {
+      renderWithQuery(<WatchPage />);
+      await play(/Episode 2: Dead Reckoning/);
+      expect(await screen.findByText('Season 1, episode 2')).toBeInTheDocument();
+
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Season' }), { target: { value: '1' } });
+
+      expect(await screen.findByRole('button', { name: /Second Wind/ })).toBeInTheDocument();
+      expect(screen.getByText('Season 1, episode 2')).toBeInTheDocument();
+      expect(screen.queryByText('Season 2, episode 2')).toBeNull();
+    });
+  });
+
+  describe('autoplay next episode', () => {
+    beforeEach(() => {
+      apiClient.getPreferences.mockResolvedValue({ autoplay_next_episode: true });
+    });
+
+    it('starts the next episode, by itself, when one ends', async () => {
+      renderWithQuery(<WatchPage />);
+      await play(/Episode 1: Cold Start/);
+      await waitFor(() => expect(apiClient.getPreferences).toHaveBeenCalled());
+      expect(screen.getByTestId('video-player')).toHaveAttribute('data-autoplay', 'false');
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'finish playback' })).toBeInTheDocument());
+      finish();
+
+      await waitFor(() => expect(sessionEpisodes()).toEqual([undefined, 'ep-1', 'ep-2']));
+      expect(await screen.findByText('Season 1, episode 2')).toBeInTheDocument();
+      await waitForPlayer();
+      expect(screen.getByTestId('video-player')).toHaveAttribute('data-autoplay', 'true');
+    });
+
+    it('carries on into the next season after the last episode of a season', async () => {
+      renderWithQuery(<WatchPage />);
+      await play(/Episode 2: Dead Reckoning/);
+      await waitFor(() => expect(apiClient.getPreferences).toHaveBeenCalled());
+      await screen.findByRole('button', { name: 'finish playback' });
+      finish();
+
+      expect(await screen.findByText('Season 2, episode 1')).toBeInTheDocument();
+      await waitFor(() => expect(sessionEpisodes()).toContain('ep-3'));
+    });
+
+    it('stops after the last episode of the last season', async () => {
+      renderWithQuery(<WatchPage />);
+      await waitForPlayer();
+      fireEvent.change(await screen.findByRole('combobox', { name: 'Season' }), { target: { value: '1' } });
+      fireEvent.click(await screen.findByRole('button', { name: /Episode 2: Last Light/ }));
+      await screen.findByText('Season 2, episode 2');
+      await waitForPlayer();
+
+      finish();
+
+      await new Promise((r) => setTimeout(r, 50));
+      expect(sessionEpisodes()).toEqual([undefined, 'ep-4']);
+      expect(screen.getByText('Season 2, episode 2')).toBeInTheDocument();
+    });
+
+    it('does nothing when no episode has been chosen yet', async () => {
+      renderWithQuery(<WatchPage />);
+      await waitForPlayer();
+      await waitFor(() => expect(apiClient.getPreferences).toHaveBeenCalled());
+
+      finish();
+
+      await new Promise((r) => setTimeout(r, 50));
+      expect(sessionEpisodes()).toEqual([undefined]);
+    });
+  });
+
+  it('does not start the next episode when the preference is off', async () => {
+    apiClient.getPreferences.mockResolvedValue({ autoplay_next_episode: false });
+
+    renderWithQuery(<WatchPage />);
+    await play(/Episode 1: Cold Start/);
+    await waitFor(() => expect(apiClient.getPreferences).toHaveBeenCalled());
+    await screen.findByRole('button', { name: 'finish playback' });
+
+    finish();
+
+    await new Promise((r) => setTimeout(r, 50));
+    expect(sessionEpisodes()).toEqual([undefined, 'ep-1']);
+    expect(screen.getByText('Season 1, episode 1')).toBeInTheDocument();
+  });
+
+  it('does not autoplay an episode the viewer picked', async () => {
+    apiClient.getPreferences.mockResolvedValue({ autoplay_next_episode: true });
+
+    renderWithQuery(<WatchPage />);
+    await play(/Episode 1: Cold Start/);
+    await screen.findByText('Season 1, episode 1');
+    await waitForPlayer();
+
+    expect(screen.getByTestId('video-player')).toHaveAttribute('data-autoplay', 'false');
   });
 });

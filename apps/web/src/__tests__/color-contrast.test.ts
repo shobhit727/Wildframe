@@ -1,28 +1,33 @@
 /**
- * Colour contracts for the dark spruce-and-amber UI, both enforced here.
+ * Colour contracts for the dark violet UI, both enforced here.
  *
- * 1. AMBER IS THE ACTION COLOUR AND IT CARRIES DARK INK.
+ * 1. THE LILAC FILL CARRIES DARK INK.
  *
- * `bg-brand` (#ffb443) is a fill. White on it is 1.65:1, so a button on that
- * fill takes `text-ink` (#10201b, 9.5:1) and never `text-white`. Amber as TEXT
- * is `text-brand-400` (#ffc166, 6.5:1 or better on every surface). Red is
- * reserved for danger and failure: `red-400` is the legible red for danger
- * text; `red-500` and darker reds fail AA as text on the dark surfaces.
+ * `bg-brand` (lilac) is a fill. White on it is about 2:1, so a button on that
+ * fill takes `text-ink` and never `text-white`. Lilac as TEXT is
+ * `text-brand-400`. Red is reserved for danger and failure: `red-400` is the
+ * legible red for danger text; `red-500` and darker reds fail AA as text on
+ * the dark surfaces. White labels sit on the flat house inks (violet, cobalt)
+ * and on `red-600`.
  *
  * 2. SECONDARY TEXT USES THE MUTED RAMP, NOT THE DARK STOCK GREYS.
  *
- * Surfaces: page `night` #122822, raised panel `dark.900` #193630, form field
- * `dark.800` #234640. On these, `zinc-500`/`gray-500` (#7f9a8e is 3.4-5.1:1)
- * and the 600/700 steps fall under 4.5:1. Use `text-muted` (#abc1b6) and
- * `text-muted-subtle` (#9fb6ab), or `text-zinc-400` and lighter.
+ * On the `night`, `dark.900` and `dark.800` surfaces, `zinc-500`/`gray-500`
+ * and the 600/700 steps fall under 4.5:1. Use `text-muted` and
+ * `text-muted-subtle`, or `text-zinc-400` and lighter.
  *
- * Part (a) scans the source tree for the banned spellings; part (b) re-checks
- * the palette values, so neither rule can be met by a palette that fails.
+ * Part (a) scans the source tree for the banned spellings; part (b) reads the
+ * real tokens from tailwind.config.ts, globals.css and components/cast/inks.ts
+ * and re-checks the ratios, so neither rule can be met by a palette that fails.
+ * Nothing in part (b) is a copy of a palette value, except the pairs'
+ * structure: which token sits on which surface.
  */
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+
+import { INK, INK_SETS } from '@/components/cast/inks';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(HERE, '..', '..');
@@ -30,17 +35,11 @@ const REPO_ROOT = path.resolve(WEB_ROOT, '..', '..');
 const SRC_ROOT = path.join(WEB_ROOT, 'src');
 const TAILWIND_CONFIG = path.join(WEB_ROOT, 'tailwind.config.ts');
 const GLOBALS_CSS = path.join(SRC_ROOT, 'app', 'globals.css');
+const HERO_BANNER = path.join(SRC_ROOT, 'components', 'browse', 'HeroBanner.tsx');
 
 /** WCAG 2.1 AA minimum contrast for normal-size text. */
 const AA_TEXT_MIN = 4.5;
-/** The page background (`night`) set on `body` in src/app/globals.css. */
-const PAGE_BACKGROUND = '#122822';
-/** The raised panel surface -- the palette's `dark.900`, used by cards and modals. */
-const RAISED_CARD = '#193630';
 
-/** The raised surface of a form field (palette dark.800) -- lighter than
- *  any card, so muted text has to clear AA on it too. */
-const RAISED_INPUT = '#234640';
 
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.css']);
 
@@ -231,6 +230,16 @@ function contrastRatio(a: string, b: string): number {
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
+/** Surfaces text sits on, read from the real palette. */
+const PAGE_BACKGROUND = tailwindTopLevelColor('night');
+const RAISED_CARD = tailwindColorScale('dark')['900'];
+const RAISED_INPUT = tailwindColorScale('dark')['800'];
+const SURFACES: Array<[string, string]> = [
+  ['the page background', PAGE_BACKGROUND],
+  ['a raised card', RAISED_CARD],
+  ['a form field', RAISED_INPUT],
+];
+
 describe('colour accessibility contract', () => {
   describe('rule enforcement', () => {
     it('never uses a red or stock grey that fails AA as a text colour', () => {
@@ -345,110 +354,106 @@ describe('colour accessibility contract', () => {
   });
 
   describe('value enforcement', () => {
-    const surfaces: Array<[string, string]> = [
-      ['the page background', PAGE_BACKGROUND],
-      ['a raised card', RAISED_CARD],
-      ['a form field', RAISED_INPUT],
-    ];
-
-    it('keeps dark ink legible on the amber fill', () => {
-      const brand = tailwindColorScale('brand')['DEFAULT'];
-      expect(brand, 'brand.DEFAULT is missing from tailwind.config.ts').toBeTruthy();
-      const ink = tailwindTopLevelColor('ink');
-
-      const ratio = contrastRatio(ink, brand);
+    const expectAA = (fg: string, bg: string, what: string, min = AA_TEXT_MIN) => {
+      const ratio = contrastRatio(fg, bg);
       expect(
         ratio,
-        `ink (${ink}) on the amber fill (${brand}) is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
-      ).toBeGreaterThanOrEqual(AA_TEXT_MIN);
+        `${what}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, under the ${min}:1 minimum`,
+      ).toBeGreaterThanOrEqual(min);
+    };
+
+    it('reads real surfaces, not placeholders', () => {
+      for (const [, hex] of SURFACES) expect(hex).toMatch(/^#[0-9a-f]{6}$/i);
+      expect(
+        readFileSync(GLOBALS_CSS, 'utf8').toLowerCase(),
+        'the page background in src/app/globals.css no longer matches the `night` token',
+      ).toContain(PAGE_BACKGROUND.toLowerCase());
     });
 
-    it('keeps the hover amber fill carrying ink too', () => {
+    it.each(SURFACES)('keeps white text legible on %s', (name, surface) => {
+      expectAA(tailwindColorScale('dark')['50'] ?? '#ffffff', surface, `white on ${name}`);
+    });
+
+    it.each(SURFACES)('keeps brand.400 legible as lilac text on %s', (name, surface) => {
+      expectAA(tailwindColorScale('brand')['400'], surface, `brand.400 on ${name}`);
+    });
+
+    it.each(SURFACES)('keeps red-400 legible as danger text on %s', (name, surface) => {
+      expectAA(tailwindColorScale('red')['400'], surface, `red.400 on ${name}`);
+    });
+
+    it('keeps dark ink legible on every lilac fill', () => {
       const ink = tailwindTopLevelColor('ink');
-      for (const step of ['500', '600']) {
-        const fill = tailwindColorScale('brand')[step];
-        expect(fill, `brand.${step} is missing`).toBeTruthy();
-        expect(contrastRatio(ink, fill)).toBeGreaterThanOrEqual(AA_TEXT_MIN);
+      const brand = tailwindColorScale('brand');
+      for (const step of ['DEFAULT', '500', '600']) {
+        expect(brand[step], `brand.${step} is missing`).toBeTruthy();
+        expectAA(ink, brand[step], `ink on brand.${step}`);
       }
     });
 
-    it('rules out white text on amber by value, not only by the scan', () => {
-      const brand = tailwindColorScale('brand')['DEFAULT'];
+    it('rules out white text on the lilac fill by value, not only by the scan', () => {
       expect(
-        contrastRatio('#ffffff', brand),
-        'if white ever clears AA on the fill, the white-on-amber ban can be revisited; until then it is load-bearing',
+        contrastRatio('#ffffff', tailwindColorScale('brand')['DEFAULT']),
+        'if white ever clears AA on the fill, the white-on-lilac ban can be revisited; until then it is load-bearing',
       ).toBeLessThan(AA_TEXT_MIN);
     });
 
-    it.each(surfaces)('keeps brand.400 legible as amber text on %s', (name, surface) => {
-      const brand400 = tailwindColorScale('brand')['400'];
-      expect(brand400, 'brand.400 is missing from tailwind.config.ts').toBeTruthy();
-
-      const ratio = contrastRatio(brand400, surface);
-      expect(
-        ratio,
-        `brand.400 (${brand400}) on ${name} ${surface} is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
-      ).toBeGreaterThanOrEqual(AA_TEXT_MIN);
-    });
-
-    it.each(surfaces)('keeps red-400 legible as danger text on %s', (name, surface) => {
-      const red400 = tailwindColorScale('red')['400'];
-      expect(red400, 'red.400 is missing from tailwind.config.ts').toBeTruthy();
-
-      const ratio = contrastRatio(red400, surface);
-      expect(
-        ratio,
-        `red.400 (${red400}) on ${name} ${surface} is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
-      ).toBeGreaterThanOrEqual(AA_TEXT_MIN);
-    });
-
-    it.each(['coral', 'mint'])('keeps %s legible as text on every surface', (token) => {
-      const colour = tailwindTopLevelColor(token);
-      for (const [name, surface] of surfaces) {
-        const ratio = contrastRatio(colour, surface);
-        expect(
-          ratio,
-          `${token} (${colour}) on ${name} ${surface} is ${ratio.toFixed(2)}:1, under the ${AA_TEXT_MIN}:1 WCAG 2.1 AA minimum for normal text`,
-        ).toBeGreaterThanOrEqual(AA_TEXT_MIN);
-      }
+    it.each([
+      ['violet', () => tailwindTopLevelColor('violet')],
+      ['cobalt', () => tailwindTopLevelColor('cobalt')],
+      ['red-600', () => tailwindColorScale('red')['600']],
+    ])('keeps white text legible on %s', (name, fill) => {
+      expectAA('#ffffff', fill(), `white on ${name}`);
     });
 
     it('keeps the text colour and the fill colour as different values', () => {
       const brand = tailwindColorScale('brand');
-      const brand400 = brand['400'];
-      const brand500 = brand['500'];
-
-      // Amber text and the amber fill are distinct steps; collapsing them
-      // would make link and button colours indistinguishable.
       expect(
-        brand400.toLowerCase(),
-        `brand.400 and brand.500 are both ${brand400} — the brand colour as text and as a fill must be different values`,
-      ).not.toBe(brand500.toLowerCase());
+        brand['400'].toLowerCase(),
+        'brand.400 and brand.500 must differ: lilac text and the lilac fill are separate steps',
+      ).not.toBe(brand['500'].toLowerCase());
     });
 
-    it('measures against the surfaces the app actually uses', () => {
-      // The contrast constants above are only meaningful while they match the
-      // shipped palette and page background.
-      const globals = readFileSync(GLOBALS_CSS, 'utf8').toLowerCase();
-      expect(
-        globals,
-        `the page background is no longer ${PAGE_BACKGROUND} in src/app/globals.css — update PAGE_BACKGROUND in this test and re-check the ratio`,
-      ).toContain(PAGE_BACKGROUND);
+    it('keeps the house inks in the palette identical to the cast inks', () => {
+      const cast = new Set(INK_SETS.map((i) => i.ground.toLowerCase()));
+      expect(cast.has(tailwindTopLevelColor('cobalt').toLowerCase())).toBe(true);
+      expect(cast.has(tailwindTopLevelColor('violet').toLowerCase())).toBe(true);
+    });
 
-      expect(
-        tailwindTopLevelColor('night').toLowerCase(),
-        `the page surface is no longer ${PAGE_BACKGROUND} (palette night) — update PAGE_BACKGROUND in this test and re-check the ratio`,
-      ).toBe(PAGE_BACKGROUND);
+    it('keeps the focus ring visible: white outline against its ink band, 3:1', () => {
+      const css = readFileSync(GLOBALS_CSS, 'utf8');
+      const rule = /:focus-visible\s*\{([^}]*)\}/.exec(css);
+      expect(rule, ':focus-visible rule missing from globals.css').toBeTruthy();
+      const outline = /outline:\s*[^;#]*(#[0-9a-fA-F]{6})/.exec(rule![1]);
+      const band = /box-shadow:[^;]*(#[0-9a-fA-F]{6})/.exec(rule![1]);
+      expect(outline, 'the focus outline needs a hex colour').toBeTruthy();
+      expect(band, 'the focus ring needs an ink band (box-shadow) around the outline').toBeTruthy();
+      expectAA(outline![1], band![1], 'focus outline against its band', 3);
+      expect(band![1].toLowerCase(), 'the ring band is the ink').toBe(INK.toLowerCase());
+    });
 
-      expect(
-        tailwindColorScale('dark')['900']?.toLowerCase(),
-        `the raised card surface is no longer ${RAISED_CARD} (palette dark.900) — update RAISED_CARD in this test and re-check the ratio`,
-      ).toBe(RAISED_CARD);
+    it.each(['violet', 'cobalt'])('keeps the hero secondary button legible on %s', (name) => {
+      const hero = readFileSync(HERO_BANNER, 'utf8');
+      const tint = /'wf-btn bg-ink\/(\d+) text-white/.exec(hero);
+      expect(tint, 'the dark-ground hero secondary button (bg-ink/NN text-white) was not found').toBeTruthy();
+      const alpha = Number(tint![1]) / 100;
+      const ground = tailwindTopLevelColor(name);
+      const mix = (g: string, i: string) => {
+        const ch = (h: string, k: number) => parseInt(h.slice(1 + k * 2, 3 + k * 2), 16);
+        return '#' + [0, 1, 2].map((k) => Math.round(ch(g, k) * (1 - alpha) + ch(i, k) * alpha).toString(16).padStart(2, '0')).join('');
+      };
+      expectAA('#ffffff', mix(ground, tailwindTopLevelColor('ink')), `hero secondary button on ${name}`);
+    });
 
-      expect(
-        tailwindColorScale('dark')['800']?.toLowerCase(),
-        `the form field surface is no longer ${RAISED_INPUT} (palette dark.800) — update RAISED_INPUT in this test and re-check the ratio`,
-      ).toBe(RAISED_INPUT);
+    describe('house ink sets (type on ground)', () => {
+      it.each(INK_SETS.map((inks, i) => [i, inks.ground, inks.type] as const))(
+        'set %i: type on ground %s reads',
+        (_i, ground, type) => {
+          // Lettering is large text (3:1 would do); the sets all clear the
+          // body-text bar, so that stricter bar is enforced.
+          expectAA(type, ground, 'house ink lettering', AA_TEXT_MIN);
+        },
+      );
     });
   });
 

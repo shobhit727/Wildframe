@@ -82,7 +82,7 @@ export function Row({ title, items, variant = 'poster', showProgress }: RowProps
         )}
       </div>
 
-      <div ref={scrollRef} className="wf-row wf-gutter flex scroll-px-[clamp(1.25rem,4vw,4rem)] overflow-x-auto">
+      <div ref={scrollRef} className="wf-row wf-gutter flex scroll-px-[clamp(1.25rem,4vw,4rem)] overflow-x-auto py-1.5">
         {items.map((item) => (
           <div
             key={item.id}

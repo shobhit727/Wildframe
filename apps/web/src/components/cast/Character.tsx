@@ -1,6 +1,6 @@
 'use client';
 
-import { memo, useMemo } from 'react';
+import { memo, useMemo, useRef } from 'react';
 import { castFigure, drawing, type Action, type Figure } from './figures';
 import { VIOLET, painted, type Colours } from './inks';
 import { useDrawing } from './useDrawing';
@@ -17,11 +17,13 @@ export const FigureDrawing = memo(function FigureDrawing({ figure, index, colour
   );
 });
 
+const DEFAULT = painted(VIOLET);
+
 /** A single member of the cast, alone on the page. Decorative: the text beside it carries the meaning. */
 export function Character({
   name,
   action,
-  colours = painted(VIOLET),
+  colours = DEFAULT,
   playing = true,
   viewBox,
   className = '',
@@ -34,9 +36,10 @@ export function Character({
   className?: string;
 }) {
   const figure = useMemo(() => castFigure(name, action), [name, action]);
-  const index = useDrawing(playing) % 12;
+  const stage = useRef<SVGSVGElement>(null);
+  const index = useDrawing(playing, stage) % 12;
   return (
-    <svg viewBox={viewBox ?? (action === 'prowl' ? '-120 -165 255 175' : '-120 -225 240 235')} className={className} aria-hidden="true">
+    <svg ref={stage} viewBox={viewBox ?? (action === 'prowl' ? '-120 -165 255 175' : '-120 -225 240 235')} className={className} aria-hidden="true">
       <FigureDrawing figure={figure} index={index} colours={colours} />
     </svg>
   );

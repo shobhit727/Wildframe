@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useMemo } from 'react';
+import { useId, useMemo, useRef } from 'react';
 import { FigureDrawing } from './Character';
 import { castFigure } from './figures';
 import { COBALT, INK, INK_SETS, lineOnly, painted } from './inks';
@@ -21,7 +21,8 @@ const NAMES = ['wade', 'three', 'grit', 't13', 'pip', 't4', 'moth', 't17', 'odd'
  */
 export function Parade({ width = 1440, className = '' }: { width?: number; className?: string }) {
   const id = useId();
-  const tick = useDrawing(true);
+  const stage = useRef<SVGSVGElement>(null);
+  const tick = useDrawing(true, stage);
   const count = Math.ceil(width / SPACING) + 2;
   const loop = count * SPACING;
   const cast = useMemo(
@@ -41,7 +42,7 @@ export function Parade({ width = 1440, className = '' }: { width?: number; class
   ];
 
   return (
-    <svg viewBox={`0 0 ${width} ${HEIGHT}`} className={`block w-full ${className}`} aria-hidden="true">
+    <svg ref={stage} viewBox={`0 0 ${width} ${HEIGHT}`} className={`block w-full ${className}`} aria-hidden="true">
       {sheets.map((sheet, s) => (
         <g key={s} clipPath={`url(#${id}-${s})`}>
           <clipPath id={`${id}-${s}`}>

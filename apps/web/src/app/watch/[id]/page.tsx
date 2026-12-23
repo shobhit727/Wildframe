@@ -33,7 +33,9 @@ function WatchContent({ contentId }: { contentId: string }) {
   const user = useUser();
   const router = useRouter();
   const [sessionId, setSessionId] = useState<string>('');
-  const [selectedEpisode, setSelectedEpisode] = useState<{ id: string; number: number } | null>(null);
+  const [selectedEpisode, setSelectedEpisode] = useState<{ id: string; number: number; season: number } | null>(null);
+  // Set when an episode follows another by itself, so that it also starts by itself.
+  const [continuing, setContinuing] = useState(false);
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   // Identifies the playback request a resolved session belongs to. The spinner
   // is derived from it during render, so switching episode/content/user starts a
@@ -119,10 +121,26 @@ function WatchContent({ contentId }: { contentId: string }) {
     return [...others.filter(shares), ...others.filter((c) => !shares(c))].slice(0, 12);
   }, [similarData, contentId, content]);
 
-  const selectEpisode = (episodeId: string, number: number) => {
+  const selectEpisode = (episodeId: string, number: number, season: number, follows = false) => {
     // sessionKey changes with the episode, which flips isStarting back on.
-    setSelectedEpisode({ id: episodeId, number });
+    setSelectedEpisode({ id: episodeId, number, season });
+    setContinuing(follows);
     setSessionId('');
+  };
+
+  const { data: preferences } = useQuery({
+    queryKey: ['preferences', user?.id],
+    queryFn: () => apiClient.getPreferences(user!.id),
+    enabled: isAuthenticated && !!user,
+  });
+
+  const playNextEpisode = () => {
+    if (!preferences?.autoplay_next_episode || !selectedEpisode) return;
+    const episodes = (seasonsData ?? []).flatMap((season) =>
+      (season.episodes ?? []).map((episode) => ({ episode, season: season.season_number })),
+    );
+    const next = episodes[episodes.findIndex(({ episode }) => episode.id === selectedEpisode.id) + 1];
+    if (next) selectEpisode(next.episode.id, next.episode.episode_number, next.season, true);
   };
 
   const toggleMyList = () => {
@@ -171,8 +189,8 @@ function WatchContent({ contentId }: { contentId: string }) {
 
       {/* The picture is as wide as the page, but never taller than the window. */}
       <div className="bg-black">
-        <div className="mx-auto w-full max-w-[calc((100vh-10rem)*16/9)]">
-          <VideoPlayer contentId={contentId} sessionId={sessionId} src={streamUrl || undefined} title={content?.title} />
+        <div className="mx-auto aspect-video w-full max-w-[calc((100vh-10rem)*16/9)]">
+          <VideoPlayer contentId={contentId} sessionId={sessionId} src={streamUrl || undefined} title={content?.title} autoPlay={continuing} onEnded={playNextEpisode} />
         </div>
       </div>
       {streamUrl === DEMO_HLS_URL && (
@@ -187,8 +205,8 @@ function WatchContent({ contentId }: { contentId: string }) {
             <div className="max-w-3xl">
               <h1 className="wf-display text-3xl text-white sm:text-5xl">{content.title}</h1>
               {selectedEpisode && content.type === 'show' && (
-                <p className="mt-2 text-lg text-dark-100">{activeSeason ? `Season ${activeSeason.season_number}, episode ` : 'Episode '}
-                  {selectedEpisode.number}
+                <p className="mt-2 text-lg text-dark-100">
+                  Season {selectedEpisode.season}, episode {selectedEpisode.number}
                 </p>
               )}
               <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-medium text-dark-100">
@@ -242,7 +260,7 @@ function WatchContent({ contentId }: { contentId: string }) {
                     <li key={ep.id}>
                       <button
                         type="button"
-                        onClick={() => selectEpisode(ep.id, ep.episode_number)}
+                        onClick={() => selectEpisode(ep.id, ep.episode_number, activeSeason.season_number)}
                         aria-current={playing}
                         className="group flex w-full items-center gap-4 py-4 text-left sm:gap-6"
                       >

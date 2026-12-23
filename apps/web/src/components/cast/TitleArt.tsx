@@ -36,7 +36,7 @@ const WIDTHS = [
   50, 36, 62, 53, 60, 74, 74, 71, 73, 72, 47, 74, 70, 35, 32, 75, 32, 110, 70, 74,
   73, 73, 58, 71, 51, 70, 70, 88, 68, 70, 67, 35, 25, 35, 80,
 ];
-export const measure = (text: string) => [...text].reduce((sum, ch) => sum + (WIDTHS[ch.charCodeAt(0) - 32] ?? 72), 0) / 100;
+export const measure = (text: string) => [...text].reduce((sum, ch) => sum + (WIDTHS[ch.charCodeAt(0) - 32] ?? (ch.charCodeAt(0) >= 0x1100 ? 100 : 72)), 0) / 100;
 
 /** Break into at most `max` lines so that the longest line is as short as it can be. */
 function breakTitle(title: string, max: number): string[] {
@@ -56,6 +56,15 @@ function breakTitle(title: string, max: number): string[] {
     }
   };
   if (words.length > 1 && words.length < 9) walk(0, []);
+  // Too many words to try every break: fill lines of roughly equal length.
+  if (words.length >= 9) {
+    const target = (measure(best[0]) / max) * 1.12;
+    best = words.reduce<string[]>((lines, word) => {
+      const last = lines[lines.length - 1];
+      const fits = last !== undefined && (lines.length === max || measure(`${last} ${word}`) <= target);
+      return fits ? [...lines.slice(0, -1), `${last} ${word}`] : [...lines, word];
+    }, []);
+  }
   return best;
 }
 
@@ -71,6 +80,7 @@ export const TitleArt = memo(function TitleArt({
   const poster = variant === 'poster';
   const [w, h] = poster ? [200, 300] : [320, 180];
   const inks = inksFor(seed);
+  const colours = useMemo(() => painted(inks), [inks]);
   const figure = useMemo(() => figureFor(seed, genre), [seed, genre]);
   const index = useDrawing(playing) % 12;
   const pick = hash(`${seed}/frame`);
@@ -111,7 +121,7 @@ export const TitleArt = memo(function TitleArt({
         })}
       </g>
       <g transform={`translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${scale.toFixed(3)})`}>
-        <FigureDrawing figure={figure} index={index} colours={line ? LINE : painted(inks)} />
+        <FigureDrawing figure={figure} index={index} colours={line ? LINE : colours} />
       </g>
     </>
   );

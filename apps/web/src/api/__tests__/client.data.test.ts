@@ -584,7 +584,28 @@ describe('content list defaults', () => {
   });
 });
 
+describe('content list status filter', () => {
+  it('passes status through so callers can ask for published titles only', async () => {
+    install([on('GET', '/content/api/v1/content', [])]);
+    await apiClient.getContentList({ page_size: 30, status: 'published' });
+    expect(requests[0].params).toEqual({ page: 1, page_size: 30, status: 'published' });
+  });
+});
+
 describe('device and preference routes', () => {
+  it('removes a device with DELETE on its record id', async () => {
+    install([on('DELETE', '/users/api/v1/devices/rec-7', {})]);
+    await apiClient.removeDevice('rec-7');
+    expect(requests).toHaveLength(1);
+    expect(requests[0].method).toBe('DELETE');
+    expect(requests[0].url).toContain('/users/api/v1/devices/rec-7');
+  });
+
+  it('propagates a failed device removal', async () => {
+    install([on('DELETE', '/users/api/v1/devices/rec-7', httpError(500))]);
+    await expect(apiClient.removeDevice('rec-7')).rejects.toMatchObject({ response: { status: 500 } });
+  });
+
   it('lists the devices registered for a user', async () => {
     install([on('GET', '/devices/u1', [{ device_id: 'd1' }])]);
 

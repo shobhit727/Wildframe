@@ -64,4 +64,31 @@ describe('Navbar', () => {
     fireEvent.change(input, { target: { value: 'matrix' } });
     expect(onSearchChange).toHaveBeenCalledWith('matrix');
   });
+
+  it('renders no search control when the page gives it nowhere to send the query', () => {
+    authState({ user: { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@x.io' } });
+
+    render(<Navbar />);
+
+    expect(screen.queryByLabelText('Search')).not.toBeInTheDocument();
+  });
+
+  it('has no notification bell', () => {
+    authState({ user: { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@x.io' } });
+
+    render(<Navbar onSearchChange={vi.fn()} />);
+
+    expect(screen.queryByLabelText('Notifications')).not.toBeInTheDocument();
+  });
+
+  it('links the logo to browse when signed in and to the landing page when signed out', () => {
+    authState({ user: { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@x.io' } });
+    const { unmount } = render(<Navbar />);
+    expect(screen.getByRole('link', { name: 'Wildframe home' })).toHaveAttribute('href', '/browse');
+    unmount();
+
+    useAuthStore.setState({ user: null, token: null, isAuthenticated: false });
+    render(<Navbar />);
+    expect(screen.getByRole('link', { name: 'Wildframe home' })).toHaveAttribute('href', '/');
+  });
 });

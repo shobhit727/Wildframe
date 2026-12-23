@@ -32,11 +32,11 @@ test.describe('Sign in — /login', () => {
     await loggedOut(page);
     await page.goto('/login');
 
-    await expect(page.getByRole('heading', { level: 1, name: 'Sign In' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in', exact: true })).toBeVisible();
     await expect(page.getByLabel('Email', { exact: true })).toHaveAttribute('type', 'email');
     await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
-    await expect(page.getByRole('button', { name: 'Sign In' })).toBeEnabled();
-    await expect(page.getByRole('link', { name: 'Sign up now' })).toHaveAttribute(
+    await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeEnabled();
+    await expect(page.getByRole('link', { name: 'Create an account' })).toHaveAttribute(
       'href',
       '/signup'
     );
@@ -45,7 +45,7 @@ test.describe('Sign in — /login', () => {
   test('blocks submission and reports every missing field', async ({ page }) => {
     await loggedOut(page);
     await page.goto('/login');
-    await page.getByRole('button', { name: 'Sign In' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     // Scoped to the form: sonner renders its own role="alert" toast region.
     await expect(page.locator('form').getByRole('alert')).toHaveText([
@@ -62,7 +62,7 @@ test.describe('Sign in — /login', () => {
 
     await page.getByLabel('Email', { exact: true }).fill('not-an-email');
     await page.getByLabel('Password', { exact: true }).fill('abc');
-    await page.getByRole('button', { name: 'Sign In' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     await expect(page.locator('form').getByRole('alert')).toHaveText([
       'Enter a valid email address',
@@ -85,7 +85,7 @@ test.describe('Sign in — /login', () => {
     await page.goto('/login');
     await page.getByLabel('Email', { exact: true }).fill('ada@wildframe.test');
     await page.getByLabel('Password', { exact: true }).fill('correct-horse');
-    await page.getByRole('button', { name: 'Sign In' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     await expect(page.locator('form').getByRole('alert')).toHaveText([
       'Invalid email or password. Please try again.',
@@ -99,7 +99,7 @@ test.describe('Sign in — /login', () => {
 
     await page.getByLabel('Email', { exact: true }).fill(VIEWER.email);
     await page.getByLabel('Password', { exact: true }).fill('correct-horse-battery');
-    await page.getByRole('button', { name: 'Sign In' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     // The success toast is the app's own signal that login() resolved and
     // getMe() returned an identity. The subsequent `router.push('/browse')`
@@ -107,7 +107,7 @@ test.describe('Sign in — /login', () => {
     // which this test cannot seed through the intercepted /auth-session route
     // — and bounces it back here. Asserting the redirect would assert the
     // harness, not the app.
-    await expect(page.getByText('Welcome back!')).toBeVisible();
+    await expect(page.getByText('Signed in', { exact: true })).toBeVisible();
     await expect(page.locator('form').getByRole('alert')).toHaveCount(0);
   });
 
@@ -128,9 +128,9 @@ test.describe('Sign in — /login', () => {
     await page.goto('/login');
     await page.getByLabel('Email', { exact: true }).fill('mfa@wildframe.test');
     await page.getByLabel('Password', { exact: true }).fill('correct-horse-battery');
-    await page.getByRole('button', { name: 'Sign In' }).click();
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
-    await expect(page.getByText('Two-step verification required')).toBeVisible();
+    await expect(page.getByText('Enter your code')).toBeVisible();
     await expect(page.getByLabel('Authenticator or backup code')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Verify' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Back to sign in' })).toBeVisible();
@@ -147,7 +147,7 @@ test.describe('Create account — /signup', () => {
     await page.goto('/signup');
 
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Create Account' })
+      page.getByRole('heading', { level: 1, name: 'Create your account' })
     ).toBeVisible();
     for (const label of [
       'First name',
@@ -159,7 +159,7 @@ test.describe('Create account — /signup', () => {
       // exact: true, otherwise "Password" also matches "Confirm password".
       await expect(page.getByLabel(label, { exact: true })).toBeVisible();
     }
-    await expect(page.getByRole('button', { name: 'Create Account' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Create account', exact: true })).toBeEnabled();
     await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
       'href',
       '/login'
@@ -177,7 +177,7 @@ test.describe('Create account — /signup', () => {
     await page.getByLabel('Email', { exact: true }).fill('ada@wildframe.test');
     await page.getByLabel('Password', { exact: true }).fill('Short1!');
     await page.getByLabel('Confirm password', { exact: true }).fill('Short1!');
-    await page.getByRole('button', { name: 'Create Account' }).click();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
     await expect(page.locator('form').getByRole('alert')).toHaveText([
       'Password must be at least 12 characters',
@@ -185,7 +185,7 @@ test.describe('Create account — /signup', () => {
 
     await page.getByLabel('Password', { exact: true }).fill('longenoughpass1!');
     await page.getByLabel('Confirm password', { exact: true }).fill('longenoughpass2!');
-    await page.getByRole('button', { name: 'Create Account' }).click();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
     await expect(page.locator('form').getByRole('alert')).toHaveText([
       'Passwords do not match',
@@ -201,7 +201,7 @@ test.describe('Create account — /signup', () => {
     await page.getByLabel('Email', { exact: true }).fill('ada@wildframe.test');
     await page.getByLabel('Password', { exact: true }).fill('alllowercaseletters');
     await page.getByLabel('Confirm password', { exact: true }).fill('alllowercaseletters');
-    await page.getByRole('button', { name: 'Create Account' }).click();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
     await expect(page.locator('form').getByRole('alert')).toHaveText([
       'Password must mix at least two of: letters, numbers, symbols',
@@ -219,11 +219,11 @@ test.describe('Create account — /signup', () => {
     await page.getByLabel('Email', { exact: true }).fill('ada@wildframe.test');
     await page.getByLabel('Password', { exact: true }).fill('longenoughpass1!');
     await page.getByLabel('Confirm password', { exact: true }).fill('longenoughpass1!');
-    await page.getByRole('button', { name: 'Create Account' }).click();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
-    await expect(page.getByText('Account created! Please sign in.')).toBeVisible();
+    await expect(page.getByText('Account created. Sign in to start watching.')).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Sign In' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in', exact: true })).toBeVisible();
   });
 
   test('surfaces a duplicate-account conflict on the email field', async ({ page }) => {
@@ -242,7 +242,7 @@ test.describe('Create account — /signup', () => {
     await page.getByLabel('Email', { exact: true }).fill('ada@wildframe.test');
     await page.getByLabel('Password', { exact: true }).fill('longenoughpass1!');
     await page.getByLabel('Confirm password', { exact: true }).fill('longenoughpass1!');
-    await page.getByRole('button', { name: 'Create Account' }).click();
+    await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
     await expect(page.locator('form').getByRole('alert')).toHaveText([
       'An account with this email already exists. Try signing in.',
@@ -260,7 +260,7 @@ test.describe('Protected route gate (src/proxy.ts)', () => {
 
       await expect(page).toHaveURL(/\/login$/);
       await expect(
-        page.getByRole('heading', { level: 1, name: 'Sign In' })
+        page.getByRole('heading', { level: 1, name: 'Sign in', exact: true })
       ).toBeVisible();
       // Not a 404 — the guard ran and the route itself exists.
       await expect(page.getByText('404')).toHaveCount(0);
@@ -297,7 +297,7 @@ test.describe('Session bootstrap', () => {
 
     await page.goto('/');
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Stories that pull you in.' })
+      page.getByRole('heading', { level: 1, name: 'Cartoons that aren’t afraid to say it' })
     ).toBeVisible();
   });
 
@@ -305,7 +305,7 @@ test.describe('Session bootstrap', () => {
     await mockGateway(page, { user: VIEWER });
     await page.goto('/browse');
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Trending Now' })
+      page.getByRole('heading', { level: 2, name: 'Trending', exact: true })
     ).toBeVisible();
 
     const leaked = await page.evaluate(() => {

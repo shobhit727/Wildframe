@@ -137,12 +137,9 @@ export default function AccountPage() {
     );
   };
 
-  // User-preferences keys with UI metadata (list-specific)
+  // Only settings that something acts on: the watch page reads this one.
   const prefItems = [
     { key: 'autoplay_next_episode', label: 'Autoplay next episode', desc: 'Play the next episode when the current one ends' },
-    { key: 'closed_captions', label: 'Show subtitles', desc: 'Turn captions on by default when a title has them' },
-    { key: 'allow_explicit_content', label: 'Allow mature content', desc: 'Include titles rated for mature audiences' },
-    { key: 'email_new_content', label: 'Email notifications', desc: 'Get an email when new titles arrive' },
   ];
 
   const removeDeviceMutation = useMutation({

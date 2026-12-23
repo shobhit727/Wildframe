@@ -11,6 +11,7 @@ interface VideoPlayerProps {
   src?: string;
   srcType?: 'hls' | 'dash' | 'mp4';
   onEnded?: () => void;
+  autoPlay?: boolean;
 }
 
 export function VideoPlayer({
@@ -19,6 +20,7 @@ export function VideoPlayer({
   src,
   srcType = 'hls',
   onEnded,
+  autoPlay = false,
   title = '',
 }: VideoPlayerProps & { title?: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -276,6 +278,7 @@ export function VideoPlayer({
         onLoadedMetadata={() => videoRef.current && setDuration(videoRef.current.duration)}
         onTimeUpdate={handleTimeUpdate}
         onEnded={handleEnded}
+        autoPlay={autoPlay}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onError={() => {

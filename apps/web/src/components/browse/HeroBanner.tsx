@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useState, type CSSProperties } from 'react';
+import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { toast } from 'sonner';
 import { Content } from '@/types';
 import { FigureDrawing } from '@/components/cast/Character';
 import { figureFor, inksFor, measure } from '@/components/cast/TitleArt';
-import { INK, painted } from '@/components/cast/inks';
+import { painted } from '@/components/cast/inks';
 import { useDrawing } from '@/components/cast/useDrawing';
 import { CheckIcon, PlayIcon, PlusIcon } from '@/components/common/icons';
 import { audienceScore, formatDuration, genreLabel, releaseYear } from '@/utils/contentMeta';
@@ -27,9 +27,20 @@ export function HeroBanner({ items }: HeroBannerProps) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [, refresh] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
-  const tick = useDrawing(items.length > 0);
+  const stage = useRef<HTMLElement>(null);
+  const tick = useDrawing(items.length > 0, stage);
 
-  const featured = items.slice(0, 5);
+  const featured = useMemo(() => items.slice(0, 5), [items]);
+  // Kept between drawings, so that only the figures that move are redrawn.
+  const cast = useMemo(
+    () =>
+      featured.map((item) => {
+        const seed = `${item.id}:${item.title}`;
+        const inks = inksFor(seed);
+        return { inks, figure: figureFor(seed, item.genre), colours: painted(inks) };
+      }),
+    [featured],
+  );
   const active = featured[activeIndex] ?? featured[0];
   if (!active) return null;
 
@@ -52,17 +63,18 @@ export function HeroBanner({ items }: HeroBannerProps) {
     }
   };
 
-  const key = (item: Content) => `${item.id}:${item.title}`;
-  const inks = inksFor(key(active));
+  const lead = cast[featured.indexOf(active)];
+  const { inks } = lead;
   const picture = active.backdrop && failed !== active.backdrop ? active.backdrop : null;
   // Sized by the longest word, so it neither breaks nor runs under the lead.
   const longest = Math.max(...active.title.split(/\s+/).map(measure), 2.2);
   const dark = inks.type === '#ffffff';
   const button = dark ? 'wf-btn wf-btn-primary' : 'wf-btn bg-ink text-white hover:bg-dark-900';
-  const quiet = dark ? 'wf-btn wf-btn-quiet' : 'wf-btn bg-ink/15 text-ink hover:bg-ink/25';
+  const quiet = inks.ground === '#1d1250' ? 'wf-btn wf-btn-quiet' : dark ? 'wf-btn bg-ink/30 text-white hover:bg-ink/45' : 'wf-btn bg-ink/15 text-ink hover:bg-ink/25';
 
   return (
     <section
+      ref={stage}
       aria-label="Featured"
       className="relative isolate flex min-h-[48rem] flex-col overflow-hidden pt-24 lg:min-h-screen"
       style={{ background: inks.ground, color: inks.type }}
@@ -74,7 +86,7 @@ export function HeroBanner({ items }: HeroBannerProps) {
           src={picture}
           alt=""
           onError={() => setFailed(picture)}
-          className="absolute inset-y-0 right-0 -z-10 h-full w-full object-cover max-lg:h-1/2 lg:w-3/5"
+          className="mb-8 h-64 w-full object-cover sm:h-96 lg:absolute lg:bottom-[11rem] lg:right-0 lg:top-[72px] lg:mb-0 lg:h-auto lg:w-2/5"
         />
       ) : (
         <svg
@@ -82,7 +94,7 @@ export function HeroBanner({ items }: HeroBannerProps) {
           aria-hidden="true"
           className="pointer-events-none absolute bottom-[6.5rem] right-[-14%] -z-10 h-[17rem] sm:bottom-[7rem] sm:right-[-6%] sm:h-[26rem] lg:right-[1%] lg:h-[min(74vh,44vw)]"
         >
-          <FigureDrawing figure={figureFor(key(active), active.genre)} index={tick % 12} colours={painted(inks)} />
+          <FigureDrawing figure={lead.figure} index={tick % 12} colours={lead.colours} />
         </svg>
       )}
 
@@ -130,9 +142,9 @@ export function HeroBanner({ items }: HeroBannerProps) {
                 >
                   <svg viewBox="-125 -235 250 245" className="h-20 w-full sm:h-28" aria-hidden="true">
                     <FigureDrawing
-                      figure={figureFor(key(item), item.genre)}
+                      figure={cast[i].figure}
                       index={current ? tick % 12 : 0}
-                      colours={{ ...painted(inksFor(key(item))), ink: inks.floor === '#1d1250' ? '#070316' : INK }}
+                      colours={cast[i].colours}
                     />
                   </svg>
                 </button>

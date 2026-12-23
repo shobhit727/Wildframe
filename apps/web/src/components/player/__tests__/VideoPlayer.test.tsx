@@ -749,3 +749,15 @@ describe('resilience of the control handlers', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
+
+describe('autoPlay prop', () => {
+  it('does not start by itself by default', () => {
+    renderPlayer();
+    expect(video().autoplay).toBe(false);
+  });
+
+  it('starts by itself when asked to, as when an episode follows another', () => {
+    renderPlayer({ autoPlay: true });
+    expect(video().autoplay).toBe(true);
+  });
+});

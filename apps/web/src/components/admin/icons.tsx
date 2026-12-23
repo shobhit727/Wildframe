@@ -15,6 +15,8 @@ const base = {
   strokeWidth: 2,
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
+  // Decorative: every use sits beside its text or inside a labelled control.
+  'aria-hidden': true,
 };
 
 export const DashboardIcon = (p: IconProps) => (
