@@ -108,7 +108,7 @@ test.describe('/admin — shell', () => {
 
   test('lists recent accounts', async ({ page }) => {
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Recent accounts' })
+      page.getByRole('heading', { level: 2, name: 'Recently moderated accounts' })
     ).toBeVisible();
     await expect(page.getByText('Ada Lovelace', { exact: true })).toBeVisible();
     await expect(page.getByText('ada@wildframe.test')).toBeVisible();
@@ -134,23 +134,23 @@ test.describe('/admin/users', () => {
   test('lists users with their moderation status', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
     await expect(
-      page.getByText('Manage platform users and moderation status.')
+      page.getByText('Accounts that have a moderation record.')
     ).toBeVisible();
 
     await expect(page.getByText('Ada Lovelace', { exact: true })).toBeVisible();
     await expect(page.getByText('ada@wildframe.test')).toBeVisible();
     await expect(page.getByText('Linus Torvalds', { exact: true })).toBeVisible();
     await expect(page.getByText('suspended', { exact: true })).toBeVisible();
-    await expect(page.getByText('2 users', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 moderated accounts', { exact: true })).toBeVisible();
   });
 
   test('filters the table with the search field', async ({ page }) => {
-    const search = page.getByPlaceholder('Search by name, email, or ID…');
+    const search = page.getByPlaceholder('Search by account ID…');
     await search.fill('Linus');
 
     await expect(page.getByText('Linus Torvalds', { exact: true })).toBeVisible();
     await expect(page.getByText('Ada Lovelace', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('1 user', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 moderated account', { exact: true })).toBeVisible();
 
     await search.fill('');
     await expect(page.getByText('Ada Lovelace', { exact: true })).toBeVisible();
@@ -164,11 +164,11 @@ test.describe('/admin/users', () => {
   });
 
   test('shows the empty state when no users match', async ({ page }) => {
-    await page.getByPlaceholder('Search by name, email, or ID…').fill('nobody-here');
+    await page.getByPlaceholder('Search by account ID…').fill('nobody-here');
     await expect(
-      page.getByRole('heading', { level: 3, name: 'No users found' })
+      page.getByRole('heading', { level: 3, name: 'No moderated accounts found' })
     ).toBeVisible();
-    await expect(page.getByText('0 users', { exact: true })).toBeVisible();
+    await expect(page.getByText('0 moderated accounts', { exact: true })).toBeVisible();
   });
 });
 

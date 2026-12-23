@@ -1,5 +1,5 @@
 /**
- * Admin dashboard: the totals the stats API reports, and the newest accounts.
+ * Admin dashboard: the totals the stats API reports, and recent moderation records.
  * Every figure here comes from the API; nothing is estimated or drawn for show.
  */
 'use client';
@@ -10,6 +10,7 @@ import { StatCard, StatCardSkeleton, StatusBadge, EmptyState, AdminButton, Icons
 import { getSystemStats } from '@/api/admin';
 import type { AdminUser } from '@/types/admin';
 import { useUsers } from '@/hooks/admin';
+import { accountLabel } from '@/utils/adminIdentity';
 
 const formatNumber = (n: number) => new Intl.NumberFormat('en-US').format(n);
 
@@ -67,9 +68,9 @@ export default function AdminDashboardPage() {
 
       <section className="rounded-xl bg-zinc-900 p-5 sm:p-6">
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="wf-heading text-xl text-white">Recent accounts</h2>
+          <h2 className="wf-heading text-xl text-white">Recently moderated accounts</h2>
           <Link href="/admin/users" className="inline-flex min-h-8 items-center text-sm font-semibold text-brand-400 underline-offset-4 hover:underline">
-            View all users
+            View moderated accounts
           </Link>
         </div>
         {recentUsers.isLoading ? (
@@ -79,8 +80,10 @@ export default function AdminDashboardPage() {
             {(recentUsers.data as AdminUser[]).map((u) => (
               <li key={u.user_id} className="flex items-center gap-4 py-3">
                 <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-white">{u.first_name} {u.last_name}</p>
-                  <p className="truncate text-sm text-muted">{u.email}</p>
+                  <p className="truncate font-medium text-white">{accountLabel(u)}</p>
+                  {u.email && accountLabel(u) !== u.email && (
+                    <p className="truncate text-sm text-muted">{u.email}</p>
+                  )}
                 </div>
                 <StatusBadge status={u.status} />
                 {u.created_at && (
@@ -90,7 +93,7 @@ export default function AdminDashboardPage() {
             ))}
           </ul>
         ) : (
-          <EmptyState icon={<Icons.UsersIcon />} title="No users yet" description="User accounts will appear here as they register." />
+          <EmptyState icon={<Icons.UsersIcon />} title="No moderated accounts" description="Accounts appear here once an admin suspends, bans or reactivates them." />
         )}
       </section>
     </div>

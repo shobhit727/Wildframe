@@ -14,6 +14,7 @@ import type {
   Content,
   PlaybackSession,
   Subscription,
+  SubscriptionChange,
   User,
   UserDevice,
   UserPreferences,
@@ -567,11 +568,11 @@ class APIClient {
   async subscribe(
     userId: string,
     tier: 'avod' | 'svod' | 'tvod'
-  ): Promise<{ status: 'subscribed' | 'checkout_required'; tier: string; checkout_url?: string }> {
+  ): Promise<SubscriptionChange> {
     return this.unwrap(this.client.post(`/billing/api/v1/billing/subscribe/${userId}`, { tier }));
   }
 
-  async cancelSubscription(userId: string) {
+  async cancelSubscription(userId: string): Promise<SubscriptionChange> {
     return this.unwrap(this.client.post(`/billing/api/v1/billing/cancel/${userId}`));
   }
 

@@ -86,7 +86,7 @@ beforeEach(() => {
 
   apiClient.getSubscription.mockResolvedValue(subscription());
   apiClient.subscribe.mockResolvedValue({});
-  apiClient.cancelSubscription.mockResolvedValue({});
+  apiClient.cancelSubscription.mockResolvedValue({ status: 'cancelled', tier: 'avod' });
 
   useAuthStore.setState({
     user: makeUser(),
@@ -160,6 +160,14 @@ describe('BillingPage (/billing)', () => {
       expect(apiClient.subscribe).not.toHaveBeenCalled();
     });
 
+    it('says so when the current plan could not be loaded', async () => {
+      apiClient.getSubscription.mockRejectedValue({ response: { status: 500 } });
+
+      renderWithQuery(<BillingPage />);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t load your current plan');
+    });
+
     it('falls back to a neutral prompt when there is no subscription', async () => {
       apiClient.getSubscription.mockRejectedValue({ response: { status: 404 } });
 
@@ -167,6 +175,7 @@ describe('BillingPage (/billing)', () => {
 
       expect(await screen.findByText('Pick the plan that fits how you watch.')).toBeInTheDocument();
       expect(screen.queryByText(/You are on the/)).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.queryByRole('button', { name: /cancel subscription/i })).toBeNull();
     });
 
@@ -266,6 +275,115 @@ describe('BillingPage (/billing)', () => {
       await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not cancel the subscription'));
       expect(screen.getByRole('button', { name: 'Cancel subscription' })).toBeEnabled();
       expect(await findCurrentPlanLine()).toHaveTextContent('You are on the Premium plan.');
+    });
+  });
+
+  describe('cancellation at the end of the paid period', () => {
+    const ENDS = '2033-05-18T12:00:00Z';
+    const PENDING_TEXT = 'Premium until May 18, 2033. You won’t be charged again.';
+    const pending = () => subscription({ cancel_at_period_end: true, access_ends_at: ENDS });
+    const fails = (status: number) => Object.assign(new Error('billing'), { response: { status } });
+
+    async function open(sub: Subscription) {
+      apiClient.getSubscription.mockResolvedValue(sub);
+      renderWithQuery(<BillingPage />);
+      await waitForSubscription();
+    }
+
+    it('says until when Premium lasts and offers to keep it', async () => {
+      await open(pending());
+
+      expect(screen.getByRole('status')).toHaveTextContent(PENDING_TEXT);
+      expect(screen.getByRole('button', { name: 'Keep Premium' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: 'Cancel subscription' })).toBeNull();
+      expect(planButton('Free')).toBeDisabled();
+    });
+
+    it('does not promise an immediate switch when the service reports the new fields', async () => {
+      await open(subscription({ cancel_at_period_end: false, access_ends_at: null }));
+
+      expect(screen.getByText(/keep Premium until the end of the period/i)).toBeInTheDocument();
+      expect(screen.queryByText(/as soon as you cancel/i)).toBeNull();
+    });
+
+    it('confirms a pending cancellation with its end date', async () => {
+      apiClient.cancelSubscription.mockResolvedValue({
+        status: 'cancellation_pending',
+        tier: 'svod',
+        cancel_at_period_end: true,
+        access_ends_at: ENDS,
+      });
+      await open(subscription({ cancel_at_period_end: false }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel subscription' }));
+
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith(PENDING_TEXT));
+    });
+
+    it('says there was nothing to cancel', async () => {
+      apiClient.cancelSubscription.mockResolvedValue({ status: 'not_subscribed', tier: 'avod' });
+      await open(subscription());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel subscription' }));
+
+      await waitFor(() =>
+        expect(toast.info).toHaveBeenCalledWith('You have no paid subscription to cancel.'),
+      );
+      expect(toast.success).not.toHaveBeenCalled();
+    });
+
+    it.each(['Cancel subscription', 'Choose Free'])(
+      'says plainly after a 502 from "%s" that nothing was cancelled',
+      async (name) => {
+        apiClient.cancelSubscription.mockRejectedValue(fails(502));
+        apiClient.subscribe.mockRejectedValue(fails(502));
+        await open(subscription());
+
+        fireEvent.click(screen.getByRole('button', { name }));
+
+        expect(await screen.findByRole('alert')).toHaveTextContent(
+          'Your plan was NOT cancelled and you are still being charged for Premium.',
+        );
+        expect(toast.success).not.toHaveBeenCalled();
+      },
+    );
+
+    it('keeps Premium without going to checkout', async () => {
+      apiClient.subscribe.mockResolvedValue({ status: 'resumed', tier: 'svod' });
+      await open(pending());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Keep Premium' }));
+
+      await waitFor(() => expect(apiClient.subscribe).toHaveBeenCalledWith('u-1', 'svod'));
+      await waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith('You’re keeping Premium. It renews as before.'),
+      );
+      expect(assign).not.toHaveBeenCalled();
+    });
+
+    it('says the plan still ends when resuming fails', async () => {
+      apiClient.subscribe.mockRejectedValue(fails(502));
+      await open(pending());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Keep Premium' }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Premium was not resumed. It still ends on May 18, 2033.',
+      );
+    });
+
+    it('explains a 409 instead of starting a second payment', async () => {
+      apiClient.subscribe.mockRejectedValue(fails(409));
+      await open(subscription({ tier: 'avod' }));
+
+      fireEvent.click(planButton('Premium'));
+
+      await waitFor(() =>
+        expect(toast.info).toHaveBeenCalledWith(
+          'You already have Premium. No second payment was started.',
+        ),
+      );
+      expect(assign).not.toHaveBeenCalled();
     });
   });
 });

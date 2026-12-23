@@ -158,6 +158,18 @@ describe('AdminDashboardPage (/admin)', () => {
       expect(adminApi.listUsers).toHaveBeenCalledWith({ limit: 6 });
     });
 
+    it('identifies a moderation record that carries only the account ID', async () => {
+      // The shape admin-service really sends: no name, no email.
+      adminApi.listUsers.mockResolvedValue([
+        adminUser({ first_name: undefined, last_name: undefined, email: undefined, user_id: '265a05d0-6b22' }),
+      ]);
+
+      renderWithQuery(<AdminDashboardPage />);
+
+      expect(await screen.findByText('265a05d0-6b22')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Recently moderated accounts' })).toBeInTheDocument();
+    });
+
     it('handles a registrant with no name', async () => {
       adminApi.listUsers.mockResolvedValue([
         adminUser({ first_name: '', last_name: '', email: 'anon@wildframe.test' }),
@@ -173,16 +185,16 @@ describe('AdminDashboardPage (/admin)', () => {
 
       renderWithQuery(<AdminDashboardPage />);
 
-      expect(await screen.findByText('No users yet')).toBeInTheDocument();
+      expect(await screen.findByText('No moderated accounts')).toBeInTheDocument();
       expect(
-        screen.getByText('User accounts will appear here as they register.'),
+        screen.getByText('Accounts appear here once an admin suspends, bans or reactivates them.'),
       ).toBeInTheDocument();
     });
 
     it('links onward to the full user list', async () => {
       renderWithQuery(<AdminDashboardPage />);
 
-      const viewAll = await screen.findByRole('link', { name: 'View all users' });
+      const viewAll = await screen.findByRole('link', { name: 'View moderated accounts' });
       expect(viewAll).toHaveAttribute('href', '/admin/users');
     });
   });

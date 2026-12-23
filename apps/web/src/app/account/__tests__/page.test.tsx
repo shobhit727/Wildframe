@@ -349,6 +349,35 @@ describe('AccountPage (/account)', () => {
       expect(await screen.findByText('No active subscription')).toBeInTheDocument();
     });
 
+    it('says until when a cancelled Premium plan lasts', async () => {
+      apiClient.getSubscription.mockResolvedValue({
+        id: 'sub-4',
+        tier: 'svod',
+        is_active: true,
+        cancel_at_period_end: true,
+        access_ends_at: '2033-05-18T12:00:00Z',
+      } satisfies Subscription);
+
+      renderWithQuery(<AccountPage />);
+      await screen.findByRole('heading', { name: 'Account' });
+      openTab('Subscription');
+
+      expect(
+        await screen.findByText('Premium until May 18, 2033. You won’t be charged again.'),
+      ).toBeInTheDocument();
+    });
+
+    it('does not claim there is no subscription when the lookup failed', async () => {
+      apiClient.getSubscription.mockRejectedValue({ response: { status: 500 } });
+
+      renderWithQuery(<AccountPage />);
+      await screen.findByRole('heading', { name: 'Account' });
+      openTab('Subscription');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t load your subscription');
+      expect(screen.queryByText('No active subscription')).toBeNull();
+    });
+
     it('does not crash on an unrecognised tier', async () => {
       apiClient.getSubscription.mockResolvedValue({
         id: 'sub-4',

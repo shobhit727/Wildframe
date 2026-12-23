@@ -1,5 +1,7 @@
 'use client';
 
+import { isLoadFailure } from '@/utils/loadFailure';
+import { isCancellationPending, pendingCancellationText } from '@/utils/billing';
 import { useRef, useState } from 'react';
 import { useUser } from '@/hooks';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -54,7 +56,7 @@ export default function AccountPage() {
     }));
   }
 
-  const { data: subscription, isLoading: subLoading } = useQuery({
+  const { data: subscription, isLoading: subLoading, error: subError } = useQuery({
     queryKey: ['billing-subscription', userId],
     queryFn: () => (userId ? apiClient.getSubscription(userId) : Promise.reject(new Error('no user'))),
     enabled: !!userId,
@@ -295,6 +297,10 @@ export default function AccountPage() {
             <Tabs.Content value="subscription">
               {subLoading ? (
                 <div className="shimmer h-32 rounded-xl" />
+              ) : isLoadFailure(subError) ? (
+                <p role="alert" className="text-lg text-muted">
+                  We couldn’t load your subscription. Reload the page to try again.
+                </p>
               ) : subscription ? (
                 <>
                   <h2 className="wf-heading text-2xl text-white">{planName(subscription.tier)}</h2>
@@ -308,6 +314,11 @@ export default function AccountPage() {
                     )}
                   </p>
                   {plan && <p className="mt-3 max-w-lg leading-relaxed text-muted">{plan.summary}</p>}
+                  {isCancellationPending(subscription) && (
+                    <p className="mt-3 text-white">
+                      {pendingCancellationText(subscription.access_ends_at)}
+                    </p>
+                  )}
                   <p className="mt-3 text-muted">
                     Status:{' '}
                     <span className={subscription.is_active ? 'text-pale' : 'text-red-400'}>

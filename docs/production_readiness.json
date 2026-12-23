@@ -1,6 +1,6 @@
 {
  "version": 1,
- "empty_total": 1607,
+ "empty_total": 1606,
  "summary": {
   "routes.authn": {
    "filled": 0,
@@ -55,16 +55,16 @@
    "total": 17
   },
   "web.axe": {
-   "filled": 0,
-   "total": 15
+   "filled": 2,
+   "total": 17
   },
   "web.lighthouse": {
-   "filled": 0,
-   "total": 15
+   "filled": 2,
+   "total": 17
   },
   "web.journey": {
-   "filled": 0,
-   "total": 15
+   "filled": 3,
+   "total": 17
   },
   "supply.status": {
    "filled": 0,
@@ -6871,11 +6871,27 @@
      }
     },
     {
+     "id": "/billing/cancel",
+     "cells": {
+      "axe": "apps/web/e2e/checkout-return.spec.ts",
+      "lighthouse": "apps/web/lighthouserc.real.js",
+      "journey": "apps/web/e2e-real/checkout-return.spec.ts"
+     }
+    },
+    {
      "id": "/billing",
      "cells": {
       "axe": null,
       "lighthouse": null,
       "journey": null
+     }
+    },
+    {
+     "id": "/billing/success",
+     "cells": {
+      "axe": "apps/web/e2e/checkout-return.spec.ts",
+      "lighthouse": "apps/web/lighthouserc.real.js",
+      "journey": "apps/web/e2e-real/checkout-return.spec.ts"
      }
     },
     {
@@ -6923,7 +6939,7 @@
      "cells": {
       "axe": null,
       "lighthouse": null,
-      "journey": null
+      "journey": "apps/web/e2e-real/session.ts"
      }
     },
     {

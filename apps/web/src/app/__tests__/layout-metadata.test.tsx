@@ -19,6 +19,10 @@ describe('RootLayout metadata (/ layout)', () => {
     );
   });
 
+  it('tells Next.js that <html> scrolls smoothly, so route changes do not warn', () => {
+    expect(RootLayout({ children: null }).props['data-scroll-behavior']).toBe('smooth');
+  });
+
   it('exports a root layout component', () => {
     expect(typeof RootLayout).toBe('function');
   });
