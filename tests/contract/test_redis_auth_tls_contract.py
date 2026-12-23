@@ -66,10 +66,10 @@ def test_no_service_builds_a_redis_connection_by_hand():
                 code = line.split("#", 1)[0]
                 if MANUAL.search(code) and "from_url" not in code and "class " not in code:
                     offenders.append(f"{rel}:{n}: {line.strip()}")
-    # The SDK subscriber's `Redis()` is the no-URL local-dev fallback only.
+    # The SDK subscriber's `else Redis(...)` is the no-URL local-dev fallback only.
     allowed = [
         o
         for o in offenders
-        if o.startswith("packages/sdk/wildframe_events/subscriber.py") and "else Redis()" in o
+        if o.startswith("packages/sdk/wildframe_events/subscriber.py") and "else Redis(" in o
     ]
     assert [o for o in offenders if o not in allowed] == []

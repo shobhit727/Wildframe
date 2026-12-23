@@ -254,6 +254,10 @@ secrets:
   # auth-service only. Outside development its settings validator refuses to
   # start without it.
   jwtPrivateKeyKey: JWT_PRIVATE_KEY
+  # Encrypts TOTP seeds at rest, injected into auth-service only. Outside
+  # development it refuses to start without a value of 32+ characters that
+  # differs from the JWT secret.
+  mfaEncryptionKeyKey: MFA_ENCRYPTION_KEY
   # HMAC secret streaming-service signs playback URLs with, injected into
   # streaming-service only. Rejected outside development when left at the
   # shipped default.
