@@ -23,6 +23,7 @@ from sqlalchemy.exc import IntegrityError
 from tests._test_jwks import PRIVATE_PEM
 
 from app.api.routes import (
+    get_optional_viewer,
     _enforce_auth_version,
     get_admin_identity,
     get_content_service,
@@ -381,7 +382,7 @@ class TestContentEndpoints:
 
         assert response.status_code == 200
         assert len(response.json()) == 1
-        assert service.list_content.await_args.args == (1, 20, None, None, None)
+        assert service.list_content.await_args.args == (1, 20, None, "published", None)
 
     async def test_list_content_forwards_every_filter(self, client, service):
         genre_id = uuid4()
@@ -406,6 +407,24 @@ class TestContentEndpoints:
             genre_id,
         )
 
+    @pytest.mark.parametrize("asked", [None, "draft", "archived", "bogus"])
+    async def test_list_content_forces_published_for_non_admins(self, client, service, asked):
+        overrides = client._transport.app.dependency_overrides
+        for viewer in ((None, False), (uuid4(), False)):
+            overrides[get_optional_viewer] = lambda viewer=viewer: viewer
+            params = {} if asked is None else {"status": asked}
+
+            assert (await client.get("/api/v1/content", params=params)).status_code == 200
+            assert service.list_content.await_args.args[3] == "published"
+
+    @pytest.mark.parametrize("asked", [None, "draft", "archived"])
+    async def test_list_content_lets_admins_see_every_status(self, client, service, asked):
+        client._transport.app.dependency_overrides[get_optional_viewer] = lambda: (uuid4(), True)
+        params = {} if asked is None else {"status": asked}
+
+        assert (await client.get("/api/v1/content", params=params)).status_code == 200
+        assert service.list_content.await_args.args[3] == asked
+
     async def test_list_content_rejects_a_page_size_above_100(self, client):
         response = await client.get("/api/v1/content", params={"page_size": 101})
 
@@ -424,6 +443,40 @@ class TestContentEndpoints:
 
         assert response.status_code == 200
         service.get_content.assert_awaited_once_with(content_id)
+
+    @pytest.mark.parametrize("hidden", [ContentStatus.DRAFT, ContentStatus.ARCHIVED])
+    async def test_get_unpublished_content_is_404_for_anonymous_callers(
+        self, client, service, hidden
+    ):
+        service.get_content.return_value = _content(status=hidden, creator_id=uuid4())
+        client._transport.app.dependency_overrides[get_optional_viewer] = lambda: (None, False)
+
+        response = await client.get(f"/api/v1/content/{uuid4()}")
+
+        assert response.status_code == 404
+        assert response.json()["detail"] == "Content not found"
+
+    async def test_get_draft_is_404_for_an_unrelated_user(self, client, service):
+        service.get_content.return_value = _content(status=ContentStatus.DRAFT, creator_id=uuid4())
+        client._transport.app.dependency_overrides[get_optional_viewer] = lambda: (uuid4(), False)
+
+        assert (await client.get(f"/api/v1/content/{uuid4()}")).status_code == 404
+
+    async def test_creator_and_admin_can_still_read_their_draft(self, client, service):
+        creator = uuid4()
+        service.get_content.return_value = _content(status=ContentStatus.DRAFT, creator_id=creator)
+        overrides = client._transport.app.dependency_overrides
+
+        overrides[get_optional_viewer] = lambda: (creator, False)
+        assert (await client.get(f"/api/v1/content/{uuid4()}")).status_code == 200
+
+        overrides[get_optional_viewer] = lambda: (uuid4(), True)
+        assert (await client.get(f"/api/v1/content/{uuid4()}")).status_code == 200
+
+    async def test_published_content_stays_public_for_anonymous_callers(self, client, service):
+        client._transport.app.dependency_overrides[get_optional_viewer] = lambda: (None, False)
+
+        assert (await client.get(f"/api/v1/content/{uuid4()}")).status_code == 200
 
     async def test_get_content_missing_returns_404(self, client, service):
         service.get_content.return_value = None

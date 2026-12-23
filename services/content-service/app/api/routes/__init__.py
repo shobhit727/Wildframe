@@ -15,6 +15,7 @@ from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 
 from app.core.database import db_manager
 from app.core.settings import settings
+from app.models import ContentStatus
 from app.schemas import (
     CastMemberCreateRequest,
     CastMemberResponse,
@@ -83,6 +84,24 @@ async def get_admin_identity(
             detail="Administrator privileges required",
         )
     return str(user_id)
+
+
+async def get_optional_viewer(
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> tuple[UUID | None, bool]:
+    """(user_id, is_admin) of the caller, or (None, False) when anonymous.
+
+    Public catalog reads stay open to anonymous callers. An absent or invalid
+    token is treated as anonymous, never as an error, so it can only ever see
+    published content.
+    """
+    if not authorization:
+        return None, False
+    try:
+        user_id, role, arv = await _require_identity(authorization, with_role=True)
+    except HTTPException:
+        return None, False
+    return user_id, role == "admin" and arv == settings.ADMIN_ROLE_VERSION
 
 
 async def _enforce_auth_version(authorization: str, payload: dict) -> None:
@@ -295,13 +314,22 @@ async def create_content(
 @router.get("/content", response_model=list[ContentListResponse])
 async def list_content(
     service: Annotated[ContentService, Depends(get_content_service)],
+    viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     content_type: Annotated[str | None, Query()] = None,
     status: Annotated[str | None, Query()] = None,
     genre_id: Annotated[UUID | None, Query()] = None,
 ):
-    """List content with pagination and filters."""
+    """List content with pagination and filters.
+
+    Only admins may list unpublished titles (any ``status``, or none for all
+    statuses). Everyone else, anonymous included, is forced to ``published``
+    whatever ``status`` they pass, so drafts cannot be enumerated.
+    """
+    _, is_admin = viewer
+    if not is_admin:
+        status = ContentStatus.PUBLISHED.value
     return await service.list_content(page, page_size, content_type, status, genre_id)
 
 
@@ -323,10 +351,22 @@ async def list_trending(
 async def get_content(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
+    viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
 ):
-    """Get content by ID."""
+    """Get content by ID.
+
+    Soft-deleted titles are always 404 (service layer). Unpublished titles
+    (draft, archived) are visible only to admins and to the title's creator;
+    everyone else, including anonymous callers, gets 404 so a draft's
+    existence is not disclosed.
+    """
     content = await service.get_content(content_id)
     if not content:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
+    user_id, is_admin = viewer
+    if content.status != ContentStatus.PUBLISHED and not (
+        is_admin or (user_id is not None and content.creator_id == user_id)
+    ):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
     return content
 

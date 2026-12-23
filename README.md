@@ -280,7 +280,7 @@ Pushes to `main` and `develop` publish images to GHCR, and the workflow is wired
 
 **Security:** do not report vulnerabilities in public issues or pull requests; follow [`SECURITY.md`](SECURITY.md).
 <br>
-**Contributing:** read [`AGENTS.md`](AGENTS.md), branch as `fix/...`, `test/...` or `docs/...`, and open a PR with the evidence (AGENTS.md section 25).
+**Contributing:** outside pull requests and feature requests are not accepted and will be closed without merging (see [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md)). The owner and authorised people read [`AGENTS.md`](AGENTS.md), branch as `fix/...`, `test/...` or `docs/...`, and open a PR with the evidence (AGENTS.md section 25).
 <br>
 **License:** proprietary, Wildframe Platform.
 

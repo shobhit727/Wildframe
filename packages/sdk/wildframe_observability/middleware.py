@@ -17,6 +17,7 @@ log-injection attacks (CRLF, ANSI escapes, control chars).
 from __future__ import annotations
 
 import logging
+import re
 import time
 import uuid
 from typing import Callable
@@ -38,21 +39,54 @@ REQUEST_ID_HEADER = "x-request-id"
 CORRELATION_ID_HEADER = "x-correlation-id"
 
 
+# A well-formed ID is 1-64 chars of [A-Za-z0-9._-] starting alphanumeric. That
+# admits UUIDs, ULIDs and typical load-balancer IDs, and rejects whitespace,
+# control characters, quotes and anything long enough to bloat logs (#06).
+_VALID_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+
+
+def is_valid_id(value: str | None) -> bool:
+    """Return True when ``value`` is an acceptable inbound request/correlation ID."""
+    return bool(value) and _VALID_ID.fullmatch(value or "") is not None
+
+
 class CorrelationMiddleware(BaseHTTPMiddleware):
     """Inject and propagate X-Request-ID and X-Correlation-ID.
 
-    If the client sends these headers, we honour them (trust boundary:
-    the API gateway should strip/replace them at the edge). If not, we
-    generate fresh UUIDs.
+    An inbound ID is honoured only when it is well formed (:func:`is_valid_id`);
+    otherwise a fresh UUID is generated. At the public edge set
+    ``trust_inbound_request_id=False`` so the request ID -- the value a user
+    quotes to support -- is always server-generated and cannot be forged or
+    collided by a client. Internal services keep the default so the gateway's
+    ID flows through unchanged.
 
     All header values are sanitized before being stored in contextvars
     or echoed in response headers.
     """
 
+    def __init__(
+        self,
+        app,
+        trust_inbound_request_id: bool = True,
+        trust_inbound_correlation_id: bool = True,
+    ) -> None:
+        super().__init__(app)
+        self.trust_inbound_request_id = trust_inbound_request_id
+        self.trust_inbound_correlation_id = trust_inbound_correlation_id
+
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        # Read or generate IDs.
-        raw_req_id = request.headers.get(REQUEST_ID_HEADER) or str(uuid.uuid4())
-        raw_corr_id = request.headers.get(CORRELATION_ID_HEADER) or str(uuid.uuid4())
+        inbound_req = request.headers.get(REQUEST_ID_HEADER)
+        inbound_corr = request.headers.get(CORRELATION_ID_HEADER)
+        raw_req_id = (
+            inbound_req
+            if self.trust_inbound_request_id and is_valid_id(inbound_req)
+            else str(uuid.uuid4())
+        )
+        raw_corr_id = (
+            inbound_corr
+            if self.trust_inbound_correlation_id and is_valid_id(inbound_corr)
+            else str(uuid.uuid4())
+        )
 
         # Sanitize header values to prevent log injection via headers.
         req_id = _sanitize_for_log(raw_req_id)
