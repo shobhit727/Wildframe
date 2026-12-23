@@ -237,7 +237,7 @@ def _migration_sql() -> str:
     spec = importlib.util.spec_from_file_location("consent_unique_0002", MIGRATION)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    return f"BEGIN;\n{module.CONSENT_UNIQUE_SQL}\nCOMMIT;"
+    return ";\n".join(("BEGIN", *module.CONSENT_UNIQUE_STATEMENTS, "COMMIT;"))
 
 
 async def _run_script(engine, sql: str) -> None:

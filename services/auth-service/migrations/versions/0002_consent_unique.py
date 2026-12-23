@@ -24,6 +24,7 @@ no-op for the constraint there.
 Revision ID: 0002
 Revises: 0001
 """
+
 from collections.abc import Sequence
 
 from alembic import op
@@ -36,9 +37,10 @@ depends_on: str | Sequence[str] | None = None
 CONSTRAINT = "uq_consent_record_user_type_jurisdiction"
 
 # Plain SQL so the regression test can run exactly what the migration runs.
-CONSENT_UNIQUE_SQL = f"""
-LOCK TABLE consent_records IN SHARE ROW EXCLUSIVE MODE;
-
+# One statement per entry: asyncpg cannot prepare several at once.
+CONSENT_UNIQUE_STATEMENTS = (
+    "LOCK TABLE consent_records IN SHARE ROW EXCLUSIVE MODE",
+    """
 DELETE FROM consent_records
  WHERE id IN (
     SELECT id
@@ -49,8 +51,9 @@ DELETE FROM consent_records
                    ) AS rn
               FROM consent_records) ranked
      WHERE rn > 1
- );
-
+ )
+""",
+    f"""
 DO $$
 BEGIN
     IF NOT EXISTS (
@@ -63,12 +66,14 @@ BEGIN
             UNIQUE (user_id, consent_type, jurisdiction);
     END IF;
 END
-$$;
-"""
+$$
+""",
+)
 
 
 def upgrade() -> None:
-    op.get_bind().exec_driver_sql(CONSENT_UNIQUE_SQL)
+    for statement in CONSENT_UNIQUE_STATEMENTS:
+        op.execute(statement)
 
 
 def downgrade() -> None:
