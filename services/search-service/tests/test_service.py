@@ -868,6 +868,35 @@ class TestContentCatalogClient:
         await catalog.aclose()
 
     @pytest.mark.asyncio
+    async def test_detail_404_is_reported_as_content_gone(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(404, json={"detail": "Content not found"})
+
+        catalog = await _retarget(
+            services_module.ContentCatalogClient(base_url="http://content.test"), handler
+        )
+
+        with pytest.raises(services_module.CatalogContentGone):
+            await catalog._fetch_detail("abc")
+        # Still a CatalogFetchError for callers that only know the base class.
+        assert issubclass(services_module.CatalogContentGone, CatalogFetchError)
+        await catalog.aclose()
+
+    @pytest.mark.asyncio
+    async def test_detail_503_is_not_content_gone(self):
+        def handler(request: httpx.Request) -> httpx.Response:
+            return httpx.Response(503, text="unavailable")
+
+        catalog = await _retarget(
+            services_module.ContentCatalogClient(base_url="http://content.test"), handler
+        )
+
+        with pytest.raises(CatalogFetchError) as exc:
+            await catalog._fetch_detail("abc")
+        assert not isinstance(exc.value, services_module.CatalogContentGone)
+        await catalog.aclose()
+
+    @pytest.mark.asyncio
     async def test_list_http_error_becomes_catalog_fetch_error(self):
         def handler(request: httpx.Request) -> httpx.Response:
             return httpx.Response(503, text="unavailable")
