@@ -272,6 +272,7 @@ async def test_migration_dedupes_keeping_newest_then_adds_constraint(pg):
                     version="1",
                     # the middle row is the newest; insertion order is not age order
                     created_at=base + timedelta(days=[1, 5, 2][i]),
+                    updated_at=base + timedelta(days=[1, 5, 2][i]),
                 )
             )
         # same user, other key and another user's same key: untouched

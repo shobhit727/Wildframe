@@ -41,9 +41,9 @@ or compose-smoke already has the baseline schema. Do not run the baseline on it
 
 ```bash
 cd services/<svc>
-DATABASE_URL=postgresql+asyncpg://... alembic stamp 0001
-DATABASE_URL=postgresql+asyncpg://... alembic upgrade head
-DATABASE_URL=postgresql+asyncpg://... alembic check        # must print "No new upgrade operations detected"
+export DATABASE_URL=postgresql+asyncpg://...
+alembic stamp 0001 && alembic upgrade head   # one step, never stamp alone
+alembic check   # must print "No new upgrade operations detected"
 ```
 
 Never `stamp head`: it records later revisions without running them (auth `0002`
@@ -55,8 +55,12 @@ behind the models (for example it predates a hand-run `sql/*.sql` script, see
 below). Fix the database, then re-check. After that, normal `upgrade head`
 works.
 
-In the cluster the same thing is a one-off Job: override `migration.command`
-for that release (`["alembic","stamp","0001"]`), then restore it.
+In the cluster, override `migration.command` for the adopting release with
+`["sh","-c","alembic stamp 0001 && alembic upgrade head"]`, then restore it.
+Never release a stamp-only command: the new pods would roll out without auth
+`0002`, and consent POSTs would fail until `upgrade head` ran. Restore the
+default right after, so a later release does not stamp the database back to
+`0001`.
 
 Databases that do not exist yet (new environments, fresh volumes) need no
 stamp: `alembic upgrade head` builds the whole schema.
