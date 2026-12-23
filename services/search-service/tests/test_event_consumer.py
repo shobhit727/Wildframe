@@ -9,9 +9,12 @@ import ssl
 from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
+import asyncio
+import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import ContentCatalogClient
 from app.core.event_consumer import CONSUMER_GROUP, TOPICS, _handle, run_content_sync_consumer
 
 CATALOG_URL = "http://content.test"
@@ -263,7 +266,7 @@ class TestHandleRemoval:
             {"topic": "content.unpublished", "payload": {"content_id": content_id}},
         )
 
-        search_service.delete_content.assert_awaited_once_with(UUID(content_id))
+        search_service.delete_content.assert_awaited_with(UUID(content_id))
         search_service.index_content.assert_not_awaited()
 
     @pytest.mark.asyncio
@@ -282,7 +285,7 @@ class TestHandleRemoval:
             {"topic": "content.unpublished", "payload": {"content_id": content_id}},
         )
 
-        search_service.delete_content.assert_not_awaited()
+        # Removed first (never waits on the catalog), then restored from it.
         search_service.index_content.assert_awaited_once()
 
     @pytest.mark.asyncio
@@ -380,12 +383,19 @@ class _FakeConsumer:
     async def commit(self, offsets):
         self.commits.append(offsets)
 
+    def seek(self, tp, offset):
+        self._rewind = offset
+
     def __aiter__(self):
         return self._iterate()
 
     async def _iterate(self):
-        for message in self.messages:
-            yield message
+        position = 0
+        while position < len(self.messages):
+            self._rewind = None
+            yield self.messages[position]
+            if self._rewind is None:
+                position += 1
 
 
 @pytest.fixture
@@ -885,3 +895,68 @@ class TestConsumerLoopPoisonResilience:
         assert consumer.commits == []
         assert consumer.stopped is True
         consumer_env.catalog.aclose.assert_awaited_once()
+
+
+_REAL_CATALOG_CLIENT = ContentCatalogClient
+
+
+class TestCatalogOutage:
+    """A catalog 503 must neither skip a removal nor commit an unapplied event."""
+
+    async def _drive(self, consumer_env, monkeypatch, topic: str, content_id: str):
+        import aiokafka
+
+        calls = []
+
+        async def get(url):
+            calls.append(url)
+            status = 503 if len(calls) < 3 else 200
+            return httpx.Response(
+                status,
+                json={"title": "T", "status": "archived", "content_type": "movie"},
+                request=httpx.Request("GET", "http://content" + url),
+            )
+
+        real = object.__new__(_REAL_CATALOG_CLIENT)
+        real.client = MagicMock(get=get)
+        consumer_env.catalog._fetch_detail = real._fetch_detail
+        monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+
+        def capture(*topics, **kwargs):
+            consumer = _FakeConsumer(*topics, **kwargs)
+            consumer.messages = [
+                _envelope(topic, {"content_id": content_id}, partition=0, offset=4)
+            ]
+            consumer_env.built.append(consumer)
+            return consumer
+
+        monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", capture)
+        await run_content_sync_consumer(consumer_env.es)
+        return consumer_env.built[-1], calls
+
+    @pytest.mark.asyncio
+    async def test_unpublish_removes_the_title_even_while_the_catalog_is_down(
+        self, consumer_env, monkeypatch
+    ):
+        deleted_before_fetch = []
+        consumer_env.es.delete = AsyncMock(
+            side_effect=lambda *a, **kw: deleted_before_fetch.append(True) or {"result": "deleted"}
+        )
+
+        consumer, calls = await self._drive(
+            consumer_env, monkeypatch, "content.unpublished", str(uuid4())
+        )
+
+        assert deleted_before_fetch, "the hidden title stayed searchable"
+        assert len(calls) == 3
+        assert [list(c.values()) for c in consumer.commits] == [[5]]
+
+    @pytest.mark.asyncio
+    async def test_a_transient_failure_is_retried_not_committed(self, consumer_env, monkeypatch):
+        consumer, calls = await self._drive(
+            consumer_env, monkeypatch, "content.published", str(uuid4())
+        )
+
+        assert len(calls) == 3, "the event was committed without being applied"
+        assert [list(c.values()) for c in consumer.commits] == [[5]]
+        consumer_env.es.delete.assert_awaited()

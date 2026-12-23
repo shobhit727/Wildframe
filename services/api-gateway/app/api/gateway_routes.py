@@ -6,10 +6,13 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
+from wildframe_observability.logging import get_correlation_id, get_request_id
+
 from app.core.settings import settings
 from app.middleware import (
     ServiceRegistry,
     _derive_real_ip,
+    get_current_user,
     get_optional_user,
     get_shared_client,
 )
@@ -39,7 +42,7 @@ _HOP_BY_HOP_HEADERS = frozenset(
 
 def _error_response(status_code: int, detail: str, request: Request) -> HTTPException:
     """Create HTTPException with request ID in detail for correlation (#466)."""
-    request_id = request.headers.get("x-request-id", "unknown")
+    request_id = get_request_id() or request.headers.get("x-request-id") or "unknown"
     return HTTPException(
         status_code=status_code,
         detail={"error": detail, "request_id": request_id},
@@ -92,9 +95,26 @@ async def gateway_ready(request: Request):
     return payload
 
 
+async def require_gateway_admin(
+    current_user: Annotated[dict, Depends(get_current_user)],
+) -> dict:
+    """Require a verified admin bearer token for the gateway's own operator routes.
+
+    The proxy is transparent and defers authorization to upstream services, but
+    ``/gateway/services`` is answered by the gateway itself, so nothing upstream
+    can protect it: without this an anonymous caller could enumerate the
+    internal service registry (#1305).
+    """
+    if current_user.get("role") != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Administrator privileges required"
+        )
+    return current_user
+
+
 @router.get("/gateway/services")
-async def list_services():
-    """List available services."""
+async def list_services(_admin: Annotated[dict, Depends(require_gateway_admin)]):
+    """List available services (administrators only: exposes the internal service map)."""
     return {
         "services": list(ServiceRegistry.SERVICES.keys()),
         "total": len(ServiceRegistry.SERVICES),
@@ -155,6 +175,15 @@ async def proxy_request(
         }
         if original_host:
             headers["host"] = original_host
+        # Propagate the gateway-generated IDs upstream so the ID a user quotes
+        # appears in every backend log line and event (the client's copies were
+        # stripped by HeaderSanitizerMiddleware).
+        for name, value in (
+            ("x-request-id", get_request_id()),
+            ("x-correlation-id", get_correlation_id()),
+        ):
+            if value:
+                headers[name] = value
         forward_url = f"{url}{path}"
         if request.url.query:
             forward_url = f"{forward_url}?{request.url.query}"

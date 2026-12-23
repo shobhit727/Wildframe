@@ -74,6 +74,10 @@ class CatalogContentGone(CatalogFetchError):
     """content-service answered 404: the title no longer exists (or was soft-deleted)."""
 
 
+class CatalogUnavailable(CatalogFetchError):
+    """Transient: content-service unreachable, timed out, 429 or 5xx. Retry."""
+
+
 class IndexingError(RuntimeError):
     """Raised when bulk indexing has per-document failures."""
 
@@ -148,6 +152,10 @@ class ContentCatalogClient:
         except (httpx.HTTPError, httpx.TimeoutException) as e:
             if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 404:
                 raise CatalogContentGone(f"content {content_id} not found: {e}") from e
+            if not isinstance(e, httpx.HTTPStatusError) or (
+                e.response.status_code == 429 or e.response.status_code >= 500
+            ):
+                raise CatalogUnavailable(f"detail fetch for {content_id} failed: {e}") from e
             raise CatalogFetchError(f"detail fetch for {content_id} failed: {e}") from e
         try:
             parsed = await _bounded_json(resp)

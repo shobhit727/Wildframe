@@ -10,6 +10,7 @@ At-least-once: index_content is an upsert and delete_content is
 idempotent (404-tolerant), so redelivery is harmless.
 """
 
+import asyncio
 import logging
 import os
 import ssl
@@ -19,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 CONSUMER_GROUP = "search-service"
 TOPICS = ("content.published", "content.deleted", "content.unpublished")
+# Longest pause between retries of an event while the catalog is unavailable.
+MAX_RETRY_DELAY_SECONDS = 30.0
 
 
 async def _handle(catalog, search_service, event: dict) -> None:
@@ -34,13 +37,16 @@ async def _handle(catalog, search_service, event: dict) -> None:
     if topic in ("content.published", "content.unpublished"):
         from app.services import CatalogContentGone, content_to_doc
 
-        # Events say "this happened at some point", not "this is the state
-        # now". Redelivery, a rebalance or cross-topic reordering (published
-        # and unpublished are different topics, so Kafka orders them
-        # independently) can hand us an OLDER event after a newer one, in
-        # either direction. Ignore the event's direction and converge on the
-        # catalog's current state: index only what is published now, remove
-        # everything else.
+        # A removal must not depend on the catalog being reachable: take the
+        # document out first, then re-add it below only if the catalog says the
+        # title is published now (published and unpublished are different
+        # topics, so an OLDER unpublish can arrive after a newer publish).
+        if topic == "content.unpublished":
+            await search_service.delete_content(UUID(content_id))
+
+        # The event only says "this happened at some point". Redelivery, a
+        # rebalance or cross-topic reordering can hand it to us late, so
+        # converge on the catalog's current state instead of trusting it.
         try:
             detail = await catalog._fetch_detail(content_id)
         except CatalogContentGone:
@@ -116,7 +122,12 @@ async def run_content_sync_consumer(es_client) -> None:
 
     from app.core.database import DatabaseManager
     from app.repositories import SearchIndexRepository, SearchQueryRepository
-    from app.services import CatalogFetchError, ContentCatalogClient, SearchService
+    from app.services import (
+        CatalogFetchError,
+        CatalogUnavailable,
+        ContentCatalogClient,
+        SearchService,
+    )
 
     factory = DatabaseManager.session_factory
     assert factory is not None, "DatabaseManager.session_factory not initialized"
@@ -133,6 +144,7 @@ async def run_content_sync_consumer(es_client) -> None:
     try:
         await consumer.start()
         logger.info("content sync consumer started (%s) on %s", bootstrap, TOPICS)
+        retry_delay = 1.0
         async for msg in consumer:
             from aiokafka.structs import TopicPartition
 
@@ -166,6 +178,20 @@ async def run_content_sync_consumer(es_client) -> None:
                         index_repo=SearchIndexRepository(session),
                     )
                     await _handle(catalog, search_service, event)
+            except CatalogUnavailable as exc:
+                # Transient: never commit. Rewind to this offset and try again;
+                # polling continues, so the group membership is kept.
+                logger.warning(
+                    "catalog unavailable, retrying topic=%s partition=%s offset=%s: %s",
+                    msg.topic,
+                    msg.partition,
+                    msg.offset,
+                    exc,
+                )
+                consumer.seek(TopicPartition(msg.topic, msg.partition), msg.offset)
+                await asyncio.sleep(retry_delay)
+                retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY_SECONDS)
+                continue
             except (CatalogFetchError, ValueError) as exc:
                 # Rejected event: missing content_id (ValueError from UUID)
                 # or a catalog response the domain rejects. Retrying cannot
@@ -180,6 +206,7 @@ async def run_content_sync_consumer(es_client) -> None:
                 await consumer.commit({TopicPartition(msg.topic, msg.partition): msg.offset + 1})
                 continue
             # Stop on failure: a later commit must never skip an unapplied event.
+            retry_delay = 1.0
             await consumer.commit({TopicPartition(msg.topic, msg.partition): msg.offset + 1})
     except Exception:  # noqa: BLE001
         logger.exception("content sync consumer stopped")
