@@ -50,3 +50,32 @@ def test_trace_to_logs_query_does_not_depend_on_service_names():
     assert cfg["datasourceUid"] == _datasources()["Loki"]["uid"]
     assert "__span.tags" not in query
     assert query == '{service=~".+"} | json | trace_id="${__span.traceId}"'
+
+
+def test_every_referenced_datasource_uid_is_provisioned():
+    """A dashboard or alert pointing at an unknown uid shows "datasource not found"."""
+
+    def refs(node):
+        if isinstance(node, dict):
+            if isinstance(node.get("datasourceUid"), str):
+                yield node["datasourceUid"]
+            ds = node.get("datasource")
+            if isinstance(ds, dict) and "uid" in ds:
+                yield ds["uid"]
+            elif isinstance(ds, str):
+                yield ds
+            for value in node.values():
+                yield from refs(value)
+        elif isinstance(node, list):
+            for value in node:
+                yield from refs(value)
+
+    provisioning = DS.parent
+    docs = [json.loads(f.read_text()) for f in provisioning.rglob("*.json")]
+    docs += [yaml.safe_load(f.read_text()) for f in provisioning.rglob("*.y*ml")]
+    used = set(refs(docs))
+    # Grafana's built-in annotation source and its expression engine.
+    used -= {"-- Grafana --", "__expr__"}
+    assert used
+    known = {d["uid"] for d in _datasources().values()}
+    assert used <= known, used - known
