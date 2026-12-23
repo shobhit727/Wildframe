@@ -1,20 +1,23 @@
 """Shared helpers for the commerce / creators / uploads / media / moderation / admin journeys.
 
-Targets that the shared host stack cannot serve yet are configured by environment, so the same tests run
-against (a) a stack built from the PRs that are still open (#1226 billing env, #1230 billing schema, #1231 stand-ins;
-see scripts/e2e/private-instances.sh) and (b) the compose ``e2e`` overlay once they merge.
+Services that the gateway cannot stand in for are configured by environment, so the same tests run against the
+CI compose stack (deployments/docker-compose.e2e.yml + e2e-ci.yml, set in .github/workflows/e2e.yml) and against
+private host instances (scripts/e2e/private-instances.sh, whose addresses are the defaults).
 
-| variable | default | what |
-|---|---|---|
-| E2E_BILLING_URL | http://127.10.0.9:8000 | billing-service, called DIRECTLY (the Stripe webhook is not a gateway route: the gateway wants a JWT) |
-| E2E_STRIPE_WEBHOOK_SECRET | whsec_default_change_me | the billing instance's STRIPE_WEBHOOK_SECRET |
-| E2E_UPLOADS_URL | http://127.10.0.15:8000 | uploads-service, direct (its presigned URLs point at the S3 endpoint, not at the gateway) |
-| E2E_S3_ENDPOINT / E2E_S3_BUCKET / E2E_S3_ACCESS_KEY / E2E_S3_SECRET_KEY | http://127.0.0.1:9000, wildframe-uploads, wildframe-e2e, wildframe-e2e-secret | the MinIO the uploads instance writes to |
-| E2E_MEDIA_FFMPEG_URL | http://127.10.0.51:8000 | a media-pipeline started with MEDIA_PIPELINE_ADAPTERS=ffmpeg |
-| E2E_CREATORS_URL | (unset: via the gateway) | point the creators journeys straight at a creators-service (used to prove the tests can fail) |
-| E2E_MEDIA_URL | (unset: via the gateway) | point the stub-adapter media journeys straight at a media-pipeline (used to prove they can fail) |
-| E2E_ADMIN_URL | (unset: via the gateway) | point the admin moderate calls straight at an admin-service (used to prove the tests can fail) |
-| E2E_JWT_PRIVATE_KEY_FILE | <repo>/.e2e-stack/jwt_private.pem | auth-service's signing key; ONLY used by the step-up replay test to mint a token with a short expiry |
+E2E_BILLING_URL (http://127.10.0.9:8000)
+    billing-service, called DIRECTLY: the Stripe webhook is not a gateway route (the gateway wants a JWT).
+E2E_STRIPE_WEBHOOK_SECRET (whsec_default_change_me)
+    the billing instance's STRIPE_WEBHOOK_SECRET.
+E2E_UPLOADS_URL (http://127.10.0.15:8000)
+    uploads-service, direct (its presigned URLs point at the S3 endpoint, not at the gateway).
+E2E_S3_ENDPOINT / E2E_S3_BUCKET / E2E_S3_ACCESS_KEY / E2E_S3_SECRET_KEY
+    the MinIO the uploads instance writes to (http://127.0.0.1:9000, wildframe-uploads, wildframe-e2e[-secret]).
+E2E_MEDIA_FFMPEG_URL (http://127.10.0.51:8000)
+    a media-pipeline started with MEDIA_PIPELINE_ADAPTERS=ffmpeg.
+E2E_CREATORS_URL / E2E_MEDIA_URL / E2E_ADMIN_URL (unset: via the gateway)
+    point those journeys straight at one service (used to prove the tests can fail).
+E2E_JWT_PRIVATE_KEY_FILE (<repo>/.e2e-stack/jwt_private.pem)
+    auth-service's signing key; ONLY used by the step-up replay test to mint a token with a short expiry.
 """
 
 from __future__ import annotations

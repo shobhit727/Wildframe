@@ -13,18 +13,15 @@ from __future__ import annotations
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
-import httpx
 import pytest
 
 from commerce_support import (
-    Account,
     admin_account,
     billing_client,
     create_content,
     deliver,
     register,
     stripe_event,
-    bearer,
 )
 from wfe2e import db_row, db_rows, wait_until
 
@@ -66,6 +63,7 @@ def _inbox(event_id: str):
 
 
 @pytest.mark.journey
+@pytest.mark.smoke
 def test_subscribe_checkout_then_webhook_activates_svod(client, billing):
     acct = register(client, "sub")
     # --- checkout: billing asks (stripe-mock) for a Checkout Session and hands back its URL
@@ -334,7 +332,7 @@ def test_refund_webhook_marks_invoice_refunded_once(client, billing):
         "billing", "select status, refunded_amount from invoices where id = %s", (invoice["id"],)
     )
     assert after["status"] == "REFUNDED" and str(after["refunded_amount"]) == "1.00", after
-    # the SAME refund redelivered under a NEW event id (Stripe sends refund.created and charge.refunded) is not applied twice
+    # the SAME refund under a NEW event id (Stripe sends refund.created and charge.refunded) is not applied twice
     again = stripe_event("refund.created", refund["data"]["object"])
     assert deliver(billing, again).status_code == 200
     assert len(db_rows("billing", "select 1 from refunds where refund_id = %s", (refund_id,))) == 1

@@ -1,9 +1,9 @@
 """Admin journeys: login -> step-up -> moderation action, the missing-step-up refusal, step-up replay.
 
-Known defects pinned as ONE strict xfail each (they flip red when fixed, and the marker is then deleted):
-* #1106 - a missing step-up answers 401 on main; the fix answers 403 (401 makes the web client log the admin out);
-* #1066 - a single-use step-up token is accepted again inside the 60 s verification leeway after its replay entry expires;
-* #1105 - ``POST /content/flag`` validates ``status`` and discards it; and admin "removed" never reaches content-service.
+A known defect is pinned as ONE strict xfail each (it flips red when fixed, and the marker is then deleted):
+* #1066 - a single-use step-up token is accepted again inside the 60 s verification leeway after its replay
+  entry expires;
+* an admin "removed" never reaches content-service.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from commerce_support import (
     AUTH,
     admin_account,
     admin_api,
-    bearer,
     create_content,
     jwt_private_key,
     register,
@@ -104,11 +103,6 @@ def test_moderation_without_step_up_is_refused_and_changes_nothing(client):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="PR #1106 (fixes #1052) is not on main: a missing X-Admin-Reauth answers 401, which "
-    "the web client treats as an expired session and logs the admin out; it must be 403",
-)
 def test_moderation_without_step_up_answers_403(client):
     admin, target = admin_account(client), register(client, "bystander403")
     r = _moderate(client, admin, target.user_id, "banned")
@@ -206,11 +200,6 @@ def test_flagging_content_records_a_flag_and_lists_it(client):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="#1051 / PR #1105: POST /content/flag validates `status` then hard-codes 'flagged', so "
-    "a request for 'removed' answers 200 with status 'flagged'",
-)
 def test_flag_honours_the_requested_status(client):
     admin = admin_account(client)
     title = create_content(client, admin)

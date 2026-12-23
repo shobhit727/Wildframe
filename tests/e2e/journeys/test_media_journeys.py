@@ -19,7 +19,7 @@ import httpx
 import pytest
 
 from commerce_support import MEDIA_FFMPEG_URL, UPLOADS_URL, media_api, register
-from wfe2e import SETTINGS, db_row, db_rows
+from wfe2e import db_row, db_rows
 
 pytestmark = pytest.mark.journey
 STAGES = [

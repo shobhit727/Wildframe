@@ -1,0 +1,20 @@
+# CI-only additions for .github/workflows/e2e.yml (used with docker-compose.dev.yml and docker-compose.e2e.yml).
+# Journeys call a few services directly, so they are published on the runner's loopback only.
+services:
+  auth-service:
+    environment:
+      # Throwaway key made per run by scripts/e2e/compose-stack.sh, so the step-up replay journey can mint a
+      # short-lived token. Empty (the default) means auth-service generates its own, as in development.
+      JWT_PRIVATE_KEY: ${E2E_JWT_PRIVATE_KEY:-}
+  billing-service:
+    ports: ["127.0.0.1:18009:8000"]
+  uploads-service:
+    ports: ["127.0.0.1:18015:8000"]
+  # A second media-pipeline with the real adapters; the one behind the gateway keeps the stubs.
+  media-pipeline-ffmpeg:
+    extends:
+      file: docker-compose.dev.yml
+      service: media-pipeline
+    environment:
+      MEDIA_PIPELINE_ADAPTERS: ffmpeg
+    ports: ["127.0.0.1:18051:8000"]

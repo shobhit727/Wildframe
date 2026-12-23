@@ -109,6 +109,7 @@ def _object(s3, key: str):
         raise
 
 
+@pytest.mark.smoke
 def test_upload_lands_in_minio_and_emits_exactly_one_event(client, uploads, s3):
     acct = register(client, "uploader")
     data = (uuid.uuid4().bytes * 4096)[:50_000]  # 50 kB of unique bytes

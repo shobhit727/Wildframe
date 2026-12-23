@@ -62,16 +62,24 @@ jobs:
           COMPOSE_E2E_WAIT_SECONDS: "1200"
           # shipped-limits tests need the stack without the raised CI rate limits.
           E2E_COMPOSE_LIMITS: ${{ matrix.suite == 'shipped-limits' && '0' || '1' }}
+          E2E_JWT_PRIVATE_KEY_FILE: ${{ runner.temp }}/e2e-jwt-private.pem
         run: bash scripts/e2e/compose-stack.sh up
 
-      # Compose publishes postgres on 5432 and Elasticsearch on 127.0.0.1:9200; there is no Mailpit
-      # in this stack yet (empty E2E_MAILPIT_URL = tests that need mail fail loudly, none do today).
+      # Uploads presigns URLs for http://minio:9000 (the in-network name); MinIO is published on loopback.
+      - name: Resolve the object store name on the runner
+        run: echo "127.0.0.1 minio" | sudo tee -a /etc/hosts >/dev/null
+
       - name: Run the E2E suite
         if: matrix.suite != 'browser'
         env:
           E2E_BASE_URL: https://localhost:8000
           E2E_PG_PORT: "5432"
-          E2E_MAILPIT_URL: ""
+          E2E_MAILPIT_URL: http://127.0.0.1:8025
+          E2E_BILLING_URL: http://127.0.0.1:18009
+          E2E_UPLOADS_URL: http://127.0.0.1:18015
+          E2E_S3_ENDPOINT: http://127.0.0.1:9000
+          E2E_MEDIA_FFMPEG_URL: http://127.0.0.1:18051
+          E2E_JWT_PRIVATE_KEY_FILE: ${{ runner.temp }}/e2e-jwt-private.pem
           E2E_ES_URL: http://127.0.0.1:9200
           # The dev compose file's public, committed auth JWT_SECRET_KEY (not a secret): #767 journey.
           E2E_JWT_SECRET_KEY: dev-secret-key
