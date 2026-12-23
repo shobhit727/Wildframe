@@ -30,4 +30,4 @@ datasources:
         datasourceUid: loki
         filterByTraceID: false
         customQuery: true
-        query: '{service="$${__span.tags.service.name}"} | json | trace_id="$${__span.traceId}"'
+        query: '{service=~".+"} | json | trace_id="$${__span.traceId}"'

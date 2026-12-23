@@ -40,3 +40,13 @@ def test_derived_field_regex_matches_the_documented_log_line_shape():
 def test_every_datasource_uid_is_unique():
     uids = [d["uid"] for d in _datasources().values()]
     assert len(uids) == len(set(uids)) == 3
+
+
+def test_trace_to_logs_query_does_not_depend_on_service_names():
+    """Span service.name ("Billing") differs from Loki's `service` label
+    ("billing-service"), so the query selects on the trace id alone."""
+    cfg = _datasources()["Jaeger"]["jsonData"]["tracesToLogsV2"]
+    query = cfg["query"].replace("$$", "$")  # Grafana provisioning escape
+    assert cfg["datasourceUid"] == _datasources()["Loki"]["uid"]
+    assert "__span.tags" not in query
+    assert query == '{service=~".+"} | json | trace_id="${__span.traceId}"'
