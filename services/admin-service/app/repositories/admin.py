@@ -64,7 +64,16 @@ class UserModerationRepository:
             moderation.status = status
             moderation.reason = reason
             moderation.moderated_by = moderated_by
-            moderation.moderated_at = datetime.now(UTC)
+            # Strictly increasing per user: auth-service drops an event older
+            # than the last one it applied, and another pod's wall clock may
+            # be behind the one that stamped the previous decision.
+            now = datetime.now(UTC)
+            previous = moderation.moderated_at
+            if previous is not None:
+                if previous.tzinfo is None:  # SQLite drops tzinfo
+                    previous = previous.replace(tzinfo=UTC)
+                now = max(now, previous + timedelta(microseconds=1))
+            moderation.moderated_at = now
             await self.db.flush()
             await self.db.refresh(moderation)
         return moderation
@@ -337,6 +346,10 @@ class AdminAuditLogRepository:
         return list(result.scalars().all())
 
 
+# Longest wait between two publish attempts of one outbox row.
+MAX_BACKOFF_SECONDS = 300
+
+
 class OutboxRepository:
     """Events that must survive the gap between a DB commit and the broker."""
 
@@ -397,6 +410,7 @@ class OutboxRepository:
             .where(
                 OutboxEvent.status == "pending",
                 or_(OutboxEvent.claimed_at.is_(None), OutboxEvent.claimed_at < now - claim_ttl),
+                or_(OutboxEvent.next_attempt_at.is_(None), OutboxEvent.next_attempt_at <= now),
                 ~has_earlier_pending,
             )
             .order_by(OutboxEvent.created_at, OutboxEvent.id)
@@ -428,13 +442,31 @@ class OutboxRepository:
         return result.scalar_one_or_none() is not None
 
     async def release_claim(
-        self, event_id: int, claimed_by: str, *, error: str | None, max_attempts: int
+        self, event_id: int, claimed_by: str, *, error: str | None, max_attempts: int | None
     ) -> bool:
         """Hand a row this drain failed to publish back, counting the failure.
 
-        The row is claimable again at once. At ``max_attempts`` failures it
-        becomes ``failed`` instead. Returns True when it just became failed.
+        The row is claimable again after an exponential backoff (2s, 4s, ...
+        capped at ``MAX_BACKOFF_SECONDS``). ``max_attempts`` is None for a
+        transient failure, which is retried forever; a number is passed only
+        for an unpublishable event, which becomes ``failed`` at that many
+        attempts. Returns True when it just became failed.
         """
+        attempts = await self.db.scalar(
+            select(OutboxEvent.attempts).where(OutboxEvent.id == event_id)
+        )
+        delay = min(2 ** min((attempts or 0) + 1, 16), MAX_BACKOFF_SECONDS)
+        values: dict = {
+            "attempts": OutboxEvent.attempts + 1,
+            "last_error": (error or "")[:500] or None,
+            "claimed_by": None,
+            "claimed_at": None,
+            "next_attempt_at": datetime.now(UTC) + timedelta(seconds=delay),
+        }
+        if max_attempts is not None:
+            values["status"] = case(
+                (OutboxEvent.attempts + 1 >= max_attempts, "failed"), else_="pending"
+            )
         result = await self.db.execute(
             update(OutboxEvent)
             .where(
@@ -442,13 +474,7 @@ class OutboxRepository:
                 OutboxEvent.claimed_by == claimed_by,
                 OutboxEvent.status == "pending",
             )
-            .values(
-                attempts=OutboxEvent.attempts + 1,
-                last_error=(error or "")[:500] or None,
-                claimed_by=None,
-                claimed_at=None,
-                status=case((OutboxEvent.attempts + 1 >= max_attempts, "failed"), else_="pending"),
-            )
+            .values(**values)
             .returning(OutboxEvent.status)
         )
         return result.scalar_one_or_none() == "failed"

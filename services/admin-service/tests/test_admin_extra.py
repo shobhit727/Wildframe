@@ -142,6 +142,8 @@ class TestModerateUserIdempotency:
 
         recovered = InMemoryEventPublisher()
         events_mod._publisher = recovered
+        pending[0].next_attempt_at = None  # the retry backoff has elapsed
+        await session.commit()
         assert await svc.drain_outbox() == 1
         assert len(recovered.sent) == 1
         assert recovered.sent[0].key == "moderated:u-1"
@@ -170,6 +172,8 @@ class TestModerateUserIdempotency:
 
         recovered = InMemoryEventPublisher()
         events_mod._publisher = recovered
+        pending[0].next_attempt_at = None  # the retry backoff has elapsed
+        await session.commit()
         assert await svc.drain_outbox() == 1
         assert recovered.sent[0].key == "moderated:u-1"
 

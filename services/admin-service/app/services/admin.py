@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from prometheus_client import Counter
 from wildframe_events import DomainEvent
 
 from app.core.secrets import is_sensitive_config_key, mask_value
@@ -41,6 +42,17 @@ def _moderated_at_iso(value: datetime | str | None) -> str:
 
 
 logger = logging.getLogger(__name__)
+
+OUTBOX_PUBLISH_FAILURES = Counter(
+    "admin_outbox_publish_failures_total",
+    "Failed outbox publish attempts (retried unless the event is unpublishable)",
+    ["topic"],
+)
+OUTBOX_EVENTS_FAILED = Counter(
+    "admin_outbox_events_failed_total",
+    "Outbox events retired as failed and never delivered; needs an operator",
+    ["topic"],
+)
 
 
 class AdminService:
@@ -106,8 +118,10 @@ class AdminService:
         only succeeds while this drain still holds the claim. A slow broker
         therefore cannot stall a transaction past
         ``idle_in_transaction_session_timeout``, and other drains skip claimed
-        rows. A failed publish is counted; at ``OUTBOX_MAX_ATTEMPTS`` the row
-        becomes ``failed`` and stops blocking that user's later events.
+        rows. A failed publish is retried with backoff for as long as it takes.
+        Only an event the publisher rejects as invalid or oversized
+        (``ValueError``) is retired as ``failed`` after
+        ``OUTBOX_MAX_ATTEMPTS``, so it stops blocking that user's later events.
         """
         from app.core.events import get_event_publisher
 
@@ -143,16 +157,19 @@ class AdminService:
                     await asyncio.wait_for(get_event_publisher().publish(event), remaining)
                 except Exception as exc:  # noqa: BLE001 - keep row pending for retry
                     logger.exception(
-                        "outbox publish failed for event %s (topic=%s); will retry",
-                        row_id,
-                        event.topic,
+                        "outbox publish failed for event %s (topic=%s)", row_id, event.topic
                     )
+                    # A broker outage must never retire a ban: only an event
+                    # that can never be published (ValueError) is bounded.
+                    unpublishable = isinstance(exc, ValueError)
+                    OUTBOX_PUBLISH_FAILURES.labels(topic=event.topic).inc()
                     if await self.outbox_repo.release_claim(
                         row_id,
                         claim,
                         error=f"{type(exc).__name__}: {exc}",
-                        max_attempts=settings.OUTBOX_MAX_ATTEMPTS,
+                        max_attempts=settings.OUTBOX_MAX_ATTEMPTS if unpublishable else None,
                     ):
+                        OUTBOX_EVENTS_FAILED.labels(topic=event.topic).inc()
                         logger.error(
                             "outbox event %s (topic=%s key=%s) marked failed after %d attempts",
                             row_id,

@@ -13,7 +13,8 @@ These tests run against SQLite and never touch a real broker.
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from wildframe_events import InMemoryEventPublisher
 
@@ -140,6 +141,7 @@ async def test_a_failed_delivery_stays_pending_for_the_next_attempt(service, mon
     # Recovery drains the same row once, not twice.
     recovered = InMemoryEventPublisher()
     monkeypatch.setattr(events_mod, "_publisher", recovered)
+    await _skip_backoff(session)
     assert await svc.drain_outbox() == 1
     assert len(recovered.sent) == 1
     assert recovered.sent[0].event_id == event_id
@@ -164,6 +166,14 @@ async def _add(session, key, status, created_at):
 TTL = timedelta(seconds=60)
 
 
+async def _skip_backoff(session) -> None:
+    """Pretend every retry backoff has elapsed."""
+    from app.models.admin import OutboxEvent
+
+    await session.execute(update(OutboxEvent).values(next_attempt_at=None))
+    await session.commit()
+
+
 async def test_claim_releases_only_the_oldest_event_for_each_partition(service):
     svc, session, _ = service
     now = datetime.now(UTC)
@@ -178,6 +188,7 @@ async def test_claim_releases_only_the_oldest_event_for_each_partition(service):
 
     # A failed first event stays pending and keeps blocking the later one.
     await svc.outbox_repo.release_claim(first.id, "drain-a", error="x", max_attempts=5)
+    await _skip_backoff(session)
     claimed_again = await svc.outbox_repo.claim_pending("drain-b", 10, TTL)
     assert {e.id for e in claimed_again} == {first.id}
 
@@ -224,27 +235,98 @@ async def test_publish_runs_with_no_transaction_open(service, monkeypatch):
     assert seen == [False], "the broker was called inside an open DB transaction"
 
 
-async def test_an_always_failing_event_is_retired_and_stops_blocking_its_user(service, monkeypatch):
+async def test_a_broker_outage_never_retires_an_event(service, monkeypatch):
+    """A ban published during an outage longer than OUTBOX_MAX_ATTEMPTS still arrives."""
     from app.core.settings import settings
     from app.models.admin import OutboxEvent
 
-    svc, session, publisher = service
+    svc, session, _ = service
+    await _moderate(svc, "banned")
+
+    for _ in range(settings.OUTBOX_MAX_ATTEMPTS * 3):
+        await _skip_backoff(session)
+        assert await svc.drain_outbox() == 1
+    row = (await session.execute(select(OutboxEvent))).scalar_one()
+    await session.refresh(row)
+    assert (row.status, row.attempts) == ("pending", settings.OUTBOX_MAX_ATTEMPTS * 3)
+
+    recovered = InMemoryEventPublisher()
+    monkeypatch.setattr(events_mod, "_publisher", recovered)
+    await _skip_backoff(session)
+    assert await svc.drain_outbox() == 1
+    assert [e.payload["status"] for e in recovered.sent] == ["banned"]
+
+
+async def test_a_failed_publish_backs_off_before_the_next_attempt(service):
+    svc, _, publisher = service
+    await _moderate(svc)
+
+    assert await svc.drain_outbox() == 1
+    assert await svc.drain_outbox() == 0, "the row was retried without any backoff"
+    assert publisher.attempts == 1
+
+
+async def test_an_unpublishable_event_is_retired_and_stops_blocking_its_user(service, monkeypatch):
+    from app.core.settings import settings
+    from app.models.admin import OutboxEvent
+
+    class Rejecting:
+        async def publish(self, _event):
+            raise ValueError("payload rejected")
+
+    svc, session, _ = service
+    monkeypatch.setattr(events_mod, "_publisher", Rejecting())
     await _moderate(svc, "suspended")
     await _moderate(svc, "banned")  # later event for the same user
 
     for _ in range(settings.OUTBOX_MAX_ATTEMPTS):
+        await _skip_backoff(session)
         await svc.drain_outbox()
     first, second = (
         (await session.execute(select(OutboxEvent).order_by(OutboxEvent.id))).scalars().all()
     )
     await session.refresh(first)
     assert (first.status, first.attempts) == ("failed", settings.OUTBOX_MAX_ATTEMPTS)
-    assert "broker unreachable" in (first.last_error or "")
+    assert "payload rejected" in (first.last_error or "")
     assert second.status == "pending"
 
     recovered = InMemoryEventPublisher()
     monkeypatch.setattr(events_mod, "_publisher", recovered)
+    await _skip_backoff(session)
     assert await svc.drain_outbox() == 1
     assert [e.payload["status"] for e in recovered.sent] == ["banned"]
     # The retired event is not retried.
     assert await svc.drain_outbox() == 0
+
+
+async def test_a_newer_decision_is_never_stamped_older_than_the_previous_one(service):
+    """auth-service drops older events, so clock skew between pods must not matter."""
+    from app.models.admin import UserModeration
+
+    svc, session, _ = service
+    await _moderate(svc, "suspended")
+    ahead = datetime.now(UTC) + timedelta(hours=1)  # stamped by a pod whose clock runs fast
+    await session.execute(update(UserModeration).values(moderated_at=ahead))
+    await session.commit()
+
+    result = await _moderate(svc, "banned")
+
+    stamped = datetime.fromisoformat(str(result["moderated_at"]).replace("Z", "+00:00"))
+    assert stamped.replace(tzinfo=stamped.tzinfo or UTC) > ahead
+
+
+async def test_the_claim_uses_for_update_skip_locked(service, monkeypatch):
+    svc, session, _ = service
+    statements = []
+    execute = session.execute
+
+    async def recording(statement, *args, **kwargs):
+        statements.append(statement)
+        return await execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(session, "execute", recording)
+    await svc.outbox_repo.claim_pending("drain-a", 10, TTL)
+
+    assert any(
+        "FOR UPDATE SKIP LOCKED" in str(s.compile(dialect=postgresql.dialect())) for s in statements
+    )

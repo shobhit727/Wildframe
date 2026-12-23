@@ -67,8 +67,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # A drain's claim on a row expires after this long (crashed drain); each
     # publish is bounded by half of it.
     OUTBOX_CLAIM_TTL_SECONDS: int = 60
-    # Failed publishes before an event is marked ``failed`` and stops blocking
-    # that user's later events.
+    # Attempts before an unpublishable (invalid/oversized) event is marked
+    # ``failed``. Broker outages are retried without limit.
     OUTBOX_MAX_ATTEMPTS: int = 5
 
     @model_validator(mode="before")
