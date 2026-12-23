@@ -1,6 +1,6 @@
 {
  "version": 1,
- "empty_total": 1607,
+ "empty_total": 1605,
  "summary": {
   "routes.authn": {
    "filled": 0,
@@ -67,7 +67,7 @@
    "total": 15
   },
   "supply.status": {
-   "filled": 0,
+   "filled": 2,
    "total": 4
   },
   "compliance.status": {
@@ -6956,13 +6956,13 @@
     {
      "id": "digest_pins",
      "cells": {
-      "status": null
+      "status": "Dockerfiles+workflows"
      }
     },
     {
      "id": "dependabot",
      "cells": {
-      "status": null
+      "status": ".github/dependabot.yml"
      }
     }
    ]
