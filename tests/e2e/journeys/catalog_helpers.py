@@ -10,7 +10,6 @@ import uuid
 from dataclasses import dataclass
 
 import httpx
-import pytest
 
 from wfe2e import SETTINGS, new_user
 
@@ -153,12 +152,6 @@ def new_client() -> httpx.Client:
     return httpx.Client(
         base_url=SETTINGS.base_url, verify=SETTINGS.tls_verify, timeout=SETTINGS.request_timeout
     )
-
-
-@pytest.fixture(scope="session")
-def admin(client: httpx.Client) -> Account:
-    """Session-wide admin identity (read-only credential; every test still creates its own content)."""
-    return admin_login(client)
 
 
 def fire_parallel(fn, items, ok: int, rounds: int = 8) -> list[int]:
