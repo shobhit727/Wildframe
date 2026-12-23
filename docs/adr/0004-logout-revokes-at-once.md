@@ -8,7 +8,7 @@
 
 ## Context
 
-The owner decided that logout must end access immediately. With a refresh token in the body, logout on `main` does not also revoke the access token.
+The owner decided that logout must end access immediately. #1288 implements it.
 
 ## Decision
 
@@ -16,7 +16,7 @@ The owner decided that logout must end access immediately. With a refresh token 
 
 ## Rejected
 
-- Letting the access token run until it expires (up to 15 minutes): the owner requires immediate revocation.
+- Letting the access token run until it expires: the owner requires immediate revocation.
 
 ## Consequences
 

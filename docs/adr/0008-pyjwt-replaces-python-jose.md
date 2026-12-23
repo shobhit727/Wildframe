@@ -8,7 +8,7 @@
 
 ## Context
 
-python-jose is unmaintained and has security alerts with no patched release (#1303).
+python-jose is unmaintained; see #1303 for why that matters.
 
 ## Decision
 
@@ -16,7 +16,7 @@ Services import JWT errors through `wildframe_auth` (#1352), then the SDK and au
 
 ## Rejected
 
-- Staying on python-jose: no fix will be published.
+- Staying on python-jose: it is unmaintained.
 - Swapping the library in one step: the staged change puts the algorithm-confusion tests in place first.
 
 ## Consequences
