@@ -56,7 +56,7 @@ cd services/auth-service && python -m uvicorn app.main:app --reload --port 8001
 
 ### Code of Conduct
 
-We are committed to providing a welcoming and inclusive environment for all contributors.
+We are committed to providing a welcoming and inclusive environment for everyone authorised to work on Wildframe.
 
 ---
 
