@@ -20,6 +20,7 @@ class JWTError(Exception):
 class ExpiredSignatureError(JWTError):
     """The token's ``exp`` is in the past (beyond leeway)."""
 
+
 logger = logging.getLogger(__name__)
 
 ALLOWED_ALGORITHMS = {"RS256"}
@@ -96,6 +97,10 @@ def get_jwk_for_kid(jwks: dict, kid: str) -> dict | None:
 
 def _public_key_for(jwk: dict) -> Any:
     """The public key object for an RSA JWK, or JWTError when it is unusable."""
+    # Every allowed algorithm is RSA. PyJWK would build an EC or OKP key without
+    # complaint and ``decode`` would then raise a bare TypeError.
+    if jwk.get("kty") != "RSA":
+        raise JWTError(f"jwk kty not allowed {jwk.get('kty')}")
     try:
         return pyjwt.PyJWK(jwk).key
     except Exception as exc:  # PyJWKError, ValueError, KeyError on malformed members

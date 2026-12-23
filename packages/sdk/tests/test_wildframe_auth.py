@@ -22,7 +22,7 @@ from typing import Any
 
 import pytest
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
 import jwt
 
 # ---------------------------------------------------------------------------
@@ -870,3 +870,22 @@ class TestJwtErrorHierarchy:
             with pytest.raises(JWTError) as exc:
                 verify_token(token, kp["jwks"], AUDIENCE, ISSUER, leeway=0)
             assert not isinstance(exc.value, library.PyJWTError)
+
+
+class TestNonRsaJwk:
+    """A JWK that is not RSA is refused with JWTError, never a library error."""
+
+    @pytest.mark.parametrize("with_alg", [True, False])
+    def test_ec_key_under_the_tokens_kid_raises_jwt_error(self, kp, with_alg):
+        numbers = ec.generate_private_key(ec.SECP256R1()).public_key().public_numbers()
+        jwk = {
+            "kty": "EC",
+            "crv": "P-256",
+            "kid": "kid-primary",
+            "x": _b64u(numbers.x),
+            "y": _b64u(numbers.y),
+        }
+        if with_alg:
+            jwk["alg"] = "RS256"
+        with pytest.raises(JWTError, match="kty"):
+            verify_token(make_token(kp), {"keys": [jwk]}, AUDIENCE, ISSUER)
