@@ -14,7 +14,7 @@ from catalog_helpers import NOTIFICATIONS, signup
 
 from wfe2e import db_row
 
-# Bodiless POSTs through the gateway answer 502 until PR #1232 merges, so mark-read / retry send json={}.
+# mark-read and retry send json={}; test_end_session_without_body_through_gateway covers the body-less form (#1232).
 
 pytestmark = pytest.mark.journey
 

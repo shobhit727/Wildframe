@@ -102,14 +102,8 @@ def test_register_login_me_refresh_logout(client, unique_user):
     ), f"a logged-out refresh token must be refused, got {r.status_code}: {r.text}"
 
 
-# KNOWN BUG, one assertion only: through the gateway a body-less POST /auth/logout answers 502
-# (the same request direct to auth-service answers 204). Fix: PR #1232 (gateway proxy error mapping).
-# TODO(#1232): remove this marker when #1232 merges. It is strict, so once the fix is on the stack
-# this test XPASSes and therefore FAILS, which is the reminder to delete the marker.
+# Regression for #1232: a body-less POST through the gateway used to answer 502.
 @pytest.mark.journey
-@pytest.mark.xfail(
-    strict=True, reason="gateway 502 on body-less POST /auth/logout, see PR #1232 (f2)"
-)
 def test_logout_with_bearer_only_through_gateway(client, unique_user):
     user = unique_user("logout")
     tokens = client.post(f"{AUTH}/register", json=user.register_payload()).json()

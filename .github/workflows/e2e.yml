@@ -143,3 +143,36 @@ jobs:
       - name: Tear down the Compose stack
         if: always()
         run: bash scripts/e2e/compose-stack.sh down
+
+  # A red run on main (push, nightly or dispatch) has nobody watching it, so it opens or updates ONE issue
+  # labelled `e2e-red`, and the next fully green run closes it. Its own label: main-health closes `main-red`.
+  alert:
+    name: E2E failure issue
+    needs: e2e
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      HEALTH_NAME: E2E (real stack)
+      HEALTH_LABEL: e2e-red
+      HEALTH_WORKFLOW: e2e.yml
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Open or update the e2e-red issue
+        if: needs.e2e.result == 'failure'
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs" \
+            --jq '.jobs[] | select(.conclusion == "failure") | .name' >"$RUNNER_TEMP/failed"
+          echo "Container logs are attached to the run as e2e-container-logs-* artifacts." >"$RUNNER_TEMP/log"
+          python3 scripts/ci/main_health_issue.py red "$RUNNER_TEMP/log" "$RUNNER_TEMP/failed"
+
+      - name: Close the e2e-red issue (the full run is green again)
+        if: needs.e2e.result == 'success'
+        run: python3 scripts/ci/main_health_issue.py green

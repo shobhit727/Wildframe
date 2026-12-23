@@ -253,9 +253,6 @@ def test_signed_url_expires(client, admin):
     )
 
 
-@pytest.mark.xfail(
-    strict=True, reason="gateway answers 502 to a body-less POST (upstream 204), see PR #1232 (f2)"
-)
 def test_end_session_without_body_through_gateway(client, admin):
     item = make_content(client, admin)
     viewer = signup(client, "end")

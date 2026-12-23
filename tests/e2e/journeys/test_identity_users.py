@@ -1,6 +1,6 @@
 """Identity journeys, user-service side: profile CRUD, devices, preferences, cross-user denials.
 
-Body-less POSTs are sent with ``json={}``: through the gateway a body-less POST answers 502 (PR #1232).
+Body-less POSTs are sent with ``json={}``; the body-less form has its own regression tests (PR #1232).
 """
 
 from __future__ import annotations

@@ -8,6 +8,9 @@ Needs only `issues: write` (plus read of contents/actions for the culprit
 list). Talks to GitHub through `gh api`, never pushes anything. Env:
 GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_RUN_ID, GITHUB_SERVER_URL, GH (binary,
 default "gh"), DRY_RUN=1 to print instead of writing.
+
+Another gate can reuse it with its own issue (the E2E workflow does): HEALTH_NAME,
+HEALTH_LABEL, HEALTH_WORKFLOW (file whose last green run bounds the commit list).
 """
 
 from __future__ import annotations
@@ -17,8 +20,10 @@ import os
 import subprocess
 import sys
 
-LABEL = "main-red"
-TITLE = "main is red: main-health gate failed"
+NAME = os.environ.get("HEALTH_NAME", "main-health")
+LABEL = os.environ.get("HEALTH_LABEL", "main-red")
+WORKFLOW = os.environ.get("HEALTH_WORKFLOW", "main-health.yml")
+TITLE = f"main is red: {NAME} gate failed"
 MAX_LOG = 40_000  # GitHub body limit is 65536
 
 
@@ -42,7 +47,7 @@ def culprits(repo: str, sha: str) -> list[str]:
     base = None
     try:
         runs = gh(
-            f"repos/{repo}/actions/workflows/main-health.yml/runs?branch=main&status=success&per_page=1"
+            f"repos/{repo}/actions/workflows/{WORKFLOW}/runs?branch=main&status=success&per_page=1"
         )
         if runs and runs.get("workflow_runs"):
             base = runs["workflow_runs"][0]["head_sha"]
@@ -89,7 +94,7 @@ def main(argv: list[str]) -> int:
             write(
                 "POST",
                 f"repos/{repo}/issues/{n}/comments",
-                {"body": f"main is green again at {sha[:8]}: {run_url}"},
+                {"body": f"{NAME} is green again at {sha[:8]}: {run_url}"},
                 dry,
             )
             write(
@@ -115,7 +120,7 @@ def main(argv: list[str]) -> int:
             "",
             *culprits(repo, sha),
             "",
-            "Fix by PR (no direct pushes to main). The next green main-health run closes this issue.",
+            f"Fix by PR (no direct pushes to main). The next green {NAME} run closes this issue.",
             "",
             "<details><summary>Output</summary>",
             "",

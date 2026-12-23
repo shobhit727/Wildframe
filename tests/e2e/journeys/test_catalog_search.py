@@ -131,7 +131,7 @@ def test_delete_removes_title_from_search_and_listing(client, admin):
         logs=("search-service", "content-service"),
     )
     _gone_from_search(client, viewer, item)
-    # the catalog row is soft-deleted and drops out of listings (detail: see test_catalog_browse xfail)
+    # the catalog row is soft-deleted and drops out of listings (detail: see test_catalog_browse)
     assert (
         db_row("content", "select deleted_at from content where id = %s", (item["id"],))[
             "deleted_at"
@@ -153,5 +153,6 @@ def test_non_admin_cannot_publish(client, admin):
     )
     assert r.status_code in (401, 403), r.text
     # and the effect did not happen: still a draft, still not indexed
-    assert client.get(f"{CONTENT}/content/{item['id']}").json()["status"] == "draft"
+    seen = client.get(f"{CONTENT}/content/{item['id']}", headers=admin.h)
+    assert seen.json()["status"] == "draft", seen.text
     assert es_doc("content", item["id"]) is None
