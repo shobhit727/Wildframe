@@ -1,6 +1,6 @@
 {
  "version": 1,
- "empty_total": 1607,
+ "empty_total": 1604,
  "summary": {
   "routes.authn": {
    "filled": 15,
@@ -31,7 +31,7 @@
    "total": 15
   },
   "services.trace_id": {
-   "filled": 0,
+   "filled": 3,
    "total": 15
   },
   "services.readiness": {
@@ -2535,7 +2535,7 @@
      "cells": {
       "slo": null,
       "dashboard": null,
-      "trace_id": null,
+      "trace_id": "services/auth-service/tests/test_core_logging.py",
       "readiness": "services/auth-service/app/main.py",
       "alembic": null,
       "runbook": null
@@ -2557,7 +2557,7 @@
      "cells": {
       "slo": null,
       "dashboard": null,
-      "trace_id": null,
+      "trace_id": "services/content-service/tests/test_core_logging.py",
       "readiness": "services/content-service/app/main.py",
       "alembic": null,
       "runbook": null
@@ -2656,7 +2656,7 @@
      "cells": {
       "slo": null,
       "dashboard": null,
-      "trace_id": null,
+      "trace_id": "services/user-service/tests/test_core_logging.py",
       "readiness": "services/user-service/app/main.py",
       "alembic": null,
       "runbook": null

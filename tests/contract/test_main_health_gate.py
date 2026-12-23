@@ -84,6 +84,18 @@ def test_installs_every_dependency_the_ci_contract_job_installs() -> None:
     assert not missing, f"main-health.yml does not install {sorted(missing)}"
 
 
+def test_checkout_fetches_origin_main_for_the_readiness_ratchet() -> None:
+    # tests/contract/test_production_readiness.py fails in CI without origin/main,
+    # which a default (depth 1) checkout does not create.
+    checkout = [
+        s
+        for s in _wf()["jobs"]["main-health"]["steps"]
+        if s.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert len(checkout) == 1
+    assert checkout[0].get("with", {}).get("fetch-depth") == 0
+
+
 def test_issue_step_is_conditional_and_labelled() -> None:
     steps = _wf()["jobs"]["main-health"]["steps"]
     red = [s for s in steps if "main_health_issue.py red" in s.get("run", "")]
