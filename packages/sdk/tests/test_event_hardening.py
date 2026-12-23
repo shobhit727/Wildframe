@@ -469,4 +469,8 @@ class TestCorrelationMiddlewareSanitization:
         returned = resp.headers.get("x-request-id")
         assert returned is not None
         assert "\n" not in returned
-        assert "injected" in returned  # content preserved, newline stripped
+        # Malformed (control char) inbound IDs are replaced, not repaired.
+        assert "injected" not in returned
+        import uuid
+
+        uuid.UUID(returned)
