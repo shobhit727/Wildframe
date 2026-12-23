@@ -311,7 +311,11 @@ class TestReadyEndpoint:
                 main_module.redis, "from_url", AsyncMock(return_value=client)
             ) as from_url:
                 await _get(app, "/ready")
-        from_url.assert_called_once_with(settings.REDIS_URL)
+        from_url.assert_called_once_with(
+            settings.REDIS_URL,
+            socket_timeout=settings.REDIS_SOCKET_TIMEOUT,
+            socket_connect_timeout=settings.REDIS_SOCKET_CONNECT_TIMEOUT,
+        )
 
     async def test_ready_survives_a_redis_factory_error(self):
         app = create_app()

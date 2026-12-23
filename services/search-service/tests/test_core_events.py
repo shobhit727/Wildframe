@@ -113,7 +113,10 @@ class TestTransportSelection:
 
         assert sub is not None
         dedup.assert_called_once_with(
-            redis_url="redis://redis:6379/2", key_prefix="wf:dedup:search"
+            redis_url="redis://redis:6379/2",
+            key_prefix="wf:dedup:search",
+            socket_timeout=settings.REDIS_SOCKET_TIMEOUT,
+            socket_connect_timeout=settings.REDIS_SOCKET_CONNECT_TIMEOUT,
         )
         assert ksub.call_args.kwargs["dedup_store"] is dedup.return_value
         assert ksub.call_args.kwargs["dlq_publisher"] is kpub.return_value
