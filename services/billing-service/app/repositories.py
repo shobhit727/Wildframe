@@ -20,6 +20,7 @@ from uuid import UUID
 import asyncio
 from sqlalchemy import and_, func, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import naive_utc_now
@@ -36,6 +37,7 @@ from app.models import (
     RegionFloor,
     RevenueTier,
     StripeWebhookEvent,
+    StripeSubscriptionState,
     Subscription,
     WebhookEventStatus,
 )
@@ -211,6 +213,41 @@ class SubscriptionRepository:
         stmt = select(Subscription).where(Subscription.user_id == user_id)
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def lock_stripe_subscription(self, stripe_subscription_id: str) -> None:
+        """Serialise "it ended" and "grant it" until this transaction ends."""
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(stripe_subscription_id, 0)))
+        )
+
+    async def get_stripe_state(self, stripe_subscription_id: str) -> StripeSubscriptionState | None:
+        stmt = (
+            select(StripeSubscriptionState)
+            .where(StripeSubscriptionState.stripe_subscription_id == stripe_subscription_id)
+            .execution_options(populate_existing=True)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def save_stripe_state(
+        self, stripe_subscription_id: str, event_ts: int | None, ended: bool
+    ) -> None:
+        table = StripeSubscriptionState
+        insert = pg_insert(table).values(
+            stripe_subscription_id=stripe_subscription_id,
+            last_event_ts=event_ts,
+            ended_at=naive_utc_now() if ended else None,
+        )
+        await self.session.execute(
+            insert.on_conflict_do_update(
+                index_elements=["stripe_subscription_id"],
+                set_={
+                    "last_event_ts": func.greatest(
+                        table.last_event_ts, insert.excluded.last_event_ts
+                    ),
+                    "ended_at": func.coalesce(table.ended_at, insert.excluded.ended_at),
+                },
+            )
+        )
 
     async def get_by_stripe_subscription_id(
         self, stripe_subscription_id: str

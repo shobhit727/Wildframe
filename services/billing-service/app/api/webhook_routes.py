@@ -120,6 +120,16 @@ async def _handle_checkout_session_completed(
                 )
                 return
 
+        # Same transaction as the grant: a "deleted" that committed while we
+        # asked Stripe, or before this user had a row, wins.
+        if (
+            tier_enum != RevenueTier.AVOD
+            and isinstance(stripe_sub_id, str)
+            and await service.subscription_has_ended(stripe_sub_id)
+        ):
+            logger.warning("Refusing to grant ended subscription %s", stripe_sub_id)
+            return
+
         sub = await service.subscribe(user_id, tier_enum.value)
         if isinstance(stripe_sub_id, str) and stripe_sub_id:
             # Remember which Stripe subscription backs this row, so later
@@ -262,9 +272,11 @@ async def _handle_subscription_deleted(
     """
     sub_obj = event["data"]["object"]
     user_id = await _resolve_subscription_user(sub_obj, service)
-    if user_id is None:
-        return
     event_created = event.get("created", 0)
+    if user_id is None:
+        if sub_obj.get("id"):
+            await service.record_subscription_ended(sub_obj["id"], event_created)
+        return
     await service.sync_subscription_from_stripe(
         user_id, "canceled", event_created, stripe_subscription_id=sub_obj.get("id")
     )
