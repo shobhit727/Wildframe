@@ -31,6 +31,16 @@ class SearchQuery(Base):
     __table_args__ = (Index("idx_search_user_date", "user_id", "created_at"),)
 
 
+class ParkedContentEvent(Base):
+    """A content event the consumer gave up retrying; reconciled until it applies."""
+
+    __tablename__ = "parked_content_events"
+    content_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    topic: Mapped[str] = mapped_column(String(100), nullable=False)
+    last_error: Mapped[str] = mapped_column(String(500), nullable=False)
+    parked_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
 class SearchIndex(Base):
     """Elasticsearch index metadata."""
 

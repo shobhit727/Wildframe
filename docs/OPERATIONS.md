@@ -384,6 +384,14 @@ annotation variable; the HTTP alerts derive the service from `$labels.service`.
   `docker logs --tail 100 <service>`; check the compose port against
   `infrastructure/prometheus/prometheus.yml`.
 
+#### Alert: SearchContentEventsParked <a id="alert-searchcontenteventsparked"></a>
+
+content-service kept failing (5xx, 429 or timeout) for a title, so search-service
+removed it from the index, recorded it in `search_db.parked_content_events` and
+moved on. It is retried every 60 seconds and restored automatically once
+`GET /api/v1/content/{id}` answers. Read `last_error` in that table and fix the
+failing title in content-service.
+
 #### Alert: PostgresExporterDown <a id="alert-postgresexporterdown"></a>
 
 - **Rule:** `up{job="postgres"} == 0` for 1m (critical).

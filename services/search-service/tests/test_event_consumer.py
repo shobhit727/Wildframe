@@ -404,6 +404,7 @@ def consumer_env(monkeypatch):
     import aiokafka
     import aiokafka.structs
     import app.core.database as database_mod
+    import app.core.event_consumer as consumer_mod
     import app.services as services_mod
 
     built: list[_FakeConsumer] = []
@@ -416,6 +417,7 @@ def consumer_env(monkeypatch):
     # ``run_content_sync_consumer`` imports AIOKafkaConsumer *inside* the
     # function, so the real ``aiokafka`` module attribute is the seam.
     monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", build)
+    monkeypatch.setattr(consumer_mod, "_reconcile_forever", AsyncMock())
     monkeypatch.setattr(aiokafka.structs, "TopicPartition", _TopicPartition)
 
     factory = _SessionFactory()
@@ -960,3 +962,47 @@ class TestCatalogOutage:
         assert len(calls) == 3, "the event was committed without being applied"
         assert [list(c.values()) for c in consumer.commits] == [[5]]
         consumer_env.es.delete.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_one_failing_title_does_not_block_a_later_unpublish(consumer_env, monkeypatch):
+    """Title A always 5xxes; title B is unpublished behind it on the same partition."""
+    import aiokafka
+
+    from app.services import CatalogUnavailable
+
+    bad, hidden = str(uuid4()), str(uuid4())
+    calls = []
+
+    async def fetch(content_id):
+        calls.append(content_id)
+        assert len(calls) < 50, "title A is retried without limit"
+        if content_id == bad:
+            raise CatalogUnavailable("500")
+        return {"title": "B", "status": "archived"}
+
+    consumer_env.catalog._fetch_detail = fetch
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+
+    def capture(*topics, **kwargs):
+        consumer = _FakeConsumer(*topics, **kwargs)
+        consumer.messages = [
+            _envelope("content.unpublished", {"content_id": bad}, partition=0, offset=0),
+            _envelope("content.unpublished", {"content_id": hidden}, partition=0, offset=1),
+        ]
+        consumer_env.built.append(consumer)
+        return consumer
+
+    monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", capture)
+    await run_content_sync_consumer(consumer_env.es)
+
+    removed = [str(c) for c in consumer_env.es.delete.await_args_list]
+    assert any(hidden in c for c in removed), "title B stayed searchable"
+    assert [list(c.values()) for c in consumer_env.built[-1].commits] == [[1], [2]]
+    parked = [
+        call.args[0].compile().params
+        for session in consumer_env.factory.sessions
+        for call in session.execute.await_args_list
+        if "parked_content_events" in str(call.args[0])
+    ]
+    assert [str(p["content_id"]) for p in parked] == [bad]

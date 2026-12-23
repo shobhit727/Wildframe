@@ -1,12 +1,19 @@
 """Search service repositories."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import delete, desc, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import SearchIndex, SearchQuery, SEARCH_INDEX_UPDATED_AT_DEFAULT, _naive_now
+from app.models import (
+    ParkedContentEvent,
+    SearchIndex,
+    SearchQuery,
+    SEARCH_INDEX_UPDATED_AT_DEFAULT,
+    _naive_now,
+)
 
 
 def _resolve_python_default(default):
@@ -33,6 +40,39 @@ class SearchQueryRepository:
         )
         result = await self.session.execute(stmt)
         return result.scalars().all()  # type: ignore[return-value]
+
+
+class ParkedContentEventRepository:
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    async def park(self, content_id: UUID, topic: str, error: str) -> None:
+        values = {
+            "topic": topic,
+            "last_error": error[:500],
+            "parked_at": datetime.now(UTC).replace(tzinfo=None),
+        }
+        stmt = pg_insert(ParkedContentEvent).values(content_id=content_id, **values)
+        await self.session.execute(
+            stmt.on_conflict_do_update(index_elements=["content_id"], set_=values)
+        )
+
+    async def list_all(self) -> list[tuple[UUID, datetime]]:
+        rows = await self.session.execute(
+            select(ParkedContentEvent.content_id, ParkedContentEvent.parked_at).order_by(
+                ParkedContentEvent.parked_at
+            )
+        )
+        return [(row.content_id, row.parked_at) for row in rows]
+
+    async def resolve(self, content_id: UUID, parked_at: datetime) -> None:
+        """Delete the row, unless the title was parked again in the meantime."""
+        await self.session.execute(
+            delete(ParkedContentEvent).where(
+                ParkedContentEvent.content_id == content_id,
+                ParkedContentEvent.parked_at == parked_at,
+            )
+        )
 
 
 class SearchIndexRepository:

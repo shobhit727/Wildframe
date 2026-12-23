@@ -25,6 +25,16 @@ groups:
           description: "Prometheus has failed to scrape {{ $labels.instance }} (job wildframe-services) for more than 1 minute."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframeservicedown"
 
+      - alert: SearchContentEventsParked
+        # PROPOSED threshold — owner approval required
+        expr: max(search_content_events_waiting) > 0 or increase(search_content_events_parked_total[5m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Search gave up applying a content event"
+          description: "A title is hidden from search until content-service answers for it again."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-searchcontenteventsparked"
+
       - alert: PostgresExporterDown
         # PROPOSED threshold — owner approval required
         expr: up{job="postgres"} == 0
