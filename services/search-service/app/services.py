@@ -70,6 +70,10 @@ class CatalogFetchError(RuntimeError):
     """Raised when content-service catalog cannot be fetched or parsed."""
 
 
+class CatalogContentGone(CatalogFetchError):
+    """content-service answered 404: the title no longer exists (or was soft-deleted)."""
+
+
 class IndexingError(RuntimeError):
     """Raised when bulk indexing has per-document failures."""
 
@@ -142,6 +146,8 @@ class ContentCatalogClient:
             resp = await self.client.get(f"/api/v1/content/{content_id}")
             resp.raise_for_status()
         except (httpx.HTTPError, httpx.TimeoutException) as e:
+            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 404:
+                raise CatalogContentGone(f"content {content_id} not found: {e}") from e
             raise CatalogFetchError(f"detail fetch for {content_id} failed: {e}") from e
         try:
             parsed = await _bounded_json(resp)
