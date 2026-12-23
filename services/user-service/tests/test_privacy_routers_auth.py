@@ -381,3 +381,16 @@ def test_one_account_cannot_request_endless_children(client):
         first = first or r.json()["id"]
     client.delete(f"/api/v1/child-accounts/{first}", headers=hdr(stranger))
     assert _link(client, stranger, uuid4()).status_code == 429
+
+
+def test_a_child_can_page_to_a_parent_behind_strangers(client):
+    child, parent = uuid4(), uuid4()
+    for _ in range(5):
+        _link(client, uuid4(), child)
+    real = _link(client, parent, child).json()["id"]
+    url = f"/api/v1/child-accounts/{child}/incoming"
+    first = client.get(url, headers=hdr(child))
+    assert first.headers["X-Total-Count"] == "6" and len(first.json()) == 5
+    rest = client.get(url, headers=hdr(child), params={"offset": 5}).json()
+    assert [r["id"] for r in rest] == [real]
+    assert client.get(url, headers=hdr(child), params={"limit": 6}).status_code == 422

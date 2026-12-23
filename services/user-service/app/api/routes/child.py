@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,8 +30,12 @@ router = APIRouter(prefix="/child-accounts", tags=["child-accounts"])
 MAX_CHILDREN_PER_REQUESTER = 10
 # Times a child can decline one requester before that requester is never shown to them again.
 MAX_DECLINES_PER_PAIR = 2
-# Pending requests a child is shown at once; later ones wait until these are answered.
+# Page size of the child's incoming list; the rest is reached with ``offset``.
 MAX_INCOMING = 5
+
+# Lock order for every state change of a link: first the requester's advisory lock (only
+# creation needs it), then the link row (``FOR UPDATE``). A transaction never takes them
+# the other way round, so they cannot deadlock.
 
 
 @router.post("", response_model=ChildAccountResponse, status_code=status.HTTP_201_CREATED)
@@ -53,9 +57,19 @@ async def create_child_account(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="A user cannot be their own child"
         )
-    stmt = select(ChildAccount).where(
-        ChildAccount.child_user_id == request.child_user_id,
-        ChildAccount.parent_user_id == parent_id,
+    # Serialize one requester's creations so the cap cannot be passed concurrently.
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(str(parent_id), 0)))
+        )
+    stmt = (
+        select(ChildAccount)
+        .where(
+            ChildAccount.child_user_id == request.child_user_id,
+            ChildAccount.parent_user_id == parent_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     record = (await db.execute(stmt)).scalar_one_or_none()
     if record is not None and record.is_active:
@@ -91,7 +105,13 @@ async def create_child_account(
 
 
 async def _get_link(db: AsyncSession, link_id: UUID) -> ChildAccount:
-    result = await db.execute(select(ChildAccount).where(ChildAccount.id == link_id))
+    """Load a link for a state change, holding its row lock until the transaction ends."""
+    result = await db.execute(
+        select(ChildAccount)
+        .where(ChildAccount.id == link_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     record = result.scalar_one_or_none()
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Child account not found")
@@ -111,7 +131,7 @@ async def confirm_child_link(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the linked child or an admin can confirm",
         )
-    if record.declined_at is not None or not record.is_active:
+    if record.declined_at is not None or record.blocked_at is not None or not record.is_active:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Child account not found")
     if record.confirmed_at is None:
         record.confirmed_at = datetime.now(UTC)
@@ -191,7 +211,12 @@ async def verify_parental_consent(
             status_code=status.HTTP_403_FORBIDDEN, detail="Only an admin can verify consent"
         )
     record = await _get_link(db, child_id)
-    if record.confirmed_at is None:
+    if (
+        record.confirmed_at is None
+        or record.declined_at is not None
+        or record.blocked_at is not None
+        or not record.is_active
+    ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="Link is pending child confirmation"
         )
@@ -207,18 +232,29 @@ async def list_incoming_links(
     user_id: UUID,
     _caller: Annotated[UUID, Depends(require_self)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
+    response: Response,
+    limit: Annotated[int, Query(ge=1, le=MAX_INCOMING)] = MAX_INCOMING,
+    offset: Annotated[int, Query(ge=0, le=1_000_000)] = 0,
 ) -> list[ChildAccountResponse]:
-    """List link requests that name the caller as the child, so they can confirm or decline."""
+    """List link requests that name the caller as the child, so they can confirm or decline.
+
+    ``X-Total-Count`` carries the number of requests, so a child can page through all of
+    them: strangers' requests cannot hide the real parent's.
+    """
+    visible = (
+        ChildAccount.child_user_id == user_id,
+        ChildAccount.is_active.is_(True),
+        ChildAccount.declined_at.is_(None),
+    )
+    total = await db.scalar(select(func.count()).select_from(ChildAccount).where(*visible))
+    response.headers["X-Total-Count"] = str(total or 0)
     stmt = (
         select(ChildAccount)
-        .where(
-            ChildAccount.child_user_id == user_id,
-            ChildAccount.is_active.is_(True),
-            ChildAccount.declined_at.is_(None),
-        )
+        .where(*visible)
         # Confirmed link first, then the oldest pending requests.
         .order_by(ChildAccount.confirmed_at.is_(None), ChildAccount.created_at, ChildAccount.id)
-        .limit(MAX_INCOMING)
+        .limit(limit)
+        .offset(offset)
     )
     result = await db.execute(stmt)
     return [ChildAccountResponse.model_validate(r) for r in result.scalars().all()]

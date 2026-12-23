@@ -7,6 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes.privacy import _assert_consent_access, get_current_user_id
@@ -66,8 +67,14 @@ async def verify_age(
         verified_by="self" if request.verification_method == "self_declare" else "document",
     )
     db.add(record)
-    await db.flush()
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # A concurrent submission won the unique index; same answer as a later one.
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Age already verified for this user"
+        )
     await db.refresh(record)
     jwt_claim = {
         "age_verified": verified,
