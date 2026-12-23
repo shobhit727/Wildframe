@@ -189,7 +189,7 @@ class TestContentLifecycle:
     async def test_delete_content_enqueues_deleted_event_before_commit(self, service):
         """#227/#1238: content.deleted goes to the outbox in the same transaction."""
         order = []
-        service.outbox_repo.enqueue.side_effect = lambda *a: order.append("enqueue")
+        service.outbox_repo.enqueue.side_effect = lambda *a, **kw: order.append("enqueue")
         service.content_repo.commit.side_effect = lambda: order.append("commit")
         service.content_repo.delete.return_value = True
 

@@ -11,7 +11,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement
 from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 
 from app.models import (
     OutboxEvent,
@@ -635,9 +635,13 @@ class ContentRecommendationRepository(BaseRepository):
 class OutboxRepository(BaseRepository):
     """Transactional outbox for content lifecycle events (#1238)."""
 
-    async def enqueue(self, topic: str, event_key: str, payload: dict) -> OutboxEvent:
+    async def enqueue(
+        self, topic: str, event_key: str, payload: dict, ordering_key: str | None = None
+    ) -> OutboxEvent:
         """Add the event row to the caller's transaction (no commit here)."""
-        row = OutboxEvent(topic=topic, event_key=event_key, payload=payload)
+        row = OutboxEvent(
+            topic=topic, event_key=event_key, payload=payload, ordering_key=ordering_key
+        )
         self.session.add(row)
         await self.flush()
         return row
@@ -653,11 +657,30 @@ class OutboxRepository(BaseRepository):
         transaction (``idle_in_transaction_session_timeout`` would drop locks).
         """
         now = datetime.now(UTC)
+        # Per-title ordering: only the OLDEST pending row of an event_key is
+        # claimable, whether or not another drain holds it. A failed publish
+        # releases the row (it stays the head), so a later event for the same
+        # title (publish then unpublish) can never overtake it, in this drain
+        # or in a concurrent one. Later rows go out on a following tick.
+        older = aliased(OutboxEvent)
+        has_older_pending = (
+            select(older.id)
+            .where(
+                older.status == OutboxEventStatus.PENDING,
+                older.ordering_key == OutboxEvent.ordering_key,
+                or_(
+                    older.created_at < OutboxEvent.created_at,
+                    and_(older.created_at == OutboxEvent.created_at, older.id < OutboxEvent.id),
+                ),
+            )
+            .exists()
+        )
         claimable = (
             select(OutboxEvent.id)
             .where(
                 OutboxEvent.status == OutboxEventStatus.PENDING,
                 or_(OutboxEvent.claimed_at.is_(None), OutboxEvent.claimed_at < now - claim_ttl),
+                ~has_older_pending,
             )
             .order_by(OutboxEvent.created_at.asc(), OutboxEvent.id.asc())
             .limit(limit)

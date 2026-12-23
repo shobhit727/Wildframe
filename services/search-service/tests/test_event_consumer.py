@@ -235,17 +235,55 @@ class TestHandlePublishedConvergesOnCurrentState:
 
 class TestHandleRemoval:
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("topic", ["content.deleted", "content.unpublished"])
-    async def test_removal_topics_delete_the_document(self, topic, search_service, catalog):
+    async def test_deleted_topic_deletes_the_document_without_a_lookup(
+        self, search_service, catalog
+    ):
         content_id = str(uuid4())
 
         await _handle(
-            catalog, search_service, {"topic": topic, "payload": {"content_id": content_id}}
+            catalog,
+            search_service,
+            {"topic": "content.deleted", "payload": {"content_id": content_id}},
         )
 
         search_service.delete_content.assert_awaited_once_with(UUID(content_id))
         search_service.index_content.assert_not_awaited()
         catalog._fetch_detail.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_unpublished_removes_a_title_that_is_no_longer_published(
+        self, search_service, catalog
+    ):
+        content_id = str(uuid4())
+        catalog._fetch_detail = AsyncMock(return_value={"title": "T", "status": "archived"})
+
+        await _handle(
+            catalog,
+            search_service,
+            {"topic": "content.unpublished", "payload": {"content_id": content_id}},
+        )
+
+        search_service.delete_content.assert_awaited_once_with(UUID(content_id))
+        search_service.index_content.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_stale_unpublished_event_does_not_remove_a_republished_title(
+        self, search_service, catalog
+    ):
+        """An older ``unpublished`` that arrives after a newer ``published`` is ignored."""
+        content_id = str(uuid4())
+        catalog._fetch_detail = AsyncMock(
+            return_value={"id": content_id, "title": "T", "status": "published"}
+        )
+
+        await _handle(
+            catalog,
+            search_service,
+            {"topic": "content.unpublished", "payload": {"content_id": content_id}},
+        )
+
+        search_service.delete_content.assert_not_awaited()
+        search_service.index_content.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_unknown_topic_is_ignored(self, search_service, catalog):

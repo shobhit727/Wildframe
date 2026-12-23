@@ -31,13 +31,16 @@ async def _handle(catalog, search_service, event: dict) -> None:
         logger.warning("content event without content_id: %s", topic)
         return
 
-    if topic == "content.published":
+    if topic in ("content.published", "content.unpublished"):
         from app.services import CatalogContentGone, content_to_doc
 
-        # The event only says "this was published at some point". Redelivery,
-        # a rebalance or cross-topic reordering can hand it to us after the
-        # title was unpublished or deleted, so converge on the catalog's
-        # current state instead of trusting the event.
+        # Events say "this happened at some point", not "this is the state
+        # now". Redelivery, a rebalance or cross-topic reordering (published
+        # and unpublished are different topics, so Kafka orders them
+        # independently) can hand us an OLDER event after a newer one, in
+        # either direction. Ignore the event's direction and converge on the
+        # catalog's current state: index only what is published now, remove
+        # everything else.
         try:
             detail = await catalog._fetch_detail(content_id)
         except CatalogContentGone:
@@ -65,10 +68,10 @@ async def _handle(catalog, search_service, event: dict) -> None:
                 if k not in ("title", "description", "content_type", "id")
             },
         )
-        logger.info("indexed published content %s", content_id)
-    elif topic in ("content.deleted", "content.unpublished"):
+        logger.info("indexed published content %s (%s event)", content_id, topic.split(".")[1])
+    elif topic == "content.deleted":
         await search_service.delete_content(UUID(content_id))
-        logger.info("removed %s content %s", topic.split(".")[1], content_id)
+        logger.info("removed deleted content %s", content_id)
     else:
         logger.debug("ignoring topic %s", topic)
 

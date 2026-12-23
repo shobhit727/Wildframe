@@ -70,7 +70,12 @@ class ContentService:
     # Transactional outbox (#1238)
 
     async def _enqueue(self, event) -> None:
-        await self.outbox_repo.enqueue(str(event.topic), event.key, event.payload)
+        await self.outbox_repo.enqueue(
+            str(event.topic),
+            event.key,
+            event.payload,
+            ordering_key=str(event.payload.get("content_id")),
+        )
 
     async def drain_outbox(self) -> int:
         """Publish PENDING outbox rows to the bus and mark them dispatched.

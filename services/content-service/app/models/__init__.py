@@ -455,6 +455,9 @@ class OutboxEvent(Base):
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     topic: Mapped[str] = mapped_column(Text, nullable=False)
     event_key: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Delivery order is kept per ordering_key (the title's content_id); event_key
+    # is the per-event-type idempotency key and cannot order publish vs unpublish.
+    ordering_key: Mapped[str | None] = mapped_column(Text, nullable=True)
     payload: Mapped[dict] = mapped_column(JSON, nullable=False)
     status: Mapped[OutboxEventStatus] = mapped_column(
         SQLEnum(OutboxEventStatus),
@@ -469,4 +472,7 @@ class OutboxEvent(Base):
     claimed_by: Mapped[str | None] = mapped_column(Text, nullable=True)
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
-    __table_args__ = (Index("idx_content_outbox_status_created", "status", "created_at"),)
+    __table_args__ = (
+        Index("idx_content_outbox_status_created", "status", "created_at"),
+        Index("idx_content_outbox_ordering_key", "ordering_key"),
+    )
