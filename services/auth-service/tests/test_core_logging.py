@@ -592,3 +592,33 @@ def test_auth_lines_carry_trace_ids_and_unified_keys():
     assert payload["span_id"] == format(span.get_span_context().span_id, "016x")
     assert payload["logger"] == "app.x"
     assert payload["service_name"] == "auth-service" and payload["service"] == "auth-service"
+
+
+class TestNoPiiInAuthLogs:
+    """#1302: no email at INFO on register, no SQL text on a failed register."""
+
+    def test_filter_masks_email_addresses(self):
+        rec = logging.LogRecord("x", logging.INFO, "f", 1, "hi alice@example.com bye", None, None)
+        HeaderRedactionFilter().filter(rec)
+        assert "alice@example.com" not in rec.getMessage()
+
+    @pytest.mark.asyncio
+    async def test_repository_create_logs_no_email_and_failure_no_sql(self, caplog):
+        from unittest.mock import AsyncMock, MagicMock
+
+        from app.repositories import UserRepository
+
+        repo = UserRepository.__new__(UserRepository)
+        repo.session = MagicMock()
+        repo.flush = AsyncMock()
+        repo.rollback = AsyncMock()
+        with caplog.at_level(logging.INFO):
+            await repo.create("alice@example.com", "hash")
+            repo.flush = AsyncMock(
+                side_effect=RuntimeError("INSERT INTO users (email) VALUES ('alice@example.com')")
+            )
+            with pytest.raises(RuntimeError):
+                await repo.create("alice@example.com", "hash")
+        text = "\n".join(r.getMessage() for r in caplog.records)
+        assert "alice@example.com" not in text
+        assert "INSERT INTO" not in text
