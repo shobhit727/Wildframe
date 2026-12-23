@@ -171,13 +171,18 @@ class TokenManager:
         )
 
     @staticmethod
-    def create_refresh_token(user_id: UUID) -> str:
+    def create_refresh_token(user_id: UUID, auth_version: int = 0) -> str:
         now = datetime.now(UTC)
         expires_at = now + timedelta(days=settings.REFRESH_TOKEN_EXPIRATION_DAYS)
         payload = {
             "sub": str(user_id),
             "user_id": str(user_id),
             "type": "refresh",
+            # Same session-version claim as access tokens: a refresh token minted
+            # before a password change carries an older "av" and is refused at
+            # refresh, even if it is still in the table (or was inserted by a
+            # refresh that raced the change).
+            "av": auth_version,
             "iat": now,
             "exp": expires_at,
             "iss": settings.JWT_ISSUER,
@@ -326,7 +331,7 @@ class TokenManager:
     def create_refresh_token_for_user(self, user: User) -> tuple[str, str, datetime]:
         now = datetime.now(UTC)
         expires_at = now + timedelta(days=settings.REFRESH_TOKEN_EXPIRATION_DAYS)
-        token = TokenManager.create_refresh_token(user.id)
+        token = TokenManager.create_refresh_token(user.id, user.auth_version)
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         return token, token_hash, expires_at
 
@@ -341,6 +346,16 @@ class TokenManager:
         except Exception:
             return None
         return None
+
+    def refresh_token_auth_version(self, token: str) -> int | None:
+        """The "av" claim of a valid refresh token (0 if absent), None if invalid."""
+        try:
+            payload = TokenManager.verify_token(token, token_type="refresh")
+            if payload is None:
+                return None
+            return int(payload.get("av", 0))
+        except Exception:
+            return None
 
     @staticmethod
     def hash_refresh_token(token: str) -> str:
