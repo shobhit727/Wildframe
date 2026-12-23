@@ -419,8 +419,10 @@ class TestJSONFormatterPromotedAttributes:
         formatter = JSONFormatter(service_name="svc")
         record = logging.LogRecord("svc", logging.INFO, "f", 1, "msg", None, None)
         parsed = json.loads(formatter.format(record))
-        for attr in ("creator_id", "content_id", "user_id", "job_id", "trace_id"):
+        for attr in ("creator_id", "content_id", "user_id", "job_id"):
             assert attr not in parsed
+        # trace_id/span_id are part of the fixed schema (empty without a span, #1299).
+        assert parsed["trace_id"] == "" and parsed["span_id"] == ""
 
     def test_promoted_attribute_is_stringified(self):
         formatter = JSONFormatter(service_name="svc")

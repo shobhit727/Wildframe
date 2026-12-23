@@ -88,6 +88,17 @@ spec:
     ports:
     - protocol: TCP
       port: {{ $.Values.infra.kafkaPort }}
+  {{- if $.Values.tracing.enabled }}
+  # OTLP/gRPC to the trace backend (in-chart Jaeger or an external collector
+  # reachable on the pod network).
+  - to:
+    - podSelector:
+        matchLabels:
+          app: jaeger
+    ports:
+    - protocol: TCP
+      port: 4317
+  {{- end }}
   # Jaeger agent (UDP)
   - to:
     - podSelector:
