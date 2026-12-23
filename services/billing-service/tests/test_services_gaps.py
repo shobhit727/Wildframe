@@ -73,6 +73,7 @@ def _service(**overrides) -> BillingService:
     ``repo_name.attr`` to replace a single method on one.
     """
     repos = {name: AsyncMock() for name in _REPO_NAMES}
+    repos["sub_repo"].get_stripe_state.return_value = None
     service = BillingService(**repos)
     for key, value in overrides.items():
         target, _, attr = key.partition(".")

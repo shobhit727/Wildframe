@@ -145,7 +145,7 @@ async def _deliver(factory, user_id: UUID, stripe_status: str, created: int) -> 
 SCENARIOS = {
     "stale-cancel-vs-newer-reactivation": (
         ACTIVE,
-        [("canceled", 1000), ("active", 2000)],
+        [("unpaid", 1000), ("active", 2000)],
         ACTIVE,
         2000,
     ),
@@ -242,7 +242,7 @@ async def test_reactivation_restores_tier_and_price_under_the_lock(engine):
     factory = async_sessionmaker(engine, expire_on_commit=False)
     user_id = await _seed(factory, ACTIVE)
     for stripe_status, created, extra in (
-        ("canceled", 1000, {}),
+        ("unpaid", 1000, {}),
         ("active", 2000, {"tier": RevenueTier.SVOD, "monthly_price": Decimal("7.99")}),
     ):
         async with factory() as session:
@@ -315,14 +315,14 @@ async def test_deleted_then_tied_active_does_not_regrant_when_stripe_says_cancel
         RevenueTier.AVOD,
         Decimal("0.00"),
     )
-    assert asked == [SUB_ID]
+    assert asked == []  # the ended record alone refuses it
 
 
 async def test_tied_active_regrants_only_when_stripe_confirms_active(engine, monkeypatch):
     _stripe_status(monkeypatch, "active")
     factory = async_sessionmaker(engine, expire_on_commit=False)
     user_id = await _seed(factory, ACTIVE)
-    await _sync(factory, user_id, "canceled", 1000)
+    await _sync(factory, user_id, "unpaid", 1000)
     await _sync(factory, user_id, "active", 1000)
     sub = await _committed(factory, user_id)
     assert (sub.status, sub.tier, sub.monthly_price) == (ACTIVE, RevenueTier.SVOD, Decimal("7.99"))
@@ -604,11 +604,74 @@ async def test_cancel_applied_while_asking_stripe_forces_redelivery(engine, fake
 
     def during_request(method, path):
         fake_stripe.on_request = None
-        asyncio.run_coroutine_threadsafe(_sync(factory, user_id, "canceled", 100), loop).result(
+        asyncio.run_coroutine_threadsafe(_sync(factory, user_id, "unpaid", 100), loop).result(
             timeout=10
         )
 
     fake_stripe.on_request = during_request
     with pytest.raises(StripeError):
         await _sync(factory, user_id, "active", 100)
+    assert (await _committed(factory, user_id)).status == CANCELLED
+
+
+# --- An ended subscription is remembered, whatever else was going on -------
+
+
+def _deleted_during_retrieve(fake_stripe, factory, user_id, sub_id):
+    """deleted(sub_id) commits after Stripe answered "active", before the grant."""
+    loop = asyncio.get_running_loop()
+
+    async def deliver() -> None:
+        from app.api.webhook_routes import _handle_subscription_deleted
+
+        session, svc = await _handler_session(factory)
+        async with session:
+            await _handle_subscription_deleted(
+                _event(
+                    "customer.subscription.deleted",
+                    {"id": sub_id, "metadata": {"user_id": str(user_id)}},
+                    150,
+                ),
+                svc,
+            )
+            await session.commit()
+
+    def during_request(method, path):
+        fake_stripe.on_request = None
+        asyncio.run_coroutine_threadsafe(deliver(), loop).result(timeout=10)
+
+    fake_stripe.on_request = during_request
+
+
+async def test_deleted_during_the_check_wins_when_another_id_is_stored(engine, fake_stripe):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = uuid4()
+    fake_stripe.add("sub_A")
+    fake_stripe.add("sub_B")
+    await _checkout(factory, user_id, "sub_A")
+    await _sync(factory, user_id, "canceled", 10, sub_id="sub_A")
+    _deleted_during_retrieve(fake_stripe, factory, user_id, "sub_B")
+    await _sync(factory, user_id, "active", 100, sub_id="sub_B")
+    assert (await _committed(factory, user_id)).status == CANCELLED
+
+
+async def test_deleted_during_the_first_checkout_grants_nothing(engine, fake_stripe):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = uuid4()
+    fake_stripe.add("sub_B")
+    _deleted_during_retrieve(fake_stripe, factory, user_id, "sub_B")
+    await _checkout(factory, user_id, "sub_B")
+    async with factory() as session:
+        assert await SubscriptionRepository(session).get_by_user(user_id) is None
+
+
+async def test_another_subscriptions_events_do_not_move_the_watermark(engine, fake_stripe):
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_id = uuid4()
+    fake_stripe.add("sub_A")
+    fake_stripe.add("sub_B")
+    await _checkout(factory, user_id, "sub_A")
+    await _checkout(factory, user_id, "sub_B")
+    await _sync(factory, user_id, "active", 2000, sub_id="sub_A")
+    await _sync(factory, user_id, "unpaid", 1990, sub_id="sub_B")
     assert (await _committed(factory, user_id)).status == CANCELLED
