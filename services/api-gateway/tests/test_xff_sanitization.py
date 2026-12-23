@@ -3,7 +3,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 
 from app.core.settings import settings
-from app.middleware import HeaderSanitizerMiddleware
+from app.middleware import HeaderSanitizerMiddleware, _derive_real_ip
 
 
 def _make_request(headers=None, client_host="9.9.9.9", client_port=12345):
@@ -163,7 +163,7 @@ async def test_trust_proxy_enabled_cidr(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_trust_proxy_enabled_no_trusted_list_uses_last_xff(monkeypatch):
+async def test_trust_proxy_enabled_no_trusted_list_ignores_xff(monkeypatch):
     monkeypatch.setattr(settings, "TRUST_PROXY", True)
     monkeypatch.setattr(settings, "TRUSTED_PROXIES", "")
     req = _make_request(
@@ -174,7 +174,7 @@ async def test_trust_proxy_enabled_no_trusted_list_uses_last_xff(monkeypatch):
     import json
 
     body = json.loads(resp.body)
-    assert body["x-forwarded-for"] == "203.0.113.5"
+    assert body["x-forwarded-for"] == "10.0.0.1"
 
 
 @pytest.mark.asyncio
@@ -333,12 +333,13 @@ def test_derive_real_ip_ignores_an_all_separator_xff_header(monkeypatch):
     assert _derive_real_ip("10.0.0.1", " , , ") == "10.0.0.1"
 
 
-def test_derive_real_ip_skips_invalid_hops_and_takes_the_first_valid(monkeypatch):
+def test_derive_real_ip_fails_closed_on_an_invalid_hop(monkeypatch):
     from app.middleware import _derive_real_ip
 
     monkeypatch.setattr(settings, "TRUST_PROXY", True)
     monkeypatch.setattr(settings, "TRUSTED_PROXIES", "")
-    assert _derive_real_ip("10.0.0.1", "203.0.113.9, garbage") == "203.0.113.9"
+    monkeypatch.setattr(settings, "TRUSTED_PROXIES", "10.0.0.0/8")
+    assert _derive_real_ip("10.0.0.1", "203.0.113.9, garbage") == "10.0.0.1"
 
 
 def test_derive_real_ip_ignores_garbage_when_no_trusted_list_is_configured(
@@ -351,12 +352,12 @@ def test_derive_real_ip_ignores_garbage_when_no_trusted_list_is_configured(
     assert _derive_real_ip("10.0.0.1", "garbage") == "10.0.0.1"
 
 
-def test_derive_real_ip_skips_trusted_hops_inside_the_chain(monkeypatch):
+def test_derive_real_ip_counts_a_second_trusted_proxy(monkeypatch):
     from app.middleware import _derive_real_ip
 
     monkeypatch.setattr(settings, "TRUST_PROXY", True)
     monkeypatch.setattr(settings, "TRUSTED_PROXIES", "10.0.0.0/8")
-    # Walked right-to-left: 10.0.0.2 is itself trusted, so keep going left.
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_HOPS", 2)
     assert _derive_real_ip("10.0.0.1", "203.0.113.9, 10.0.0.2") == "203.0.113.9"
 
 
@@ -420,3 +421,51 @@ async def test_sanitizer_drops_client_supplied_identity_headers(monkeypatch):
         assert name in _STRIP_HEADERS
     assert "x-keep" not in _STRIP_HEADERS
     assert resp.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_the_application_behind_the_middleware_gets_only_the_gateways_headers(monkeypatch):
+    """Drive the middleware as ASGI: the tests above hand it a fake ``call_next``,
+    so they cannot see that the real one never received the rewritten headers."""
+    monkeypatch.setattr(settings, "TRUST_PROXY", False)
+    received = []
+
+    async def app(scope, receive, send):
+        received.extend(scope["headers"])
+        await JSONResponse({})(scope, receive, send)
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        pass
+
+    spoofed = ["x-real-ip", "x-forwarded-for", "x-user-id", "x-user-roles", "x-age-verified"]
+    request = _make_request(headers=dict.fromkeys(spoofed, "spoofed"))
+    await HeaderSanitizerMiddleware(app)(request.scope, receive, send)
+
+    assert sorted(received) == [(b"x-forwarded-for", b"9.9.9.9"), (b"x-real-ip", b"9.9.9.9")]
+
+
+@pytest.mark.parametrize(
+    ("hops", "xff", "expected"),
+    [
+        # Load balancer alone: only its entry counts, even one in a trusted range.
+        (1, "1.1.1.1, 10.0.0.9", "10.0.0.9"),
+        (1, "1.1.1.1, junk", "10.0.0.5"),
+        # CDN (192.0.2.0/24) then load balancer.
+        (2, "1.1.1.1, 203.0.113.7, 192.0.2.1", "203.0.113.7"),
+        # Straight to the load balancer, skipping the CDN: the forged entry is not used.
+        (2, "1.1.1.1, 198.51.100.9", "10.0.0.5"),
+        (2, "192.0.2.1", "10.0.0.5"),
+    ],
+)
+def test_the_client_is_counted_in_trusted_hops(monkeypatch, hops, xff, expected):
+    monkeypatch.setattr(settings, "TRUST_PROXY", True)
+    monkeypatch.setattr(settings, "TRUSTED_PROXIES", "10.0.0.0/16,192.0.2.0/24")
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_HOPS", hops)
+    assert _derive_real_ip("10.0.0.5", xff) == expected
+
+
+def test_one_proxy_is_the_default():
+    assert type(settings).model_fields["TRUSTED_PROXY_HOPS"].default == 1

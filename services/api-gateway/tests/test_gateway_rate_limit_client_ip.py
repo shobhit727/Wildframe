@@ -216,6 +216,7 @@ def test_legitimate_proxy_traffic_still_keys_on_the_real_client(monkeypatch):
 
     monkeypatch.setattr(settings, "TRUST_PROXY", True)
     monkeypatch.setattr(settings, "TRUSTED_PROXIES", "10.0.0.0/8")
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_HOPS", 2)
     redis_client = FakeRedis()
     _patch_limiter(monkeypatch, _limiter(redis_client, limit=50))
 
@@ -233,15 +234,15 @@ def test_legitimate_proxy_traffic_still_keys_on_the_real_client(monkeypatch):
 def test_forged_hops_left_of_a_trusted_proxy_are_ignored(monkeypatch):
     """A caller prepending a hop to a trusted chain must not select the bucket.
 
-    ``_derive_real_ip`` walks right-to-left and stops at the first untrusted
-    hop, so ``<forged>, <real client>`` resolves to the real client and not to
-    the attacker's chosen value.
+    ``_derive_real_ip`` counts the trusted proxies from the right, so
+    ``<forged>, <real client>, <proxy>`` resolves to the real client.
     """
     from app.core.settings import settings
     from app.main import app
 
     monkeypatch.setattr(settings, "TRUST_PROXY", True)
     monkeypatch.setattr(settings, "TRUSTED_PROXIES", "10.0.0.0/8")
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_HOPS", 2)
     redis_client = FakeRedis()
     _patch_limiter(monkeypatch, _limiter(redis_client, limit=50))
 

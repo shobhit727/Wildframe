@@ -326,24 +326,20 @@ apply because it is independently correct: the guide pointed at
 `services/<svc>/.venv/bin/python`, which does not exist. The Poetry venvs live in
 `$HOME/.cache/pypoetry/virtualenvs/wildframe-<svc>-*/bin/python`.
 
-### 21. The deployment half of #130: `TRUST_PROXY` is set nowhere
+### 21. Trusted proxies in deployment (#130): decided, verify on the real cluster
 
-The rate limiter no longer trusts a client-supplied `X-Forwarded-For` (it keys on
-`_derive_real_ip`, which is `TRUST_PROXY`-gated and peer-validated). That is
-correct and dev cardinality is unchanged, because Caddy *replaces* the header so
-dev already keyed on one bucket.
+Production entry is an AWS Application Load Balancer in front of the gateway,
+possibly with Cloudflare in front of it later. The gateway counts
+`TRUSTED_PROXY_HOPS` entries from the right of `X-Forwarded-For` (default 1, the
+ALB), because only entries appended by our own proxies can be believed, and it
+falls back to the socket address when the chain does not match. Staging and
+production set `TRUST_PROXY` and `TRUSTED_PROXIES` to the VPC range.
 
-**In a real multi-user deployment behind a proxy that replaces the header, this
-fix will collapse every user onto the proxy's single address** unless
-`TRUST_PROXY=true` and `TRUSTED_PROXIES` name the actual edge. Both are unset in
-`app/core/settings.py` defaults, in `deployments/`, and in CI. A human has to
-decide the trusted-proxy topology; an agent cannot infer it.
-
-Related, latent rather than live: outbound headers are still forwarded verbatim, so
-a forged `X-Forwarded-For` reaches upstream services. Every service currently has
-`TRUST_PROXY = False`, so nothing downstream honours it — it becomes exploitable
-the moment someone enables it. The fix is one line in
-`services/api-gateway/app/api/gateway_routes.py`, deliberately left out of scope.
+To check: the VPC range matches the cluster; the source address reaches the
+gateway (with ingress-nginx instead of an ALB it needs
+`externalTrafficPolicy: Local` or PROXY protocol). When Cloudflare is added, set
+`TRUSTED_PROXY_HOPS=2` and add Cloudflare's published ranges to the gateway's
+`TRUSTED_PROXIES`, or every client keys on the load balancer.
 
 ### 22. Telemetry import failures are swallowed — nobody owns this
 

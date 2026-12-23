@@ -12,7 +12,6 @@ from app.core.settings import settings
 from app.middleware import (
     RequestBodyLimitError,
     ServiceRegistry,
-    _derive_real_ip,
     get_current_user,
     get_optional_user,
     get_shared_client,
@@ -156,19 +155,10 @@ async def proxy_request(
     from app.main import rate_limiter  # late import: set in startup
 
     service_name = service.split("/")[0]
-    # Key the limiter on the same client address the rest of the gateway
-    # already trusts (#130). _derive_real_ip is TRUST_PROXY-gated and validates
-    # the immediate peer against TRUSTED_PROXIES before walking the
-    # X-Forwarded-For chain right-to-left, so a caller cannot pick its own
-    # bucket by sending a header; it falls back to the socket address
-    # otherwise. Reusing it is deliberate — a second, ungated derivation here
-    # is exactly how the limiter and the header sanitizer drifted apart.
-    #
-    # X-Real-IP is intentionally not consulted. It carries no chain, so there
-    # is no way to distinguish a proxy-set value from a caller-forged one, and
-    # no component in the deployed stack emits it.
+    # Key the limiter on the address HeaderSanitizerMiddleware derived (#130):
+    # one derivation, so the limiter and the forwarded headers cannot drift.
     socket_ip = request.client.host if request.client else "unknown"
-    real_ip = _derive_real_ip(socket_ip, request.headers.get("x-forwarded-for"))
+    real_ip = request.scope.get("wildframe.client_ip", socket_ip)
     account_id = str(current_user.get("sub")) if current_user and current_user.get("sub") else None
     device_id = request.headers.get("x-device-id")
     concurrency_lease: str | None = None

@@ -35,6 +35,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     DATABASE_MAX_OVERFLOW: int = 5
     REDIS_URL: str | None = None
     REDIS_TIMEOUT: int = 5
+    # IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed
+    # (see app/core/client_ip.py). Comma-separated; empty trusts nobody.
+    TRUSTED_PROXIES: str = ""
     JWT_SECRET_KEY: str | None = None
     JWT_ALGORITHM: str = "RS256"
     JWT_ISSUER: str = "wildframe-auth"

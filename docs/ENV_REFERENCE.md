@@ -108,7 +108,7 @@ Source: `services/analytics-service/app/core/settings.py` (32 settings, case-ins
 
 ## api-gateway
 
-Source: `services/api-gateway/app/core/settings.py` (66 settings, case-insensitive).
+Source: `services/api-gateway/app/core/settings.py` (67 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -172,6 +172,7 @@ Source: `services/api-gateway/app/core/settings.py` (66 settings, case-insensiti
 | `RATE_LIMIT_CONCURRENCY_DEFAULT` | `int` | `20` | no | - |
 | `TRUST_PROXY` | `bool` | `False` | no | - |
 | `TRUSTED_PROXIES` | `str` | `''` | no | - |
+| `TRUSTED_PROXY_HOPS` | `int` | `1` | no | Proxies in front of the gateway that append to X-Forwarded-For: 1 for the load balancer alone, 2 with a CDN in front of it (add the CDN's ranges to TRUSTED_PROXIES too). |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
@@ -181,7 +182,7 @@ Source: `services/api-gateway/app/core/settings.py` (66 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (83 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (84 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -194,6 +195,7 @@ Source: `services/auth-service/app/core/settings.py` (83 settings, case-sensitiv
 | `DATABASE_MAX_OVERFLOW` | `int` | `5` | no | - |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_TIMEOUT` | `int` | `5` | no | - |
+| `TRUSTED_PROXIES` | `str` | `''` | no | IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed (see app/core/client_ip.py). Comma-separated; empty trusts nobody. |
 | `JWT_SECRET_KEY` | `str \| None` | `None` | no | - |
 | `JWT_ALGORITHM` | `str` | `'RS256'` | no | - |
 | `JWT_ISSUER` | `str` | `'wildframe-auth'` | no | - |

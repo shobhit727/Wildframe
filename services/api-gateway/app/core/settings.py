@@ -1,6 +1,6 @@
 """Configuration settings for Api Gateway Service."""
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 from wildframe_compliance.jurisdiction import Jurisdiction
@@ -138,6 +138,10 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     RATE_LIMIT_CONCURRENCY_DEFAULT: int = 20
     TRUST_PROXY: bool = False
     TRUSTED_PROXIES: str = ""
+    # Proxies in front of the gateway that append to X-Forwarded-For: 1 for the
+    # load balancer alone, 2 with a CDN in front of it (add the CDN's ranges to
+    # TRUSTED_PROXIES too).
+    TRUSTED_PROXY_HOPS: int = Field(default=1, ge=1)
     METRICS_TOKEN: str = ""
 
     @model_validator(mode="before")

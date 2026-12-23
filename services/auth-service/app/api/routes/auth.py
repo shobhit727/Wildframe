@@ -15,6 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.client_ip import client_ip
 from app.core.database import get_db
 from app.models import User
 from app.core.rate_limit import allow
@@ -277,7 +278,7 @@ async def login(
     """
     try:
         # Extract client info
-        ip_address = http_request.client.host if http_request.client else "unknown"
+        ip_address = client_ip(http_request)
 
         token_response = await auth_service.login(request, ip_address=ip_address)
 
@@ -305,7 +306,7 @@ async def mfa_login_verify(
 ) -> dict:
     """Complete an MFA-gated login: exchange a challenge token + TOTP code
     for real access/refresh tokens."""
-    ip_address = http_request.client.host if http_request.client else "unknown"
+    ip_address = client_ip(http_request)
 
     # Anti-brute-force (#77/#97): a valid challenge can be probed with
     # guessed TOTP codes. Bound attempts per IP and per user; fail-open on
@@ -632,12 +633,12 @@ async def resend_verification(
     # `casefold` folds it to `ss`), so that key's subject and the stored
     # address could disagree.
     email = normalize_email(request.email)
-    client_ip = request_obj.client.host if request_obj.client else "unknown"
+    ip_address = client_ip(request_obj)
 
     # Anti-abuse: per-IP quota + per-email quota with a send cooldown.
     # Explicit 429s here do not leak account existence (applies to all emails).
     if not await allow(
-        f"resend:ip:{client_ip}", max_requests=10, window_seconds=3600
+        f"resend:ip:{ip_address}", max_requests=10, window_seconds=3600
     ) or not await allow(
         f"resend:email:{email}", max_requests=10, window_seconds=3600, cooldown_seconds=120
     ):
@@ -680,9 +681,9 @@ async def setup_mfa(
     client can seed the authenticator; re-enabling MFA issues a fresh secret.
     """
     # Rate limit: per-IP + per-user (#241)
-    client_ip = request_obj.client.host if request_obj.client else "unknown"
+    ip_address = client_ip(request_obj)
     if not await allow(
-        f"mfa:setup:ip:{client_ip}",
+        f"mfa:setup:ip:{ip_address}",
         max_requests=settings.MFA_SETUP_RATE_LIMIT_ATTEMPTS,
         window_seconds=settings.MFA_SETUP_RATE_LIMIT_WINDOW,
     ) or not await allow(
@@ -727,9 +728,9 @@ async def verify_mfa(
 ) -> dict:
     """Enable MFA after a correct TOTP code from the just-provisioned secret."""
     # Rate limit: per-IP + per-user (#241)
-    client_ip = request_obj.client.host if request_obj.client else "unknown"
+    ip_address = client_ip(request_obj)
     if not await allow(
-        f"mfa:verify:ip:{client_ip}",
+        f"mfa:verify:ip:{ip_address}",
         max_requests=settings.MFA_VERIFY_RATE_LIMIT_ATTEMPTS,
         window_seconds=settings.MFA_VERIFY_RATE_LIMIT_WINDOW,
     ) or not await allow(
@@ -767,9 +768,9 @@ async def disable_mfa(
 ) -> dict:
     """Disable MFA after a valid TOTP code, clearing the stored secret."""
     # Rate limit: per-IP + per-user (#241)
-    client_ip = request_obj.client.host if request_obj.client else "unknown"
+    ip_address = client_ip(request_obj)
     if not await allow(
-        f"mfa:disable:ip:{client_ip}",
+        f"mfa:disable:ip:{ip_address}",
         max_requests=settings.MFA_DISABLE_RATE_LIMIT_ATTEMPTS,
         window_seconds=settings.MFA_DISABLE_RATE_LIMIT_WINDOW,
     ) or not await allow(
@@ -804,9 +805,9 @@ async def step_up(
     user_id: Annotated[UUID, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    client_ip = http_request.client.host if http_request.client else "unknown"
+    ip_address = client_ip(http_request)
     if not await allow(
-        f"stepup:ip:{client_ip}",
+        f"stepup:ip:{ip_address}",
         max_requests=settings.STEP_UP_RATE_LIMIT_ATTEMPTS,
         window_seconds=settings.STEP_UP_RATE_LIMIT_WINDOW,
     ) or not await allow(
