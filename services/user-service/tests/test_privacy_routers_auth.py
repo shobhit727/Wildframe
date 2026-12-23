@@ -236,8 +236,8 @@ def test_child_confirms_only_one_link_and_confirmed_blocks_new_requests(client):
     # the second pending link cannot also be confirmed
     r = client.post(f"/api/v1/child-accounts/{b['id']}/confirm", headers=hdr(child))
     assert r.status_code == 409
-    # and a brand new request is refused once a link is confirmed
-    assert _link(client, uuid4(), child).status_code == 409
+    # a new request answers like any other, so it does not reveal that the child exists
+    assert _link(client, uuid4(), child).status_code == 201
     # the confirmed link is still intact
     got = client.get(f"/api/v1/child-accounts/{first}", headers=hdr(first)).json()
     assert got[0]["confirmed_at"] is not None
@@ -302,3 +302,82 @@ def test_privacy_reads_401_403_2xx_and_admin(client, path):
     mine = client.get(path, headers=hdr(other))
     assert mine.status_code == 200
     assert str(owner) not in mine.text
+
+
+# ------------------------------------------------------------------ repeat requests and blocking
+def _incoming(client, child):
+    got = client.get(f"/api/v1/child-accounts/{child}/incoming", headers=hdr(child))
+    return got.json()
+
+
+def _sent(client, parent):
+    return client.get(f"/api/v1/child-accounts/{parent}", headers=hdr(parent)).json()
+
+
+def _cancel_and_ask_again(client, parent, child, link_id):
+    url = f"/api/v1/child-accounts/{link_id}"
+    assert client.delete(url, headers=hdr(parent)).status_code == 204
+    again = _link(client, parent, child)
+    assert again.status_code == 201, again.text
+    return again.json()["id"]
+
+
+def test_declines_are_limited_and_invisible_to_the_requester(client):
+    stranger, child = uuid4(), uuid4()
+    link_id = _link(client, stranger, child).json()["id"]
+    url = f"/api/v1/child-accounts/{link_id}"
+    before = _sent(client, stranger)
+    assert client.delete(url, headers=hdr(child)).status_code == 204
+    assert _sent(client, stranger) == before  # looks exactly like a pending request
+    assert _link(client, stranger, child).status_code == 409
+    assert _incoming(client, child) == []
+    assert client.post(f"{url}/confirm", headers=hdr(child)).status_code == 404
+
+    _cancel_and_ask_again(client, stranger, child, link_id)  # one more chance
+    assert [r["id"] for r in _incoming(client, child)] == [link_id]
+    assert client.delete(url, headers=hdr(child)).status_code == 204
+    for _ in range(3):
+        _cancel_and_ask_again(client, stranger, child, link_id)
+        assert _incoming(client, child) == []
+
+
+def test_child_can_block_a_requester(client):
+    stranger, child = uuid4(), uuid4()
+    link_id = _link(client, stranger, child).json()["id"]
+    url = f"/api/v1/child-accounts/{link_id}/block"
+    assert client.post(url).status_code == 401
+    assert client.post(url, headers=hdr(stranger)).status_code == 403
+    assert client.post(url, headers=hdr(uuid4())).status_code == 403
+    before = _sent(client, stranger)
+    assert client.post(url, headers=hdr(child)).status_code == 204
+    assert _sent(client, stranger) == before
+    _cancel_and_ask_again(client, stranger, child, link_id)
+    assert _incoming(client, child) == []
+
+
+def test_blocking_a_confirmed_requester_ends_the_link(client):
+    parent, child = uuid4(), uuid4()
+    link_id = _link(client, parent, child).json()["id"]
+    base = f"/api/v1/child-accounts/{link_id}"
+    assert client.post(f"{base}/confirm", headers=hdr(child)).status_code == 200
+    assert client.post(f"{base}/block", headers=hdr(child)).status_code == 204
+    assert _sent(client, parent)[0]["confirmed_at"] is None
+
+
+def test_a_child_is_shown_only_a_few_requests_at_once(client):
+    child = uuid4()
+    ids = [_link(client, uuid4(), child).json()["id"] for _ in range(7)]
+    assert [r["id"] for r in _incoming(client, child)] == ids[:5]
+    client.delete(f"/api/v1/child-accounts/{ids[0]}", headers=hdr(child))
+    assert [r["id"] for r in _incoming(client, child)] == ids[1:6]
+
+
+def test_one_account_cannot_request_endless_children(client):
+    stranger = uuid4()
+    first = None
+    for _ in range(10):
+        r = _link(client, stranger, uuid4())
+        assert r.status_code == 201
+        first = first or r.json()["id"]
+    client.delete(f"/api/v1/child-accounts/{first}", headers=hdr(stranger))
+    assert _link(client, stranger, uuid4()).status_code == 429

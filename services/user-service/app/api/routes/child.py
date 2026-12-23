@@ -6,9 +6,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm.attributes import flag_modified
 
 from app.api.routes import (
     Principal,
@@ -25,6 +26,13 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/child-accounts", tags=["child-accounts"])
 
+# Children one account may ever name, cancelled and declined requests included.
+MAX_CHILDREN_PER_REQUESTER = 10
+# Times a child can decline one requester before that requester is never shown to them again.
+MAX_DECLINES_PER_PAIR = 2
+# Pending requests a child is shown at once; later ones wait until these are answered.
+MAX_INCOMING = 5
+
 
 @router.post("", response_model=ChildAccountResponse, status_code=status.HTTP_201_CREATED)
 async def create_child_account(
@@ -36,36 +44,49 @@ async def create_child_account(
 
     The link is created pending (``confirmed_at`` is null). It counts only once the child
     (or an admin) confirms it, so nobody can attach themselves to an arbitrary user.
+
+    The answer depends only on the caller's own requests: it never says whether the child
+    account exists, is linked to someone else, or has declined or blocked the caller.
     """
     assert_body_subject_is_caller(request.parent_user_id, parent_id)
     if request.child_user_id == parent_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="A user cannot be their own child"
         )
-    # Only a CONFIRMED link (or this parent's own earlier request) blocks a new one, so an
-    # unconfirmed request from someone else cannot squat the child.
     stmt = select(ChildAccount).where(
         ChildAccount.child_user_id == request.child_user_id,
-        (ChildAccount.confirmed_at.is_not(None)) | (ChildAccount.parent_user_id == parent_id),
+        ChildAccount.parent_user_id == parent_id,
     )
-    result = await db.execute(stmt)
-    if result.first():
+    record = (await db.execute(stmt)).scalar_one_or_none()
+    if record is not None and record.is_active:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Child already linked")
-    record = ChildAccount(
-        child_user_id=request.child_user_id,
-        parent_user_id=parent_id,
-        relationship=request.relationship,
-        verification_method=request.verification_method,
-        parental_consent_verified=False,
-    )
-    db.add(record)
+    if record is None:
+        count = await db.scalar(
+            select(func.count())
+            .select_from(ChildAccount)
+            .where(ChildAccount.parent_user_id == parent_id)
+        )
+        if (count or 0) >= MAX_CHILDREN_PER_REQUESTER:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many link requests"
+            )
+        record = ChildAccount(child_user_id=request.child_user_id, parent_user_id=parent_id)
+        db.add(record)
+    else:  # the requester cancelled earlier and asks again
+        record.is_active = True
+        record.created_at = datetime.now(UTC)
+        if record.blocked_at is None and record.decline_count < MAX_DECLINES_PER_PAIR:
+            record.declined_at = None
+    record.relationship = request.relationship
+    record.verification_method = request.verification_method
+    record.parental_consent_verified = False
     try:
         await db.commit()
     except IntegrityError:
         await db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Child already linked")
     await db.refresh(record)
-    logger.info(f"Child account created: child={request.child_user_id} parent={parent_id}")
+    logger.info(f"Child link requested: child={request.child_user_id} parent={parent_id}")
     return ChildAccountResponse.model_validate(record)
 
 
@@ -90,6 +111,8 @@ async def confirm_child_link(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only the linked child or an admin can confirm",
         )
+    if record.declined_at is not None or not record.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Child account not found")
     if record.confirmed_at is None:
         record.confirmed_at = datetime.now(UTC)
         try:
@@ -110,7 +133,10 @@ async def remove_child_link(
     principal: Annotated[Principal, Depends(get_current_principal)],
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> None:
-    """Decline or cancel a link. Child or admin any time; the requesting parent only while pending."""
+    """Decline or cancel a link. Child or admin any time; the requesting parent only while pending.
+
+    A pending request is never erased, so that declines and cancellations keep counting.
+    """
     record = await _get_link(db, child_id)
     is_pending_parent = record.parent_user_id == principal.user_id and record.confirmed_at is None
     if (
@@ -119,7 +145,37 @@ async def remove_child_link(
         and not is_pending_parent
     ):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not authorized")
-    await db.delete(record)
+    if record.confirmed_at is not None:
+        await db.delete(record)
+    elif is_pending_parent:
+        record.is_active = False
+    elif record.declined_at is None:
+        record.declined_at = datetime.now(UTC)
+        record.decline_count += 1
+        flag_modified(record, "updated_at")  # the requester must not see that anything changed
+    await db.commit()
+
+
+@router.post("/{child_id}/block", status_code=status.HTTP_204_NO_CONTENT)
+async def block_requester(
+    child_id: UUID,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    db: Annotated[AsyncSession, Depends(get_db_session)],
+) -> None:
+    """Block the requester behind this link for good. Only the named child or an admin."""
+    record = await _get_link(db, child_id)
+    if record.child_user_id != principal.user_id and not principal.is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the linked child or an admin can block",
+        )
+    now = datetime.now(UTC)
+    record.blocked_at = record.blocked_at or now
+    record.declined_at = record.declined_at or now
+    record.confirmed_at = None
+    record.parental_consent_verified = False
+    record.verified_at = None
+    flag_modified(record, "updated_at")
     await db.commit()
 
 
@@ -153,8 +209,16 @@ async def list_incoming_links(
     db: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> list[ChildAccountResponse]:
     """List link requests that name the caller as the child, so they can confirm or decline."""
-    stmt = select(ChildAccount).where(
-        ChildAccount.child_user_id == user_id, ChildAccount.is_active.is_(True)
+    stmt = (
+        select(ChildAccount)
+        .where(
+            ChildAccount.child_user_id == user_id,
+            ChildAccount.is_active.is_(True),
+            ChildAccount.declined_at.is_(None),
+        )
+        # Confirmed link first, then the oldest pending requests.
+        .order_by(ChildAccount.confirmed_at.is_(None), ChildAccount.created_at, ChildAccount.id)
+        .limit(MAX_INCOMING)
     )
     result = await db.execute(stmt)
     return [ChildAccountResponse.model_validate(r) for r in result.scalars().all()]

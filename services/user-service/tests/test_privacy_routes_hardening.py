@@ -4,6 +4,7 @@
 # covers: user-service | POST /api/v1/child-accounts | contract,fuzz,ratelimit
 # covers: user-service | DELETE /api/v1/child-accounts/{child_id} | contract,fuzz,ratelimit
 # covers: user-service | POST /api/v1/child-accounts/{child_id}/confirm | contract,fuzz,ratelimit
+# covers: user-service | POST /api/v1/child-accounts/{child_id}/block | authn,authz,contract,fuzz,ratelimit
 # covers: user-service | POST /api/v1/child-accounts/{child_id}/verify | contract,fuzz,ratelimit
 # covers: user-service | GET /api/v1/child-accounts/{user_id} | contract,fuzz,ratelimit
 # covers: user-service | GET /api/v1/child-accounts/{user_id}/incoming | contract,fuzz,ratelimit
@@ -25,6 +26,7 @@ ROUTES = [
     ("POST", "/api/v1/child-accounts", 201),
     ("DELETE", "/api/v1/child-accounts/{child_id}", 204),
     ("POST", "/api/v1/child-accounts/{child_id}/confirm", 200),
+    ("POST", "/api/v1/child-accounts/{child_id}/block", 204),
     ("POST", "/api/v1/child-accounts/{child_id}/verify", 200),
     ("GET", "/api/v1/child-accounts/{user_id}", 200),
     ("GET", "/api/v1/child-accounts/{user_id}/incoming", 200),

@@ -35,11 +35,11 @@ line that mentions the `#N` or the 7+ char sha.
 
 | Column | Filled | Total | Empty |
 |---|---:|---:|---:|
-| routes.authn | 14 | 239 | 225 |
-| routes.authz | 14 | 239 | 225 |
-| routes.contract | 68 | 239 | 171 |
-| routes.fuzz | 14 | 239 | 225 |
-| routes.ratelimit | 14 | 239 | 225 |
+| routes.authn | 15 | 240 | 225 |
+| routes.authz | 15 | 240 | 225 |
+| routes.contract | 69 | 240 | 171 |
+| routes.fuzz | 15 | 240 | 225 |
+| routes.ratelimit | 15 | 240 | 225 |
 | services.slo | 0 | 15 | 15 |
 | services.dashboard | 0 | 15 | 15 |
 | services.trace_id | 0 | 15 | 15 |
@@ -271,6 +271,7 @@ line that mentions the `#N` or the 7+ char sha.
 | `user-service GET /` | · | · | · | · | · |
 | `user-service POST /api/v1/child-accounts` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `user-service DELETE /api/v1/child-accounts/{child_id}` | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `user-service POST /api/v1/child-accounts/{child_id}/block` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `user-service POST /api/v1/child-accounts/{child_id}/confirm` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `user-service POST /api/v1/child-accounts/{child_id}/verify` | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `user-service GET /api/v1/child-accounts/{user_id}` | ✔ | ✔ | ✔ | ✔ | ✔ |

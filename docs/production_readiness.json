@@ -3,24 +3,24 @@
  "empty_total": 1607,
  "summary": {
   "routes.authn": {
-   "filled": 14,
-   "total": 239
+   "filled": 15,
+   "total": 240
   },
   "routes.authz": {
-   "filled": 14,
-   "total": 239
+   "filled": 15,
+   "total": 240
   },
   "routes.contract": {
-   "filled": 68,
-   "total": 239
+   "filled": 69,
+   "total": 240
   },
   "routes.fuzz": {
-   "filled": 14,
-   "total": 239
+   "filled": 15,
+   "total": 240
   },
   "routes.ratelimit": {
-   "filled": 14,
-   "total": 239
+   "filled": 15,
+   "total": 240
   },
   "services.slo": {
    "filled": 0,
@@ -2210,6 +2210,16 @@
      "cells": {
       "authn": "services/user-service/tests/test_privacy_routers_auth.py",
       "authz": "services/user-service/tests/test_privacy_routers_auth.py",
+      "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
+     }
+    },
+    {
+     "id": "user-service POST /api/v1/child-accounts/{child_id}/block",
+     "cells": {
+      "authn": "services/user-service/tests/test_privacy_routes_hardening.py",
+      "authz": "services/user-service/tests/test_privacy_routes_hardening.py",
       "contract": "services/user-service/tests/test_privacy_routes_hardening.py",
       "fuzz": "services/user-service/tests/test_privacy_routes_hardening.py",
       "ratelimit": "services/user-service/tests/test_privacy_routes_hardening.py"
