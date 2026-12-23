@@ -282,7 +282,7 @@ class TestWireRegisterMetricsFlag:
         app = FastAPI()
         with patch("wildframe_observability.wire._setup_tracing") as tracing:
             wire_observability(app, service_name="svc", register_metrics=False)
-        tracing.assert_called_once_with(app, service_name="svc")
+        tracing.assert_called_once_with(app, service_name="svc", public_edge=False)
 
     def test_register_metrics_false_requests_still_get_correlation_headers(self):
         app = FastAPI()
