@@ -24,11 +24,14 @@ spec:
   - Ingress
   - Egress
   ingress:
-  {{- if eq $name "api-gateway" }}
+  {{- if and (eq $name "api-gateway") $.Values.ingress.enabled }}
+  # The ALB sends to pod IPs from its own subnets, so there is no pod or
+  # namespace to select.
   - from:
-    - namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: {{ $.Values.ingress.controllerNamespace }}
+    {{- range $.Values.ingress.alb.sourceCidrs }}
+    - ipBlock:
+        cidr: {{ . }}
+    {{- end }}
     ports:
     - protocol: TCP
       port: {{ $svc.containerPort }}

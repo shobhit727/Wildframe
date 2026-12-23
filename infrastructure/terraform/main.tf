@@ -91,6 +91,8 @@ resource "aws_subnet" "public" {
   tags = {
     Name = "wildframe-${var.environment}-public-${count.index + 1}"
     Tier = "public"
+    # Marks the subnets for internet-facing load balancers.
+    "kubernetes.io/role/elb" = "1"
   }
 }
 
@@ -758,7 +760,14 @@ resource "aws_cloudfront_distribution" "videos" {
   }
 
   # Explicit certificate policy (#333): use the platform ACM cert when
-  # provided; otherwise fall back to the CloudFront default with TLS 1.2+.
+  # provided; otherwise fall back to the CloudFront default certificate.
+  #
+  # Post-quantum (docs/adr/0002): every CloudFront security policy offers hybrid
+  # X25519MLKEM768 to TLS 1.3 viewers, this one included, so no change is needed
+  # for that. minimum_protocol_version applies only with an ACM certificate: with
+  # the default certificate CloudFront forces the TLSv1 policy, and old viewers
+  # can still connect with TLS 1.0. `terraform validate` accepts any string
+  # here; tests/contract/test_pqc_edge_tls_policy.py checks the value.
   viewer_certificate {
     acm_certificate_arn            = var.cloudfront_acm_certificate_arn != "" ? var.cloudfront_acm_certificate_arn : null
     cloudfront_default_certificate = var.cloudfront_acm_certificate_arn == ""
@@ -885,8 +894,9 @@ resource "aws_s3_bucket_policy" "videos" {
 }
 
 # ACM certificate for API
+# Certificate for the API load balancer (alb.tf).
 resource "aws_acm_certificate" "api" {
-  domain_name       = "api.${var.domain_name}"
+  domain_name       = local.ingress_hostname
   validation_method = "DNS"
 
   tags = {

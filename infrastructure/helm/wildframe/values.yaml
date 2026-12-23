@@ -215,11 +215,29 @@ services:
 service:
   type: ClusterIP
   port: 80
+# Internet entry point: an AWS Application Load Balancer created by the AWS Load
+# Balancer Controller (docs/adr/0002, docs/runbooks/alb-ingress.md). It is the
+# only supported class. Terraform (infrastructure/terraform/alb.tf) gives the
+# controller the certificate, WAF, logs and deletion protection.
 ingress:
   enabled: false
-  className: nginx
+  className: alb
   host: wildframe.example.com
-  controllerNamespace: ingress-nginx
+  alb:
+    # Must offer hybrid post-quantum key exchange (X25519MLKEM768); rendering
+    # fails otherwise. This one still accepts TLS 1.2 from older devices.
+    sslPolicy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
+    # The load balancer's subnets: public_subnet_cidrs in Terraform. The
+    # NetworkPolicy admits only these to the gateway, and the gateway trusts
+    # X-Forwarded-For only from them.
+    sourceCidrs:
+      - 10.0.101.0/24
+      - 10.0.102.0/24
+      - 10.0.103.0/24
+    # Proxies in front of the load balancer, whose X-Forwarded-For entries are
+    # also trusted: Cloudflare's published ranges once it is in front. Set these
+    # only together with ingress_allowed_cidrs in Terraform.
+    trustedProxyCidrs: []
 resources:
   requests:
     cpu: 100m

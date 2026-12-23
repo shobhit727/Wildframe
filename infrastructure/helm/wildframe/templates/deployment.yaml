@@ -96,6 +96,14 @@ spec:
         - name: http
           containerPort: {{ $svc.containerPort }}
           protocol: TCP
+        {{- if and (eq $name "api-gateway") $.Values.ingress.enabled }}
+        # Keep serving while the load balancer stops sending: it learns that the
+        # pod is going away only after Kubernetes has started to stop it.
+        lifecycle:
+          preStop:
+            sleep:
+              seconds: 15
+        {{- end }}
         env:
         - name: SERVICE_NAME
           value: {{ $name }}
@@ -212,6 +220,14 @@ spec:
         {{- if $svc.db }}
         - name: DATABASE_URL
           value: "postgresql+asyncpg://wildframe:$(POSTGRES_PASSWORD)@{{ $.Values.infra.postgresHost }}:{{ $.Values.infra.postgresPort }}/{{ $svc.db }}"
+        {{- end }}
+        {{- if and (eq $name "api-gateway") $.Values.ingress.enabled }}
+        # Without these every client shares the load balancer's address, and so
+        # one rate limit.
+        - name: TRUST_PROXY
+          value: "true"
+        - name: TRUSTED_PROXIES
+          value: {{ join "," (concat $.Values.ingress.alb.sourceCidrs $.Values.ingress.alb.trustedProxyCidrs) | quote }}
         {{- end }}
         {{- range $key, $val := $svc.env }}
         - name: {{ $key }}

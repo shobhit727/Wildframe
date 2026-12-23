@@ -274,3 +274,38 @@ variable "dr_alarm_actions" {
   type        = list(string)
   default     = []
 }
+
+# --- API entry point (alb.tf) --------------------------------------------------
+
+variable "ingress_hostname" {
+  description = "Public host of the API; must equal ingress.host in the Helm values. Empty = app.<domain_name> in production, <environment>.<domain_name> elsewhere"
+  type        = string
+  default     = ""
+}
+
+variable "alb_controller_enabled" {
+  description = "Install the AWS Load Balancer Controller. Set true for the second apply, run from inside the VPC once the certificate's DNS record exists (docs/runbooks/alb-ingress.md)"
+  type        = bool
+  default     = false
+}
+
+variable "alb_ssl_policy" {
+  description = "TLS policy of the API load balancer. Only policies with post-quantum hybrid key exchange, forward secrecy and TLS 1.2 or later are accepted (docs/adr/0002)"
+  type        = string
+  default     = "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09"
+
+  validation {
+    condition = contains([
+      "ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09",
+      "ELBSecurityPolicy-TLS13-1-2-PQ-2025-09",
+      "ELBSecurityPolicy-TLS13-1-3-PQ-2025-09",
+    ], var.alb_ssl_policy)
+    error_message = "alb_ssl_policy must be a post-quantum hybrid policy without TLS 1.0/1.1."
+  }
+}
+
+variable "ingress_allowed_cidrs" {
+  description = "CIDRs allowed to reach the API load balancer on 80/443. Narrow to Cloudflare's published ranges once Cloudflare is in front, or clients can bypass it"
+  type        = list(string)
+  default     = ["0.0.0.0/0"]
+}
