@@ -84,6 +84,9 @@ async def test_stream_within_limit_passes():
 
 @pytest.mark.asyncio
 async def test_stream_exceeds_limit_returns_413():
+    # Middleware-only: dispatch() is called directly with a stub call_next, so
+    # this never goes through the proxy route. The through-the-app version is
+    # tests/test_gateway_proxy_error_mapping.py (#801).
     mw._GLOBAL_BODY_CURRENT = 0
     mw._GLOBAL_STREAM_COUNT = 0
     middleware = BodyLimitMiddleware(app=MagicMock())
