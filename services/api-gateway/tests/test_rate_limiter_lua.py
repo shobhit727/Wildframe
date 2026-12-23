@@ -17,13 +17,10 @@ resolved in this order:
    ``docker run -d -p 6379:6379 redis:7-alpine`` one.
 
 When neither answers, the live tests **skip** with that message rather than
-passing against a double. That is a real gap, not a formality: CI defines a
-`postgres` service and no `redis` one (see .github/workflows/ci-cd.yml), so on
-CI only the textual proxy at the bottom of this file runs. The proxy is
-labelled as the weaker thing it is -- it catches a mutation to the operator in
-the script text and nothing else; the boundary behaviour itself is proven only
-by the live tests. Adding a `redis` service to the gateway CI job is what would
-close that gap, and it needs a change to .github/workflows/ci-cd.yml.
+passing against a double. CI's backend-test job runs a ``redis`` service and
+sets ``WILDFRAME_TEST_REDIS_URL``, so the live tests run there. The textual proxy
+at the bottom of this file is the weaker check: it catches a mutation to the
+operator in the script text and nothing else.
 
 Run against a live Redis with:
 
