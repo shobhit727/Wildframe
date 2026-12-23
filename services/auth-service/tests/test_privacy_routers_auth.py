@@ -6,6 +6,10 @@ with real tokens against a throwaway SQLite database (the same harness as
 ``test_privacy_consent_authz.py``), so the production dependency wiring is what is tested.
 """
 
+# covers: auth-service | POST /api/v1/age/verify | authn,authz
+# covers: auth-service | GET /api/v1/age/check/{user_id} | authn,authz
+# covers: auth-service | POST /api/v1/dsar/verify | authn,authz
+
 from uuid import uuid4
 
 from jose import jwt
