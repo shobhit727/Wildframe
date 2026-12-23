@@ -121,7 +121,7 @@ def verify_token(
         raise JWTError(f"invalid header: {e}") from e
     alg = header.get("alg")
     kid = header.get("kid")
-    if alg not in ALLOWED_ALGORITHMS:
+    if not isinstance(alg, str) or alg not in ALLOWED_ALGORITHMS:
         raise JWTError(f"unsupported alg {alg}")
     if not kid:
         raise JWTError("missing kid")

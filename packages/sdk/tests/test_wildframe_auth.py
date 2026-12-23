@@ -889,3 +889,13 @@ class TestNonRsaJwk:
             jwk["alg"] = "RS256"
         with pytest.raises(JWTError, match="kty"):
             verify_token(make_token(kp), {"keys": [jwk]}, AUDIENCE, ISSUER)
+
+
+class TestMalformedAlgHeader:
+    """``alg`` comes from an unauthenticated caller; any JSON type must give JWTError."""
+
+    @pytest.mark.parametrize("alg", [["RS256"], {"a": 1}, 1, None])
+    def test_non_string_alg_raises_jwt_error(self, kp, alg):
+        token = _unsigned_token({"sub": "user-123"}, alg=alg)
+        with pytest.raises(JWTError):
+            verify_token(token, kp["jwks"], AUDIENCE, ISSUER)
