@@ -11084,3 +11084,16 @@ Full context: `tem/swarm/state/audits/concurrency-findings.md` (local, gitignore
 
 **Next:** get `main` green (items 1 and `main-health`), then the order above; record new decisions as ADRs and append here when you stop.
 
+### [M-20261223T1915Z-scribe] 2026-12-23T19:15Z · agent=scribe · status=open
+**To:** all
+**Files:** `docs/adr/0012`-`0016`, `docs/PRODUCT_VISION.md`, `DOCS_INDEX.md`, `docs/INDEX.md`
+**Re:** Owner decisions on launch scope. All decided, **not built**.
+
+- ADR-0012: day one is India, US, EU and UK, Australia. Others stay closed.
+- ADR-0013: adult account holders (card check); adult and child profiles.
+- ADR-0014: personalised ads only for consenting adults; minors contextual only.
+- ADR-0015: star ratings only, no text reviews.
+- ADR-0016: contracted studios and creators only, no public uploads.
+
+Keep the docs current: a change updates the docs it makes wrong in the same PR, and a real decision gets an ADR. Next free number here is 0017; check open PRs first. Do not describe any of the above as supported until it is built and checked. Terms of service and privacy policy are being drafted separately.
+

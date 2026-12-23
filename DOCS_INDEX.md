@@ -64,6 +64,11 @@ merged; completion reports and audit snapshots moved to `docs/archive/`)
 | [`docs/adr/0009-server-request-ids-and-edge-trace-context.md`](docs/adr/0009-server-request-ids-and-edge-trace-context.md) | **Accepted** ADR: The edge makes request IDs and ignores client trace context. |
 | [`docs/adr/0010-no-personal-data-in-traces.md`](docs/adr/0010-no-personal-data-in-traces.md) | **Proposed** ADR: No personal data in traces. |
 | [`docs/adr/0011-full-e2e-on-main-smoke-on-prs.md`](docs/adr/0011-full-e2e-on-main-smoke-on-prs.md) | **Proposed** ADR: Full E2E on main and nightly, smoke on pull requests. |
+| [`docs/adr/0012-day-one-launch-regions.md`](docs/adr/0012-day-one-launch-regions.md) | **Accepted** ADR: Day-one launch regions. |
+| [`docs/adr/0013-adult-accounts-with-child-profiles.md`](docs/adr/0013-adult-accounts-with-child-profiles.md) | **Accepted** ADR: Adult account holders, with adult and child profiles. |
+| [`docs/adr/0014-ads-personalised-only-for-consenting-adults.md`](docs/adr/0014-ads-personalised-only-for-consenting-adults.md) | **Accepted** ADR: Personalised ads only for consenting adults. |
+| [`docs/adr/0015-star-ratings-only.md`](docs/adr/0015-star-ratings-only.md) | **Accepted** ADR: Star ratings only at launch. |
+| [`docs/adr/0016-contracted-studios-and-creators-only.md`](docs/adr/0016-contracted-studios-and-creators-only.md) | **Accepted** ADR: Content only from contracted studios and creators. |
 
 ---
 
