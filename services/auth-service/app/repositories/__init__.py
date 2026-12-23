@@ -2,6 +2,7 @@
 
 import logging
 from datetime import UTC
+from typing import cast
 from uuid import UUID
 
 from app.models import (
@@ -13,7 +14,7 @@ from app.models import (
     User,
 )
 from app.security import normalize_email
-from sqlalchemy import delete, select, update
+from sqlalchemy import CursorResult, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -318,7 +319,7 @@ class TokenBlacklistRepository(BaseRepository):
             .on_conflict_do_nothing(index_elements=["token_hash"])
         )
         result = await self.session.execute(stmt)
-        return bool(result.rowcount)
+        return cast(CursorResult, result).rowcount == 1
 
     async def is_blacklisted(self, token_hash: str) -> bool:
         """Check if token is blacklisted."""
