@@ -11039,3 +11039,17 @@ Verification: streaming lifecycle 22 passed; moderation lifecycle 35 passed; pro
 - **auth-service (from PR #1148 verifier):** `reset_login_attempts` can silently lose a reset when a failed attempt races a successful login; fix is an atomic UPDATE with `populate_existing`.
 
 Full context: `tem/swarm/state/audits/concurrency-findings.md` (local, gitignored) and the orchestrator ledger.
+
+### [M-20261223T2030Z-pqc] 2026-12-23T20:30Z · agent=pqc · status=open
+**To:** all
+**Files:** `infrastructure/terraform/alb.tf`, `infrastructure/helm/wildframe/templates/{ingress,networkpolicy,deployment}.yaml`, `services/api-gateway/Dockerfile`, `docs/runbooks/alb-ingress.md`
+**Re:** API entry point is now an AWS Application Load Balancer (#1375, PR #1382)
+
+**Decision:** an ALB run by the AWS Load Balancer Controller, for all environments. The owner left the choice to us and asked to keep TLS 1.2 for older devices. **Why:** AWS patches it, it offers hybrid post-quantum key exchange today, and Cloudflare can go in front later. ingress-nginx has had no security fixes since March 2026 and is gone from the chart. Alternatives are in ADR-0002 (PR #1383).
+
+**Traps found:**
+- gunicorn closes idle connections after 2 s and an ALB reuses them for 60 s, which gives random 502s. The gateway now uses `--keep-alive 75`.
+- The AWS common WAF rules block bodies over 8 KB. That one rule only counts here; the gateway enforces the 5 MiB limit.
+- Behind the ALB every client has the load balancer's address. The chart now sets `TRUST_PROXY` and `TRUSTED_PROXIES` on the gateway. Trusted hops: 1, or 2 with Cloudflare in front.
+
+**Open:** nothing is applied to AWS. Next is the owner's part of the runbook. The website has no route (#1124). When #1351 merges, its checkov gate will report CKV_AWS_144 and CKV_AWS_145 on `aws_s3_bucket.alb_logs`: AWS delivers these logs only to SSE-S3 buckets, so they need the same written justification #1351 gives its own log buckets.

@@ -23,8 +23,8 @@
 >   those agree; `lock_timeout` 10s and `idle_in_transaction_session_timeout`
 >   60s also agree. That part is verified against
 >   `infrastructure/terraform/main.tf`.
-> - **There is no CloudFront or ALB in this repo's Terraform**, so those rows
->   are environment context, not configuration you can change here.
+> - **The ALB row is real** since #1375: `infrastructure/terraform/alb.tf` sets
+>   its idle timeout. CloudFront serves only video and is not in front of the API.
 > - **The "Validation" section describes a CI check that does not exist.**
 >   Nothing in `.github/workflows/ci-cd.yml` asserts timeout ordering.
 >
@@ -38,12 +38,20 @@ This document defines the timeout hierarchy across the request path to ensure co
 | Layer | Timeout | Source | Purpose |
 |-------|---------|--------|---------|
 | **CloudFront** | 30s (default) | Viewer protocol | Client-facing edge timeout |
-| **API Gateway / ALB** | 30s | `idle_timeout` | Load balancer connection idle |
+| **ALB** | 60s | `idle_timeout.timeout_seconds` in `infrastructure/terraform/alb.tf` | Longest silence on a connection; must exceed the gateway's 30s read timeout |
 | **Gateway (api-gateway, FastAPI)** | 30s read / 5s connect | `UPSTREAM_READ_TIMEOUT`, `UPSTREAM_CONNECT_TIMEOUT` in `app/core/settings.py` | **Real.** There is no nginx/envoy in front of it |
 | **Service Mesh / mTLS** | 20s | sidecar timeout | Internal service-to-service |
 | **Application Service** | ⚠️ **no such deadline exists** | — | Business logic timeout — **not implemented anywhere** |
 | **Database** | 10s | `statement_timeout` (PG) | Query execution limit |
 | **Redis** | 5s | client timeout | Cache operation limit |
+
+## Keep-alive runs the other way
+
+The gateway must keep idle connections open **longer** than the ALB does:
+gunicorn `--keep-alive 75` in `services/api-gateway/Dockerfile` against the ALB's
+60s. Otherwise the ALB sends a request on a connection gunicorn is closing and
+the client gets a 502. gunicorn's default is 2s.
+`tests/contract/test_pqc_edge_tls_policy.py` enforces this.
 
 ## Ordering Rules
 

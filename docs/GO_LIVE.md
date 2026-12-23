@@ -55,8 +55,11 @@ schema and use expand/contract SQL for changes (#577/#578).
 
 ## 4. DNS + TLS (P0)
 
-- Point `wildframe.com` / `api.wildframe.com` at Cloudflare/ALB.
-- ACM certs for both hostnames (Terraform includes them).
+- Follow [`runbooks/alb-ingress.md`](runbooks/alb-ingress.md) to create the API
+  load balancer, its certificate and the DNS record.
+- The chart serves the API at `app.wildframe.com` (`ingress.host`), and the
+  certificate covers only that host. The `api.wildframe.com` values below need
+  both changed first. The website has no route yet (#1124).
 - Set frontend env `NEXT_PUBLIC_API_URL=https://api.wildframe.com` at build.
 - Backend `CORS_ALLOWED_ORIGINS=["https://wildframe.com"]`,
   `TRUSTED_HOSTS=["wildframe.com","api.wildframe.com"]`,

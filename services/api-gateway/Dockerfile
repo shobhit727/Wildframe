@@ -92,11 +92,14 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 # Expose port
 EXPOSE 8000
 
-# Run with gunicorn for production
+# Run with gunicorn for production. --keep-alive must stay above the load
+# balancer's 60 s idle timeout, or it reuses connections gunicorn has just closed
+# and answers 502 (docs/TIMEOUT_ORDERING.md).
 CMD ["gunicorn", \
      "--workers", "4", \
      "--worker-class", "uvicorn.workers.UvicornWorker", \
      "--bind", "0.0.0.0:8000", \
+     "--keep-alive", "75", \
      "--access-logfile", "-", \
      "--error-logfile", "-", \
      "--log-level", "info", \

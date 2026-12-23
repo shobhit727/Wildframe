@@ -8,8 +8,7 @@ Wildframe is **not production-ready by default**. The workflow assumes that the 
 
 ### Dev TLS and Kafka trust material
 
-Production TLS is terminated by your ingress/load balancer and is not managed
-by this repository; the TLS settings the chart does control are under
+Production TLS for the API is terminated by an Application Load Balancer; see
 [Ingress TLS and post-quantum key exchange](#ingress-tls-and-post-quantum-key-exchange).
 **Development** TLS is a separate, self-contained path:
 `scripts/generate-dev-certs.sh` mints a self-signed cert/key under
@@ -380,12 +379,17 @@ Hybrid X25519MLKEM768 key exchange protects traffic recorded today from being
 decrypted by a future quantum computer. It works only in TLS 1.3; clients
 without it fall back to classical key exchange on the same endpoint.
 
-| `ingress.className` | What to set | Result |
-|---|---|---|
-| `nginx` or another in-cluster controller | `ingress.tls.secretName` = a `kubernetes.io/tls` Secret for `ingress.host` | The controller terminates TLS. It offers the hybrid when built with OpenSSL 3.5 or later and no curve list overrides it. |
-| `alb` | `ingress.alb.certificateArn` | HTTPS-only listener with `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`. Rendering fails for a policy outside the accepted list. The NetworkPolicy admits only `ingress.controllerNamespace`, so ALB traffic also needs its own rule. |
+The API's entry point is an AWS Application Load Balancer, the only
+`ingress.className` the chart accepts. Installation, checks, Cloudflare and
+upgrades: [`runbooks/alb-ingress.md`](runbooks/alb-ingress.md).
 
-Both default to empty: with neither set the Ingress has no TLS of its own.
+- The TLS policy is `ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09`. It offers the
+  hybrid and still accepts TLS 1.2 from older devices. Helm and Terraform both
+  refuse a policy outside the accepted list.
+- Port 80 only redirects to HTTPS.
+- The gateway's NetworkPolicy admits only `ingress.alb.sourceCidrs`, the load
+  balancer's subnets. The gateway reads the client address from
+  `X-Forwarded-For` only when it comes from there.
 
 Check a live endpoint with OpenSSL 3.5 or later:
 

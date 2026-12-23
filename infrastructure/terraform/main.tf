@@ -91,6 +91,8 @@ resource "aws_subnet" "public" {
   tags = {
     Name = "wildframe-${var.environment}-public-${count.index + 1}"
     Tier = "public"
+    # Marks the subnets for internet-facing load balancers.
+    "kubernetes.io/role/elb" = "1"
   }
 }
 
@@ -892,8 +894,9 @@ resource "aws_s3_bucket_policy" "videos" {
 }
 
 # ACM certificate for API
+# Certificate for the API load balancer (alb.tf).
 resource "aws_acm_certificate" "api" {
-  domain_name       = "api.${var.domain_name}"
+  domain_name       = local.ingress_hostname
   validation_method = "DNS"
 
   tags = {

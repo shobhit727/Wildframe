@@ -215,27 +215,29 @@ services:
 service:
   type: ClusterIP
   port: 80
+# Internet entry point: an AWS Application Load Balancer created by the AWS Load
+# Balancer Controller (docs/adr/0002, docs/runbooks/alb-ingress.md). It is the
+# only supported class. Terraform (infrastructure/terraform/alb.tf) gives the
+# controller the certificate, WAF, logs and deletion protection.
 ingress:
   enabled: false
-  className: nginx
+  className: alb
   host: wildframe.example.com
-  controllerNamespace: ingress-nginx
-  # Post-quantum note (docs/adr/0002): hybrid X25519MLKEM768 key exchange exists
-  # only inside TLS 1.3, so an endpoint without TLS has none.
-  tls:
-    # kubernetes.io/tls Secret with the certificate for `host`, for controllers
-    # that terminate TLS themselves (nginx and similar). Empty renders no `tls:`
-    # block, which is only right when something in front terminates TLS.
-    secretName: ""
-  # Used only when className is "alb" (AWS Load Balancer Controller). That
-  # controller's own default, ELBSecurityPolicy-2016-08, has no TLS 1.3 and so no
-  # post-quantum key exchange, and it accepts TLS 1.0. The chart therefore always
-  # sets the policy and refuses one without hybrid key exchange.
-  # The chart's NetworkPolicy admits controllerNamespace only; traffic from an
-  # ALB needs a rule of its own before className "alb" can serve requests.
   alb:
-    certificateArn: ""
+    # Must offer hybrid post-quantum key exchange (X25519MLKEM768); rendering
+    # fails otherwise. This one still accepts TLS 1.2 from older devices.
     sslPolicy: ELBSecurityPolicy-TLS13-1-2-Res-PQ-2025-09
+    # The load balancer's subnets: public_subnet_cidrs in Terraform. The
+    # NetworkPolicy admits only these to the gateway, and the gateway trusts
+    # X-Forwarded-For only from them.
+    sourceCidrs:
+      - 10.0.101.0/24
+      - 10.0.102.0/24
+      - 10.0.103.0/24
+    # Proxies in front of the load balancer, whose X-Forwarded-For entries are
+    # also trusted: Cloudflare's published ranges once it is in front. Set these
+    # only together with ingress_allowed_cidrs in Terraform.
+    trustedProxyCidrs: []
 resources:
   requests:
     cpu: 100m
