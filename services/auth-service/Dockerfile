@@ -41,6 +41,7 @@ COPY services/auth-service /app
 
 # Copy SDK directly into app
 COPY packages/sdk/wildframe_observability /app/wildframe_observability
+COPY packages/sdk/wildframe_events /app/wildframe_events
 COPY packages/sdk/wildframe_compliance/wildframe_compliance /app/wildframe_compliance
 COPY packages/sdk/wildframe_auth /app/wildframe_auth
 
@@ -76,6 +77,7 @@ COPY services/auth-service /app
 
 # Copy SDK directly into app
 COPY packages/sdk/wildframe_observability /app/wildframe_observability
+COPY packages/sdk/wildframe_events /app/wildframe_events
 COPY packages/sdk/wildframe_compliance/wildframe_compliance /app/wildframe_compliance
 COPY packages/sdk/wildframe_auth /app/wildframe_auth
 
