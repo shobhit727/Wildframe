@@ -120,7 +120,8 @@ models declare.
 on a fresh database but never alters an existing table, so an existing `auth_db`
 needs auth-service Alembic revision `0002` (`alembic upgrade head`, after
 `alembic stamp 0001` on a database built by `create_all`) before that image takes
-traffic. It deletes duplicate rows, keeping the newest, then adds the constraint.
+traffic. It moves duplicate rows to `consent_records_archive`, keeping the last changed
+(a withdrawal wins a tie), then adds the constraint.
 
 ### `users_db` — user-service (7)
 

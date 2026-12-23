@@ -17,6 +17,13 @@ reads the URL from the service's own settings.
 Schemas are never created by the running services. There is no `create_all` at
 service start-up (see "Why start-up does not create tables" below).
 
+## Consent archive retention
+
+Auth revision `0002` moves duplicate consent rows to `consent_records_archive`
+(they hold IP address and user agent). Keep them at least 7 years from
+`archived_at`; nothing purges them automatically. This period is a default that
+needs legal sign-off, and a user erasure request must consider this table too.
+
 ## Routine release
 
 1. Merge. CI has already run `alembic check` and `tests/test_migrations.py` for
@@ -34,9 +41,13 @@ or compose-smoke already has the baseline schema. Do not run the baseline on it
 
 ```bash
 cd services/<svc>
-DATABASE_URL=postgresql+asyncpg://... alembic stamp 0001   # or: alembic stamp head
+DATABASE_URL=postgresql+asyncpg://... alembic stamp 0001
+DATABASE_URL=postgresql+asyncpg://... alembic upgrade head
 DATABASE_URL=postgresql+asyncpg://... alembic check        # must print "No new upgrade operations detected"
 ```
+
+Never `stamp head`: it records later revisions without running them (auth `0002`
+would be skipped and `POST /privacy/consent` would fail).
 
 `stamp` only writes the `alembic_version` row; it does not look at the schema.
 `alembic check` is the verification: any difference means the database was
@@ -56,7 +67,7 @@ stamp: `alembic upgrade head` builds the whole schema.
 |---|---|
 | `services/analytics-service/sql/0001_client_event_key.sql` | Already part of the baseline `0001`: the models on `main` contain `client_event_key` and its unique indexes. An existing analytics DB must have had the script applied **before** `alembic stamp 0001`; `alembic check` after stamping confirms it. |
 | `services/media-pipeline/sql/0001_pipeline_stage_logs_status.sql` | Same: the baseline matches the current model. Apply the script to old databases before stamping. |
-| `services/auth-service/sql/0001_consent_unique.sql` (PR #1257, merged) | Retired. Revision `0002` in auth-service does the same: it deletes duplicate `consent_records` rows (keeps the newest per user, type, jurisdiction; irreversible) and adds `uq_consent_record_user_type_jurisdiction`. Idempotent, so a database `init_schemas.py` created after #1257 is unaffected. Existing `auth_db`: `alembic stamp 0001` then `alembic upgrade head`. |
+| `services/auth-service/sql/0001_consent_unique.sql` (PR #1257, merged) | Retired. Revision `0002` in auth-service does the same: it moves duplicate `consent_records` rows to `consent_records_archive` (keeps the last changed per user, type, jurisdiction) and adds `uq_consent_record_user_type_jurisdiction`. Idempotent, so a database `init_schemas.py` created after #1257 is unaffected. Existing `auth_db`: `alembic stamp 0001` then `alembic upgrade head`. |
 
 New schema changes are Alembic revisions, never new `sql/` files.
 

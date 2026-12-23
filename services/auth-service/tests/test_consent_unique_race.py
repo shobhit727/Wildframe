@@ -335,3 +335,74 @@ async def test_migration_is_a_noop_on_a_database_created_from_the_model(pg):
     assert await _create(sm, _request(user_id)) == 201
     await _run_script(engine, _migration_sql())
     assert await _count(sm, user_id) == 1
+
+
+async def _drop_constraint(engine) -> None:
+    async with engine.begin() as conn:
+        await conn.execute(text(f"ALTER TABLE consent_records DROP CONSTRAINT {CONSTRAINT}"))
+
+
+def _row(user_id, created: datetime, updated: datetime, *, withdrawn: bool) -> ConsentRecord:
+    return ConsentRecord(
+        id=uuid.uuid4(),
+        user_id=user_id,
+        consent_type="marketing",
+        jurisdiction="EU",
+        granted=not withdrawn,
+        withdrawn_at=updated if withdrawn else None,
+        version="1",
+        created_at=created,
+        updated_at=updated,
+    )
+
+
+@pytest.mark.parametrize("tie", [False, True], ids=["later-withdrawal", "tied-timestamps"])
+async def test_migration_never_loses_a_withdrawal_and_archives_the_rest(pg, tie):
+    """An older row withdrawn after a racing grant was created must survive."""
+    engine, sm = pg
+    await _drop_constraint(engine)
+    user_id = uuid.uuid4()
+    t0 = datetime(2026, 1, 1, 10, tzinfo=UTC)
+    changed = t0 + timedelta(milliseconds=500)
+    withdrawn = _row(user_id, t0, changed, withdrawn=True)
+    grant_at = changed if tie else t0 + timedelta(milliseconds=100)
+    grant = _row(user_id, t0 + timedelta(milliseconds=100), grant_at, withdrawn=False)
+    async with sm() as session:
+        session.add_all([withdrawn, grant])
+        await session.commit()
+
+    await _run_script(engine, _migration_sql())
+
+    async with engine.connect() as conn:
+        kept = (await conn.execute(text("SELECT id FROM consent_records"))).scalars().all()
+        assert kept == [withdrawn.id]
+        archived = (
+            await conn.execute(text("SELECT id, granted FROM consent_records_archive"))
+        ).all()
+    assert [tuple(r) for r in archived] == [(grant.id, True)]
+
+
+async def test_migration_does_not_deadlock_a_concurrent_withdrawal(pg):
+    """A request that has read the row and then writes it must not be killed."""
+    engine, sm = pg
+    await _drop_constraint(engine)
+    user_id = uuid.uuid4()
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    async with sm() as session:
+        session.add(_row(user_id, now, now, withdrawn=False))
+        await session.commit()
+
+    async with sm() as writer:
+        record = await ConsentRecordRepository(writer).get_by_user_type_jurisdiction(
+            user_id, "marketing", "EU"
+        )
+        migration = asyncio.create_task(_run_script(engine, _migration_sql()))
+        await asyncio.sleep(0.5)  # the migration is now waiting on, or holding, its lock
+        record.granted = False
+        record.withdrawn_at = datetime.now(UTC)
+        await writer.commit()
+    await migration
+
+    async with sm() as session:
+        stored = (await session.execute(select(ConsentRecord))).scalars().one()
+    assert stored.granted is False and stored.withdrawn_at is not None
