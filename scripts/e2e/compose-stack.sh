@@ -8,6 +8,7 @@
 #   logs <dir> write one log file per service, plus config/ps JSON, into <dir>
 #   down       compose down -v
 # env: COMPOSE_PROJECT_NAME (default wf-e2e)   COMPOSE_E2E_WAIT_SECONDS (default 900)
+#      E2E_JWT_PRIVATE_KEY_FILE (optional): write a throwaway signing key there and give it to auth-service
 #      COMPOSE_PARALLEL_LIMIT (default 3; unbounded parallel builds exhaust a 4-core runner)
 # exit: 0 ready | 1 a service failed/timed out | 2 usage | 3 docker missing
 #
@@ -19,9 +20,10 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 PROJECT="${COMPOSE_PROJECT_NAME:-wf-e2e}"
 WAIT="${COMPOSE_E2E_WAIT_SECONDS:-900}"
 export COMPOSE_PARALLEL_LIMIT="${COMPOSE_PARALLEL_LIMIT:-3}"
-FILES=(-f deployments/docker-compose.dev.yml)
+# e2e overlay + profile: stripe-mock, Mailpit and MinIO; e2e-ci: what the journeys need on top.
+FILES=(-f deployments/docker-compose.dev.yml -f deployments/docker-compose.e2e.yml -f deployments/docker-compose.e2e-ci.yml)
 [ "${E2E_COMPOSE_LIMITS:-1}" = 1 ] && FILES+=(-f deployments/docker-compose.e2e-limits.yml)
-compose() { docker compose -p "$PROJECT" "${FILES[@]}" "$@"; }
+compose() { docker compose -p "$PROJECT" "${FILES[@]}" --profile e2e "$@"; }
 log() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
 up() {
@@ -31,6 +33,11 @@ up() {
   mkdir -p infrastructure/prometheus
   printf '%s\n' "${METRICS_TOKEN:-wildframe-metrics-dev}" > infrastructure/prometheus/metrics_bearer_token
   chmod 600 infrastructure/prometheus/metrics_bearer_token
+  if [ -n "${E2E_JWT_PRIVATE_KEY_FILE:-}" ]; then
+    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$E2E_JWT_PRIVATE_KEY_FILE" 2>/dev/null
+    E2E_JWT_PRIVATE_KEY="$(cat "$E2E_JWT_PRIVATE_KEY_FILE")"
+    export E2E_JWT_PRIVATE_KEY
+  fi
   compose config --quiet
   log "build and start (COMPOSE_PARALLEL_LIMIT=$COMPOSE_PARALLEL_LIMIT)"
   compose up -d --build --remove-orphans
