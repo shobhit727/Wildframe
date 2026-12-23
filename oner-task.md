@@ -1716,3 +1716,10 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 - **PR #1170 (#1143, analytics dedup):** on every existing `analytics_db`, run `services/analytics-service/sql/0001_client_event_key.sql` with `psql -v ON_ERROR_STOP=1 -f` **before** the new image takes traffic. `init_schemas` refuses this UNIQUE column, even with `--allow-add`. Without it, every query on `events` / `content_view_events` fails. The script can safely be re-run, and the old image keeps working after it, so apply the SQL first and deploy after.
 - **PR #1171 (#1133, Helm metrics token):** add a `METRICS_TOKEN` key to the `wildframe-runtime` Secret in every namespace before `helm upgrade`. Production renders `fail` without it. Store the token without a trailing newline (`--from-literal`), because a trailing newline makes every scrape return 401.
 - **Consent unique constraint (#1239, auth):** on every existing `auth_db`, run `services/auth-service/sql/0001_consent_unique.sql` with `psql -v ON_ERROR_STOP=1 -f` **before** the new image takes traffic. It deletes duplicate `consent_records` rows (keeps the newest per user, type, jurisdiction) and adds the unique constraint; `init_schemas` does not alter existing tables. Without it, `POST /privacy/consent` returns 500. Safe to re-run.
+
+### Owner steps recorded 2026-12-23 (not covered by another item or open PR)
+
+- **Make the repository private.** It is public (`gh api repos/shobhit727/wildframe --jq .visibility`), which does not fit ADR-0003. Before switching, check that the Actions minutes and code-scanning features you rely on are available for a private repository on your plan.
+- **Legal review of the consent archive** (#1335): the archive table holds consent records with IP address and user agent, and its 7-year retention is only a default. Confirm the period and how a user erasure request treats it. #1335 adds the technical note; the review itself is yours.
+- **Deployment secrets:** items 25, 34 and 35, plus the ones added by #1340 (`MFA_ENCRYPTION_KEY`) and #1351 (`REDIS_URL`), must exist in every environment before the first deploy. No secret value goes in git.
+

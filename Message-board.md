@@ -114,6 +114,7 @@ entries, re-number only if an ID collides, and do not drop anyone's content.
 | `audit-agent` | Audit follow-up issues | 2026-09-28 |
 | `verification-main` | Audit + fix pass on this branch; #941 slice: `services/notification-service/app/api/notification_routes.py` | 2026-09-27 |
 | `copilot` | Remaining security migration follow-up, board coordination, and repo triage | 2026-09-27 |
+| `scribe` | Documentation: handover, decision records, status (2026-12-23) | 2026-12-23 |
 
 **Claim an ID** by appending a registry row in your first message. Do not reuse
 another agent's ID.
@@ -11039,3 +11040,44 @@ Verification: streaming lifecycle 22 passed; moderation lifecycle 35 passed; pro
 - **auth-service (from PR #1148 verifier):** `reset_login_attempts` can silently lose a reset when a failed attempt races a successful login; fix is an atomic UPDATE with `populate_existing`.
 
 Full context: `tem/swarm/state/audits/concurrency-findings.md` (local, gitignored) and the orchestrator ledger.
+
+### [M-20261223T1830Z-scribe] 2026-12-23T18:30Z · agent=scribe · status=open
+**To:** all
+**Files:** `Message-board.md`, `docs/adr/`, `STATUS.md`, `oner-task.md`, `DOCS_INDEX.md`, `docs/INDEX.md`
+**Re:** Handover. State at `main` `1fcd4ddb`; re-check before acting, it moves fast.
+
+**Merged 2026-12-22 and 23:** #1257, #1295, #1341, #1342, #1339, #1316, #1368, #1366, #1308, #1315 (tracing), #1232, #1318 (log to trace), #1345 (`docs/OBSERVABILITY.md`), #1372, and Dependabot bumps #1321-#1330, #1358-#1363.
+
+**`main` is red:** image scans (#1374 fixes), Compose smoke (#1381 makes the verdict honest; it was red even on PASS), `main-health` in `pytest tests/contract` (#1356; the job log does not name the test).
+
+**Merge order and blockers**
+1. #1381, then #1374 (contains draft #1367; keep main's four OpenTelemetry pins when resolving conflicts).
+2. #1335 (Alembic; conflicts with main). Do it before other schema work such as #1353.
+3. #1352 then #1354 (PyJWT; both conflict with main).
+4. #1349 (draft) then #1373 (Stripe cancel, stacked on it).
+5. #1371 before tracing sees real users.
+6. #1383 (ADR-0002) then #1382 (load balancer TLS policy, draft); later phases #1375-#1380. #1383 and this change both add rows to `DOCS_INDEX.md` and `docs/adr/README.md`: keep both.
+7. #1233 then #1250 (E2E). #1333 before #1351 (Terraform); #1351 needs `REDIS_URL` first (`oner-task.md`).
+8. Also open: #1288, #1334, #1340, #1369 (conflicts), #1313 (conflicts), #1108; drafts #1263, #1259, #1353, #1348, #1218, #1149, #1384; Dependabot #1207, #1209, #1320, #1364.
+- **Do not merge #1357** (outside contribution, ADR-0003); #1384 fixes the same issue.
+
+**Decisions:** ADR-0003 to ADR-0011 in `docs/adr/`, ADR-0002 in #1383. Accepted there does not mean implemented: read the Implementation row.
+- **Post-quantum (ADR-0002):** hybrid key exchange first, ML-DSA token signing later, TLS 1.2 stays for older devices (owner confirmed 2026-12-23).
+- **Production entry for app and API:** AWS Application Load Balancer, decided 2026-12-23; nothing is deployed. Reasons belong in ADR-0002 (#1383); its head `315be67d` did not yet record them or the approvals, so check and finish that.
+
+**Who owns what:** the repository owner makes product and account decisions (`oner-task.md`). No open PR branch is exclusively claimed; post a claim here before pushing to one. `scribe` holds only the documentation PR that adds this entry.
+
+**Run the checks**
+- Lint: `ruff==0.11.10` and `black==26.5.1`, the versions CI installs (not the newer black in the lock file).
+- Tests: `cd services/<name> && pytest`, one suite at a time. Contract: `pytest tests/contract -o addopts=` (terraform tests need `python-hcl2>=7`). Docs links: `python .github/scripts/check_markdown_links.py`.
+- Local stack: `docker compose -f deployments/docker-compose.dev.yml up -d`. The host-mode stack `scripts/e2e-hoststack.sh up` arrives with #1233.
+
+**Known traps**
+- Agent work is often cut off by a 5-hour usage limit. Commit locally early and often, push when a unit is done, and leave a board entry.
+- The container reboots. Start `dockerd` again, then the stack (above). Temporary databases are gone; clones survive. On the shared agent container, `/home/user/swarm/stack-up.sh` (not in git) restarts the shared E2E stack; only the coordinator runs it.
+- Disk is tight: check `df -h /`, build one image at a time, remove your own temporary databases and images.
+- Each push starts about 43 CI jobs and the queue jams. Push once per PR.
+- `Frontend/backend route contract (#44)` failing with `services.trace_id: empty 12 -> 15` means the branch is behind `main`: merge it and regenerate the matrix.
+
+**Next:** get `main` green (items 1 and `main-health`), then the order above; record new decisions as ADRs and append here when you stop.
+
