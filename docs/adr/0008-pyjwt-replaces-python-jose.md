@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Proposed** |
 | Date | 2026-12-23 |
-| Implementation | **Open** (#1303; #1352 then #1354). `main` still uses python-jose. |
+| Implementation | **Open** (#1303; #1354, which contains #1352: merge only #1354, then close #1352). `main` still uses python-jose. |
 
 ## Context
 
@@ -12,7 +12,7 @@ python-jose is unmaintained; see #1303 for why that matters.
 
 ## Decision
 
-Services import JWT errors through `wildframe_auth` (#1352), then the SDK and auth-service verify and sign with PyJWT, RS256 only (#1354).
+Services import JWT errors through `wildframe_auth`, and the SDK and auth-service verify and sign with PyJWT, RS256 only. Both stages land with #1354, which contains #1352.
 
 ## Rejected
 

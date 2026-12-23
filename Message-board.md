@@ -11053,7 +11053,7 @@ Full context: `tem/swarm/state/audits/concurrency-findings.md` (local, gitignore
 **Merge order and blockers**
 1. #1381, then #1374 (contains draft #1367; keep main's four OpenTelemetry pins when resolving conflicts).
 2. #1335 (Alembic; conflicts with main). Do it before other schema work such as #1353.
-3. #1352 then #1354 (PyJWT; both conflict with main).
+3. #1354 (PyJWT). It contains #1352, so merge only #1354 and then close #1352. It conflicts with main.
 4. #1349 (draft) then #1373 (Stripe cancel, stacked on it).
 5. #1371 before tracing sees real users.
 6. #1383 (ADR-0002) then #1382 (load balancer TLS policy, draft); later phases #1375-#1380. #1383 and this change both add rows to `DOCS_INDEX.md` and `docs/adr/README.md`: keep both.
@@ -11077,6 +11077,7 @@ Full context: `tem/swarm/state/audits/concurrency-findings.md` (local, gitignore
 - The container reboots. Start `dockerd` again, then the stack (above). Temporary databases are gone; clones survive. On the shared agent container, `/home/user/swarm/stack-up.sh` (not in git) restarts the shared E2E stack; only the coordinator runs it.
 - Disk is tight: check `df -h /`, build one image at a time, remove your own temporary databases and images.
 - Each push starts about 43 CI jobs and the queue jams. Push once per PR.
+- The production readiness ratchet is being changed to compare with the merge base, so that branches behind `main` stop failing (PR to come).
 - `Frontend/backend route contract (#44)` failing with `services.trace_id: empty 12 -> 15` means the branch is behind `main`: merge it and regenerate the matrix.
 
 **Next:** get `main` green (items 1 and `main-health`), then the order above; record new decisions as ADRs and append here when you stop.
