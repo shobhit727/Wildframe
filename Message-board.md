@@ -11065,6 +11065,8 @@ Full context: `tem/swarm/state/audits/concurrency-findings.md` (local, gitignore
 - **Post-quantum (ADR-0002):** hybrid key exchange first, ML-DSA token signing later, TLS 1.2 stays for older devices (owner confirmed 2026-12-23).
 - **Production entry for app and API:** AWS Application Load Balancer, decided 2026-12-23; nothing is deployed. Reasons belong in ADR-0002 (#1383); its head `315be67d` did not yet record them or the approvals, so check and finish that.
 
+**Repository visibility (owner, 2026-12-23):** stays public for now, for benefits the owner wants and because CI/CD is expected to stop if private; only the contribution rules change (ADR-0003). Anyone can read the code: no secrets, and unfixed weaknesses by number only.
+
 **Who owns what:** the repository owner makes product and account decisions (`oner-task.md`). No open PR branch is exclusively claimed; post a claim here before pushing to one. `scribe` holds only the documentation PR that adds this entry.
 
 **Run the checks**

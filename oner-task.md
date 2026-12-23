@@ -1562,6 +1562,9 @@ Frontend CI, Backend Lint, and every Backend Test job). #531 does not block PR
 
 ### `Security Scan` is red on every PR — the repository's code scanning is off
 
+**[RESOLVED 2026-12-23]** The repository is public, and `Security Scan` passed on `main`
+(`1fcd4ddb`). No action is needed to re-enable code scanning; the text below is history.
+
 Found while verifying PR #1032 (the dev-certificate SAN fix). The `Security
 Scan` job fails on every `pull_request` event, and **not** because of any
 pull request's code:
@@ -1572,8 +1575,8 @@ pull request's code:
 - The code-scanning API says the same thing about the repository itself:
   `gh api repos/shobhit727/Wildframe/code-scanning/alerts` →
   `403 Code scanning is not enabled for this repository.`
-  The repository is private, and GitHub's code-scanning feature is currently
-  **not enabled** for it. No workflow change can make the upload succeed.
+  At the time, GitHub's code-scanning feature was
+  **not enabled** for it. (The repository is public, not private as first written here.) No workflow change can make the upload succeed.
 
 It was working recently: PR #1022 (2026-10-18 05:30Z) and PR #938 (05:25Z)
 both had every step of `Security Scan` pass, and the alerts API was readable
@@ -1719,7 +1722,6 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 
 ### Owner steps recorded 2026-12-23 (not covered by another item or open PR)
 
-- **Make the repository private.** It is public (`gh api repos/shobhit727/wildframe --jq .visibility`), which does not fit ADR-0003. Before switching, check that the Actions minutes and code-scanning features you rely on are available for a private repository on your plan.
 - **Legal review of the consent archive** (#1335): the archive table holds consent records with IP address and user agent, and its 7-year retention is only a default. Confirm the period and how a user erasure request treats it. #1335 adds the technical note; the review itself is yours.
 - **Deployment secrets:** items 25, 34 and 35, plus the ones added by #1340 (`MFA_ENCRYPTION_KEY`) and #1351 (`REDIS_URL`), must exist in every environment before the first deploy. No secret value goes in git.
 
