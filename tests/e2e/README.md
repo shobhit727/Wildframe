@@ -108,3 +108,5 @@ e.g. `pytest tests/e2e -m "journey and not slow"`.
 
 It is **advisory** (a red run does not block merging) until it has been green about 10 consecutive
 runs without flakes, then it becomes a required check.
+
+A failed run on `main` opens or updates one issue labelled `e2e-red`; the next green full run closes it.
