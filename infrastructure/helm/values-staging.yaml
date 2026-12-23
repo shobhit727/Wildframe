@@ -20,6 +20,11 @@ tracing:
   backend:
     enabled: true
 
+# Ship logs to Loki (see logging.shipper in the chart values).
+logging:
+  shipper:
+    enabled: true
+
 ingress:
   enabled: true
   host: staging.wildframe.com
