@@ -89,7 +89,7 @@ once: `alembic stamp 0001`. See `docs/runbooks/database-migrations.md`.
 
 ### Code of Conduct
 
-We are committed to providing a welcoming and inclusive environment for all contributors.
+We are committed to providing a welcoming and inclusive environment for everyone authorised to work on Wildframe.
 
 ---
 
