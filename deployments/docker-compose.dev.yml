@@ -368,7 +368,7 @@ services:
     command:
     - --config.file=/etc/prometheus/prometheus.yml
     - --storage.tsdb.path=/prometheus
-    - --storage.tsdb.retention.time=15d
+    - --storage.tsdb.retention.time=30d
     networks:
     - wildframe-network
   alertmanager:
@@ -525,6 +525,19 @@ services:
     - loki_data:/loki
     command:
     - -config.file=/etc/loki/local-config.yaml
+    networks:
+    - wildframe-network
+  promtail:
+    restart: unless-stopped
+    image: grafana/promtail:3.2.1
+    command:
+    - -config.file=/etc/promtail/config.yml
+    volumes:
+    - ../infrastructure/promtail/promtail-config.yml:/etc/promtail/config.yml:ro
+    - /var/run/docker.sock:/var/run/docker.sock:ro
+    - promtail_positions:/positions
+    depends_on:
+    - loki
     networks:
     - wildframe-network
   jaeger:
@@ -1405,6 +1418,7 @@ volumes:
   prometheus_data: null
   grafana_data: null
   loki_data: null
+  promtail_positions: null
   jaeger_data: null
 networks:
   wildframe-network:
