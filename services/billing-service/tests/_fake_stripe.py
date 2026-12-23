@@ -35,25 +35,33 @@ class FakeStripe(stripe.HTTPClient):
             "cancel_at_period_end": False,
             "current_period_end": 2_000_000_000,
             "metadata": {"user_id": str(user_id)} if user_id else {},
+            "customer": f"cus_{user_id}" if user_id else f"cus_{sub_id}",
             **extra,
         }
         return self.subs[sub_id]
 
     def request(self, method, url, headers, post_data=None):
+        """``on_request`` runs after the answer is fixed, before the caller gets it."""
+        reply = self._answer(method, url, headers, post_data)
+        if self.on_request:
+            self.on_request(method, urlsplit(url).path)
+        return reply
+
+    def _answer(self, method, url, headers, post_data=None):
         parts = urlsplit(url)
         params = dict(parse_qsl(parts.query)) | dict(parse_qsl(post_data or ""))
         self.calls.append((method, parts.path, params, dict(headers)))
-        if self.on_request:
-            self.on_request(method, parts.path)
         sub_id = parts.path.removeprefix("/v1/subscriptions/")
         if self.fail and method in self.fail_on and (not self.fail_ids or sub_id in self.fail_ids):
             if self.fail == "timeout":
                 raise stripe.error.APIConnectionError("timed out", should_retry=False)
             return self._reply(self.fail, {"error": {"message": "boom", "type": "api_error"}})
-        if parts.path == "/v1/subscriptions/search":
-            user = params["query"].split("'")[-2]
-            data = [s for s in self.subs.values() if s["metadata"].get("user_id") == user]
-            return self._reply(200, {"object": "search_result", "data": data, "has_more": False})
+        if parts.path == "/v1/customers" and method == "post":
+            user = params["metadata[user_id]"]
+            return self._reply(200, {"id": f"cus_{user}", "object": "customer"})
+        if parts.path == "/v1/subscriptions" and method == "get":
+            data = [s for s in self.subs.values() if s["customer"] == params["customer"]]
+            return self._reply(200, {"object": "list", "data": data, "has_more": False})
         if parts.path.startswith("/v1/checkout/sessions/"):
             return self._reply(200, self.sessions[parts.path.rsplit("/", 1)[1]])
         if parts.path == "/v1/checkout/sessions" and method == "post":

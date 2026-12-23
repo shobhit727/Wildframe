@@ -179,6 +179,15 @@ class StripeSubscriptionState(Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
+class StripeCustomer(Base):
+    """Every Stripe customer of a user: subscriptions are listed through these."""
+
+    __tablename__ = "stripe_customers"
+
+    stripe_customer_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+
+
 class Subscription(Base):
     """A user's subscription to a revenue tier.
 

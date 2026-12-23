@@ -90,7 +90,7 @@ class TestSubscribe:
 
     async def test_cancel_keeps_access_and_marks_the_end(self, service, monkeypatch):
         live = {"id": "sub_1", "cancel_at_period_end": False, "current_period_end": 1_900_000_000}
-        monkeypatch.setattr(StripeClient, "find_live_subscriptions", lambda u, s: [live])
+        monkeypatch.setattr(StripeClient, "find_subscriptions", lambda c, s: [live])
         monkeypatch.setattr(
             StripeClient,
             "set_cancel_at_period_end",
@@ -98,6 +98,8 @@ class TestSubscribe:
         )
         sub = MagicMock(status=SubscriptionStatus.ACTIVE, tier=RevenueTier.SVOD, is_active=True)
         service.sub_repo.get_by_user.return_value = sub
+        service.sub_repo.get_customer_ids = AsyncMock(return_value=[])
+        service.sub_repo.session.commit = AsyncMock()
         service.sub_repo.get_by_user_for_update = AsyncMock(return_value=sub)
 
         result = await service.cancel_subscription(uuid4())

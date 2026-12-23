@@ -345,7 +345,7 @@ async def test_older_active_after_a_cancel_is_ignored_even_if_stripe_says_active
 async def test_newer_active_after_a_cancel_needs_stripe_confirmation(engine, monkeypatch):
     factory = async_sessionmaker(engine, expire_on_commit=False)
     user_id = await _seed(factory, ACTIVE)
-    await _sync(factory, user_id, "canceled", 1000)
+    await _sync(factory, user_id, "unpaid", 1000)
     future = 1010
 
     _stripe_status(monkeypatch, "canceled")

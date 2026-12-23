@@ -61,6 +61,7 @@ def _service_mock() -> MagicMock:
     svc.alert_duplicate_subscriptions = AsyncMock()
     svc.record_subscription_ended = AsyncMock()
     svc.subscription_has_ended = AsyncMock(return_value=False)
+    svc.sub_repo.add_customer_id = AsyncMock()
     svc.accrue_payout = AsyncMock()
     svc._fetch_content_price = AsyncMock(return_value=Decimal("9.99"))
     svc._fetch_content_details = AsyncMock(

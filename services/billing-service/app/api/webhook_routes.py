@@ -45,7 +45,7 @@ from app.repositories import (
     SubscriptionRepository,
     WebhookEventRepository,
 )
-from app.services import BillingError, BillingService
+from app.services import BillingError, BillingService, period_end
 
 logger = logging.getLogger(__name__)
 
@@ -120,6 +120,19 @@ async def _handle_checkout_session_completed(
                 )
                 return
 
+        previous = await service.sub_repo.get_by_user(user_id)
+        customer_id = session.get("customer")
+        if not isinstance(customer_id, str):
+            customer_id = None
+        if tier_enum != RevenueTier.AVOD and isinstance(stripe_sub_id, str):
+            await service.alert_duplicate_subscriptions(
+                user_id,
+                customer_id,
+                [previous.stripe_subscription_id if previous else None, stripe_sub_id],
+            )
+        if customer_id:
+            await service.sub_repo.add_customer_id(user_id, customer_id)
+
         # Same transaction as the grant: a "deleted" that committed while we
         # asked Stripe, or before this user had a row, wins.
         if (
@@ -131,9 +144,6 @@ async def _handle_checkout_session_completed(
             return
 
         sub = await service.subscribe(user_id, tier_enum.value)
-        previous_id = sub.stripe_subscription_id
-        if tier_enum != RevenueTier.AVOD:
-            await service.alert_duplicate_subscriptions(user_id, previous_id or stripe_sub_id)
         if isinstance(stripe_sub_id, str) and stripe_sub_id:
             # Remember which Stripe subscription backs this row, so later
             # events that carry no user_id metadata still resolve to the user,
@@ -255,6 +265,9 @@ async def _handle_subscription_updated(
         return
     stripe_status = sub_obj.get("status")  # active, past_due, canceled, etc.
     event_created = event.get("created", 0)
+    period = {}
+    if "cancel_at_period_end" in sub_obj:
+        period["pending_cancel"] = (bool(sub_obj["cancel_at_period_end"]), period_end(sub_obj))
     tier, monthly_price = _subscription_tier_and_price(sub_obj)
     await service.sync_subscription_from_stripe(
         user_id,
@@ -263,7 +276,10 @@ async def _handle_subscription_updated(
         tier=tier,
         monthly_price=monthly_price,
         stripe_subscription_id=sub_obj.get("id"),
+        **period,
     )
+    if isinstance(sub_obj.get("customer"), str):
+        await service.sub_repo.add_customer_id(user_id, sub_obj["customer"])
     logger.info("Subscription synced for user %s (stripe_status=%s)", user_id, stripe_status)
 
 

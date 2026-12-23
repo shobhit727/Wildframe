@@ -1,24 +1,29 @@
-"""Find users who cancelled here but are still being charged by Stripe.
+"""Compare billing rows with Stripe, repair what is certain, report the rest.
 
-States of the ``billing_stripe_cancel_drift`` gauge:
-  * ``still_billing``  Stripe has a live subscription with no cancellation set;
-  * ``unverifiable``   cancelled here, but no Stripe subscription can be found;
+Gauge ``billing_stripe_cancel_drift`` states:
+  * ``still_billing``  cancelled here, Stripe renews it (never re-granted here);
+  * ``unverifiable``   no Stripe record to check against (not alerted);
   * ``check_failed``   Stripe could not be asked;
-  * ``duplicate``      one user charged by two subscriptions (listed under ``duplicates``).
-All paid rows are checked for duplicates.
-Read-only: it reports, it never changes Stripe or the database.
+  * ``duplicate``      one user charged by two subscriptions (never auto-refunded).
+``repaired`` (returned, not a state) counts rows made to match Stripe: access
+ended because Stripe says the subscription ended, or the pending cancellation and
+period end copied from Stripe.
 """
 
 import asyncio
 import logging
+from datetime import datetime
+from decimal import Decimal
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import naive_utc_now
 from app.core.metrics import CANCEL_DRIFT
 from app.core.stripe_client import StripeClient, StripeError
 from app.models import RevenueTier, Subscription, SubscriptionStatus
-from app.services import CHARGING_STATUSES
+from app.repositories import SubscriptionRepository
+from app.services import CHARGING_STATUSES, ENDED_STATUSES, period_end
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +36,7 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
                 Subscription.stripe_subscription_id,
                 Subscription.status,
                 Subscription.cancel_at_period_end,
+                Subscription.updated_at,
             ).where(
                 or_(
                     Subscription.status == SubscriptionStatus.CANCELLED,
@@ -40,35 +46,89 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
             )
         )
     ).all()
+    repo = SubscriptionRepository(session)
+    customers = {row.user_id: await repo.get_customer_ids(row.user_id) for row in rows}
     # Do not keep a transaction open across the Stripe calls below.
     await session.rollback()
 
     counts = {"still_billing": 0, "unverifiable": 0, "check_failed": 0, "duplicate": 0}
     duplicates: dict[str, list[str]] = {}
-    for user_id, stored_id, status, pending in rows:
+    repaired = 0
+    for user_id, stored_id, status, pending, seen_at in rows:
         try:
-            live = await asyncio.to_thread(StripeClient.find_live_subscriptions, user_id, stored_id)
+            found = await asyncio.to_thread(
+                StripeClient.find_subscriptions,
+                customers[user_id],
+                [stored_id] if stored_id else [],
+            )
         except StripeError as exc:
             logger.error("Cancellation reconciliation failed for user %s: %s", user_id, exc)
             counts["check_failed"] += 1
             continue
-        charging = sorted(s["id"] for s in live if s.get("status") in CHARGING_STATUSES)
+        by_id = {s["id"]: s for s in found}
+        charging = sorted(i for i, s in by_id.items() if s.get("status") in CHARGING_STATUSES)
         if len(charging) > 1:
             logger.error("ALERT user %s is charged by %s", user_id, charging)
             duplicates[str(user_id)] = charging
             counts["duplicate"] += 1
-        cancelled_here = status == SubscriptionStatus.CANCELLED or pending
-        renewing = [
-            s["id"]
-            for s in live
-            if s.get("status") in CHARGING_STATUSES and not s.get("cancel_at_period_end")
-        ]
-        if cancelled_here and renewing:
-            logger.error("User %s cancelled here but Stripe still bills %s", user_id, renewing)
-            counts["still_billing"] += 1
-        elif not live and not stored_id and status == SubscriptionStatus.CANCELLED:
+
+        if status == SubscriptionStatus.CANCELLED or pending:
+            renewing = [i for i in charging if not by_id[i].get("cancel_at_period_end")]
+            if renewing and status == SubscriptionStatus.CANCELLED:
+                logger.error("User %s cancelled here but Stripe still bills %s", user_id, renewing)
+                counts["still_billing"] += 1
+        if not found and (status == SubscriptionStatus.ACTIVE or not stored_id):
             counts["unverifiable"] += 1
+        if status == SubscriptionStatus.ACTIVE:
+            repaired += await _repair(session, user_id, stored_id, seen_at, by_id, charging)
 
     for state, value in counts.items():
         CANCEL_DRIFT.labels(state=state).set(value)
-    return {**counts, "duplicates": duplicates}
+    return {**counts, "duplicates": duplicates, "repaired": repaired}
+
+
+async def _repair(
+    session: AsyncSession,
+    user_id,
+    stored_id: str | None,
+    seen_at: datetime,
+    by_id: dict[str, dict],
+    charging: list[str],
+) -> int:
+    """Make an ACTIVE row match Stripe. Only on a positive answer about its subscription."""
+    current = stored_id if stored_id in by_id else (charging[0] if len(charging) == 1 else None)
+    if current is None:
+        return 0
+    repo = SubscriptionRepository(session)
+    remote = by_id[current]
+    ended = remote.get("status") in ENDED_STATUSES
+    if ended:
+        await repo.lock_stripe_subscription(current)
+        await repo.save_stripe_state(current, None, True)
+    row = await repo.get_by_user_for_update(user_id)
+    changed = False
+    if row and row.status == SubscriptionStatus.ACTIVE and row.updated_at == seen_at:
+        if ended and charging:
+            row.stripe_subscription_id = charging[0]  # paid by another: keep access
+            changed = True
+        elif ended:
+            row.status = SubscriptionStatus.CANCELLED
+            row.is_active = False
+            row.tier = RevenueTier.AVOD
+            row.monthly_price = Decimal("0.00")
+            row.cancelled_at = naive_utc_now()
+            row.cancel_at_period_end = False
+            row.access_ends_at = None
+            changed = True
+        elif remote.get("status") in CHARGING_STATUSES:
+            wanted = bool(remote.get("cancel_at_period_end"))
+            ends = period_end(remote) if wanted else None
+            if (row.cancel_at_period_end, row.access_ends_at) != (wanted, ends):
+                row.cancel_at_period_end = wanted
+                row.access_ends_at = ends
+                changed = True
+            row.stripe_subscription_id = current
+    await session.commit()
+    if changed:
+        logger.warning("Reconciliation repaired the subscription of user %s", user_id)
+    return int(changed)

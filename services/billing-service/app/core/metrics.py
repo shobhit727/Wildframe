@@ -18,3 +18,7 @@ DUPLICATE_SUBSCRIPTIONS = Counter(
     "billing_duplicate_subscriptions_total",
     "Checkouts after which a user was found paying two subscriptions.",
 )
+
+# Series must exist at 0, or increase() does not see the first failure.
+for _reason in ("stripe_error", "subscription_not_found"):
+    CANCELLATION_FAILURES.labels(reason=_reason)

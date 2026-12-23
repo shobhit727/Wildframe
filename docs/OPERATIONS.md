@@ -441,7 +441,7 @@ annotation variable; the HTTP alerts derive the service from `$labels.service`.
 
 #### Alert: BillingCancellationNotStopped <a id="alert-billingcancellationnotstopped"></a>
 
-- **Rule:** `billing_stripe_cancel_drift` above 0, or any
+- **Rule:** `billing_stripe_cancel_drift` above 0 (except `unverifiable`), or any
   `billing_cancellation_failures_total` increase in 15m (critical). Money is at stake.
 - **First steps:** search the billing logs for `ALERT cancellation failed` and
   `still bills`; cancel the named subscriptions in the Stripe dashboard at period
@@ -488,6 +488,8 @@ annotation variable; the HTTP alerts derive the service from `$labels.service`.
   `service:slo_latency_error_budget_remaining:ratio30d`.
 
 ---
+
+States, event order and crash recovery: [billing-state.md](billing-state.md).
 
 ## Daily Operations
 

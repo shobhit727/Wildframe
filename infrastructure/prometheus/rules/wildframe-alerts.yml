@@ -152,7 +152,7 @@ groups:
       - alert: BillingCancellationNotStopped
         # PROPOSED threshold — owner approval required
         expr: >-
-          max(billing_stripe_cancel_drift) > 0
+          max(billing_stripe_cancel_drift{state!="unverifiable"}) > 0
           or sum(increase(billing_cancellation_failures_total[15m])) > 0
           or sum(increase(billing_duplicate_subscriptions_total[15m])) > 0
         for: 5m

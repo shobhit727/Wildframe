@@ -7,10 +7,13 @@ HTTP transport faked.
 import asyncio
 from datetime import datetime
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
+import stripe
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.webhook_routes import (
@@ -138,6 +141,9 @@ async def test_second_cancel_is_idempotent(factory, fake):
 
 async def test_subscription_without_stored_id_is_looked_up(factory, fake):
     user_id = await _user(factory, sub_id=None)
+    async with factory() as session:
+        await SubscriptionRepository(session).add_customer_id(user_id, f"cus_{user_id}")
+        await session.commit()
     fake.add("sub_found", user_id=user_id)
     assert (await _post(factory, user_id, "cancel")).status_code == 200
     assert fake.subs["sub_found"]["cancel_at_period_end"] is True
@@ -250,6 +256,7 @@ async def test_reconciliation_reports_cancelled_here_still_billing_there(factory
         "check_failed": 0,
         "duplicate": 0,
         "duplicates": {},
+        "repaired": 0,
     }
     assert CANCEL_DRIFT.labels(state="still_billing")._value.get() == 1
     assert not _modifies(fake)
@@ -333,3 +340,152 @@ async def test_second_subscription_is_alerted_and_listed_not_refunded(factory, f
     assert result["duplicate"] == 1
     assert result["duplicates"] == {str(user_id): ["sub_A", "sub_B"]}
     assert not _modifies(fake)
+
+
+# --- Lost webhooks, lost answers, and no lock or transaction across Stripe ---
+
+
+async def _set(factory, user_id, **values):
+    async with factory() as session:
+        row = await SubscriptionRepository(session).get_by_user(user_id)
+        for key, value in values.items():
+            setattr(row, key, value)
+        await session.commit()
+
+
+async def _reconcile(factory):
+    async with factory() as session:
+        return await reconcile_cancellations(session)
+
+
+async def test_access_ends_at_the_period_end_even_without_the_deleted_event(factory, fake):
+    user_id = await _user(factory)
+    await _set(factory, user_id, cancel_at_period_end=True, access_ends_at=datetime(2020, 1, 1))
+    got = await _post(factory, user_id, "subscription", method="GET")
+    assert (got.json()["is_active"], got.json()["tier"]) == (False, "avod")
+    assert (await _committed(factory, user_id)).status == CANCELLED
+
+
+async def test_reconciliation_ends_access_stripe_says_is_over(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", status="canceled", user_id=user_id)
+    assert (await _reconcile(factory))["repaired"] == 1
+    row = await _committed(factory, user_id)
+    assert (row.status, row.tier, row.is_active) == (CANCELLED, RevenueTier.AVOD, False)
+
+
+async def test_reconciliation_leaves_access_when_stripe_does_not_know_the_id(factory, fake):
+    user_id = await _user(factory)
+    result = await _reconcile(factory)
+    assert (result["repaired"], result["unverifiable"]) == (0, 1)
+    assert (await _committed(factory, user_id)).status == ACTIVE
+
+
+async def test_timeout_after_stripe_accepted_is_corrected_by_reconciliation(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+
+    def accept_then_time_out(method, path):
+        if method == "post":
+            fake.subs["sub_A"]["cancel_at_period_end"] = True
+            raise stripe.error.APIConnectionError("timed out", should_retry=False)
+
+    fake.on_request = accept_then_time_out
+    assert (await _post(factory, user_id, "cancel")).status_code == 502
+    fake.on_request = None
+    assert (await _reconcile(factory))["repaired"] == 1
+    row = await _committed(factory, user_id)
+    assert (row.cancel_at_period_end, row.access_ends_at) == (
+        True,
+        datetime(2033, 5, 18, 3, 33, 20),
+    )
+
+
+async def test_updated_event_carries_a_dashboard_cancellation(factory, fake):
+    user_id = await _user(factory)
+    session, svc = await _handler_session(factory)
+    obj = {
+        "id": "sub_A",
+        "status": "active",
+        "cancel_at_period_end": True,
+        "current_period_end": END,
+        "metadata": {"user_id": str(user_id)},
+    }
+    async with session:
+        await _handle_subscription_updated(_event("customer.subscription.updated", obj, 9), svc)
+        await session.commit()
+    assert (await _committed(factory, user_id)).cancel_at_period_end is True
+
+
+async def test_stripe_search_is_never_used(factory, fake):
+    user_id = uuid4()
+    await _checkout(factory, user_id)
+    await _post(factory, user_id, "cancel")
+    assert not [c for c in fake.calls if "search" in c[1]]
+    assert any(c[1] == "/v1/customers" for c in fake.calls)
+
+
+def _watch_database(factory, fake):
+    """Before answering, record whether any connection holds a transaction or row lock."""
+    loop = asyncio.get_running_loop()
+    seen: list[tuple[int, int]] = []
+
+    async def look():
+        async with factory() as other:
+            busy = await other.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                    " AND state = 'idle in transaction' AND pid <> pg_backend_pid()"
+                )
+            )
+            rows = (
+                await other.execute(select(Subscription).with_for_update(skip_locked=True))
+            ).all()
+            total = await other.scalar(select(func.count()).select_from(Subscription))
+            seen.append((busy, total - len(rows)))
+
+    fake.on_request = lambda m, p: asyncio.run_coroutine_threadsafe(look(), loop).result(10)
+    return seen
+
+
+async def test_cancel_and_checkout_hold_no_transaction_across_stripe(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    seen = _watch_database(factory, fake)
+    assert (await _post(factory, user_id, "cancel")).status_code == 200
+    await _checkout(factory, uuid4())
+    assert seen and set(seen) == {(0, 0)}
+
+
+async def test_duplicate_check_holds_no_row_lock(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    fake.add("sub_B", user_id=user_id)
+    seen = _watch_database(factory, fake)
+    session, svc = await _handler_session(factory)
+    obj = {
+        "id": "cs_b",
+        "subscription": "sub_B",
+        "customer": f"cus_{user_id}",
+        "metadata": {"user_id": str(user_id), "tier": "svod"},
+    }
+    async with session:
+        await _handle_checkout_session_completed(_event("checkout.session.completed", obj, 1), svc)
+        await session.commit()
+    assert seen and {locked for _, locked in seen} == {0}
+
+
+def test_alert_counts_the_first_failure_and_ignores_unverifiable():
+    reasons = {s.labels["reason"] for s in CANCELLATION_FAILURES.collect()[0].samples}
+    assert {"stripe_error", "subscription_not_found"} <= reasons
+    rules = Path(__file__).parents[3] / "infrastructure/prometheus/rules/wildframe-alerts.yml"
+    assert 'billing_stripe_cancel_drift{state!="unverifiable"}' in rules.read_text()
+
+
+async def test_checkout_keeps_the_billing_name_and_address_on_the_customer(factory, fake):
+    user_id = uuid4()
+    await _checkout(factory, user_id)
+    sent = next(c[2] for c in fake.calls if c[:2] == ("post", "/v1/checkout/sessions"))
+    assert sent["billing_address_collection"] == "required"
+    assert (sent["customer_update[address]"], sent["customer_update[name]"]) == ("auto", "auto")
+    assert sent["customer"] == f"cus_{user_id}"

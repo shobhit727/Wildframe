@@ -74,6 +74,7 @@ def _service(**overrides) -> BillingService:
     """
     repos = {name: AsyncMock() for name in _REPO_NAMES}
     repos["sub_repo"].get_stripe_state.return_value = None
+    repos["sub_repo"].get_customer_ids.return_value = []
     service = BillingService(**repos)
     for key, value in overrides.items():
         target, _, attr = key.partition(".")
@@ -624,7 +625,7 @@ class TestSubscriptionIdempotency:
         assert await svc.cancel_subscription(uuid4()) is None
 
     async def test_cancel_without_a_stripe_subscription_changes_nothing(self, monkeypatch):
-        monkeypatch.setattr(StripeClient, "find_live_subscriptions", lambda u, s: [])
+        monkeypatch.setattr(StripeClient, "find_subscriptions", lambda c, s: [])
         existing = _sub(status=SubscriptionStatus.CANCELLED, stripe_subscription_id=None)
         svc = _service()
         svc.sub_repo.get_by_user = AsyncMock(return_value=existing)

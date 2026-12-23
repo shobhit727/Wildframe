@@ -38,8 +38,10 @@ from app.models import (
     RevenueTier,
     StripeWebhookEvent,
     PendingCheckout,
+    StripeCustomer,
     StripeSubscriptionState,
     Subscription,
+    SubscriptionStatus,
     WebhookEventStatus,
 )
 
@@ -233,6 +235,39 @@ class SubscriptionRepository:
             pg_insert(PendingCheckout)
             .values(user_id=user_id, **values)
             .on_conflict_do_update(index_elements=["user_id"], set_=values)
+        )
+
+    async def get_customer_ids(self, user_id: UUID) -> list[str]:
+        stmt = select(StripeCustomer.stripe_customer_id).where(StripeCustomer.user_id == user_id)
+        return list((await self.session.execute(stmt)).scalars().all())
+
+    async def add_customer_id(self, user_id: UUID, stripe_customer_id: str) -> None:
+        await self.session.execute(
+            pg_insert(StripeCustomer)
+            .values(stripe_customer_id=stripe_customer_id, user_id=user_id)
+            .on_conflict_do_nothing(index_elements=["stripe_customer_id"])
+        )
+
+    async def expire_if_over(self, user_id: UUID) -> None:
+        """End access whose paid period is over, even if ``deleted`` never came."""
+        await self.session.execute(
+            update(Subscription)
+            .where(
+                Subscription.user_id == user_id,
+                Subscription.cancel_at_period_end.is_(True),
+                Subscription.access_ends_at <= naive_utc_now(),
+                Subscription.status == SubscriptionStatus.ACTIVE,
+            )
+            .values(
+                status=SubscriptionStatus.CANCELLED,
+                is_active=False,
+                tier=RevenueTier.AVOD,
+                monthly_price=Decimal("0.00"),
+                cancelled_at=naive_utc_now(),
+                cancel_at_period_end=False,
+                access_ends_at=None,
+            )
+            .execution_options(synchronize_session="fetch")
         )
 
     async def lock_stripe_subscription(self, stripe_subscription_id: str) -> None:
