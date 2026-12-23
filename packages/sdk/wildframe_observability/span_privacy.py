@@ -3,22 +3,21 @@
 Imported lazily by :mod:`wildframe_observability.wire`: needs ``opentelemetry-sdk``.
 
 * :class:`RedactingSpanExporter` drops URL, client address and user agent
-  attributes (the route template, ``http.route``, is kept) and cuts query
-  strings out of exception messages and stack traces.
+  attributes (the route template, ``http.route``, is kept), and exception
+  messages, stack traces and status text (the exception type is kept).
 * :class:`EdgePropagator` ignores trace context on inbound HTTP requests, so a
   public caller can neither pick our trace ID nor force sampling.
 """
 
 from __future__ import annotations
 
-import re
 from typing import Any, Mapping, Sequence
 
 from opentelemetry.context import Context
 from opentelemetry.propagators.textmap import TextMapPropagator
 from opentelemetry.sdk.trace import Event, ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
-from opentelemetry.trace import Status
+from opentelemetry.trace import SpanKind, Status
 
 _DROPPED = frozenset(
     {
@@ -28,6 +27,10 @@ _DROPPED = frozenset(
         "url.full",
         "url.path",
         "url.query",
+        # the Host header, chosen by the client
+        "http.host",
+        "http.server_name",
+        "net.host.name",
         # client address and fingerprint
         "net.peer.ip",
         "net.peer.port",
@@ -42,31 +45,31 @@ _DROPPED = frozenset(
     }
 )
 
-_QUERY = re.compile(r"\?[^\s'\"<>]+")
+# Exception text quotes SQL parameters, URLs and input; only the type is kept.
+_EXCEPTION_TEXT = frozenset({"exception.message", "exception.stacktrace"})
 
 
-def _scrub(attributes: Mapping[str, Any] | None) -> dict[str, Any]:
-    return {
-        key: _QUERY.sub("", value) if isinstance(value, str) else value
-        for key, value in (attributes or {}).items()
-        if key not in _DROPPED
-    }
+def _scrub(attributes: Mapping[str, Any] | None, dropped: frozenset[str]) -> dict[str, Any]:
+    return {key: value for key, value in (attributes or {}).items() if key not in dropped}
 
 
 def _redact(span: ReadableSpan) -> ReadableSpan:
-    status = span.status
-    if status.description:
-        status = Status(status.status_code, _QUERY.sub("", status.description))
+    dropped = _DROPPED
+    if span.kind == SpanKind.SERVER:
+        dropped = dropped | {"server.address"}  # the client's Host header
     return ReadableSpan(
         name=span.name,
         context=span.context,
         parent=span.parent,
         resource=span.resource,
-        attributes=_scrub(span.attributes),
-        events=[Event(e.name, _scrub(e.attributes), e.timestamp) for e in span.events],
+        attributes=_scrub(span.attributes, dropped),
+        events=[
+            Event(e.name, _scrub(e.attributes, _DROPPED | _EXCEPTION_TEXT), e.timestamp)
+            for e in span.events
+        ],
         links=span.links,
         kind=span.kind,
-        status=status,
+        status=Status(span.status.status_code),
         start_time=span.start_time,
         end_time=span.end_time,
         instrumentation_scope=span.instrumentation_scope,

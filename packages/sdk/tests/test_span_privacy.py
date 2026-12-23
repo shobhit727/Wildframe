@@ -15,8 +15,9 @@ CLIENT_TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
 HEADERS = {
     "traceparent": f"00-{CLIENT_TRACE_ID}-b7ad6b7169203331-01",
     "user-agent": "agent-secret",
+    "host": "host-secret.example",
 }
-SECRETS = ("alice", "sig-secret", "203.0.113.7", "agent-secret", "segment-77")
+SECRETS = ("alice", "sig-secret", "203.0.113.7", "agent-secret", "segment-77", "host-secret")
 
 
 @pytest.fixture
@@ -38,7 +39,7 @@ def traced(monkeypatch):
 
         @app.get("/boom")
         async def boom():
-            raise RuntimeError("GET http://x/y?signature=sig-secret failed")
+            raise RuntimeError("alice for url 'http://x/reset/sig-secret'")
 
         wire_observability(app, "svc", register_metrics=False, **kwargs)
 
@@ -81,10 +82,16 @@ def test_spans_keep_the_route_template_and_no_user_data(traced):
         assert secret not in text
 
 
-def test_exception_events_lose_query_strings(traced):
+def test_exception_events_keep_the_type_only(traced):
     spans = traced()("/boom")
-    assert any(e.name == "exception" for s in spans for e in s.events)
-    assert "sig-secret" not in _everything(spans)
+    events = [e for s in spans for e in s.events if e.name == "exception"]
+    assert events
+    for event in events:
+        assert event.attributes["exception.type"] == "RuntimeError"
+        assert not {"exception.message", "exception.stacktrace"} & set(event.attributes)
+    assert all(s.status.description is None for s in spans)
+    for secret in SECRETS:
+        assert secret not in _everything(spans)
 
 
 def test_public_edge_starts_its_own_trace(traced):
