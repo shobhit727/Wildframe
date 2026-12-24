@@ -1,6 +1,6 @@
 {
  "version": 1,
- "empty_total": 1604,
+ "empty_total": 1590,
  "summary": {
   "routes.authn": {
    "filled": 2,
@@ -39,7 +39,7 @@
    "total": 15
   },
   "services.alembic": {
-   "filled": 0,
+   "filled": 14,
    "total": 15
   },
   "services.runbook": {
@@ -2374,7 +2374,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/admin-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/admin-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2385,7 +2385,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/analytics-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/analytics-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2407,7 +2407,7 @@
       "dashboard": null,
       "trace_id": "services/auth-service/tests/test_core_logging.py",
       "readiness": "services/auth-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/auth-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2418,7 +2418,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/billing-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/billing-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2429,7 +2429,7 @@
       "dashboard": null,
       "trace_id": "services/content-service/tests/test_core_logging.py",
       "readiness": "services/content-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/content-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2440,7 +2440,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/creators-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/creators-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2451,7 +2451,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/media-pipeline/app/main.py",
-      "alembic": null,
+      "alembic": "services/media-pipeline/alembic.ini",
       "runbook": null
      }
     },
@@ -2462,7 +2462,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/moderation-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/moderation-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2473,7 +2473,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/notification-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/notification-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2484,7 +2484,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/recommendation-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/recommendation-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2495,7 +2495,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/search-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/search-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2506,7 +2506,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/streaming-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/streaming-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2517,7 +2517,7 @@
       "dashboard": null,
       "trace_id": null,
       "readiness": "services/uploads-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/uploads-service/alembic.ini",
       "runbook": null
      }
     },
@@ -2528,7 +2528,7 @@
       "dashboard": null,
       "trace_id": "services/user-service/tests/test_core_logging.py",
       "readiness": "services/user-service/app/main.py",
-      "alembic": null,
+      "alembic": "services/user-service/alembic.ini",
       "runbook": null
      }
     }

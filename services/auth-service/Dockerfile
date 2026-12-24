@@ -1,7 +1,7 @@
 # Multi-stage Dockerfile for Auth Service
 
 # Stage 1: Builder
-FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a AS builder
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS builder
 
 WORKDIR /build
 
@@ -22,7 +22,10 @@ RUN pip install --no-cache-dir -r requirements.txt \
     && pip install --no-cache-dir "gunicorn==23.0.0"
 
 # Stage 2: Development
-FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a AS development
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS development
+
+# The pinned base lags Debian security updates.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -41,6 +44,7 @@ COPY services/auth-service /app
 
 # Copy SDK directly into app
 COPY packages/sdk/wildframe_observability /app/wildframe_observability
+COPY packages/sdk/wildframe_events /app/wildframe_events
 COPY packages/sdk/wildframe_compliance/wildframe_compliance /app/wildframe_compliance
 COPY packages/sdk/wildframe_auth /app/wildframe_auth
 
@@ -55,7 +59,10 @@ HEALTHCHECK --interval=10s --timeout=5s --start-period=10s --retries=3 \
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
 
 # Stage 3: Production
-FROM python:3.13-slim@sha256:ffb752e139c0a19692a43af8d8523b274222dd68eebad5d583b45c2201c6e30a AS production
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534 AS production
+
+# The pinned base lags Debian security updates.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -76,6 +83,7 @@ COPY services/auth-service /app
 
 # Copy SDK directly into app
 COPY packages/sdk/wildframe_observability /app/wildframe_observability
+COPY packages/sdk/wildframe_events /app/wildframe_events
 COPY packages/sdk/wildframe_compliance/wildframe_compliance /app/wildframe_compliance
 COPY packages/sdk/wildframe_auth /app/wildframe_auth
 

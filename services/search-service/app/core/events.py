@@ -80,7 +80,10 @@ def get_event_subscriber() -> EventSubscriber:
             dedup_store = None
             try:
                 dedup_store = RedisDeduplicationStore(
-                    redis_url=settings.REDIS_URL, key_prefix="wf:dedup:search"
+                    redis_url=settings.REDIS_URL,
+                    key_prefix="wf:dedup:search",
+                    socket_timeout=settings.REDIS_SOCKET_TIMEOUT,
+                    socket_connect_timeout=settings.REDIS_SOCKET_CONNECT_TIMEOUT,
                 )
             except Exception:
                 logger.exception("failed to build Redis dedup store; dedup disabled")
