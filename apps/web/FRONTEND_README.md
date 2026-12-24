@@ -216,14 +216,8 @@ npm run start
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/awesome-feature`
-3. Make your changes
-4. Commit: `git commit -am 'Add awesome feature'`
-5. Push: `git push origin feature/awesome-feature`
-6. Create a Pull Request
-
-See [CONTRIBUTING.md](../../docs/CONTRIBUTING.md) for detailed guidelines.
+Outside contributions are not accepted. The owner and authorised people follow
+[CONTRIBUTING.md](../../docs/CONTRIBUTING.md).
 
 ## License
 
