@@ -338,7 +338,7 @@ Source: `services/billing-service/app/core/settings.py` (47 settings, case-insen
 
 ## content-service
 
-Source: `services/content-service/app/core/settings.py` (35 settings, case-sensitive).
+Source: `services/content-service/app/core/settings.py` (38 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -370,6 +370,9 @@ Source: `services/content-service/app/core/settings.py` (35 settings, case-sensi
 | `compliance_allowed_data_regions` | `list[str]` | `['US', 'EU', 'IN', 'SG']` | no | - |
 | `LOG_LEVEL` | `str` | `'INFO'` | no | - |
 | `EVENT_PUBLISHER` | `str` | `'memory'` | no | - |
+| `OUTBOX_BATCH_SIZE` | `int` | `100` | no | - |
+| `OUTBOX_CLAIM_TTL_SECONDS` | `int` | `300` | no | A drain's claim on an outbox row expires after this long (crashed drain). |
+| `OUTBOX_POLL_INTERVAL_SECONDS` | `int` | `5` | no | - |
 | `KAFKA_BOOTSTRAP_SERVERS` | `str \| None` | `None` | yes | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |

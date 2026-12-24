@@ -502,6 +502,33 @@ class TestLifespan:
         assert order == ["warm", "consumer"]
 
     @pytest.mark.asyncio
+    async def test_reconciler_runs_even_when_the_consumer_has_given_up(
+        self, lifecycle, monkeypatch
+    ):
+        import app.core.event_consumer as consumer_mod
+
+        state: list[str] = []
+
+        async def dead_consumer(client):
+            return None  # e.g. Kafka unreachable at boot
+
+        async def reconciler(client):
+            state.append("running")
+            try:
+                await asyncio.sleep(3600)
+            finally:
+                state.append("stopped")
+
+        monkeypatch.setattr(consumer_mod, "run_content_sync_consumer", dead_consumer)
+        monkeypatch.setattr(consumer_mod, "run_parked_reconciler", reconciler, raising=False)
+
+        async with main_mod.lifespan(create_app()):
+            await asyncio.sleep(0.01)
+            assert state == ["running"]
+
+        assert state == ["running", "stopped"]
+
+    @pytest.mark.asyncio
     async def test_dlq_retention_is_scheduled_for_kafka(self, lifecycle, monkeypatch):
         monkeypatch.setattr(settings, "EVENT_PUBLISHER", "kafka")
         monkeypatch.setattr(settings, "KAFKA_BOOTSTRAP_SERVERS", "kafka:29092")
