@@ -62,6 +62,28 @@ resource "aws_wafv2_web_acl" "api" {
   }
 
   rule {
+    name     = "known-bad-inputs"
+    priority = 0
+
+    override_action {
+      none {}
+    }
+
+    statement {
+      managed_rule_group_statement {
+        vendor_name = "AWS"
+        name        = "AWSManagedRulesKnownBadInputsRuleSet"
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "wildframe-api-bad-inputs"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  rule {
     name     = "block-forged-waf-headers"
     priority = 1
 
@@ -204,6 +226,22 @@ resource "aws_wafv2_web_acl" "api" {
     metric_name                = "wildframe-api-country"
     sampled_requests_enabled   = true
   }
+}
+
+resource "aws_wafv2_web_acl_logging_configuration" "api" {
+  resource_arn            = aws_wafv2_web_acl.api.arn
+  log_destination_configs = [aws_cloudwatch_log_group.waf.arn]
+
+  dynamic "redacted_fields" {
+    for_each = ["authorization", "cookie"]
+    content {
+      single_header {
+        name = redacted_fields.value
+      }
+    }
+  }
+
+  depends_on = [aws_cloudwatch_log_resource_policy.waf]
 }
 
 resource "aws_wafv2_web_acl_association" "api" {
