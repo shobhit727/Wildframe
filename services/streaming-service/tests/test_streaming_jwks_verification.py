@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 from wildframe_auth import JWTError
 
 import wildframe_auth

@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from jose import jwt
+import jwt
 
 from app.core.settings import settings
 from app.security.jwks import get_jwks, get_private_key_pem

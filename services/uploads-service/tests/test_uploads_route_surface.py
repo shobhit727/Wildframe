@@ -27,7 +27,7 @@ from uuid import uuid4
 import pytest
 import wildframe_auth
 from fastapi.testclient import TestClient
-from jose import jwt as jose_jwt
+import jwt as pyjwt
 
 from app.api.uploads_routes import get_current_user_id, get_upload_service
 from app.core.settings import settings
@@ -74,7 +74,7 @@ def mint_token(**claims) -> str:
         "exp": datetime.datetime.now(datetime.UTC) + datetime.timedelta(minutes=5),
     }
     payload.update(claims)
-    return jose_jwt.encode(
+    return pyjwt.encode(
         {k: v for k, v in payload.items() if v is not None},
         PRIVATE_PEM,
         algorithm="RS256",
@@ -166,7 +166,7 @@ class TestTokenResolution:
         separation, and dropping the type check would go unnoticed.
         """
         token = mint_token(sub=str(uuid4()), type="refresh")
-        claims = jose_jwt.decode(
+        claims = pyjwt.decode(
             token,
             JWKS["keys"][0],
             algorithms=["RS256"],
@@ -204,7 +204,7 @@ class TestTokenResolution:
             serialization.PrivateFormat.PKCS8,
             serialization.NoEncryption(),
         ).decode()
-        token = jose_jwt.encode(
+        token = pyjwt.encode(
             {
                 "sub": str(uuid4()),
                 "aud": settings.JWT_AUDIENCE,

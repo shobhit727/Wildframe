@@ -19,7 +19,7 @@ import pytest
 import wildframe_auth
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 
 import app.api.routes as routes
 from app.api.routes import router

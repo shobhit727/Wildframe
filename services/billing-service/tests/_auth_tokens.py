@@ -24,7 +24,7 @@ and ``tests/test_jwks_verification``, which follow the same shape).
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from jose import jwt
+import jwt
 
 from app.core.settings import settings
 from tests._test_jwks import PRIVATE_PEM
