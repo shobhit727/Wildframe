@@ -98,14 +98,13 @@ Last updated: 24 December 2026.
 - **Steps:** read the "Decision" part of each and answer yes or no.
 
 ### 13. Old consent records
-- **What:** confirm how long the archive of old consent records is kept (the default is 7 years), and that deleting a user covers it.
-- **Why:** the number is a placeholder chosen by a developer.
+- **What:** decide how long old consent records are kept and how deleting a user treats them.
+- **Why:** the current period, 7 years, is a default.
 - **Needed by:** #1335 (merged).
 
-### 14. Creator payout tax and reconciliation
-- **What:** decide whether payouts need tax withholding by treaty and a reconciliation step.
-- **Why:** neither exists, although `docs/COMPLIANCE_MASTER_PLAN.md` marks the work as done.
-- **Steps:** say yes (a new task is opened) or no (the plan is corrected).
+### 14. Creator payouts
+- **What:** decide how creator payouts handle tax and reconciliation.
+- **Steps:** a developer or adviser gives you the options; choose one.
 
 ### 15. Old test key and password in git history
 - **What:** confirm that the development certificate key and the development password that appear in old commits are not used anywhere real.

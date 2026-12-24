@@ -12,7 +12,7 @@ The owner decided: "Start with the first 6 months with only a paid plan and then
 
 ## Decision
 
-- Months 1 to 6: paid only. No free plan, no ads, no ad consent screen and no trial. An account without a paid plan can sign in, browse titles and manage the account, but cannot play anything. Buying a single title, where offered, counts as paid.
+- Months 1 to 6: paid only. No free plan, no ads, no ad consent screen. An account without a paid plan can sign in, browse titles and manage the account, but cannot play anything. Buying a single title, where offered, counts as paid.
 - Months 7 to 12: the free plan with ads arrives in steps, under the rules in [ADR-0013](0013-adult-accounts-with-teen-profiles.md) and [ADR-0014](0014-ads-personalised-only-for-consenting-adults.md).
 - Teen profiles (13 to 17) need a paid account held by an adult.
 - One server-side setting, `FREE_PLAN_ENABLED`, off by default and off in production, decides whether the free plan is offered and allows playback. The web app and the API read the same answer.
@@ -25,4 +25,4 @@ The owner decided: "Start with the first 6 months with only a paid plan and then
 
 ## Consequences
 
-No page or message may promise anything free. Until the setting exists, `main` does not follow this decision.
+A free trial has not been decided. No page or message may promise anything free. Until the setting exists, `main` does not follow this decision.
