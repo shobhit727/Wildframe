@@ -221,7 +221,12 @@ class TestTransportSelection:
             sub = events_mod.get_event_subscriber()
 
         assert sub is ksub.return_value
-        dedup.assert_called_once_with(redis_url="redis://redis:6379/3", key_prefix="wf:dedup:rec")
+        dedup.assert_called_once_with(
+            redis_url="redis://redis:6379/3",
+            key_prefix="wf:dedup:rec",
+            socket_timeout=settings.REDIS_SOCKET_TIMEOUT,
+            socket_connect_timeout=settings.REDIS_SOCKET_CONNECT_TIMEOUT,
+        )
         assert ksub.call_args.kwargs["group_id"] == "rec-workers"
         assert ksub.call_args.kwargs["client_id"] == "rec-workers"
         assert kpub.call_args.kwargs["client_id"] == "rec-workers-dlq"
