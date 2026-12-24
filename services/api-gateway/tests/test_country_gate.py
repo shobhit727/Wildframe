@@ -182,7 +182,11 @@ def test_blocking_wins_over_an_open_country(monkeypatch):
 
 @pytest.mark.parametrize(
     "path",
-    ["/billing/api/v1/billing/subscription/..", "/auth/api/v1/auth/me/", "/auth/api/v1/auth/me%2F.."],
+    [
+        "/billing/api/v1/billing/subscription/..",
+        "/auth/api/v1/auth/me/",
+        "/auth/api/v1/auth/me%2F..",
+    ],
 )
 def test_only_the_exact_path_is_open(path):
     assert _client().get(path, headers={EDGE: "CU"}).status_code == 451
