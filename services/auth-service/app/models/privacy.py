@@ -14,6 +14,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -172,7 +173,34 @@ class ConsentRecord(Base, BaseModel):
     )
 
 
+class ConsentRecordArchive(Base, BaseModel):
+    """Duplicate consent rows removed by Alembic revision 0002.
+
+    Consent is a legal record, so removed rows are copied here unchanged and
+    never read by the application. Retention: see
+    docs/runbooks/database-migrations.md ("Consent archive retention").
+    """
+
+    __tablename__ = "consent_records_archive"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    consent_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    jurisdiction: Mapped[str] = mapped_column(String(100), nullable=False)
+    granted: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    granted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    withdrawal_reason: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    version: Mapped[str] = mapped_column(String(50), nullable=False)
+    ip_address: Mapped[str | None] = mapped_column(String(45), nullable=True)
+    user_agent: Mapped[str | None] = mapped_column(Text, nullable=True)
+    consent_metadata: Mapped[str | None] = mapped_column(Text, nullable=True)
+    archived_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 __all__: Sequence[str] = (
     "PrivacyNotice",
     "ConsentRecord",
+    "ConsentRecordArchive",
 )

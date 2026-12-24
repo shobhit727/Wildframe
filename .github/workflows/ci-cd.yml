@@ -116,6 +116,13 @@ jobs:
           python -m pip install --quiet "pytest<8" "PyYAML>=6.0,<7"
           python -m pytest tests/test_kafka_init.py -q
 
+      - name: Test service images carry the shared packages they import
+        # A missing COPY or pin only shows up when a production image starts,
+        # because dev compose mounts packages/sdk over the image.
+        run: |
+          python -m pip install --quiet "pytest<8"
+          python -m pytest tests/test_service_images_copy_shared_packages.py -q
+
       - name: Report active scanner suppressions
         if: always()
         run: |
@@ -468,6 +475,21 @@ jobs:
         working-directory: services/${{ matrix.service }}
         run: poetry install --no-interaction --with dev
 
+      - name: Alembic check (migrations match models)
+        # Builds a fresh database from the migrations alone, then fails if the
+        # models have drifted from them (a column/index/table added without a
+        # revision). api-gateway has no database.
+        if: matrix.service != 'api-gateway'
+        working-directory: services/${{ matrix.service }}
+        env:
+          PGPASSWORD: test
+          DATABASE_URL: postgresql+asyncpg://postgres:test@localhost:5432/alembic_check
+        run: |
+          set -euo pipefail
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE alembic_check"
+          poetry run alembic upgrade head
+          poetry run alembic check
+
       - name: Run tests with coverage
         working-directory: services/${{ matrix.service }}
         env:
@@ -500,7 +522,7 @@ jobs:
 
       - name: Install test dependencies
         run: |
-          python -m pip install --quiet "pytest<8" "pytest-asyncio>=0.21,<0.22" "pytest-cov<5" "fastapi>=0.104" "prometheus-client>=0.18" "httpx>=0.25,<0.28"
+          python -m pip install --quiet "pytest<8" "pytest-asyncio>=0.21,<0.22" "pytest-cov<5" "fastapi>=0.104" "prometheus-client>=0.18" "httpx>=0.25,<0.28" "sqlalchemy>=2.0,<2.1" "aiosqlite>=0.19"
 
       - name: Run SDK tests
         run: |
@@ -575,12 +597,11 @@ jobs:
           COMPOSE_PROJECT_NAME: wildframe-ci-${{ github.run_id }}
         run: bash scripts/compose-smoke.sh
 
-      # `continue-on-error: true` above makes this job report `success` whether
-      # the stack came up or not, so the job status alone cannot tell a reader
-      # whether the application worked. A green check that means "we stopped
-      # looking" is the failure mode AGENTS.md 28b warns about, so the verdict
-      # is stated where it cannot be misread. This changes nothing about what
-      # blocks a merge; promoting the job itself is issue #979's open decision.
+      # `continue-on-error: true` above keeps this job from failing the workflow
+      # run. The job's own check still shows red when this step exits non-zero,
+      # so it must be red only when the smoke did not pass, and the verdict is
+      # stated in words. This changes nothing about what blocks a merge;
+      # promoting the job itself is issue #979's open decision.
       #
       # The verdict separates two failure modes, because they call for opposite
       # responses:
@@ -626,12 +647,13 @@ jobs:
             # The last stage marker reached says where the time went, which is
             # the difference between "the image build ate the budget" and "the
             # stack never became healthy".
-            stage="$(grep -o 'COMPOSE_SMOKE_STAGE=[a-z-]*' "$log_file" \
-              | tail -1 | cut -d= -f2)"
-            # No `set -e` in this step, so a grep with no match leaves these
-            # empty instead of failing; no exit-code masking is needed.
-            unhealthy="$(grep -o 'COMPOSE_SMOKE_UNHEALTHY_SERVICES=.*' "$log_file" \
-              | tail -1 | cut -d= -f2)"
+            # GitHub runs this block as `bash -e`, and `pipefail` is set above,
+            # so a `grep` that matches nothing would end the step here: a PASS
+            # log never names an unhealthy service. `sed -n` exits 0 on no match.
+            stage="$(sed -n 's/.*COMPOSE_SMOKE_STAGE=\([a-z-]*\).*/\1/p' "$log_file" \
+              | tail -1)"
+            unhealthy="$(sed -n 's/.*COMPOSE_SMOKE_UNHEALTHY_SERVICES=//p' "$log_file" \
+              | tail -1)"
           fi
           {
             echo "## Compose Runtime Smoke: ${verdict}"
@@ -645,9 +667,7 @@ jobs:
               FAIL)
                 echo "**The stack did not come up.** A service failed to start,"
                 echo "or a route answered with an unexpected status. This is a"
-                echo "finding about the application, not about the runner. The"
-                echo "check above is green only because it is"
-                echo "\`continue-on-error\`; the compose smoke itself failed. See"
+                echo "finding about the application, not about the runner. See"
                 echo "the \`compose-smoke-*\` artifact for the failing service and"
                 echo "the response bodies."
                 ;;
@@ -655,18 +675,15 @@ jobs:
                 echo "**A service is running but unhealthy:** \`${unhealthy:-unknown}\`."
                 echo "Its healthcheck was still failing when the health wait"
                 echo "ended, so this is a finding about that service, not about"
-                echo "the CI budget. The check above is green only because it is"
-                echo "\`continue-on-error\`. See the \`compose-smoke-*\` artifact"
-                echo "for the service's logs."
+                echo "the CI budget. See the \`compose-smoke-*\` artifact for the"
+                echo "service's logs."
                 ;;
               TIMEOUT)
                 echo "**The run ran out of time before the stack could be"
                 echo "judged.** This is a finding about the CI budget, not about"
                 echo "a service, so do not go looking for an unhealthy one: the"
-                echo "last stage reached was \`${stage:-unknown}\`. The check"
-                echo "above is green only because it is \`continue-on-error\`; the"
-                echo "run ran out of time. See the \`compose-smoke-*\` artifact for"
-                echo "how the time was spent."
+                echo "last stage reached was \`${stage:-unknown}\`. See the"
+                echo "\`compose-smoke-*\` artifact for how the time was spent."
                 ;;
             esac
           } >> "$GITHUB_STEP_SUMMARY"
@@ -674,15 +691,15 @@ jobs:
             PASS)
               ;;
             FAIL)
-              echo "::warning title=Compose Runtime Smoke failed::the stack did not come up; this is a finding about the application, not the runner, and this check is green only because it is continue-on-error"
+              echo "::warning title=Compose Runtime Smoke failed::the stack did not come up; this is a finding about the application, not the runner, and this check is advisory (continue-on-error)"
               exit 1
               ;;
             UNHEALTHY)
-              echo "::warning title=Compose Runtime Smoke unhealthy service::${unhealthy:-unknown} was running but unhealthy when the health wait ended; this is a finding about the service, not the CI budget, and this check is green only because it is continue-on-error"
+              echo "::warning title=Compose Runtime Smoke unhealthy service::${unhealthy:-unknown} was running but unhealthy when the health wait ended; this is a finding about the service, not the CI budget, and this check is advisory (continue-on-error)"
               exit 1
               ;;
             TIMEOUT)
-              echo "::warning title=Compose Runtime Smoke timed out::the run ran out of time before the stack could be judged (last stage: ${stage:-unknown}); this is a CI budget problem, not a service failure, and this check is green only because it is continue-on-error"
+              echo "::warning title=Compose Runtime Smoke timed out::the run ran out of time before the stack could be judged (last stage: ${stage:-unknown}); this is a CI budget problem, not a service failure, and this check is advisory (continue-on-error)"
               exit 2
               ;;
           esac

@@ -2,6 +2,7 @@
 
 import logging
 from datetime import UTC
+from typing import cast
 from uuid import UUID
 
 from app.models import (
@@ -13,7 +14,7 @@ from app.models import (
     User,
 )
 from app.security import normalize_email
-from sqlalchemy import delete, select, update
+from sqlalchemy import CursorResult, delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -296,6 +297,29 @@ class TokenBlacklistRepository(BaseRepository):
             await self.rollback()
             logger.error(f"Error blacklisting token: {e!s}")
             raise
+
+    async def create_if_absent(self, token_hash: str, user_id: UUID, expires_at) -> bool:
+        """Blacklist a token with INSERT .. ON CONFLICT DO NOTHING.
+
+        Safe under concurrent logouts of the same token (no check-then-insert
+        race). Returns True when this call inserted the row.
+        """
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+        dialect = self.session.get_bind().dialect.name
+        insert_fn = pg_insert if dialect == "postgresql" else sqlite_insert
+        stmt = (
+            insert_fn(TokenBlacklist)
+            .values(
+                token_hash=token_hash,
+                user_id=user_id,
+                expires_at=expires_at,
+            )
+            .on_conflict_do_nothing(index_elements=["token_hash"])
+        )
+        result = await self.session.execute(stmt)
+        return cast(CursorResult, result).rowcount == 1
 
     async def is_blacklisted(self, token_hash: str) -> bool:
         """Check if token is blacklisted."""
