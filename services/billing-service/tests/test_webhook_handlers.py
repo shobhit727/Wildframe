@@ -31,10 +31,20 @@ from app.api.webhook_routes import (
     stripe_webhook,
 )
 from app.core.settings import settings
-from app.core.stripe_client import StripeError
+from app.core.stripe_client import StripeClient, StripeError
 from app.main import create_app
 from app.models import InvoiceStatus
 from app.services import BillingError
+
+
+@pytest.fixture(autouse=True)
+def _no_checkout_session_lookup(monkeypatch):
+    """No Stripe network: a subscription is active; a metadata-less event finds no session."""
+    monkeypatch.setattr(
+        StripeClient, "retrieve_subscription", lambda sub_id: {"id": sub_id, "status": "active"}
+    )
+    monkeypatch.setattr(StripeClient, "find_checkout_session_for_subscription", lambda sub_id: None)
+
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -48,12 +58,15 @@ def _service_mock() -> MagicMock:
     svc.purchase_title = AsyncMock()
     svc.process_refund = AsyncMock()
     svc.sync_subscription_from_stripe = AsyncMock()
+    svc.record_subscription_ended = AsyncMock()
+    svc.subscription_has_ended = AsyncMock(return_value=False)
     svc.accrue_payout = AsyncMock()
     svc._fetch_content_price = AsyncMock(return_value=Decimal("9.99"))
     svc._fetch_content_details = AsyncMock(
         return_value=(Decimal("9.99"), uuid4()),
     )
     svc.sub_repo.get_by_user = AsyncMock(return_value=None)
+    svc.sub_repo.get_by_stripe_subscription_id = AsyncMock(return_value=None)
     svc.inv_repo.get_by_stripe_invoice_id = AsyncMock(return_value=None)
     svc.inv_repo.get_by_purchase_id = AsyncMock(return_value=None)
     svc.inv_repo.create = AsyncMock(side_effect=lambda **kw: SimpleNamespace(**kw))
@@ -130,7 +143,12 @@ class TestCheckoutSessionCompleted:
         await _handle_checkout_session_completed(
             _event(
                 "checkout.session.completed",
-                {"id": "cs_1", "client_reference_id": str(user), "metadata": {"tier": "svod"}},
+                {
+                    "id": "cs_1",
+                    "subscription": "sub_1",
+                    "client_reference_id": str(user),
+                    "metadata": {"tier": "svod"},
+                },
             ),
             svc,
         )
@@ -143,7 +161,11 @@ class TestCheckoutSessionCompleted:
         await _handle_checkout_session_completed(
             _event(
                 "checkout.session.completed",
-                {"id": "cs_1", "metadata": {"user_id": str(user), "tier": tier}},
+                {
+                    "id": "cs_1",
+                    "subscription": "sub_1",
+                    "metadata": {"user_id": str(user), "tier": tier},
+                },
             ),
             svc,
         )
@@ -157,7 +179,11 @@ class TestCheckoutSessionCompleted:
         await _handle_checkout_session_completed(
             _event(
                 "checkout.session.completed",
-                {"id": "cs_1", "metadata": {"user_id": str(user), "tier": "premium-plus"}},
+                {
+                    "id": "cs_1",
+                    "subscription": "sub_1",
+                    "metadata": {"user_id": str(user), "tier": "premium-plus"},
+                },
             ),
             svc,
         )
@@ -172,7 +198,11 @@ class TestCheckoutSessionCompleted:
         await _handle_checkout_session_completed(
             _event(
                 "checkout.session.completed",
-                {"id": "cs_1", "metadata": {"user_id": str(user), "tier": "svod"}},
+                {
+                    "id": "cs_1",
+                    "subscription": "sub_1",
+                    "metadata": {"user_id": str(user), "tier": "svod"},
+                },
             ),
             svc,
         )
@@ -185,7 +215,11 @@ class TestCheckoutSessionCompleted:
         await _handle_checkout_session_completed(
             _event(
                 "checkout.session.completed",
-                {"id": "cs_1", "metadata": {"user_id": str(user), "tier": "svod"}},
+                {
+                    "id": "cs_1",
+                    "subscription": "sub_1",
+                    "metadata": {"user_id": str(user), "tier": "svod"},
+                },
             ),
             svc,
         )
@@ -263,7 +297,14 @@ class TestSubscriptionUpdated:
             ),
             svc,
         )
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(user, "past_due", 1700000000)
+        svc.sync_subscription_from_stripe.assert_awaited_once_with(
+            user,
+            "past_due",
+            1700000000,
+            tier=None,
+            monthly_price=None,
+            stripe_subscription_id="sub_1",
+        )
 
     async def test_missing_created_defaults_to_zero(self):
         user = uuid4()
@@ -274,7 +315,9 @@ class TestSubscriptionUpdated:
         }
         svc = _service_mock()
         await _handle_subscription_updated(event, svc)
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(user, "active", 0)
+        svc.sync_subscription_from_stripe.assert_awaited_once_with(
+            user, "active", 0, tier=None, monthly_price=None, stripe_subscription_id=None
+        )
 
     @pytest.mark.parametrize("status", ["active", "past_due", "canceled", "unpaid", "trialing"])
     async def test_arbitrary_stripe_status_is_passed_through_verbatim(self, status):
@@ -288,7 +331,9 @@ class TestSubscriptionUpdated:
             ),
             svc,
         )
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(user, status, 5)
+        svc.sync_subscription_from_stripe.assert_awaited_once_with(
+            user, status, 5, tier=None, monthly_price=None, stripe_subscription_id="sub_1"
+        )
 
 
 class TestSubscriptionDeleted:
@@ -311,7 +356,9 @@ class TestSubscriptionDeleted:
             svc,
         )
         # A deleted event means canceled, even if the object's status says otherwise.
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(user, "canceled", 42)
+        svc.sync_subscription_from_stripe.assert_awaited_once_with(
+            user, "canceled", 42, stripe_subscription_id="sub_1"
+        )
 
     async def test_missing_created_defaults_to_zero(self):
         user = uuid4()
@@ -322,7 +369,9 @@ class TestSubscriptionDeleted:
         }
         svc = _service_mock()
         await _handle_subscription_deleted(event, svc)
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(user, "canceled", 0)
+        svc.sync_subscription_from_stripe.assert_awaited_once_with(
+            user, "canceled", 0, stripe_subscription_id=None
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1413,3 +1462,21 @@ async def test_stripe_webhook_is_callable_directly(inbox_service):
                 request, service=inbox_service, stripe_signature="t=1,v1=abc"
             )
     assert result == {"status": "ok", "event_id": "evt_direct", "handled": True}
+
+
+class TestSubscriptionTierAndPriceFromStripe:
+    def test_reads_tier_from_metadata_and_price_from_the_first_item(self):
+        from app.api.webhook_routes import _subscription_tier_and_price
+        from app.models import RevenueTier
+
+        obj = {
+            "metadata": {"tier": "SVOD"},
+            "items": {"data": [{"price": {"unit_amount": 799, "currency": "usd"}}]},
+        }
+        assert _subscription_tier_and_price(obj) == (RevenueTier.SVOD, Decimal("7.99"))
+
+    @pytest.mark.parametrize("obj", [{}, {"items": {"data": []}}, {"metadata": {"tier": "x"}}])
+    def test_missing_or_unknown_fields_fall_back_to_none(self, obj):
+        from app.api.webhook_routes import _subscription_tier_and_price
+
+        assert _subscription_tier_and_price(obj) == (None, None)
