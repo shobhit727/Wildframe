@@ -1,22 +1,25 @@
 # Wildframe Status
 
-**Last reviewed:** 23 December 2026
+**Last reviewed:** 24 December 2026
 
 ## Current state
 
 **Active development. Not production-ready** (as `README.md` says). Checked on
-23 December 2026 against `main` at `1fcd4ddb`; each line says how to re-check it.
+24 December 2026 against `main` at `790d2803`; each line says how to re-check it.
 
-- **Open issues: 133.**
+- **Open issues: 130.**
   Check: `gh api 'search/issues?q=repo:shobhit727/wildframe+is:issue+is:open&per_page=1' --jq .total_count`
-- **CI on `main` is red.** At `1fcd4ddb` the failures are: image scans for all
-  15 services and the web app (fix open in #1374), `Compose Runtime Smoke
-  (advisory)` (verdict fix open in #1381), and `main-health` in
-  `pytest tests/contract` (#1356).
+- **Merged since 23 December:** compose smoke verdict (#1381), Redis timeouts
+  (#1333), image findings (#1374), schema readiness (#1334), logout revocation
+  (#1288), trace privacy (#1371), Alembic (#1335), MFA key check (#1340),
+  readiness ratchet (#1386, #1391).
+- **CI:** the run for `790d2803` was still queued when this was written, so its
+  result is not known. Smoke is no longer expected to be red: a failure on a
+  branch that contains `main` is a real one.
   Check: `gh api 'repos/shobhit727/wildframe/commits/main/check-runs?per_page=100' --jq '.check_runs[]|select(.conclusion=="failure")|.name'`
 - **Open among the critical issues listed here before:** #1023, #1026.
-- **Before a production deploy:** see the 2026-12-23 handover in
-  `Message-board.md` and the owner steps in `oner-task.md`.
+- **Before a production deploy:** see the latest handover in `Message-board.md`
+  and the owner steps in `oner-task.md`.
 
 ---
 

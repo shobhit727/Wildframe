@@ -16,8 +16,10 @@ decisions that follow from it. Code that contradicts this document is wrong.
 | Topic | Decided | Record |
 |---|---|---|
 | Regions | Day one: India, United States, Europe (EU and UK), Australia. Others later. | [ADR-0012](adr/0012-day-one-launch-regions.md) |
-| Accounts | Adult account holders (card check); adult and child profiles. Teens and children use a profile. | [ADR-0013](adr/0013-adult-accounts-with-child-profiles.md) |
-| Ads | Personalised only for adults who consented; contextual only for minors. | [ADR-0014](adr/0014-ads-personalised-only-for-consenting-adults.md) |
+| Accounts | Adult account holders (card check, no charge); adult profiles and teen profiles (13 to 17). Under-13s are not admitted. | [ADR-0013](adr/0013-adult-accounts-with-teen-profiles.md) |
+| Free plan | Without a card: titles up to 14+, non-personalised ads. A card check unlocks 16+, 18+ and teen profiles. | [ADR-0013](adr/0013-adult-accounts-with-teen-profiles.md) |
+| Ratings of titles | Nearly all 14+ or higher. No sexual content. | [ADR-0013](adr/0013-adult-accounts-with-teen-profiles.md) |
+| Ads | Personalised only if an adult turns it on (off by default); contextual only for minors. | [ADR-0014](adr/0014-ads-personalised-only-for-consenting-adults.md) |
 | Viewer feedback | Star ratings only, no text reviews. | [ADR-0015](adr/0015-star-ratings-only.md) |
 | Content supply | Shows, series and full-length films from contracted studios and professional creators. No public uploads. | [ADR-0016](adr/0016-contracted-studios-and-creators-only.md) |
 

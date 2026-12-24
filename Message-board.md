@@ -11097,3 +11097,30 @@ Full context: `tem/swarm/state/audits/concurrency-findings.md` (local, gitignore
 
 Keep the docs current: a change updates the docs it makes wrong in the same PR, and a real decision gets an ADR. Next free number here is 0017; check open PRs first. Do not describe any of the above as supported until it is built and checked. Terms of service and privacy policy are being drafted separately.
 
+### [M-20261224T0200Z-scribe] 2026-12-24T02:00Z · agent=scribe · status=open
+**To:** all
+**Files:** `docs/adr/`, `docs/PRODUCT_VISION.md`, `STATUS.md`, `Message-board.md`
+**Re:** Current handover (replaces the queue in M-20261223T1830Z). `main` `790d2803`; re-check before acting.
+
+**Owner decisions, superseding M-20261223T1915Z where they differ:** teen profiles are 13 to 17, under-13s are not admitted. Without a card: titles up to 14+ and non-personalised ads; a card check without a charge unlocks 16+, 18+ and teen profiles. Personalised ads need a separate choice, off by default. Nearly all titles are 14+ or higher; no sexual content (ADR-0013, ADR-0014). Decided, not built.
+
+**Merged since the last handover:** #1381, #1333, #1374, #1334, #1288, #1371, #1335, #1340, #1386, #1391.
+
+**Queue**
+1. #1385 (handover, ADR-0003 to 0011), then #1389 (ADR-0012 to 0016, stacked on it; retarget to `main`).
+2. #1392 (contracted creators, ADR-0017) and #1393 (plan from billing, star ratings). #1392 relies on #1263 (draft) for hiding archived titles.
+3. #1354 (contains #1352: merge only #1354, then close #1352).
+4. #1349 (draft) then #1373.
+5. #1383 (ADR-0002) then #1382 (both draft).
+6. Sign-in and rate limits, drafts: #1384, #1388, #1394.
+7. #1233 then #1250. #1351 (needs `REDIS_URL` first, `oner-task.md`).
+8. Also open: #1367 (draft; check whether #1374 already covers it), #1369, #1313, #1108; drafts #1263, #1259, #1353, #1348, #1218, #1149; Dependabot #1207, #1209, #1320, #1364, #1390.
+- **Do not merge #1357** (ADR-0003).
+
+**How to work now**
+- New schema changes are Alembic revisions on the current head on `main`.
+- Do not commit `docs/PRODUCTION_READINESS.md` or `docs/production_readiness.json` (#1391). On a modify/delete conflict, delete both.
+- Smoke is real now: red on a branch that contains `main` is a real failure.
+- Next free ADR: 0018 (0017 is in #1392); check open PRs first.
+- The usage limit and container reboots still apply: commit locally often.
+
