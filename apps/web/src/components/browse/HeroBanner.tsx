@@ -68,6 +68,9 @@ export function HeroBanner({ items }: HeroBannerProps) {
   const picture = active.backdrop && failed !== active.backdrop ? active.backdrop : null;
   // Sized by the longest word, so it neither breaks nor runs under the lead.
   const longest = Math.max(...active.title.split(/\s+/).map(measure), 2.2);
+  // A long title wraps to several lines: cap it by window height too, so the
+  // buttons stay above the floor band.
+  const tall = active.title.length > 22 ? '10.5vh' : '15vh';
   const dark = inks.type === '#ffffff';
   const button = dark ? 'wf-btn wf-btn-primary' : 'wf-btn bg-ink text-white hover:bg-dark-900';
   const quiet = inks.ground === '#1d1250' ? 'wf-btn wf-btn-quiet' : dark ? 'wf-btn bg-ink/30 text-white hover:bg-ink/45' : 'wf-btn bg-ink/15 text-ink hover:bg-ink/25';
@@ -100,8 +103,8 @@ export function HeroBanner({ items }: HeroBannerProps) {
 
       <div className="wf-gutter lg:my-auto lg:pb-32">
         <h1 
-          className="wf-display text-[length:min(3.6rem,var(--phone))] !leading-[0.95] [overflow-wrap:anywhere] sm:max-w-[54vw] sm:text-[length:min(8rem,var(--wide))]"
-          style={{ '--phone': `${(86 / longest).toFixed(2)}vw`, '--wide': `${Math.min(8.6, 50 / longest).toFixed(2)}vw` } as CSSProperties}
+          className="wf-display text-[length:min(3.6rem,var(--phone))] !leading-[0.95] [overflow-wrap:anywhere] sm:max-w-[54vw] sm:text-[length:min(8rem,var(--wide),var(--tall))]"
+          style={{ '--phone': `${(86 / longest).toFixed(2)}vw`, '--wide': `${Math.min(8.6, 50 / longest).toFixed(2)}vw`, '--tall': tall } as CSSProperties}
         >
           {active.title}
         </h1>
