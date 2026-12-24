@@ -62,6 +62,8 @@ from uuid import UUID
 
 from redis.asyncio import Redis
 
+from wildframe_observability.client_ip import limit_key
+
 from app.core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -313,7 +315,7 @@ def _canonical_subject(kind: BucketKind, subject: str) -> str:
     """
     try:
         if kind in _IP_BUCKETS:
-            return str(ipaddress.ip_address(subject))
+            return limit_key(subject)
         if kind in _USER_BUCKETS:
             return str(UUID(subject))
     except ValueError:

@@ -7,6 +7,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_auth import JWKSUnavailableError
+from wildframe_observability.client_ip import client_ip
 
 import httpx
 
@@ -257,7 +258,7 @@ async def register_device(
     user_service: Annotated[UserService, Depends(get_user_service)],
 ) -> UserDeviceResponse:
     """Register new device for the authenticated user."""
-    ip_address = request.client.host if request.client else "unknown"
+    ip_address = client_ip(request, settings.TRUSTED_PROXIES)
     return await user_service.register_device(jwt_user_id, device_request, ip_address)
 
 

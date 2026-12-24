@@ -271,3 +271,21 @@ def test_untrusted_peer_cannot_smuggle_an_xff(monkeypatch):
     client.get("/auth/login", headers={"X-Forwarded-For": "1.1.1.1"})
 
     assert _ip_keys(redis_client) == {"rate_limit:ip:203.0.113.9:auth"}
+
+
+@pytest.mark.parametrize(
+    ("peers", "buckets"),
+    [
+        (("2001:db8:1:2::1", "2001:db8:1:2:ffff::2"), {"2001:db8:1:2::"}),
+        (("2001:db8:1:2::1", "2001:db8:1:3::1"), {"2001:db8:1:2::", "2001:db8:1:3::"}),
+    ],
+)
+def test_one_ipv6_network_shares_a_bucket(monkeypatch, peers, buckets):
+    from app.main import app
+
+    redis_client = FakeRedis()
+    _patch_limiter(monkeypatch, _limiter(redis_client, limit=50))
+    for peer in peers:
+        _client(monkeypatch, app, client_host=peer).get("/auth/login")
+
+    assert _ip_keys(redis_client) == {f"rate_limit:ip:{b}:auth" for b in buckets}

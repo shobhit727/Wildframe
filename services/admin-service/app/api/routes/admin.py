@@ -25,6 +25,7 @@ from app.schemas.admin import (
 )
 from app.services.admin import AdminService
 from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
+from wildframe_observability.client_ip import client_ip
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -241,21 +242,6 @@ async def verify_admin_reauth(
     return admin_id
 
 
-def _client_ip(request: Request) -> str:
-    """Best-effort client address for audit records (never hard-coded).
-
-    X-Forwarded-For is only honored when the service is explicitly deployed
-    behind a trusted proxy; otherwise the direct peer address is recorded.
-    """
-    if settings.TRUST_PROXY:
-        forwarded = request.headers.get("x-forwarded-for")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-    if request.client is not None:
-        return request.client.host
-    return "unknown"
-
-
 # --- Authorization helpers -------------------------------------------------
 # Issue #618 / #622: lookup-then-authorize-then-404. Never return 403 for
 # resources the caller cannot see — return 404 so existence is not leaked.
@@ -285,7 +271,11 @@ async def moderate_user(
     """Moderate a user (suspend/ban/activate). Step-up reauth required."""
     service = AdminService(db)
     return await service.moderate_user(
-        request.user_id, request.status, request.reason, admin_id, _client_ip(request_meta)
+        request.user_id,
+        request.status,
+        request.reason,
+        admin_id,
+        client_ip(request_meta, settings.TRUSTED_PROXIES),
     )
 
 
@@ -338,7 +328,7 @@ async def flag_content(
         request.content_type,
         request.reason,
         admin_id,
-        _client_ip(request_meta),
+        client_ip(request_meta, settings.TRUSTED_PROXIES),
         status=request.status,
     )
 
@@ -354,7 +344,7 @@ async def resolve_content_flag(
     """Resolve flagged content (removed deletes it). Step-up reauth required."""
     service = AdminService(db)
     result = await service.resolve_content_flag(
-        content_id, status, admin_id, _client_ip(request_meta)
+        content_id, status, admin_id, client_ip(request_meta, settings.TRUSTED_PROXIES)
     )
     if not result:
         raise HTTPException(status_code=404, detail="Not found")
@@ -389,7 +379,7 @@ async def create_alert(
         request.message,
         request.service,
         admin_id,
-        _client_ip(request_meta),
+        client_ip(request_meta, settings.TRUSTED_PROXIES),
     )
 
 
@@ -423,7 +413,9 @@ async def acknowledge_alert(
 ):
     """Acknowledge system alert. Returns 404 if alert does not exist."""
     service = AdminService(db)
-    result = await service.acknowledge_alert(alert_id, admin_id, _client_ip(request_meta))
+    result = await service.acknowledge_alert(
+        alert_id, admin_id, client_ip(request_meta, settings.TRUSTED_PROXIES)
+    )
     if not result:
         raise HTTPException(status_code=404, detail="Not found")
     return result
@@ -445,7 +437,7 @@ async def set_config(
         request.config_type,
         request.description,
         admin_id,
-        _client_ip(request_meta),
+        client_ip(request_meta, settings.TRUSTED_PROXIES),
     )
 
 

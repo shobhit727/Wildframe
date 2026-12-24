@@ -6,6 +6,7 @@ from typing import Annotated
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
+from wildframe_observability.client_ip import limit_key
 from wildframe_observability.logging import get_correlation_id, get_request_id
 
 from app.core.settings import settings
@@ -164,7 +165,7 @@ async def proxy_request(
     concurrency_lease: str | None = None
     if rate_limiter:
         allowed, concurrency_lease = await rate_limiter.acquire_rate_limits(
-            real_ip, service_name, path, account_id=account_id, device_id=device_id
+            limit_key(real_ip), service_name, path, account_id=account_id, device_id=device_id
         )
         if not allowed:
             raise _error_response(429, "Rate limit exceeded", request)

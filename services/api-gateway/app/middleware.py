@@ -576,6 +576,24 @@ def _is_trusted_ip(ip_str: str, trusted: list[str]) -> bool:
     return False
 
 
+def _hop_address(entry: str) -> str | None:
+    """The address in one X-Forwarded-For entry, which may carry a port."""
+    port = ""
+    if entry.startswith("["):
+        entry, _, rest = entry[1:].partition("]")
+        if rest and not rest.startswith(":"):
+            return None
+        port = rest[1:]
+    elif entry.count(":") == 1:
+        entry, _, port = entry.partition(":")
+    if port and not port.isdigit():
+        return None
+    try:
+        return str(ipaddress.ip_address(entry))
+    except ValueError:
+        return None
+
+
 def _derive_real_ip(socket_ip: str, xff_header: str | None) -> str:
     """The client's address: the entry the outermost trusted proxy appended.
 
@@ -590,22 +608,25 @@ def _derive_real_ip(socket_ip: str, xff_header: str | None) -> str:
         return socket_ip
     trusted = _trusted_proxies()
     hops = settings.TRUSTED_PROXY_HOPS
-    parts = [p.strip() for p in xff_header.split(",")]
-    if len(parts) < hops:
+    if not _is_trusted_ip(socket_ip, trusted):
         return socket_ip
-    proxies = [socket_ip, *parts[len(parts) - hops + 1 :]]
-    if not all(_is_trusted_ip(proxy, trusted) for proxy in proxies):
-        return socket_ip
-    try:
-        return str(ipaddress.ip_address(parts[-hops]))
-    except ValueError:
-        return socket_ip
+    parts = [_hop_address(p.strip()) for p in xff_header.split(",")]
+    if len(parts) >= hops:
+        client = parts[-hops]
+        later = parts[len(parts) - hops + 1 :]
+        if client and all(p and _is_trusted_ip(p, trusted) for p in later):
+            return client
+    # Every client behind this proxy now shares one limit, so say so.
+    logger.warning("No client address in X-Forwarded-For from a trusted proxy; using the peer")
+    return socket_ip
 
 
 class HeaderSanitizerMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         socket_ip = request.client.host if request.client else "unknown"
-        existing_xff = request.headers.get("x-forwarded-for")
+        # Every line, not only the first: a proxy may add its own line after
+        # one the client sent.
+        existing_xff = ",".join(request.headers.getlist("x-forwarded-for"))
         real_ip = _derive_real_ip(socket_ip, existing_xff)
         headers = [
             (k, v)
