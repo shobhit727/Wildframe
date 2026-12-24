@@ -19,6 +19,7 @@ from wildframe_observability.wire import wire_observability
 from app.api.routes import get_current_user_id
 from app.core.database import DatabaseManager
 from app.core.logging import set_correlation_id, set_request_id, setup_logging
+from app.privacy import PRIVACY
 from app.core.settings import settings
 from app.schemas import ErrorResponse
 
