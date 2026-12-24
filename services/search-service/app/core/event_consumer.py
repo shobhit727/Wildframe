@@ -10,20 +10,46 @@ At-least-once: index_content is an upsert and delete_content is
 idempotent (404-tolerant), so redelivery is harmless.
 """
 
+import asyncio
 import logging
 import os
 import ssl
+from datetime import UTC
 from typing import Any
+from uuid import UUID
+
+from prometheus_client import Counter, Gauge
 
 logger = logging.getLogger(__name__)
 
 CONSUMER_GROUP = "search-service"
 TOPICS = ("content.published", "content.deleted", "content.unpublished")
+# Longest pause between retries of an event while the catalog is unavailable.
+MAX_RETRY_DELAY_SECONDS = 30.0
+# Failed attempts on one message before it is parked, so one title cannot block its
+# partition (and with it every later removal).
+MAX_EVENT_ATTEMPTS = 5
+RECONCILE_INTERVAL_SECONDS = 60.0
+
+EVENTS_PARKED_TOTAL = Counter(
+    "search_content_events_parked_total", "Content events parked after repeated failures"
+)
+EVENTS_PARKED = Gauge("search_content_events_waiting", "Titles still waiting for reconciliation")
+# A time, not an age: the age keeps growing even if this process stops updating it.
+EVENTS_OLDEST_PARKED = Gauge(
+    "search_content_events_oldest_parked_timestamp_seconds",
+    "When the longest-waiting parked title was first parked (0 when none)",
+)
+
+
+def _content_id(event) -> UUID | None:
+    try:
+        return UUID(str(event.get("payload", event)["content_id"]))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
 
 
 async def _handle(catalog, search_service, event: dict) -> None:
-    from uuid import UUID
-
     topic = event.get("topic")
     payload = event.get("payload", event)
     content_id = payload.get("content_id")
@@ -31,13 +57,19 @@ async def _handle(catalog, search_service, event: dict) -> None:
         logger.warning("content event without content_id: %s", topic)
         return
 
-    if topic == "content.published":
+    if topic in ("content.published", "content.unpublished"):
         from app.services import CatalogContentGone, content_to_doc
 
-        # The event only says "this was published at some point". Redelivery,
-        # a rebalance or cross-topic reordering can hand it to us after the
-        # title was unpublished or deleted, so converge on the catalog's
-        # current state instead of trusting the event.
+        # A removal must not depend on the catalog being reachable: take the
+        # document out first, then re-add it below only if the catalog says the
+        # title is published now (published and unpublished are different
+        # topics, so an OLDER unpublish can arrive after a newer publish).
+        if topic == "content.unpublished":
+            await search_service.delete_content(UUID(content_id))
+
+        # The event only says "this happened at some point". Redelivery, a
+        # rebalance or cross-topic reordering can hand it to us late, so
+        # converge on the catalog's current state instead of trusting it.
         try:
             detail = await catalog._fetch_detail(content_id)
         except CatalogContentGone:
@@ -65,12 +97,100 @@ async def _handle(catalog, search_service, event: dict) -> None:
                 if k not in ("title", "description", "content_type", "id")
             },
         )
-        logger.info("indexed published content %s", content_id)
-    elif topic in ("content.deleted", "content.unpublished"):
+        logger.info("indexed published content %s (%s event)", content_id, topic.split(".")[1])
+    elif topic == "content.deleted":
         await search_service.delete_content(UUID(content_id))
-        logger.info("removed %s content %s", topic.split(".")[1], content_id)
+        logger.info("removed deleted content %s", content_id)
     else:
         logger.debug("ignoring topic %s", topic)
+
+
+async def _reconcile_parked(catalog, es_client, factory) -> None:
+    """Apply the catalog's current state to every parked title; keep the failures."""
+    from app.repositories import (
+        ParkedContentEventRepository,
+        SearchIndexRepository,
+        SearchQueryRepository,
+    )
+    from app.services import SearchService
+
+    async def _publish_oldest() -> None:
+        async with factory.begin() as session:
+            oldest = await ParkedContentEventRepository(session).oldest()
+        EVENTS_OLDEST_PARKED.set(oldest.replace(tzinfo=UTC).timestamp() if oldest else 0)
+
+    async with factory.begin() as session:
+        parked = await ParkedContentEventRepository(session).list_all()
+    # Before the pass too: a hanging catalog must not delay what alerts read.
+    EVENTS_PARKED.set(len(parked))
+    await _publish_oldest()
+    remaining = len(parked)
+    for content_id, parked_at in parked:
+        try:
+            async with factory.begin() as session:
+                service = SearchService(
+                    es_client=es_client,
+                    query_repo=SearchQueryRepository(session),
+                    index_repo=SearchIndexRepository(session),
+                )
+                event = {"topic": "content.published", "content_id": str(content_id)}
+                await _handle(catalog, service, event)
+                await ParkedContentEventRepository(session).resolve(content_id, parked_at)
+            remaining -= 1
+        except Exception as exc:  # noqa: BLE001 - one bad title must not stop the rest
+            logger.warning("content %s still cannot be reconciled: %s", content_id, exc)
+    EVENTS_PARKED.set(remaining)
+    await _publish_oldest()
+
+
+async def _reconcile_forever(catalog, es_client, factory) -> None:
+    while True:
+        try:
+            await _reconcile_parked(catalog, es_client, factory)
+        except Exception:  # noqa: BLE001 - retried on the next tick
+            logger.exception("parked content reconciliation failed")
+        await asyncio.sleep(RECONCILE_INTERVAL_SECONDS)
+
+
+async def run_parked_reconciler(es_client) -> None:
+    """Retry parked titles. Its own task: it must outlive the Kafka consumer."""
+    from app.core.database import DatabaseManager
+    from app.services import ContentCatalogClient
+
+    catalog = ContentCatalogClient()
+    try:
+        await _reconcile_forever(catalog, es_client, DatabaseManager.session_factory)
+    finally:
+        await catalog.aclose()
+
+
+async def _park(es_client, factory, content_id: UUID, msg, error: str) -> None:
+    """Hide the title (it may have been unpublished) and record it durably.
+
+    The caller commits the offset afterwards: if either write fails, nothing is
+    committed and the event replays.
+    """
+    from app.repositories import (
+        ContentEventAttemptRepository,
+        ParkedContentEventRepository,
+        SearchIndexRepository,
+        SearchQueryRepository,
+    )
+    from app.services import SearchService
+
+    async with factory.begin() as session:
+        await SearchService(
+            es_client=es_client,
+            query_repo=SearchQueryRepository(session),
+            index_repo=SearchIndexRepository(session),
+        ).delete_content(content_id)
+        await ParkedContentEventRepository(session).park(content_id, msg.topic, error)
+        await ContentEventAttemptRepository(session).clear(msg.topic, msg.partition, msg.offset)
+    EVENTS_PARKED_TOTAL.inc()
+    # Raised here as well, so alerts do not wait for the reconciler.
+    EVENTS_PARKED.inc()
+    if not EVENTS_OLDEST_PARKED._value.get():
+        EVENTS_OLDEST_PARKED.set_to_current_time()
 
 
 def _kafka_consumer_options() -> dict:
@@ -112,8 +232,17 @@ async def run_content_sync_consumer(es_client) -> None:
         return
 
     from app.core.database import DatabaseManager
-    from app.repositories import SearchIndexRepository, SearchQueryRepository
-    from app.services import CatalogFetchError, ContentCatalogClient, SearchService
+    from app.repositories import (
+        ContentEventAttemptRepository,
+        SearchIndexRepository,
+        SearchQueryRepository,
+    )
+    from app.services import (
+        CatalogFetchError,
+        CatalogUnavailable,
+        ContentCatalogClient,
+        SearchService,
+    )
 
     factory = DatabaseManager.session_factory
     assert factory is not None, "DatabaseManager.session_factory not initialized"
@@ -163,12 +292,56 @@ async def run_content_sync_consumer(es_client) -> None:
                         index_repo=SearchIndexRepository(session),
                     )
                     await _handle(catalog, search_service, event)
-            except (CatalogFetchError, ValueError) as exc:
-                # Rejected event: missing content_id (ValueError from UUID)
-                # or a catalog response the domain rejects. Retrying cannot
-                # succeed while the event stays in the log; skip it.
+                    await ContentEventAttemptRepository(session).clear(
+                        msg.topic, msg.partition, msg.offset
+                    )
+            except CatalogUnavailable as exc:
+                tp = TopicPartition(msg.topic, msg.partition)
+                # Counted per message: other partitions' successes must not reset it.
+                async with factory.begin() as session:
+                    attempts = await ContentEventAttemptRepository(session).bump(
+                        msg.topic, msg.partition, msg.offset
+                    )
+                if attempts < MAX_EVENT_ATTEMPTS:
+                    # Transient: do not commit. Rewind and try again; polling
+                    # continues, so the group membership is kept.
+                    logger.warning(
+                        "catalog unavailable, retrying topic=%s partition=%s offset=%s: %s",
+                        msg.topic,
+                        msg.partition,
+                        msg.offset,
+                        exc,
+                    )
+                    consumer.seek(tp, msg.offset)
+                    await asyncio.sleep(min(2.0 ** (attempts - 1), MAX_RETRY_DELAY_SECONDS))
+                    continue
+                content_id = _content_id(event)
+                if content_id is not None:
+                    await _park(es_client, factory, content_id, msg, f"unavailable: {exc}")
                 logger.error(
-                    "skipping unapplicable event topic=%s partition=%s offset=%s: %s",
+                    "parked content %s kind=unavailable after %d attempts "
+                    "topic=%s partition=%s offset=%s: %s",
+                    content_id,
+                    attempts,
+                    msg.topic,
+                    msg.partition,
+                    msg.offset,
+                    exc,
+                )
+                await consumer.commit({tp: msg.offset + 1})
+                continue
+            except (CatalogFetchError, ValueError) as exc:
+                # Retrying now cannot help. A title with a usable id is parked
+                # (the reconciler recovers it once the cause is fixed); only an
+                # event without one is dropped.
+                kind = getattr(exc, "kind", "invalid_data")
+                content_id = _content_id(event)
+                if content_id is not None:
+                    await _park(es_client, factory, content_id, msg, f"{kind}: {exc}")
+                logger.error(
+                    "%s kind=%s topic=%s partition=%s offset=%s: %s",
+                    f"parked content {content_id}" if content_id else "skipping unapplicable event",
+                    kind,
                     msg.topic,
                     msg.partition,
                     msg.offset,

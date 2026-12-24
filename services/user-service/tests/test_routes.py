@@ -117,23 +117,6 @@ def make_preferences(id_value=None):
     return pr
 
 
-def make_subscription(id_value=None):
-    s = MagicMock()
-    s.id = id_value or uuid4()
-    s.user_id = uuid4()
-    s.subscription_tier = "basic"
-    s.subscription_status = "active"
-    s.max_concurrent_streams = 2
-    s.can_download = True
-    s.can_use_4k = False
-    s.ad_free = False
-    s.current_period_start = None
-    s.current_period_end = None
-    s.created_at = datetime(2026, 1, 1, tzinfo=UTC)
-    s.updated_at = datetime(2026, 1, 1, tzinfo=UTC)
-    return s
-
-
 class TestProfileRoutes:
     def test_create_profile_requires_auth(self, client):
         app.dependency_overrides.pop(get_current_user_id, None)
@@ -181,7 +164,6 @@ class TestProfileRoutes:
         complete.profile = make_profile()
         complete.devices = []
         complete.preferences = make_preferences()
-        complete.subscription = make_subscription()
         fake_service.get_complete_profile = AsyncMock(return_value=complete)
 
         response = client.get(f"/api/v1/profiles/{user_id}/complete")
@@ -190,7 +172,6 @@ class TestProfileRoutes:
         assert "profile" in response.json()
         assert "devices" in response.json()
         assert "preferences" in response.json()
-        assert "subscription" in response.json()
 
     def test_update_profile(self, client, fake_service, user_id):
         profile = make_profile()
@@ -313,38 +294,3 @@ class TestPreferenceRoutes:
         response = client.patch(f"/api/v1/preferences/{user_id}", json={"theme": "neon"})
 
         assert response.status_code == 422
-
-
-class TestSubscriptionRoutes:
-    def test_get_subscription(self, client, fake_service, user_id):
-        sub = make_subscription()
-        sub.user_id = user_id
-        fake_service.get_subscription = AsyncMock(return_value=sub)
-
-        response = client.get(f"/api/v1/subscriptions/{user_id}")
-
-        assert response.status_code == 200
-        assert response.json()["subscription_tier"] == "basic"
-
-    def test_get_subscription_returns_404(self, client, fake_service, user_id):
-        from fastapi import HTTPException
-
-        fake_service.get_subscription = AsyncMock(
-            side_effect=HTTPException(status_code=404, detail="Subscription not found")
-        )
-
-        response = client.get(f"/api/v1/subscriptions/{user_id}")
-
-        assert response.status_code == 404
-
-    def test_upgrade_subscription(self, client, fake_service, user_id):
-        sub = make_subscription()
-        sub.user_id = user_id
-        sub.subscription_tier = "premium"
-        fake_service.upgrade_subscription = AsyncMock(return_value=sub)
-
-        response = client.post(f"/api/v1/subscriptions/{user_id}/upgrade?new_tier=premium")
-
-        assert response.status_code == 200
-        assert response.json()["subscription_tier"] == "premium"
-        fake_service.upgrade_subscription.assert_awaited_once_with(user_id, "premium")

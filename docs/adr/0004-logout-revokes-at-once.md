@@ -4,11 +4,11 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 2026-12-23 |
-| Implementation | **Open**, not merged (#1288). |
+| Implementation | Merged (#1288). Services that verify tokens locally are not covered (#1346, open). |
 
 ## Context
 
-The owner decided that logout must end access immediately. #1288 implements it.
+The owner decided that logout must end access immediately.
 
 ## Decision
 
@@ -20,4 +20,4 @@ The owner decided that logout must end access immediately. #1288 implements it.
 
 ## Consequences
 
-#1288 does not cover every service; the remaining part is tracked in #1346 and must not be reported as done when #1288 merges.
+#1288 does not cover every service; the remaining part is tracked in #1346 and must not be reported as done.

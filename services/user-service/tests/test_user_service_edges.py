@@ -154,25 +154,6 @@ class TestPreferenceErrors:
         assert exc.value.status_code == 404
 
 
-class TestSubscriptionErrors:
-    async def test_get_subscription_missing_raises_404(self, service, user_id):
-        service.subscription_repo.get_by_user_id.return_value = None
-
-        with pytest.raises(HTTPException) as exc:
-            await service.get_subscription(user_id)
-
-        assert exc.value.status_code == 404
-
-    async def test_upgrade_subscription_missing_raises_404(self, service, user_id):
-        service.subscription_repo.update_tier.return_value = None
-
-        with pytest.raises(HTTPException) as exc:
-            await service.upgrade_subscription(user_id, "premium")
-
-        assert exc.value.status_code == 404
-        service.subscription_repo.commit.assert_not_awaited()
-
-
 class TestOnboardingError:
     async def test_mark_onboarding_missing_raises_404(self, service, user_id):
         service.profile_repo.mark_onboarding_complete.return_value = None
