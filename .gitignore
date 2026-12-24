@@ -202,3 +202,6 @@ GITHUB_ISSUES_CODE_AUDIT_*.md
 # Removed in the same change that added this rule.
 apps/web/package-lock.json
 pnpm-lock.yaml
+
+# E2E host stack state (scripts/e2e-hoststack.sh)
+.e2e-stack/
