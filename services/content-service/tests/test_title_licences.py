@@ -3,6 +3,16 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+# covers: content-service | POST /api/v1/rights/holders | authn,authz,contract,fuzz,ratelimit
+# covers: content-service | GET /api/v1/rights/holders | authn,authz,contract,fuzz,ratelimit
+# covers: content-service | POST /api/v1/rights/licenses | authn,authz,contract,fuzz,ratelimit
+# covers: content-service | GET /api/v1/rights/licenses | authn,authz,contract,fuzz,ratelimit
+# covers: content-service | PUT /api/v1/rights/licenses/{licence_id} | authn,authz,contract,fuzz,ratelimit
+# covers: content-service | DELETE /api/v1/rights/licenses/{licence_id} | authn,authz,contract,fuzz,ratelimit
+# covers: content-service | GET /api/v1/rights/unlicensed | authn,authz,contract,fuzz,ratelimit
+# covers: content-service | GET /api/v1/content/{content_id}/availability | authn,contract,fuzz,ratelimit
+# covers: content-service | GET /api/v1/availability | authn,contract,fuzz,ratelimit
+
 import pytest
 import pytest_asyncio
 from fastapi import FastAPI
@@ -17,6 +27,7 @@ from app.models import ContentStatus, ContentType
 from app.models.rights import Base, RightsHolder, TerritorialLicense
 from app.repositories import ContentRepository
 from app.services import ContentService
+from tests.test_reindex_auth import _bearer
 
 NOW = datetime.now(UTC)
 DAY = timedelta(days=1)
@@ -252,3 +263,66 @@ async def test_bad_licences_are_refused(admin, db_session, change):
         "avail_end": (NOW + DAY).isoformat(),
     } | change
     assert (await admin.post("/api/v1/rights/licenses", json=body)).status_code in (404, 422)
+
+
+ADMIN_REQUESTS = [
+    ("POST", "/api/v1/rights/holders"),
+    ("GET", "/api/v1/rights/holders"),
+    ("POST", "/api/v1/rights/licenses"),
+    ("GET", f"/api/v1/rights/licenses?content_id={uuid4()}"),
+    ("PUT", f"/api/v1/rights/licenses/{uuid4()}"),
+    ("DELETE", f"/api/v1/rights/licenses/{uuid4()}"),
+    ("GET", "/api/v1/rights/unlicensed"),
+]
+
+
+@pytest.mark.parametrize(("method", "path"), ADMIN_REQUESTS)
+async def test_rights_routes_refuse_an_ordinary_user(api, method, path):
+    response = await api.request(method, path, json={}, headers=_bearer("user"))
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("POST", "/api/v1/rights/holders"),
+        ("GET", "/api/v1/rights/holders?x=%00"),
+        ("POST", "/api/v1/rights/licenses"),
+        ("GET", "/api/v1/rights/licenses?content_id=%27%20or%201"),
+        ("PUT", "/api/v1/rights/licenses/not-an-id"),
+        ("DELETE", "/api/v1/rights/licenses/not-an-id"),
+        ("GET", "/api/v1/rights/unlicensed?limit=-1&offset=x"),
+        ("GET", "/api/v1/content/not-an-id/availability"),
+        ("GET", f"/api/v1/content/{uuid4()}/availability?country=%27%3B--"),
+        ("GET", "/api/v1/availability?country=IN&content_id=x"),
+    ],
+)
+async def test_garbage_is_refused_with_the_usual_error_shape(admin, method, path):
+    response = await admin.request(method, path, content=b"{not json")
+    if path.endswith("x=%00"):  # an unknown parameter is ignored
+        assert response.status_code == 200
+    else:
+        assert response.status_code == 422 and response.json()["detail"]
+
+
+def test_the_published_response_shapes(db_session):
+    spec = _app(db_session).openapi()
+    schemas = spec["components"]["schemas"]
+    assert set(schemas["Availability"]["properties"]) == {"available", "available_until"}
+    assert set(schemas["BatchAvailability"]["properties"]) == {"available"}
+    assert set(schemas["LicenseResponse"]["properties"]) == {
+        "id",
+        "content_id",
+        "rights_holder_id",
+        "territory",
+        "exclusive",
+        "avail_start",
+        "avail_end",
+        "royalty_rate",
+    }
+    assert set(schemas["UnlicensedTitle"]["properties"]) == {"id", "title", "slug"}
+    for path, operations in spec["paths"].items():
+        if "/rights/" in path or path.endswith("availability"):
+            assert any(
+                code.startswith("2") for op in operations.values() for code in op["responses"]
+            )

@@ -160,8 +160,8 @@ def create_app() -> FastAPI:
 
     # Include API routes
     app.include_router(router)
-    app.include_router(rights_routes.router, prefix=router.prefix)
-    app.include_router(rights_routes.public_router, prefix=router.prefix)
+    app.include_router(rights_routes.router, prefix="/api/v1")
+    app.include_router(rights_routes.public_router, prefix="/api/v1")
 
     # Wire observability (structured JSON logs, correlation IDs, Prometheus metrics + /metrics).
 

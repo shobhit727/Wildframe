@@ -790,4 +790,3 @@ async def start_reindex() -> None:
             "use search-service POST /api/v1/search/reindex"
         ),
     )
-

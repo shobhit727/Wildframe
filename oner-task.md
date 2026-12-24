@@ -1735,3 +1735,7 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 
 - **Legal review of the consent archive** (#1335): the archive table holds consent records with IP address and user agent, and its 7-year retention is only a default. Confirm the period and how a user erasure request treats it. #1335 adds the technical note; the review itself is yours.
 - **Deployment secrets:** items 25, 34 and 35, plus the ones added by #1340 (`MFA_ENCRYPTION_KEY`) and #1351 (`REDIS_URL`), must exist in every environment before the first deploy. No secret value goes in git.
+
+### Title licences
+
+- **Enter a licence for every title**, then set `titleLicence.enforce: true` (off now). Steps: `docs/DEPLOYMENT_GUIDE.md`, "Title licences".

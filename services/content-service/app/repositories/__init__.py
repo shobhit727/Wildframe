@@ -305,9 +305,7 @@ class ContentRepository(BaseRepository):
         )
         return list(result.scalars().all())
 
-    async def get_trending(
-        self, limit: int = 10, country: str | None = None
-    ) -> Sequence[Content]:
+    async def get_trending(self, limit: int = 10, country: str | None = None) -> Sequence[Content]:
         """Get trending content by audience score and votes."""
         licensed = [licensed_clause(country)] if country else []
         result = await self.session.execute(

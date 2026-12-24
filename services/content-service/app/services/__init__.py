@@ -261,7 +261,9 @@ class ContentService:
 
     async def get_trending_content(self, limit: int = 10, country: str | None = None):
         """Get trending content."""
-        return await self.content_repo.get_trending(limit, **({"country": country} if country else {}))
+        return await self.content_repo.get_trending(
+            limit, **({"country": country} if country else {})
+        )
 
     async def is_licensed(self, content_id: UUID, country: str) -> bool:
         """Whether a licence for ``country`` is running now."""

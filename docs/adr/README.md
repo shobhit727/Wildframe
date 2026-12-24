@@ -26,3 +26,4 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0016](0016-contracted-studios-and-creators-only.md) | Content only from contracted studios and creators | Accepted |
 
 ADR-0002 (post-quantum cryptography) is in #1383.
+| [0020](0020-title-licences-decide-where-a-title-shows.md) | Title licences decide where and when a title shows | Accepted |
