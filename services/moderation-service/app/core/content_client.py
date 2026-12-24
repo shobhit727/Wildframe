@@ -56,9 +56,10 @@ async def resolve_content_owner(content_id: UUID) -> UUID | None:
 
     Returns ``None`` when the title records no creator: it can still be flagged
     and taken down, but no strike can be issued. Raises
-    :class:`ContentNotFoundError` when there is no such title, and :class:`ContentServiceUnavailableError` on transport or protocol
-    errors — callers must fail the request closed, never fall back to a
-    caller-supplied identity.
+    :class:`ContentNotFoundError` when there is no such title, and
+    :class:`ContentServiceUnavailableError` on transport or protocol errors.
+    Callers must fail the request closed, never fall back to a caller-supplied
+    identity.
     """
     client = get_content_client()
     try:

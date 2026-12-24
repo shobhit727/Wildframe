@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Proposed** |
 | Date | 2026-12-23 |
-| Implementation | **Open** (#1371). Tracing is on `main` (#1315); do not send real user traffic to it before #1371 merges. |
+| Implementation | Merged (#1371). Not run against Jaeger. |
 
 ## Context
 

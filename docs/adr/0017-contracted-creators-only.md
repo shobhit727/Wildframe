@@ -2,6 +2,8 @@
 
 Status: Accepted (owner decision, 2026-12-23)
 
+This implements [ADR-0016](0016-contracted-studios-and-creators-only.md).
+
 ## Context
 
 Wildframe carries full films and series from studios and professional

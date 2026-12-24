@@ -1,6 +1,7 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import and_, desc, select
+from sqlalchemy import and_, case, desc, or_, select, update
+from sqlalchemy.orm import aliased
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.secrets import redact_secrets
@@ -8,6 +9,7 @@ from app.models.admin import (
     AdminAuditLog,
     AuditLogAppendOnlyError,
     ContentModeration,
+    OutboxEvent,
     SystemAlert,
     SystemConfig,
     UserModeration,
@@ -36,7 +38,9 @@ class UserModerationRepository:
             .order_by(desc(UserModeration.created_at), UserModeration.id.desc())
         )
         if for_update:
-            query = query.with_for_update()
+            # The caller has usually loaded this row already; without
+            # populate_existing the locked read hands back that stale object.
+            query = query.with_for_update().execution_options(populate_existing=True)
         result = await self.db.execute(query)
         return result.scalars().first()
 
@@ -62,7 +66,16 @@ class UserModerationRepository:
             moderation.status = status
             moderation.reason = reason
             moderation.moderated_by = moderated_by
-            moderation.moderated_at = datetime.now(UTC)
+            # Strictly increasing per user: auth-service drops an event older
+            # than the last one it applied, and another pod's wall clock may
+            # be behind the one that stamped the previous decision.
+            now = datetime.now(UTC)
+            previous = moderation.moderated_at
+            if previous is not None:
+                if previous.tzinfo is None:  # SQLite drops tzinfo
+                    previous = previous.replace(tzinfo=UTC)
+                now = max(now, previous + timedelta(microseconds=1))
+            moderation.moderated_at = now
             await self.db.flush()
             await self.db.refresh(moderation)
         return moderation
@@ -333,3 +346,149 @@ class AdminAuditLogRepository:
         )
         result = await self.db.execute(query)
         return list(result.scalars().all())
+
+
+# Longest wait between two publish attempts of one outbox row.
+MAX_BACKOFF_SECONDS = 300
+
+
+class OutboxRepository:
+    """Events that must survive the gap between a DB commit and the broker."""
+
+    def __init__(self, db: AsyncSession):
+        self.db = db
+
+    async def enqueue(
+        self, topic: str, event_key: str | None, event_id: str, payload: dict
+    ) -> OutboxEvent:
+        event = OutboxEvent(
+            topic=topic,
+            event_key=event_key,
+            event_id=event_id,
+            payload=payload,
+            status="pending",
+        )
+        self.db.add(event)
+        await self.db.flush()
+        return event
+
+    async def claim_pending(
+        self, claimed_by: str, limit: int, claim_ttl: timedelta
+    ) -> list[OutboxEvent]:
+        """Claim up to ``limit`` publishable rows for ``claimed_by`` (#1145 pattern).
+
+        One ``UPDATE ... WHERE id IN (SELECT ... FOR UPDATE SKIP LOCKED)
+        RETURNING`` stamps ``claimed_by``/``claimed_at`` on rows that are
+        unclaimed or whose claim is older than ``claim_ttl``. The caller must
+        commit right away: the claim, not a held row lock, keeps other drains
+        off the rows while they publish with no transaction open.
+
+        A Kafka key determines a partition, so only the oldest pending event
+        for each (topic, key) is released; a newer event never overtakes an
+        older one that is claimed elsewhere or awaiting retry. ``failed`` rows
+        are not pending, so they do not block their key.
+        """
+        earlier = aliased(OutboxEvent)
+        same_partition = and_(
+            earlier.topic == OutboxEvent.topic,
+            or_(
+                earlier.event_key == OutboxEvent.event_key,
+                and_(earlier.event_key.is_(None), OutboxEvent.event_key.is_(None)),
+            ),
+        )
+        precedes = or_(
+            earlier.created_at < OutboxEvent.created_at,
+            and_(
+                earlier.created_at == OutboxEvent.created_at,
+                earlier.id < OutboxEvent.id,
+            ),
+        )
+        has_earlier_pending = (
+            select(earlier.id).where(earlier.status == "pending", same_partition, precedes).exists()
+        )
+        now = datetime.now(UTC)
+        claimable = (
+            select(OutboxEvent.id)
+            .where(
+                OutboxEvent.status == "pending",
+                or_(OutboxEvent.claimed_at.is_(None), OutboxEvent.claimed_at < now - claim_ttl),
+                or_(OutboxEvent.next_attempt_at.is_(None), OutboxEvent.next_attempt_at <= now),
+                ~has_earlier_pending,
+            )
+            .order_by(OutboxEvent.created_at, OutboxEvent.id)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        result = await self.db.execute(
+            update(OutboxEvent)
+            .where(OutboxEvent.id.in_(claimable))
+            .values(claimed_by=claimed_by, claimed_at=now)
+            .returning(OutboxEvent),
+            execution_options={"synchronize_session": False, "populate_existing": True},
+        )
+        # RETURNING carries no order; restore the FIFO the subquery picked by.
+        return sorted(result.scalars().all(), key=lambda row: (row.created_at, row.id))
+
+    async def mark_dispatched(self, event_id: int, claimed_by: str) -> bool:
+        """Retire a row this drain still holds the claim on."""
+        result = await self.db.execute(
+            update(OutboxEvent)
+            .where(
+                OutboxEvent.id == event_id,
+                OutboxEvent.claimed_by == claimed_by,
+                OutboxEvent.status == "pending",
+            )
+            .values(status="dispatched", dispatched_at=datetime.now(UTC))
+            .returning(OutboxEvent.id)
+        )
+        return result.scalar_one_or_none() is not None
+
+    async def release_claim(
+        self, event_id: int, claimed_by: str, *, error: str | None, max_attempts: int | None
+    ) -> bool:
+        """Hand a row this drain failed to publish back, counting the failure.
+
+        The row is claimable again after an exponential backoff (2s, 4s, ...
+        capped at ``MAX_BACKOFF_SECONDS``). ``max_attempts`` is None for a
+        transient failure, which is retried forever; a number is passed only
+        for an unpublishable event, which becomes ``failed`` at that many
+        attempts. Returns True when it just became failed.
+        """
+        attempts = await self.db.scalar(
+            select(OutboxEvent.attempts).where(OutboxEvent.id == event_id)
+        )
+        delay = min(2 ** min((attempts or 0) + 1, 16), MAX_BACKOFF_SECONDS)
+        values: dict = {
+            "attempts": OutboxEvent.attempts + 1,
+            "last_error": (error or "")[:500] or None,
+            "claimed_by": None,
+            "claimed_at": None,
+            "next_attempt_at": datetime.now(UTC) + timedelta(seconds=delay),
+        }
+        if max_attempts is not None:
+            values["status"] = case(
+                (OutboxEvent.attempts + 1 >= max_attempts, "failed"), else_="pending"
+            )
+        result = await self.db.execute(
+            update(OutboxEvent)
+            .where(
+                OutboxEvent.id == event_id,
+                OutboxEvent.claimed_by == claimed_by,
+                OutboxEvent.status == "pending",
+            )
+            .values(**values)
+            .returning(OutboxEvent.status)
+        )
+        return result.scalar_one_or_none() == "failed"
+
+    async def release_unattempted(self, event_id: int, claimed_by: str) -> None:
+        """Drop a claim without counting a failure (the drain ran out of time)."""
+        await self.db.execute(
+            update(OutboxEvent)
+            .where(
+                OutboxEvent.id == event_id,
+                OutboxEvent.claimed_by == claimed_by,
+                OutboxEvent.status == "pending",
+            )
+            .values(claimed_by=None, claimed_at=None)
+        )
