@@ -168,6 +168,9 @@ def enforce_technical_limits(metadata: dict[str, Any]) -> None:
 
 MAX_MANIFEST_BYTES = 4 << 20  # 4 MiB: HLS/DASH manifests are small text files.
 
+# XML namespace and schema declarations in a DASH manifest name a vocabulary;
+# no player fetches media from them.
+_XML_DECLARATION_RE = re.compile(r"""\b(?:xmlns(?::\w+)?|\w+:schemaLocation)\s*=\s*"[^"]*\"""")
 _ORIGIN_REFERENCE_RE = re.compile(r"https?://|//[a-zA-Z0-9.\-]+[/:]", re.IGNORECASE)
 
 
@@ -186,7 +189,7 @@ def validate_manifest_no_origin_urls(manifest_path: str) -> None:
     if size > MAX_MANIFEST_BYTES:
         raise UnsafeInput(f"manifest {manifest_path} exceeds {MAX_MANIFEST_BYTES} bytes")
     with open(manifest_path, "r", encoding="utf-8", errors="replace") as handle:
-        head = handle.read(MAX_MANIFEST_BYTES)
+        head = _XML_DECLARATION_RE.sub("", handle.read(MAX_MANIFEST_BYTES))
     match = _ORIGIN_REFERENCE_RE.search(head)
     if match:
         raise UnsafeInput(

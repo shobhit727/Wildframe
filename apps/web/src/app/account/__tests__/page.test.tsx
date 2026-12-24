@@ -14,6 +14,7 @@ const { apiClient } = vi.hoisted(() => ({
     getPreferences: vi.fn(),
     updateProfile: vi.fn(),
     updatePreferences: vi.fn(),
+    getOffer: vi.fn(),
   },
 }));
 
@@ -66,6 +67,7 @@ beforeEach(() => {
   for (const fn of Object.values(apiClient)) fn.mockReset();
 
   apiClient.getProfile.mockResolvedValue(PROFILE);
+  apiClient.getOffer.mockResolvedValue({ free_plan_enabled: true });
   apiClient.getSubscription.mockResolvedValue({
     id: 'sub-1',
     tier: 'svod',
@@ -496,5 +498,23 @@ describe('AccountPage (/account)', () => {
         await screen.findByText('No devices registered yet. Devices are added when you stream.'),
       ).toBeInTheDocument();
     });
+  });
+});
+
+describe('AccountPage without the free plan', () => {
+  it('calls an unpaid account unpaid, not free', async () => {
+    apiClient.getOffer.mockResolvedValue({ free_plan_enabled: false });
+    apiClient.getSubscription.mockResolvedValue({
+      id: 'sub-4',
+      tier: 'avod',
+      subscription_status: 'active',
+    } satisfies Subscription);
+
+    renderWithQuery(<AccountPage />);
+    await screen.findByRole('heading', { name: 'Account' });
+    openTab('Subscription');
+
+    expect(await screen.findByText('No paid plan')).toBeInTheDocument();
+    expect(screen.queryByText('Free to watch')).toBeNull();
   });
 });

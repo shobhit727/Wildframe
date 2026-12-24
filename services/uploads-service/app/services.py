@@ -153,6 +153,8 @@ class UploadService:
         size_bytes: int,
         checksum_sha256: str | None = None,
         chunk_size: int | None = None,
+        content_id: UUID | None = None,
+        episode_id: UUID | None = None,
     ) -> tuple[UploadSession, list[PresignedUpload]]:
         """Persist the storage identity before returning signed chunk URLs."""
         safe_filename = self.normalize_filename(filename)
@@ -178,6 +180,8 @@ class UploadService:
         session = UploadSession(
             id=session_id,
             creator_id=creator_id,
+            content_id=content_id,
+            episode_id=episode_id,
             filename=safe_filename,
             mime=safe_mime,
             size_bytes=size_bytes,
@@ -439,6 +443,8 @@ class UploadService:
             payload={
                 "session_id": str(session.id),
                 "creator_id": str(session.creator_id),
+                "content_id": str(session.content_id) if session.content_id else None,
+                "episode_id": str(session.episode_id) if session.episode_id else None,
                 "filename": session.filename,
                 "mime": session.mime,
                 "size_bytes": session.size_bytes,

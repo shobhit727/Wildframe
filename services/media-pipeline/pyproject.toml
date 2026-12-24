@@ -24,6 +24,8 @@ python = ">=3.11,<3.16"
 # lock kept 2.13.0 and Trivy scanned that. Declared here so the lock cannot drift
 # back to the vulnerable line again.
 pyjwt = ">=2.14.0,<3.0.0"
+boto3 = "^1.29.0"
+clamd = "^1.0.2"
 wildframe-auth = {path = "../../packages/sdk/wildframe_auth", develop = true}
 fastapi = "^0.141.0"
 uvicorn = {extras = ["standard"], version = "^0.24.0"}
@@ -48,6 +50,7 @@ pytest = ">=7.4,<10.0"
 pytest-asyncio = "^0.21.0"
 pytest-cov = "^4.1.0"
 pytest-mock = "^3.11.0"
+moto = {extras = ["server"], version = "^5.0"}
 black = ">=23.11,<27.0"
 mypy = "^1.7.0"
 testcontainers = {version = "^3.7.0", extras = ["postgresql"]}

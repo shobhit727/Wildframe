@@ -25,6 +25,7 @@ from app.core import events as core_events
 from app.models import Base, OutboxEvent, OutboxEventStatus
 from app.schemas import ContentCreateRequest, ContentPublishRequest
 from app.services import ContentService
+from app.services.media import record_media
 
 
 @pytest.fixture(scope="module")
@@ -90,6 +91,10 @@ async def _published_title(factory) -> str:
             ContentCreateRequest(
                 title="T", slug=f"s-{uuid4().hex[:8]}", description="d", content_type="movie"
             )
+        )
+        # Publishing needs ready media.
+        await record_media(
+            session, content_id=created.id, episode_id=None, job_id=uuid4(), status="ready"
         )
         await svc.publish_content(created.id, ContentPublishRequest(status="published"))
         return str(created.id)

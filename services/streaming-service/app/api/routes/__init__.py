@@ -1,12 +1,13 @@
 """API routes for Streaming Service."""
 
 import inspect
+import logging
 import httpx
 from typing import Annotated
 from uuid import UUID
 
 from wildframe_auth import JWTError
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
@@ -22,6 +23,7 @@ from app.schemas import (
     ManifestGenerationRequest,
     PlaybackSessionCreateRequest,
     PlaybackSessionResponse,
+    PlaybackStartResponse,
     PlaybackSessionUpdateRequest,
     QualityProfileCreateRequest,
     QualityProfileResponse,
@@ -31,9 +33,16 @@ from app.schemas import (
     SignedPlaybackUrlRequest,
     SignedPlaybackUrlResponse,
 )
+from app import delivery, entitlement
+from app.repositories import MediaAssetRepository
 from app.services import StreamingService
 
 router = APIRouter(prefix="/api/v1", tags=["streaming"])
+logger = logging.getLogger(__name__)
+
+
+# The viewer's country, for the title licence check.
+ViewerCountry = Annotated[str | None, Header(alias="X-Viewer-Country")]
 
 
 async def _decode_token(token: str) -> dict:
@@ -201,13 +210,14 @@ async def get_streaming_service(
 
 @router.post(
     "/playback-sessions",
-    response_model=PlaybackSessionResponse,
+    response_model=PlaybackStartResponse,
     status_code=status.HTTP_201_CREATED,
 )
 async def start_playback(
     request: PlaybackSessionCreateRequest,
     service: Annotated[StreamingService, Depends(get_streaming_service)],
     current_user: Annotated[UUID, Depends(get_current_user_id)],
+    country: ViewerCountry = None,
 ):
     """Start a new playback session."""
     if request.user_id != current_user:
@@ -216,7 +226,12 @@ async def start_playback(
             detail="You can only start sessions for your own account",
         )
     await ensure_content_available(request.content_id, request.episode_id)
-    return await service.start_playback_session(request)
+    await entitlement.require_play(current_user, request.content_id, request.episode_id, country)
+    session = await service.start_playback_session(request)
+    response = PlaybackSessionResponse.model_validate(session)
+    return PlaybackStartResponse(
+        **response.model_dump(), playback_url=await service.playback_url(response)
+    )
 
 
 @router.get("/playback-sessions/{session_id}", response_model=PlaybackSessionResponse)
@@ -252,6 +267,7 @@ async def update_playback_session(
     request: PlaybackSessionUpdateRequest,
     service: Annotated[StreamingService, Depends(get_streaming_service)],
     current_user: Annotated[UUID, Depends(get_current_user_id)],
+    country: ViewerCountry = None,
 ):
     """Update playback session (owner only)."""
     session = await service.get_playback_session(session_id)
@@ -265,6 +281,9 @@ async def update_playback_session(
     # Resume, pause and progress all keep playback going; only ending it is always allowed.
     if request.status not in ("completed", "interrupted"):
         await ensure_content_available(session.content_id, session.episode_id)
+        await entitlement.require_play(
+            current_user, session.content_id, session.episode_id, country
+        )
     return await service.update_playback_session(session_id, request)
 
 
@@ -284,6 +303,50 @@ async def end_playback_session(
             detail="You can only access your own sessions",
         )
     await service.end_playback_session(session_id)
+
+
+# Playlists of the stored media
+
+
+@router.get("/playback/{session_id}/{expires}/{signature}/{name}")
+async def get_playlist(
+    session_id: UUID,
+    expires: int,
+    signature: str,
+    name: str,
+    service: Annotated[StreamingService, Depends(get_streaming_service)],
+    db: Annotated[AsyncSession, Depends(db_manager.get_session)],
+    country: ViewerCountry = None,
+):
+    """A playlist with signed segment URLs, for the holder of a playback grant."""
+    if not delivery.grant_is_valid(session_id, expires, signature):
+        raise HTTPException(status_code=403, detail="Invalid or expired playback URL")
+    if not delivery.is_playlist_name(name):
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    if not await service.check_session_valid_for_playback(session_id, None):
+        raise HTTPException(status_code=403, detail="Session expired or revoked")
+    session = await service.get_playback_session(session_id)
+    await ensure_content_available(session.content_id, session.episode_id)
+    granted = await entitlement.require_play(
+        session.user_id, session.content_id, session.episode_id, country
+    )
+    if granted.ends_at:  # nothing signed may outlive the licence
+        expires = min(expires, int(granted.ends_at.timestamp()))
+    asset = await MediaAssetRepository(db).get(session.episode_id or session.content_id)
+    if asset is None or asset.content_id != session.content_id:
+        raise HTTPException(status_code=404, detail="Playlist not found")
+    try:
+        playlist = await delivery.render_playlist(asset.hls_master_key, name, expires)
+    except delivery.DeliveryNotConfigured as exc:
+        raise HTTPException(status_code=503, detail="Media delivery is not configured") from exc
+    except Exception as exc:
+        logger.exception("could not serve playlist %s of asset %s", name, asset.asset_id)
+        raise HTTPException(status_code=502, detail="The media could not be read") from exc
+    return Response(
+        content=playlist,
+        media_type="application/vnd.apple.mpegurl",
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 # Video manifest endpoints
@@ -306,12 +369,14 @@ async def get_manifest(
     manifest_id: UUID,
     service: Annotated[StreamingService, Depends(get_streaming_service)],
     current_user: Annotated[UUID, Depends(get_current_user_id)],
+    country: ViewerCountry = None,
 ):
     """Get manifest by ID (requires authentication)."""
     manifest = await service.get_manifest(manifest_id)
     if not manifest:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Manifest not found")
     await ensure_content_available(manifest.content_id, manifest.episode_id)
+    await entitlement.require_play(current_user, manifest.content_id, manifest.episode_id, country)
     await service.require_manifest_session(current_user, manifest.episode_id, manifest.content_id)
     return JSONResponse(
         content=VideoManifestResponse.model_validate(manifest).model_dump(mode="json"),
@@ -329,6 +394,7 @@ async def get_episode_manifest(
     session_id: UUID | None = Query(default=None),
     signature: str | None = Query(default=None),
     expires: int | None = Query(default=None),
+    country: ViewerCountry = None,
 ):
     """Get manifest for episode and protocol (requires authentication or signed URL)."""
     # If signed URL params provided, verify them
@@ -360,6 +426,12 @@ async def get_episode_manifest(
         # explicit guard keeps the non-optional user_id contract visible.
         assert current_user is not None, "unauthenticated manifest access"
         await service.require_manifest_session(current_user, episode_id, manifest.content_id)
+    viewer = current_user
+    if viewer is None:
+        # Only the signed-URL branch gets here without a user; it has a session.
+        assert session_id is not None
+        viewer = (await service.get_playback_session(session_id)).user_id
+    await entitlement.require_play(viewer, manifest.content_id, episode_id, country)
     # Authorized media must not be cached by shared intermediaries: a cached
     # copy would keep serving after session revocation until CDN TTL expires
     # (#528/#526). Private + no-store keeps CDNs and browsers honest.
@@ -499,6 +571,7 @@ async def create_download(
     request: DownloadSessionCreateRequest,
     service: Annotated[StreamingService, Depends(get_streaming_service)],
     current_user: Annotated[UUID, Depends(get_current_user_id)],
+    country: ViewerCountry = None,
 ):
     """Create download session."""
     if request.user_id != current_user:
@@ -507,6 +580,7 @@ async def create_download(
             detail="You can only create downloads for your own account",
         )
     await ensure_content_available(None, request.episode_id)
+    await entitlement.require_play(current_user, None, request.episode_id, country)
     return await service.create_download_session(request)
 
 
@@ -568,6 +642,7 @@ async def create_signed_playback_url(
     request: SignedPlaybackUrlRequest,
     service: Annotated[StreamingService, Depends(get_streaming_service)],
     current_user: Annotated[UUID, Depends(get_current_user_id)],
+    country: ViewerCountry = None,
 ):
     """Generate HMAC-signed playback URL for manifest access."""
     # Verify the session belongs to the current user
@@ -588,6 +663,7 @@ async def create_signed_playback_url(
     if session.content_id != request.content_id or session.episode_id is None:
         raise HTTPException(status_code=409, detail="Session does not match the requested asset")
     await ensure_content_available(session.content_id, session.episode_id)
+    await entitlement.require_play(current_user, session.content_id, session.episode_id, country)
     signed_url, expires_at = service.generate_signed_url(request, session.episode_id)
     return SignedPlaybackUrlResponse(
         signed_url=signed_url,

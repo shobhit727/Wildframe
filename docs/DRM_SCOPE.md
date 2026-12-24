@@ -5,12 +5,25 @@
 
 ## Current State
 
-Wildframe streams **plaintext** HLS/DASH today:
+Streams are **not encrypted**. Access is controlled: streaming-service checks the
+viewer before serving playlists, and every segment URL is signed and expires
+(ADR-0021). Someone allowed to watch can still save the files.
 
-- `streaming-service` returns unencrypted manifest paths (`/manifests/{episode_id}/{protocol}.m3u8`) — `services/streaming-service/app/services/__init__.py`
-- `media-pipeline` packaging stages (`package_hls` / `package_dash` in `app/core/stages.py`) are in-process stubs; the ffmpeg encode stage exists but there is no encryption pass
-- `apps/web` plays with **hls.js ^1.4.0** (`components/player/VideoPlayer.tsx`) — no EME (Encrypted Media Extensions) usage
-- No content-encryption keys, no license endpoint, no `#EXT-X-SESSION-KEY` / `#EXT-X-FAIRPLAY` / `ContentProtection` elements, no Widevine/PlayReady/FairPlay registration
+- media-pipeline packages HLS and DASH with ffmpeg, without an encryption pass
+- `apps/web` plays with hls.js; no EME (Encrypted Media Extensions) usage
+- No content-encryption keys, no licence endpoint, no DRM signalling in manifests
+
+## What DRM needs and costs (unconfirmed, ask the vendors)
+
+| Item | Needs | Cost, approximate |
+|---|---|---|
+| FairPlay (Safari, iOS) | Apple Developer account and an FPS certificate request | about US$99 a year for the account; no fee for the certificate |
+| Widevine (Chrome, Android, Firefox) | agreement with Google | no licence fee |
+| PlayReady (Edge, smart TVs) | licence from Microsoft | a Microsoft licence fee |
+| Managed multi-DRM instead of running licence servers | a vendor contract | typically a few hundred US$ a month plus a fee per licence |
+| Engineering | packaging, keys, licence checks, player | about 4 to 6 weeks, table below |
+
+Studios often require DRM in their contracts; ask before signing.
 
 ## What "Adding Multi-DRM" Actually Means
 

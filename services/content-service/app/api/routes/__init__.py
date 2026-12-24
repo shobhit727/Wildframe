@@ -39,6 +39,7 @@ from app.schemas import (
     SeasonUpdateRequest,
 )
 from app.services import ContentService
+from app.services.media import NotPlayable
 
 router = APIRouter(prefix="/api/v1", tags=["content"])
 
@@ -105,6 +106,21 @@ async def get_optional_viewer(
     return user_id, role == "admin" and arv == settings.ADMIN_ROLE_VERSION
 
 
+async def get_licence_country(
+    viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
+    x_viewer_country: Annotated[str | None, Header()] = None,
+) -> str | None:
+    """The country to filter the catalogue for, or None to show everything.
+
+    The header is set by the API gateway, which drops any client copy. It is
+    absent on calls between services (indexing, pricing), which see the whole
+    catalogue; playback asks /availability, which refuses an unknown country.
+    """
+    if viewer[1] or not settings.TITLE_LICENCE_ENFORCEMENT:
+        return None
+    return x_viewer_country
+
+
 def _may_view(content, viewer: tuple[UUID | None, bool]) -> bool:
     """Published: everyone. Draft: admin or creator. Removed (archived): admin only."""
     user_id, is_admin = viewer
@@ -114,15 +130,30 @@ def _may_view(content, viewer: tuple[UUID | None, bool]) -> bool:
     return is_creator and content.status != ContentStatus.ARCHIVED
 
 
+async def _visible_here(
+    service: ContentService,
+    content,
+    viewer: tuple[UUID | None, bool],
+    country: str | None,
+) -> bool:
+    """``_may_view``, and licensed in ``country`` unless the viewer made the title."""
+    if not _may_view(content, viewer):
+        return False
+    if country is None or (viewer[0] is not None and content.creator_id == viewer[0]):
+        return True
+    return await service.is_licensed(content.id, country)
+
+
 async def require_visible_content(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
     viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
+    country: Annotated[str | None, Depends(get_licence_country)],
 ) -> None:
     """Seasons, episodes, cast and ratings are only as visible as their title."""
     removed = not viewer[1] and await service.is_hidden(content_id)
     content = None if removed else await service.get_content(content_id)
-    if content is None or not _may_view(content, viewer):
+    if content is None or not await _visible_here(service, content, viewer, country):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
 
 
@@ -342,6 +373,7 @@ async def list_content(
     content_type: Annotated[str | None, Query()] = None,
     status: Annotated[str | None, Query()] = None,
     genre_id: Annotated[UUID | None, Query()] = None,
+    country: Annotated[str | None, Depends(get_licence_country)] = None,
 ):
     """List content with pagination and filters.
 
@@ -352,13 +384,17 @@ async def list_content(
     _, is_admin = viewer
     if not is_admin:
         status = ContentStatus.PUBLISHED.value
-    return await service.list_content(page, page_size, content_type, status, genre_id)
+    licensed_in = {"country": country} if country else {}
+    return await service.list_content(
+        page, page_size, content_type, status, genre_id, **licensed_in
+    )
 
 
 @router.get("/content/trending", response_model=list[ContentListResponse])
 async def list_trending(
     service: Annotated[ContentService, Depends(get_content_service)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    country: Annotated[str | None, Depends(get_licence_country)] = None,
 ):
     """List the most popular published content, ranked by audience score and votes.
 
@@ -366,7 +402,7 @@ async def list_trending(
     available to downstream services (recommendations fallback) instead of
     treating "first page of the catalog" as the global popularity order.
     """
-    return await service.get_trending_content(limit)
+    return await service.get_trending_content(limit, **({"country": country} if country else {}))
 
 
 @router.get("/content/{content_id}", response_model=ContentResponse)
@@ -374,6 +410,7 @@ async def get_content(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
     viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
+    country: Annotated[str | None, Depends(get_licence_country)] = None,
 ):
     """Get content by ID.
 
@@ -383,7 +420,7 @@ async def get_content(
     creator does not see them either.
     """
     content = await service.get_content(content_id)
-    if not content or not _may_view(content, viewer):
+    if not content or not await _visible_here(service, content, viewer, country):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
     return content
 
@@ -431,7 +468,10 @@ async def publish_content(
     service: Annotated[ContentService, Depends(get_content_service)],
 ):
     """Publish content."""
-    content = await service.publish_content(content_id, request)
+    try:
+        content = await service.publish_content(content_id, request)
+    except NotPlayable as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if not content:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
     return content

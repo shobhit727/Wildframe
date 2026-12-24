@@ -43,6 +43,7 @@ from app.repositories import (
     GenreRepository,
     SeasonRepository,
 )
+from app.services.media import record_media
 from app.schemas import (
     CastMemberCreateRequest,
     ContentCreateRequest,
@@ -62,6 +63,15 @@ pytestmark = pytest.mark.unit
 
 
 # ---------------------------------------------------------------- slug schemas
+
+
+async def _attach_media(session, content_id):
+    """Publishing needs ready media; attach a film's."""
+    await record_media(
+        session, content_id=content_id, episode_id=None, job_id=uuid4(), status="ready"
+    )
+
+
 class TestSlugValidation:
     @pytest.mark.parametrize("schema", [GenreCreateRequest, CastMemberCreateRequest])
     def test_request_schemas_reject_an_uppercase_slug(self, schema):
@@ -710,6 +720,7 @@ class TestContentLifecycleAgainstPostgres:
         assert created.status == ContentStatus.DRAFT
         assert [g.id for g in created.genres] == [genre.id]
 
+        await _attach_media(db_session, content_id)
         published = await service.publish_content(
             content_id, ContentPublishRequest(status="published")
         )
@@ -740,6 +751,7 @@ class TestContentLifecycleAgainstPostgres:
         core_events.reset_event_publisher()
         service = ContentService(db_session)
         created = await service.create_content(_content_request(slug=f"gone-{uuid4().hex[:8]}"))
+        await _attach_media(db_session, created.id)
         await service.publish_content(created.id, ContentPublishRequest(status="published"))
         assert (await get_content_route(created.id, service, (None, False))).id == created.id
 
@@ -766,6 +778,7 @@ class TestContentLifecycleAgainstPostgres:
         draft = await service.create_content(
             _content_request(slug=f"noir-draft-{uuid4().hex[:8]}", genre_ids=[genre.id])
         )
+        await _attach_media(db_session, draft.id)
         await service.publish_content(draft.id, ContentPublishRequest(status="published"))
         other = await service.create_content(_content_request(slug=f"other-{uuid4().hex[:8]}"))
 
@@ -788,6 +801,7 @@ class TestContentLifecycleAgainstPostgres:
         # Drafts are excluded from the premium feed until they are published.
         assert all(c.id != content_id for c in await service.get_premium_content())
 
+        await _attach_media(db_session, content_id)
         await service.publish_content(content_id, ContentPublishRequest(status="published"))
         assert any(c.id == content_id for c in await service.get_premium_content())
 

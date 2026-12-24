@@ -144,6 +144,8 @@ export interface BackendEpisode {
 }
 
 export interface PlaybackSession {
+  /** Set when playback starts and the title has media; relative to streaming-service. */
+  playback_url?: string | null;
   id: string;
   user_id: string;
   content_id: string;

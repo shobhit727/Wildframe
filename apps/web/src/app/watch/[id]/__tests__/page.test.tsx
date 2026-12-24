@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import WatchPage from '@/app/watch/[id]/page';
-import { DEMO_HLS_URL } from '@/api/client';
+import { API_BASE_URL, DEMO_HLS_URL } from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import {
   renderWithQuery,
@@ -62,6 +62,18 @@ const SHOW = makeBackendContent({
 const SIMILAR = makeBackendContent({ id: 'c-9', title: 'Solar Winter' });
 
 const LIST_KEY = 'wildframe_my_list:u-1';
+const PLAYBACK_PATH = '/api/v1/playback/sess-1/99/sig/master.m3u8';
+const PLAYBACK_URL = `${API_BASE_URL}/streaming${PLAYBACK_PATH}`;
+const PREVIEW = 'Preview stream — no packaged media for this title yet.';
+
+function sessionWithoutMedia() {
+  apiClient.startPlaybackSession.mockResolvedValue(makePlaybackSession());
+}
+
+/** An axios-shaped refusal from streaming-service. */
+function refusal(status: number) {
+  return Object.assign(new Error(`streaming ${status}`), { response: { status } });
+}
 
 /** Structural query: see the note in the browse page test. */
 function similarHrefs(): string[] {
@@ -83,7 +95,10 @@ beforeEach(() => {
   apiClient.getContentById.mockResolvedValue(MOVIE);
   apiClient.getSeasons.mockResolvedValue([]);
   apiClient.getContentList.mockResolvedValue([SIMILAR]);
-  apiClient.startPlaybackSession.mockResolvedValue(makePlaybackSession());
+  apiClient.startPlaybackSession.mockResolvedValue(
+    makePlaybackSession({ playback_url: PLAYBACK_PATH }),
+  );
+  vi.unstubAllEnvs();
   apiClient.getManifestForEpisode.mockResolvedValue(null);
 
   useAuthStore.setState({
@@ -162,33 +177,59 @@ describe('WatchPage (/watch/[id])', () => {
       expect(screen.queryByText('Starting playback...')).toBeNull();
     });
 
-    it('points the player at the demo stream for a movie', async () => {
+    it('points the player at the playlist the session grants', async () => {
+      renderWithQuery(<WatchPage />);
+      await waitForPlayer();
+
+      expect(screen.getByTestId('video-player')).toHaveAttribute('data-src', PLAYBACK_URL);
+      expect(screen.queryByText(PREVIEW)).toBeNull();
+    });
+
+    it('says so, and never plays the demo stream, when there is no media', async () => {
+      sessionWithoutMedia();
+
+      renderWithQuery(<WatchPage />);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'This title is not available to play yet.',
+      );
+      expect(screen.queryByTestId('video-player')).toBeNull();
+    });
+
+    it('uses the labelled demo stream for missing media in development only', async () => {
+      vi.stubEnv('NODE_ENV', 'development');
+      sessionWithoutMedia();
+
       renderWithQuery(<WatchPage />);
       await waitForPlayer();
 
       expect(screen.getByTestId('video-player')).toHaveAttribute('data-src', DEMO_HLS_URL);
+      expect(screen.getByText(PREVIEW)).toBeInTheDocument();
     });
 
-    it('hands the movie the demo preview stream when nothing is packaged', async () => {
-      renderWithQuery(<WatchPage />);
-      await waitForPlayer();
-
-      // media-pipeline emits stub manifests, so the demo stream is the expected
-      // path and the page must disclose it rather than pretending it is real.
-      expect(
-        await screen.findByText('Preview stream — no packaged media for this title yet.'),
-      ).toBeInTheDocument();
-    });
-
-    it('bails out to browse and reports the failure when the session cannot start', async () => {
-      apiClient.startPlaybackSession.mockRejectedValue(new Error('streaming 503'));
+    it('tells a viewer without a plan how to get one', async () => {
+      apiClient.startPlaybackSession.mockRejectedValue(refusal(402));
 
       renderWithQuery(<WatchPage />);
 
-      // A silent stall here would leave the viewer on a spinner forever with no
-      // indication that playback is broken.
-      await waitFor(() => expect(push).toHaveBeenCalledWith('/browse'));
-      expect(screen.getByText('Starting playback...')).toBeInTheDocument();
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'You need a plan, or to buy this title, to watch it.',
+      );
+      expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/billing');
+      expect(screen.queryByTestId('video-player')).toBeNull();
+    });
+
+    it.each([
+      [404, 'This title is not available.'],
+      [451, 'This title is not available in your country.'],
+      [503, 'Playback is not available right now. Please try again.'],
+    ])('explains a %i from streaming in place', async (status, message) => {
+      apiClient.startPlaybackSession.mockRejectedValue(refusal(status));
+
+      renderWithQuery(<WatchPage />);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(message);
+      expect(push).not.toHaveBeenCalled();
     });
   });
 
@@ -278,14 +319,14 @@ describe('WatchPage (/watch/[id])', () => {
       ).toBeInTheDocument();
     });
 
-    it('starts on the demo stream before an episode is chosen', async () => {
-      renderWithQuery(<WatchPage />);
-      await waitForPlayer();
+    it('asks for an episode before one is chosen', async () => {
+      sessionWithoutMedia();
 
-      expect(apiClient.getManifestForEpisode).not.toHaveBeenCalled();
-      expect(
-        await screen.findByText('Preview stream — no packaged media for this title yet.'),
-      ).toBeInTheDocument();
+      renderWithQuery(<WatchPage />);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'Choose an episode to start watching.',
+      );
     });
 
     it('switches to a new session and names the episode in the heading', async () => {
@@ -313,7 +354,7 @@ describe('WatchPage (/watch/[id])', () => {
       let release: (() => void) | undefined;
       apiClient.startPlaybackSession.mockImplementationOnce(
         () => new Promise((resolve) => {
-          release = () => resolve(makePlaybackSession({ id: 'sess-2' }));
+          release = () => resolve(makePlaybackSession({ id: 'sess-2', playback_url: PLAYBACK_PATH }));
         })
       );
 
@@ -324,51 +365,6 @@ describe('WatchPage (/watch/[id])', () => {
       expect(await screen.findByText('Starting playback...')).toBeInTheDocument();
       release?.();
       await waitForPlayer();
-    });
-
-    it('prefers the episode manifest over the demo stream', async () => {
-      apiClient.getManifestForEpisode.mockResolvedValue({
-        id: 'm-1',
-        episode_id: 'ep-1',
-        content_id: 'c-1',
-        protocol: 'hls',
-        manifest_url: 'https://cdn.test/ep-1/master.m3u8',
-        variants: [],
-        available_bitrates: [],
-      });
-
-      renderWithQuery(<WatchPage />);
-      await waitForPlayer();
-      await screen.findByRole('heading', { level: 2, name: 'Season 1 · 2 episodes' });
-
-      fireEvent.click(screen.getByRole('button', { name: /Episode 1: Cold Start/ }));
-
-      await waitFor(() => expect(apiClient.getManifestForEpisode).toHaveBeenCalledWith('ep-1'));
-      // A real manifest must replace the demo fallback outright, including the
-      // "preview stream" disclosure.
-      expect(screen.getByTestId('video-player')).toHaveAttribute(
-        'data-src',
-        'https://cdn.test/ep-1/master.m3u8',
-      );
-      expect(
-        screen.queryByText('Preview stream — no packaged media for this title yet.'),
-      ).toBeNull();
-    });
-
-    it('falls back to the demo stream when the manifest lookup fails', async () => {
-      apiClient.getManifestForEpisode.mockResolvedValue(null);
-
-      renderWithQuery(<WatchPage />);
-      await waitForPlayer();
-      await screen.findByRole('heading', { level: 2, name: 'Season 1 · 2 episodes' });
-
-      fireEvent.click(screen.getByRole('button', { name: /Episode 1: Cold Start/ }));
-
-      // getManifestForEpisode swallows its own errors and returns null, so the
-      // page must still produce a playable stream.
-      expect(
-        await screen.findByText('Preview stream — no packaged media for this title yet.'),
-      ).toBeInTheDocument();
     });
 
     it('joins every genre for the series', async () => {
@@ -481,9 +477,7 @@ describe('WatchPage (/watch/[id])', () => {
       // stream, just without metadata.
       await waitForPlayer();
       expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
-      expect(
-        await screen.findByText('Preview stream — no packaged media for this title yet.'),
-      ).toBeInTheDocument();
+      expect(screen.getByTestId('video-player')).toHaveAttribute('data-src', PLAYBACK_URL);
     });
 
     it('does not recover the metadata on its own after a failed lookup', async () => {

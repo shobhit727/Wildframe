@@ -272,6 +272,30 @@ class Episode(Base):
     )
 
 
+class TitleMedia(Base):
+    """The processing result for one playable asset: a film, or one episode.
+
+    ``asset_id`` is the episode id, or the content id for a title without
+    episodes. media-pipeline writes it; publishing requires a ``ready`` row.
+    """
+
+    __tablename__ = "title_media"
+
+    asset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    content_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("content.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    episode_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    job_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
+
+
 class Genre(Base):
     """Represents content genres."""
 

@@ -73,6 +73,34 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     PLAYBACK_URL_SIGNING_SECRET: str = "dev-playback-signing-secret-change-in-production"
     PLAYBACK_URL_TTL_SECONDS: int = 3600
     METRICS_TOKEN: str = ""
+    # Shared with the services allowed to call /api/v1/internal. Empty turns
+    # those routes off.
+    INTERNAL_API_TOKEN: str = ""
+    BILLING_SERVICE_URL: str = "http://billing-service:8000"
+    # INTERNAL_API_TOKEN of content-service and of billing-service. Without them
+    # no title can be played.
+    CONTENT_INTERNAL_TOKEN: str = ""
+    BILLING_INTERNAL_TOKEN: str = ""
+    # How long an allowed play is reused, and how long it is honoured when
+    # billing or content-service cannot be asked.
+    ENTITLEMENT_CACHE_SECONDS: int = 60
+    ENTITLEMENT_GRACE_SECONDS: int = 600
+    # Off: every title needs a paid plan or a purchase. On: a title that is
+    # neither premium nor priced plays for any signed-in account. billing-service
+    # reads the same variable and tells the web app.
+    FREE_PLAN_ENABLED: bool = False
+    # "cloudfront" in deployments, "s3" (presigned) for a local store. Empty:
+    # nothing can be delivered.
+    MEDIA_URL_SIGNER: str = ""
+    MEDIA_BUCKET: str = "wildframe-media"
+    S3_REGION: str = "us-east-1"
+    S3_ENDPOINT_URL: str = ""
+    CLOUDFRONT_MEDIA_DOMAIN: str = ""
+    CLOUDFRONT_KEY_PAIR_ID: str = ""
+    CLOUDFRONT_PRIVATE_KEY: str = ""
+    # Lifetime of the playlist and segment URLs of one playback. Has to outlast
+    # the longest film plus pauses.
+    PLAYBACK_GRANT_TTL_SECONDS: int = 21600
 
     @model_validator(mode="before")
     @classmethod
@@ -121,6 +149,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
                 "PLAYBACK_URL_SIGNING_SECRET must be set to a strong random value "
                 "when ENVIRONMENT is not development."
             )
+        if self.INTERNAL_API_TOKEN and len(self.INTERNAL_API_TOKEN) < 32:
+            raise ValueError("INTERNAL_API_TOKEN must be at least 32 characters long.")
         return self
 
     class Config:

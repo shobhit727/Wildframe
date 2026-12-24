@@ -550,6 +550,24 @@ Async event publishing for:
 - Billing events → notifications, analytics
 - Content moderation → flags, alerts
 
+### Upload to ready title
+
+uploads-service (`content.uploaded`) → media-pipeline (quarantine, scan, encode,
+package, S3) → streaming-service (where the playlist is) → content-service
+(title ready). The last two are `/api/v1/internal` calls with a shared key,
+which the gateway does not forward. A title cannot be published before it is
+ready; a failed job alerts (`WildframePipelineJobFailed`) and an administrator
+can retry it. See [ADR-0018](adr/0018-upload-to-ready.md).
+
+### Playing a title
+
+`POST /playback-sessions` checks the title is published, then `may_play`
+(access terms from content-service, plan or purchase from billing-service, the
+country licence) and
+returns a `playback_url`. streaming-service serves the playlists under that URL
+with each segment URL signed; the player fetches segments from the CDN. See
+[ADR-0021](adr/0021-playback-entitlement.md).
+
 ### JWT Audience
 Auth-service tokens carry `aud: "wildframe-api"`. Every service verifying
 auth-issued tokens **must** decode with `audience=settings.JWT_AUDIENCE`

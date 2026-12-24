@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { HomeShell } from '@/components/layout/HomeShell';
 import { useIsAuthenticated, useUser } from '@/hooks';
+import { useFreePlan } from '@/hooks/useFreePlan';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { toast } from 'sonner';
@@ -48,6 +49,7 @@ export default function BillingPage() {
   const user = useUser();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const freePlan = useFreePlan();
 
   useEffect(() => {
     if (!isAuthenticated) router.push('/login');
@@ -73,13 +75,16 @@ export default function BillingPage() {
   const cancelMutation = useMutation({
     mutationFn: () => apiClient.cancelSubscription(user!.id),
     onSuccess: () => {
-      toast.success('Subscription cancelled — you are back on the free plan');
+      toast.success(freePlan ? 'Subscription cancelled — you are back on the free plan' : 'Subscription cancelled');
       queryClient.invalidateQueries({ queryKey: ['billing-subscription'] });
     },
     onError: () => toast.error('Could not cancel the subscription'),
   });
 
   const current: Subscription | null = subscription ?? null;
+  const plans = PLANS.filter((plan) => freePlan || plan.id !== 'avod');
+  // Without the free plan, "avod" just means that nothing has been paid for.
+  const unpaid = !freePlan && current?.tier === 'avod';
 
   return (
     <HomeShell>
@@ -87,13 +92,15 @@ export default function BillingPage() {
         <div className="max-w-5xl mx-auto">
           <h1 className="text-3xl font-bold text-white mb-2">Choose your plan</h1>
           <p className="text-gray-400 mb-8">
-            {current?.tier
+            {unpaid
+              ? 'Choose a plan to start watching.'
+              : current?.tier
               ? <>You are currently on the <span className="uppercase text-white font-medium">{current.tier}</span> plan.</>
               : 'Pick the plan that fits how you watch.'}
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-            {PLANS.map((plan) => {
+            {plans.map((plan) => {
               const isCurrent = current?.tier === plan.id;
               return (
                 <div
@@ -150,7 +157,7 @@ export default function BillingPage() {
               <div>
                 <p className="text-sm font-medium text-white">Cancel Premium</p>
                 <p className="text-xs text-muted">
-                  Your access stays active until the end of the current period, then you return to the free plan.
+                  Your access stays active until the end of the current period{freePlan ? ', then you return to the free plan' : ''}.
                 </p>
               </div>
               <button
@@ -164,7 +171,7 @@ export default function BillingPage() {
           )}
 
           <p className="text-xs text-muted mt-8">
-            Payments are processed securely. Free plan is ad-supported. Prices may vary by region.
+            Payments are processed securely.{freePlan ? ' Free plan is ad-supported.' : ''} Prices may vary by region.
           </p>
         </div>
       </div>

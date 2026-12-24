@@ -41,6 +41,10 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     SERVICE_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "development"
     DEBUG: bool = False
+    # When on, a title is listed, shown and playable only in a country and period
+    # one of its licences covers; a title without a licence is hidden. Check
+    # GET /api/v1/rights/unlicensed before switching it on.
+    TITLE_LICENCE_ENFORCEMENT: bool = False
     DATABASE_URL: str | None = None
     REDIS_URL: str | None = None
     # Bound every Redis round trip so a hung Redis cannot hang requests or /ready.
@@ -75,6 +79,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     OUTBOX_POLL_INTERVAL_SECONDS: int = 5
     KAFKA_BOOTSTRAP_SERVERS: str | None = None
     METRICS_TOKEN: str = ""
+    # Shared with the services allowed to call /api/v1/internal. Empty turns
+    # those routes off.
+    INTERNAL_API_TOKEN: str = ""
 
     @model_validator(mode="before")
     @classmethod
@@ -115,6 +122,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
             raise ValueError(
                 "KAFKA_BOOTSTRAP_SERVERS must be set explicitly when ENVIRONMENT is not development."
             )
+        if self.INTERNAL_API_TOKEN and len(self.INTERNAL_API_TOKEN) < 32:
+            raise ValueError("INTERNAL_API_TOKEN must be at least 32 characters long.")
         return self
 
     class Config:

@@ -107,6 +107,14 @@ spec:
         - name: EVENT_PUBLISHER
           value: {{ . | quote }}
         {{- end }}
+        {{- if has $name (list "content-service" "search-service") }}
+        - name: TITLE_LICENCE_ENFORCEMENT
+          value: {{ $.Values.titleLicence.enforce | quote }}
+        {{- end }}
+        {{- if has $name (list "billing-service" "streaming-service") }}
+        - name: FREE_PLAN_ENABLED
+          value: {{ $.Values.freePlan.enabled | quote }}
+        {{- end }}
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: {{ $.Values.infra.kafkaBootstrap }}
         {{- if $.Values.kafka.sasl.enabled }}
@@ -181,6 +189,44 @@ spec:
             secretKeyRef:
               name: {{ $.Values.secrets.existingSecret }}
               key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- if or (eq $name "content-service") (eq $name "media-pipeline") }}
+        {{- with trim (default "" $.Values.secrets.contentInternalTokenKey) }}
+        - name: {{ eq $name "media-pipeline" | ternary "CONTENT_INTERNAL_TOKEN" "INTERNAL_API_TOKEN" }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- if or (eq $name "streaming-service") (eq $name "media-pipeline") }}
+        {{- with trim (default "" $.Values.secrets.streamingInternalTokenKey) }}
+        - name: {{ eq $name "media-pipeline" | ternary "STREAMING_INTERNAL_TOKEN" "INTERNAL_API_TOKEN" }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- if eq $name "billing-service" }}
+        {{- with trim (default "" $.Values.secrets.billingInternalTokenKey) }}
+        - name: INTERNAL_API_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- if eq $name "streaming-service" }}
+        {{- range $env, $key := dict "CONTENT_INTERNAL_TOKEN" $.Values.secrets.contentInternalTokenKey "BILLING_INTERNAL_TOKEN" $.Values.secrets.billingInternalTokenKey "CLOUDFRONT_PRIVATE_KEY" $.Values.secrets.playbackPrivateKeyKey }}
+        {{- with trim (default "" $key) }}
+        - name: {{ $env }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
         {{- end }}
         {{- end }}
         {{- with trim (default "" $.Values.secrets.metricsTokenKey) }}

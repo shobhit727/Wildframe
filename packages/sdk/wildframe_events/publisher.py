@@ -117,6 +117,16 @@ class EventPublisher(ABC):
             )
 
 
+def kafka_security_kwargs() -> dict[str, Any]:
+    """The TLS/SASL arguments for an aiokafka client, from the environment.
+
+    For services that build their own producer: the same ``KAFKA_*`` variables
+    ``KafkaEventPublisher`` reads.
+    """
+    kwargs = KafkaEventPublisher(bootstrap_servers="")._new_security_kwargs()
+    return kwargs
+
+
 class InMemoryEventPublisher(EventPublisher):
     """No-op-ish publisher that records events in memory + structured log.
 
@@ -225,6 +235,18 @@ class KafkaEventPublisher(EventPublisher):
                 self._producer = producer
         return self._producer
 
+    def _new_security_kwargs(self) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {"security_protocol": self.security_protocol}
+        if self.ssl_context is not None:
+            kwargs["ssl_context"] = self.ssl_context
+        if self.sasl_mechanism:
+            kwargs["sasl_mechanism"] = self.sasl_mechanism
+        if self.sasl_username:
+            kwargs["sasl_plain_username"] = self.sasl_username
+        if self.sasl_password:
+            kwargs["sasl_plain_password"] = self.sasl_password
+        return kwargs
+
     def _new_producer(self):
         """Build a configured (not yet started) AIOKafkaProducer."""
         from aiokafka import AIOKafkaProducer  # type: ignore[import-untyped]
@@ -242,16 +264,8 @@ class KafkaEventPublisher(EventPublisher):
             "max_request_size": self.max_payload_bytes + 4096,
             "value_serializer": lambda v: v.to_json().encode("utf-8"),
             "key_serializer": lambda k: k.encode("utf-8") if k else None,
-            "security_protocol": self.security_protocol,
+            **self._new_security_kwargs(),
         }
-        if self.ssl_context is not None:
-            kwargs["ssl_context"] = self.ssl_context
-        if self.sasl_mechanism:
-            kwargs["sasl_mechanism"] = self.sasl_mechanism
-        if self.sasl_username:
-            kwargs["sasl_plain_username"] = self.sasl_username
-        if self.sasl_password:
-            kwargs["sasl_plain_password"] = self.sasl_password
         # ``retries``/``retry_backoff_ms`` existed in aiokafka < 0.11;
         # newer releases rely on the idempotent producer's built-in
         # bounded retries. Introspect so the SDK works on both.

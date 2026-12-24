@@ -5,6 +5,7 @@ the catalog's unique constraints are actually exercised.
 """
 
 from datetime import UTC, datetime
+from uuid import uuid4
 
 import pytest_asyncio
 from httpx import AsyncClient
@@ -13,6 +14,7 @@ from httpx import ASGITransport
 from app.main import app
 from app.models import ContentStatus
 from app.services import ContentService
+from app.services.media import record_media
 
 
 def naive_utcnow() -> datetime:
@@ -36,6 +38,13 @@ async def client():
 async def content_service(db_session):
     """ContentService instance with test DB."""
     return ContentService(db_session)
+
+
+async def _attach_media(session, content_id):
+    """Publishing needs ready media; attach a film's."""
+    await record_media(
+        session, content_id=content_id, episode_id=None, job_id=uuid4(), status="ready"
+    )
 
 
 class TestGenreIntegration:
@@ -186,6 +195,7 @@ class TestContentIntegration:
 
         # Publish
         publish_request = ContentPublishRequest(status="published")
+        await _attach_media(db_session, content.id)
         published = await content_service.publish_content(content.id, publish_request)
 
         assert published.status == ContentStatus.PUBLISHED

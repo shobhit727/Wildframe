@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { apiClient, normalizeContent, DEMO_HLS_URL } from '@/api/client';
+import { apiClient, normalizeContent, API_BASE_URL, DEMO_HLS_URL } from '@/api/client';
 import { useIsAuthenticated, useUser } from '@/hooks';
 import { MediaCard } from '@/components/browse/MediaCard';
 import { Content } from '@/types';
@@ -27,6 +27,15 @@ function isInMyList(contentId: string, userId: string): boolean {
   }
 }
 
+/** What to tell the viewer when streaming-service refuses to start playback. */
+function refusalMessage(error: unknown): string {
+  const status = (error as { response?: { status?: number } })?.response?.status;
+  if (status === 402) return 'You need a plan, or to buy this title, to watch it.';
+  if (status === 404) return 'This title is not available.';
+  if (status === 451) return 'This title is not available in your country.';
+  return 'Playback is not available right now. Please try again.';
+}
+
 export default function WatchPage() {
   const params = useParams();
   const user = useUser();
@@ -40,6 +49,7 @@ function WatchContent({ contentId }: { contentId: string }) {
   const [sessionId, setSessionId] = useState<string>('');
   const [selectedEpisode, setSelectedEpisode] = useState<{ id: string; number: number } | null>(null);
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
+  const [problem, setProblem] = useState<{ message: string; plans: boolean } | null>(null);
   // Identifies the playback request a resolved session belongs to. The spinner
   // is derived from it during render, so switching episode/content/user starts a
   // new session without the effect writing state synchronously.
@@ -94,19 +104,25 @@ function WatchContent({ contentId }: { contentId: string }) {
         });
         if (cancelled) return;
 
-        if (selectedEpisode) {
-          const manifest = await apiClient.getManifestForEpisode(selectedEpisode.id);
-          if (cancelled) return;
-          setStreamUrl(manifest?.manifest_url || DEMO_HLS_URL);
-        } else {
-          setStreamUrl(DEMO_HLS_URL);
-        }
+        // The demo stream stands in for missing media while developing, never
+        // in a build that viewers use.
+        const url = session.playback_url
+          ? `${API_BASE_URL}/streaming${session.playback_url}`
+          : process.env.NODE_ENV === 'development'
+            ? DEMO_HLS_URL
+            : null;
+        setStreamUrl(url);
+        setProblem(null);
         setSessionId(session.id);
         setStartedKey(sessionKey);
-      } catch {
+      } catch (error) {
         if (cancelled) return;
-        toast.error('Failed to start playback. Please try again.');
-        router.push('/browse');
+        setStreamUrl(null);
+        setProblem({
+          message: refusalMessage(error),
+          plans: (error as { response?: { status?: number } })?.response?.status === 402,
+        });
+        setStartedKey(sessionKey);
       }
     };
 
@@ -115,7 +131,7 @@ function WatchContent({ contentId }: { contentId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [contentId, selectedEpisode?.id, user?.id, isAuthenticated, router, sessionKey]);
+  }, [contentId, selectedEpisode?.id, user?.id, isAuthenticated, sessionKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const similarContent: Content[] = useMemo(
     () => (similarData || []).filter((c) => c.id !== contentId).slice(0, 12).map(normalizeContent),
@@ -196,7 +212,23 @@ function WatchContent({ contentId }: { contentId: string }) {
 
       {/* Video Player */}
       <div className="relative w-full mt-4">
-        <VideoPlayer contentId={contentId} sessionId={sessionId} src={streamUrl || undefined} title={content?.title} />
+        {streamUrl ? (
+          <VideoPlayer contentId={contentId} sessionId={sessionId} src={streamUrl} title={content?.title} />
+        ) : (
+          <div role="alert" className="mx-8 flex aspect-video max-h-[60vh] flex-col items-center justify-center gap-4 bg-black px-6 text-center">
+            <p className="text-gray-200">
+              {problem?.message ??
+                (contentData?.content_type === 'series' && !selectedEpisode
+                  ? 'Choose an episode to start watching.'
+                  : 'This title is not available to play yet.')}
+            </p>
+            {problem?.plans && (
+              <Link href="/billing" className="rounded-md bg-[#E50914] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#f40612]">
+                See plans
+              </Link>
+            )}
+          </div>
+        )}
         {streamUrl === DEMO_HLS_URL && (
           <div className="absolute bottom-16 left-4 bg-black/70 text-xs text-gray-300 px-3 py-1.5 border border-white/10">
             Preview stream — no packaged media for this title yet.

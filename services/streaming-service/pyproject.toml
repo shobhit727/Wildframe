@@ -16,6 +16,7 @@ alembic = "^1.12.0"
 asyncpg = "^0.30.0"
 redis = "^5.0.1"
 python-jose = {version = "^3.3.0", extras = ["cryptography"]}
+boto3 = "^1.29.0"
 pyjwt = {extras = ["crypto"], version = ">=2.14.0,<3.0.0"}
 python-json-logger = "^2.0.7"
 email-validator = "^2.1.0"
@@ -59,6 +60,7 @@ pytest = ">=7.4.3,<10.0.0"
 pytest-asyncio = "^0.21.1"
 pytest-cov = "^4.1.0"
 pytest-mock = "^3.11.0"
+moto = {extras = ["server"], version = "^5.0"}
 faker = "^20.1.0"
 testcontainers = {version = "^3.7.0", extras = ["postgresql"]}
 
@@ -76,6 +78,7 @@ markers = [
     "e2e: End-to-end tests",
     "slow: Slow running tests",
     "db: Tests requiring database",
+    "real_entitlement: the entitlement decision itself, not the test double",
 ]
 
 [build-system]

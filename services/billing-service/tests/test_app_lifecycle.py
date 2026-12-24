@@ -143,11 +143,11 @@ class TestCreateApp:
             assert expected in paths, expected
 
     def test_both_routers_are_included(self):
-        # create_app includes billing_router and webhook_router; this FastAPI
+        # create_app includes the billing, webhook and internal routers; this FastAPI
         # version keeps them as opaque _IncludedRouter objects, so count them.
         app = create_app()
         included = [r for r in app.routes if type(r).__name__ == "_IncludedRouter"]
-        assert len(included) == 2
+        assert len(included) == 3
 
     def test_both_http_middlewares_are_installed(self):
         # Two BaseHTTPMiddleware layers: in-flight tracking (#426) and the

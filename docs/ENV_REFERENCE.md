@@ -284,7 +284,7 @@ Source: `services/auth-service/app/core/settings.py` (85 settings, case-sensitiv
 
 ## billing-service
 
-Source: `services/billing-service/app/core/settings.py` (47 settings, case-insensitive).
+Source: `services/billing-service/app/core/settings.py` (49 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -308,6 +308,8 @@ Source: `services/billing-service/app/core/settings.py` (47 settings, case-insen
 | `CORS_ALLOW_CREDENTIALS` | `bool` | `True` | no | - |
 | `SERVER_HOST` | `str` | `'0.0.0.0'` | no | - |
 | `SERVER_PORT` | `int` | `8008` | no | - |
+| `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
+| `FREE_PLAN_ENABLED` | `bool` | `False` | no | Whether the free plan is offered. streaming-service reads the same variable to decide what an account without a paid plan may play. |
 | `compliance_jurisdiction` | `Jurisdiction` | `Jurisdiction.GLOBAL` | no | - |
 | `compliance_additional_jurisdictions` | `list[Jurisdiction]` | `[Jurisdiction.EU, Jurisdiction.US, Jurisdiction.IN]` | no | - |
 | `compliance_dpo_email` | `str` | `'dpo@wildframe.com'` | no | - |
@@ -338,7 +340,7 @@ Source: `services/billing-service/app/core/settings.py` (47 settings, case-insen
 
 ## content-service
 
-Source: `services/content-service/app/core/settings.py` (38 settings, case-sensitive).
+Source: `services/content-service/app/core/settings.py` (40 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -347,6 +349,7 @@ Source: `services/content-service/app/core/settings.py` (38 settings, case-sensi
 | `SERVICE_VERSION` | `str` | `'1.0.0'` | no | - |
 | `ENVIRONMENT` | `str` | `'development'` | no | - |
 | `DEBUG` | `bool` | `False` | no | - |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | When on, a title is listed, shown and playable only in a country and period one of its licences covers; a title without a licence is hidden. Check GET /api/v1/rights/unlicensed before switching it on. |
 | `DATABASE_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
@@ -375,6 +378,7 @@ Source: `services/content-service/app/core/settings.py` (38 settings, case-sensi
 | `OUTBOX_POLL_INTERVAL_SECONDS` | `int` | `5` | no | - |
 | `KAFKA_BOOTSTRAP_SERVERS` | `str \| None` | `None` | yes | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -419,7 +423,7 @@ Source: `services/creators-service/app/core/settings.py` (29 settings, case-inse
 
 ## media-pipeline
 
-Source: `services/media-pipeline/app/core/settings.py` (54 settings, case-insensitive).
+Source: `services/media-pipeline/app/core/settings.py` (65 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -472,6 +476,17 @@ Source: `services/media-pipeline/app/core/settings.py` (54 settings, case-insens
 | `FFPROBE_BIN` | `str` | `'ffprobe'` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
 | `CLOUDFRONT_DISTRIBUTION_ID` | `str \| None` | `None` | no | - |
+| `OBJECT_STORAGE_BACKEND` | `str` | `'stub'` | no | "s3" reads uploads from MEDIA_SOURCE_BUCKET and writes packaged media to MEDIA_BUCKET; "stub" stores nothing. Credentials come from the usual AWS sources. S3_ENDPOINT_URL points at an S3-compatible store. |
+| `S3_REGION` | `str` | `'us-east-1'` | no | - |
+| `S3_ENDPOINT_URL` | `str` | `''` | no | - |
+| `MEDIA_SOURCE_BUCKET` | `str` | `'wildframe-uploads'` | no | - |
+| `MEDIA_BUCKET` | `str` | `'wildframe-media'` | no | - |
+| `CONTENT_SERVICE_URL` | `str` | `'http://content-service:8000'` | no | Where finished media is registered. The tokens match INTERNAL_API_TOKEN of each service. |
+| `CONTENT_INTERNAL_TOKEN` | `str` | `''` | no | - |
+| `STREAMING_SERVICE_URL` | `str` | `'http://streaming-service:8000'` | no | - |
+| `STREAMING_INTERNAL_TOKEN` | `str` | `''` | no | - |
+| `PIPELINE_WORKER_POLL_SECONDS` | `float` | `5.0` | no | - |
+| `ADMIN_ROLE_VERSION` | `int` | `0` | no | - |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -622,7 +637,7 @@ Source: `services/recommendation-service/app/core/settings.py` (40 settings, cas
 
 ## search-service
 
-Source: `services/search-service/app/core/settings.py` (36 settings, case-insensitive).
+Source: `services/search-service/app/core/settings.py` (37 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -652,6 +667,7 @@ Source: `services/search-service/app/core/settings.py` (36 settings, case-insens
 | `SERVER_HOST` | `str` | `'0.0.0.0'` | no | - |
 | `SERVER_PORT` | `int` | `8005` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | Same switch as content-service: search then returns only titles licensed in the viewer's country. |
 | `compliance_jurisdiction` | `Jurisdiction` | `Jurisdiction.GLOBAL` | no | - |
 | `compliance_additional_jurisdictions` | `list[Jurisdiction]` | `[Jurisdiction.EU, Jurisdiction.US, Jurisdiction.IN]` | no | - |
 | `compliance_dpo_email` | `str` | `'dpo@wildframe.com'` | no | - |
@@ -665,7 +681,7 @@ Source: `services/search-service/app/core/settings.py` (36 settings, case-insens
 
 ## streaming-service
 
-Source: `services/streaming-service/app/core/settings.py` (38 settings, case-sensitive).
+Source: `services/streaming-service/app/core/settings.py` (53 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -702,6 +718,21 @@ Source: `services/streaming-service/app/core/settings.py` (38 settings, case-sen
 | `PLAYBACK_URL_SIGNING_SECRET` | `str` | `<required>` | yes | - |
 | `PLAYBACK_URL_TTL_SECONDS` | `int` | `3600` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
+| `BILLING_SERVICE_URL` | `str` | `'http://billing-service:8000'` | no | - |
+| `CONTENT_INTERNAL_TOKEN` | `str` | `''` | no | INTERNAL_API_TOKEN of content-service and of billing-service. Without them no title can be played. |
+| `BILLING_INTERNAL_TOKEN` | `str` | `''` | no | - |
+| `ENTITLEMENT_CACHE_SECONDS` | `int` | `60` | no | How long an allowed play is reused, and how long it is honoured when billing or content-service cannot be asked. |
+| `ENTITLEMENT_GRACE_SECONDS` | `int` | `600` | no | - |
+| `FREE_PLAN_ENABLED` | `bool` | `False` | no | Off: every title needs a paid plan or a purchase. On: a title that is neither premium nor priced plays for any signed-in account. billing-service reads the same variable and tells the web app. |
+| `MEDIA_URL_SIGNER` | `str` | `''` | no | "cloudfront" in deployments, "s3" (presigned) for a local store. Empty: nothing can be delivered. |
+| `MEDIA_BUCKET` | `str` | `'wildframe-media'` | no | - |
+| `S3_REGION` | `str` | `'us-east-1'` | no | - |
+| `S3_ENDPOINT_URL` | `str` | `''` | no | - |
+| `CLOUDFRONT_MEDIA_DOMAIN` | `str` | `''` | no | - |
+| `CLOUDFRONT_KEY_PAIR_ID` | `str` | `''` | no | - |
+| `CLOUDFRONT_PRIVATE_KEY` | `str` | `''` | no | - |
+| `PLAYBACK_GRANT_TTL_SECONDS` | `int` | `21600` | no | Lifetime of the playlist and segment URLs of one playback. Has to outlast the longest film plus pauses. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |

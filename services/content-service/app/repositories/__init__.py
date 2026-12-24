@@ -13,6 +13,7 @@ from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
+from app.core.licensing import licensed_clause
 from app.models import (
     OutboxEvent,
     OutboxEventStatus,
@@ -158,6 +159,7 @@ class ContentRepository(BaseRepository):
         can_download: bool = True,
         can_stream: bool = True,
         price_usd: float | None = None,
+        creator_id: UUID | None = None,
         genres: list[Genre] | None = None,
     ) -> Content:
         """Create a new content."""
@@ -179,6 +181,7 @@ class ContentRepository(BaseRepository):
             can_download=can_download,
             can_stream=can_stream,
             price_usd=price_usd,
+            creator_id=creator_id,
             genres=genres or [],
         )
         self.session.add(content)
@@ -230,6 +233,7 @@ class ContentRepository(BaseRepository):
         content_type: str | None = None,
         status: str | None = None,
         genre_id: UUID | None = None,
+        country: str | None = None,
     ) -> Sequence[Content]:
         """Get paginated content with optional type/status/genre filters."""
         stmt = select(Content).options(selectinload(Content.genres))
@@ -244,6 +248,9 @@ class ContentRepository(BaseRepository):
             conditions.append(Content.status == ContentStatus(status))
         if conditions:
             stmt = stmt.where(and_(*conditions))
+
+        if country:
+            stmt = stmt.where(licensed_clause(country))
 
         if genre_id:
             stmt = stmt.join(Content.genres).where(Genre.id == genre_id)
@@ -303,8 +310,9 @@ class ContentRepository(BaseRepository):
         )
         return list(result.scalars().all())
 
-    async def get_trending(self, limit: int = 10) -> Sequence[Content]:
+    async def get_trending(self, limit: int = 10, country: str | None = None) -> Sequence[Content]:
         """Get trending content by audience score and votes."""
+        licensed = [licensed_clause(country)] if country else []
         result = await self.session.execute(
             select(Content)
             .options(selectinload(Content.genres))
@@ -312,6 +320,7 @@ class ContentRepository(BaseRepository):
                 and_(
                     Content.status == ContentStatus.PUBLISHED,
                     Content.deleted_at.is_(None),
+                    *licensed,
                 )
             )
             .order_by(Content.audience_score.desc(), Content.total_votes.desc(), Content.id.desc())

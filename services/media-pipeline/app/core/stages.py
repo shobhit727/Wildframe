@@ -35,6 +35,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
+from app.core.catalog import Catalog, UploadTargetRefused
 from app.core.security import sanitize_metadata, validate_manifest_no_origin_urls
 
 logger = logging.getLogger(__name__)
@@ -328,6 +329,10 @@ class ObjectStorage(ABC):
 
     durable: bool = False
 
+    async def download(self, storage_key: str, local_path: str) -> None:
+        """Fetch an uploaded file. The stubs have nothing to fetch."""
+        return None
+
     @abstractmethod
     async def upload(self, local_path: str, storage_key: str) -> str:
         """Return the storage URI."""
@@ -436,8 +441,11 @@ async def quarantine_store(ctx: dict[str, Any]) -> dict[str, Any]:
     """
     storage_key = ctx["storage_key"]
     quarantine_path = _quarantine_path(ctx, storage_key)
-    # In a real impl this copies the object from the uploads bucket into an
-    # isolated prefix. Here we record the path; the bytes are assumed present.
+    storage: ObjectStorage | None = ctx.get("object_storage")
+    if storage is not None and storage.durable:
+        if storage_key != f"uploads/{ctx['upload_session_id']}/final":
+            raise StageInputError("storage_key is not this upload session's object")
+        await storage.download(storage_key, quarantine_path)
     ctx["quarantine_path"] = quarantine_path
     logger.info("quarantined %s -> %s", storage_key, quarantine_path)
     return ctx
@@ -579,9 +587,22 @@ async def s3_upload(ctx: dict[str, Any]) -> dict[str, Any]:
     """Stage 9: upload HLS + DASH artifacts to object storage."""
     storage: ObjectStorage = ctx["object_storage"]
     job_id = ctx["job_id"]
-    hls_key = await storage.upload(ctx["hls_url"], f"media/{job_id}/hls/master.m3u8")
-    dash_key = await storage.upload(ctx["dash_url"], f"media/{job_id}/dash/manifest.mpd")
-    ctx["storage"] = {"hls": hls_key, "dash": dash_key}
+    stored: dict[str, str] = {}
+    for kind, url_key, manifest in (
+        ("hls", "hls_url", "master.m3u8"),
+        ("dash", "dash_url", "manifest.mpd"),
+    ):
+        local = ctx[url_key]
+        prefix = f"media/{job_id}/{kind}"
+        if storage.durable:
+            # Playlists are useless without their segments: store the directory.
+            directory = os.path.dirname(local)
+            for name in sorted(os.listdir(directory)):
+                if name != manifest:
+                    await storage.upload(os.path.join(directory, name), f"{prefix}/{name}")
+        # The entry manifest goes last, once everything it names is there.
+        stored[kind] = await storage.upload(local, f"{prefix}/{manifest}")
+    ctx["storage"] = stored
     return ctx
 
 
@@ -591,6 +612,30 @@ async def cdn_invalidate(ctx: dict[str, Any]) -> dict[str, Any]:
     cdn: CDN = ctx["cdn"]
     await cdn.invalidate(f"/media/{ctx['job_id']}/*")
     ctx["cdn_invalidated_at"] = _now_iso()
+    return ctx
+
+
+@as_stage(name="register_playback", success_event="")
+async def register_playback(ctx: dict[str, Any]) -> dict[str, Any]:
+    """Stage 11: register the stored media for playback and mark the title ready."""
+    storage: ObjectStorage = ctx["object_storage"]
+    creator_id = ctx.get("_creator_id")
+    if not storage.durable or not creator_id:
+        logger.warning("job %s: nothing playable to register", ctx["job_id"])
+        return ctx
+    catalog: Catalog = ctx["catalog"]
+    content_id, episode_id = ctx["content_id"], ctx.get("episode_id")
+    try:
+        await catalog.check_target(content_id, episode_id, creator_id)
+        await catalog.register(
+            content_id=content_id,
+            episode_id=episode_id,
+            creator_id=creator_id,
+            job_id=ctx["job_id"],
+            hls_master_key=f"media/{ctx['job_id']}/hls/master.m3u8",
+        )
+    except UploadTargetRefused as exc:
+        raise StageInputError(str(exc)) from exc
     return ctx
 
 
@@ -610,6 +655,7 @@ DEFAULT_STAGE_ORDER: list[str] = [
     "dash_package",
     "s3_upload",
     "cdn_invalidate",
+    "register_playback",
 ]
 
 
@@ -630,6 +676,7 @@ def install_default_stages() -> None:
     registry.register(dash_package)
     registry.register(s3_upload)
     registry.register(cdn_invalidate)
+    registry.register(register_playback)
 
 
 # Auto-install at import time so the orchestrator can rely on the registry

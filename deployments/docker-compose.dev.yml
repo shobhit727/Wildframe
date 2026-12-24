@@ -732,6 +732,7 @@ services:
       CORS_ALLOWED_ORIGINS: '["http://localhost:3000","https://localhost:3000","http://192.168.1.14:3000","https://192.168.1.14:3000"]'
       REDIS_URL: redis://redis:6379/2
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INTERNAL_API_TOKEN: ${CONTENT_INTERNAL_TOKEN:-wildframe-content-internal-dev}
       EVENT_PUBLISHER: kafka
       DLQ_RETENTION_MS: '604800000'
       LOG_LEVEL: DEBUG
@@ -870,6 +871,10 @@ services:
       DATABASE_URL: postgresql+asyncpg://wildframe:wildframe_dev_password@postgres:5432/streaming_db
       REDIS_URL: redis://redis:6379/4
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      CONTENT_INTERNAL_TOKEN: ${CONTENT_INTERNAL_TOKEN:-wildframe-content-internal-dev}
+      BILLING_INTERNAL_TOKEN: ${BILLING_INTERNAL_TOKEN:-wildframe-billing-internal-dev}
+      INTERNAL_API_TOKEN: ${STREAMING_INTERNAL_TOKEN:-wildframe-streaming-internal-dev}
+      FREE_PLAN_ENABLED: ${FREE_PLAN_ENABLED:-false}
       LOG_LEVEL: DEBUG
       ENVIRONMENT: development
       JWT_SECRET_KEY: dev-secret-key
@@ -1004,6 +1009,8 @@ services:
       JWT_ALGORITHM: RS256
       JWT_JWKS_URL: http://auth-service:8000/.well-known/jwks.json
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      INTERNAL_API_TOKEN: ${BILLING_INTERNAL_TOKEN:-wildframe-billing-internal-dev}
+      FREE_PLAN_ENABLED: ${FREE_PLAN_ENABLED:-false}
       LOG_LEVEL: DEBUG
       ENVIRONMENT: development
       JWT_SECRET_KEY: dev-secret-key
@@ -1246,6 +1253,7 @@ services:
       CORS_ALLOWED_ORIGINS: '["http://localhost:3000","https://localhost:3000","http://192.168.1.14:3000","https://192.168.1.14:3000"]'
       REDIS_URL: redis://redis:6379/13
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EVENT_PUBLISHER: kafka
       LOG_LEVEL: DEBUG
       ENVIRONMENT: development
       JWT_SECRET_KEY: dev-secret-key
@@ -1289,6 +1297,9 @@ services:
       CORS_ALLOWED_ORIGINS: '["http://localhost:3000","https://localhost:3000","http://192.168.1.14:3000","https://192.168.1.14:3000"]'
       REDIS_URL: redis://redis:6379/10
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EVENT_PUBLISHER: kafka
+      CONTENT_INTERNAL_TOKEN: ${CONTENT_INTERNAL_TOKEN:-wildframe-content-internal-dev}
+      STREAMING_INTERNAL_TOKEN: ${STREAMING_INTERNAL_TOKEN:-wildframe-streaming-internal-dev}
       LOG_LEVEL: DEBUG
       ENVIRONMENT: development
       JWT_SECRET_KEY: dev-secret-key

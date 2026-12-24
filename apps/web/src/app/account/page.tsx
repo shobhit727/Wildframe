@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { useUser } from '@/hooks';
+import { useFreePlan } from '@/hooks/useFreePlan';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { HomeShell } from '@/components/layout/HomeShell';
@@ -34,6 +35,7 @@ const PLAN_FEATURES: Record<string, string[]> = {
 
 export default function AccountPage() {
   const user = useUser();
+  const freePlan = useFreePlan();
   const queryClient = useQueryClient();
   const [editingProfile, setEditingProfile] = useState(false);
   const [formData, setFormData] = useState({
@@ -297,7 +299,7 @@ export default function AccountPage() {
               <h2 className="text-lg font-semibold text-white mb-6">Subscription</h2>
               {subLoading ? (
                 <div className="animate-pulse h-32 bg-dark-800 rounded-lg shimmer" />
-              ) : subscription ? (
+              ) : subscription && (freePlan || subscription.tier !== 'avod') ? (
                 <div className="bg-dark-800 rounded-lg p-5 mb-4">
                   <div className="flex items-center justify-between mb-3">
                     <div>
@@ -323,7 +325,7 @@ export default function AccountPage() {
                   </div>
                 </div>
               ) : (
-                <p className="text-gray-400">No active subscription</p>
+                <p className="text-gray-400">{subscription ? 'No paid plan' : 'No active subscription'}</p>
               )}
               <Link href="/billing" className="inline-flex items-center gap-2 text-sm text-brand-400 hover:text-brand-300 py-1.5 transition-colors mt-2">
                 Change plan

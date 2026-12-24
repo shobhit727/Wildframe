@@ -63,6 +63,36 @@ async def _drain_outbox_worker() -> None:
         await asyncio.sleep(settings.OUTBOX_POLL_INTERVAL_SECONDS)
 
 
+async def _consume_uploads(sessions) -> None:
+    """Consume ``content.uploaded`` until shutdown, retrying while Kafka is away."""
+    from functools import partial
+
+    from wildframe_events import KafkaEventSubscriber, Topic
+
+    from app.consumer import handle_content_uploaded
+
+    bootstrap_servers = settings.KAFKA_BOOTSTRAP_SERVERS
+    assert bootstrap_servers is not None
+    while True:
+        subscriber = KafkaEventSubscriber(
+            bootstrap_servers, group_id="media-pipeline", client_id="media-pipeline"
+        )
+        await subscriber.subscribe(
+            Topic.CONTENT_UPLOADED, partial(handle_content_uploaded, sessions=sessions)
+        )
+        try:
+            await subscriber.start()
+        except Exception:  # noqa: BLE001
+            logger.exception("upload consumer could not start; retrying")
+            await subscriber.stop()
+            await asyncio.sleep(10)
+            continue
+        try:
+            await asyncio.Event().wait()
+        finally:
+            await subscriber.stop()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator:
     """Application lifespan management."""
@@ -94,7 +124,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     else:
         logger.info("Database connection established")
 
-    workers_task = asyncio.create_task(_drain_outbox_worker())
+    workers = [asyncio.create_task(_drain_outbox_worker())]
+    if settings.EVENT_PUBLISHER == "kafka":
+        from app.worker import run_worker
+
+        assert DatabaseManager.session_factory is not None
+        workers.append(asyncio.create_task(run_worker(DatabaseManager.session_factory)))
+        workers.append(asyncio.create_task(_consume_uploads(DatabaseManager.session_factory)))
     yield
 
     # Shutdown (#426): stop accepting new requests, drain in-flight, close DB
@@ -117,11 +153,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
             _in_flight_requests,
         )
 
-    workers_task.cancel()
-    try:
-        await workers_task
-    except asyncio.CancelledError:
-        pass
+    for task in workers:
+        task.cancel()
+    await asyncio.gather(*workers, return_exceptions=True)
     await DatabaseManager.close()
 
 

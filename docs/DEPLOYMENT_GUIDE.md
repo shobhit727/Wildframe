@@ -575,3 +575,34 @@ Before enabling automatic production deployment, verify:
 ## What this guide does not claim
 
 A green CI run proves that the repository's automated checks passed. It does **not** prove that AWS infrastructure, credentials, databases, external integrations, DNS, TLS, CDN, payments, DRM, or disaster recovery are production-ready.
+
+## Title licences
+
+A studio licence says in which country (ISO 3166-1 alpha-2, or `GLOBAL`) and in
+which period a title may be shown. Administrators manage them; the reasons are in
+[ADR-0020](adr/0020-title-licences-decide-where-a-title-shows.md).
+
+| Route (admin) | Use |
+|---|---|
+| `POST`, `GET /content/api/v1/rights/holders` | Studios and other rights holders |
+| `POST /content/api/v1/rights/licenses` | One licence: title, holder, territory, `avail_start`, `avail_end` (with time zone) |
+| `GET /content/api/v1/rights/licenses?content_id=` | A title's licences |
+| `PUT`, `DELETE /content/api/v1/rights/licenses/{id}` | Change the period, or remove |
+| `GET /content/api/v1/rights/unlicensed` | Published titles that enforcement would hide |
+
+Enforcement is off by default. **To switch it on:**
+
+1. The country gate must be live: it tells the services the viewer's country.
+2. Enter the licences until `/rights/unlicensed` lists nothing you want shown.
+3. Set `titleLicence.enforce: true` and upgrade the release.
+
+With it on, lists, detail pages and search leave out titles with no running
+licence for the viewer's country, and
+`GET /content/api/v1/content/{id}/availability?country=` answers for playback.
+A call with no `X-Viewer-Country` header (between services) sees the whole
+catalogue, except in search, which shows nothing without one.
+
+Playback must call `check_title_licence`
+(`services/streaming-service/app/core/licence.py`) before it starts, resumes or
+signs a URL, and cap the URL lifetime with `url_ttl`, so that a URL never
+outlives its licence.

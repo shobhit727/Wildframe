@@ -27,8 +27,14 @@ class PlaybackSessionResponse(BaseModel):
     started_at: datetime
     last_activity_at: datetime
     ended_at: datetime | None = None
-
     model_config = {"from_attributes": True}
+
+
+class PlaybackStartResponse(PlaybackSessionResponse):
+    """The session that was started, and where to fetch its playlist."""
+
+    # None when the title has no stored media.
+    playback_url: str | None = None
 
 
 class PlaybackSessionCreateRequest(BaseModel):
