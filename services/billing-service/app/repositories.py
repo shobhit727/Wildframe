@@ -424,6 +424,15 @@ class InvoiceRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    async def latest_stripe_invoice_id(self, user_id: UUID) -> str | None:
+        stmt = (
+            select(Invoice.stripe_invoice_id)
+            .where(Invoice.user_id == user_id, Invoice.stripe_invoice_id.is_not(None))
+            .order_by(Invoice.issued_at.desc())
+            .limit(1)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
     async def get_by_stripe_invoice_id(self, stripe_invoice_id: str) -> Invoice | None:
         stmt = select(Invoice).where(Invoice.stripe_invoice_id == stripe_invoice_id)
         result = await self.session.execute(stmt)

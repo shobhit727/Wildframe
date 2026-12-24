@@ -19,6 +19,7 @@ class FakeStripe(stripe.HTTPClient):
     def __init__(self) -> None:
         super().__init__()
         self.subs: dict[str, dict] = {}
+        self.invoices: dict[str, str] = {}
         self.calls: list[tuple[str, str, dict, dict]] = []
         self.fail: str | int | None = None
         self.fail_on: tuple[str, ...] = ("get", "post")
@@ -56,6 +57,9 @@ class FakeStripe(stripe.HTTPClient):
             if self.fail == "timeout":
                 raise stripe.error.APIConnectionError("timed out", should_retry=False)
             return self._reply(self.fail, {"error": {"message": "boom", "type": "api_error"}})
+        if parts.path.startswith("/v1/invoices/"):
+            name = parts.path.rsplit("/", 1)[1]
+            return self._reply(200, {"id": name, "customer": self.invoices.get(name)})
         if parts.path == "/v1/customers" and method == "post":
             user = params["metadata[user_id]"]
             return self._reply(200, {"id": f"cus_{user}", "object": "customer"})

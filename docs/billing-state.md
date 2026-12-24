@@ -19,7 +19,7 @@ delivery order, with duplicates and with `deleted` landing during a Stripe call)
 |---|---|
 | `checkout.session.completed` | ask Stripe (status, other subscriptions), then in one transaction: refuse if the id is recorded ended, else grant |
 | `customer.subscription.updated` | ignored if older than the last event of that subscription; a re-grant is confirmed with Stripe; copies the pending cancellation and period end |
-| `customer.subscription.deleted` | record the id in `stripe_subscription_states` (even with no row), then end access if it is the current one |
+| `customer.subscription.deleted` | record the id in `stripe_subscription_states` (even with no row); if it is the current one, move the row to another charging subscription, else end access |
 | cancel request | set `cancel_at_period_end` at Stripe, then record it |
 | read of `GET /subscription` | `access_ends_at` in the past ends access, with or without `deleted` |
 | hourly reconciliation | ends access Stripe says is over; copies pending cancellation and period end; reports the rest |
@@ -30,7 +30,8 @@ delivery order, with duplicates and with `deleted` landing during a Stripe call)
   and `ended_at` is permanent. An ended id is never granted again.
 - Every grant checks `ended_at` in its own transaction, under
   `pg_advisory_xact_lock` on the subscription id.
-- No transaction or row lock is held while calling Stripe.
+- No row lock is held while calling Stripe, and no transaction stays open
+  across the calls of cancel, checkout and webhooks.
 - Subscriptions are found by stored id and by listing the user's customers
   (`stripe_customers`). Stripe Search is not used: it is not available to
   businesses in India.
@@ -47,7 +48,8 @@ delivery order, with duplicates and with `deleted` landing during a Stripe call)
 
 ## Limits
 
-- Reconciliation never grants access again. "Cancelled here, billed there" is
+- Reconciliation grants access again only when the row's own subscription has
+  ended and another still charges. Other "cancelled here, billed there" rows are
   alerted (`still_billing`) for a person to resolve.
 - Reconciliation checks rows one at a time, in every replica.
 - Two live subscriptions for one user are alerted, never refunded automatically.

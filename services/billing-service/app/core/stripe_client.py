@@ -382,6 +382,14 @@ class StripeClient:
         return [dict(s) for s in found.values()]
 
     @staticmethod
+    def invoice_customer(invoice_id: str) -> str | None:
+        try:
+            customer = stripe.Invoice.retrieve(invoice_id).get("customer")
+        except _StripeError as exc:
+            raise StripeError(f"Failed to read invoice {invoice_id}: {exc}") from exc
+        return str(customer) if customer else None
+
+    @staticmethod
     def create_customer(user_id: UUID) -> str:
         try:
             customer = stripe.Customer.create(

@@ -191,6 +191,29 @@ def period_end(remote: Mapping) -> datetime | None:
 ENDED_STATUSES = {"canceled", "incomplete_expired"}
 
 
+def charging_others(subs: list[dict], ended_id: str) -> list[dict]:
+    """The other subscriptions still charging, the one to keep the user on first."""
+    others = [s for s in subs if s["id"] != ended_id and s.get("status") in CHARGING_STATUSES]
+    return sorted(
+        others,
+        key=lambda s: (not s.get("cancel_at_period_end"), period_end(s) or datetime.min),
+        reverse=True,
+    )
+
+
+def move_row_to(row: Subscription, remote: Mapping) -> None:
+    """The row's subscription ended but ``remote`` still charges: paid means access."""
+    pending = bool(remote.get("cancel_at_period_end"))
+    row.stripe_subscription_id = remote["id"]
+    row.status = SubscriptionStatus.ACTIVE
+    row.is_active = True
+    row.tier = RevenueTier.SVOD
+    row.monthly_price = TIER_PRICES[RevenueTier.SVOD]
+    row.cancelled_at = None
+    row.cancel_at_period_end = pending
+    row.access_ends_at = period_end(remote) if pending else None
+
+
 def validate_transition(
     current: str | SubscriptionStatus | InvoiceStatus | TrancheStatus,
     target: str | SubscriptionStatus | InvoiceStatus | TrancheStatus,
@@ -308,9 +331,18 @@ class BillingService:
         stored_id = sub.stripe_subscription_id
         version = sub.updated_at.isoformat() if sub.updated_at else ""
         customers = await self.sub_repo.get_customer_ids(user_id)
+        invoice_id = None
+        if paid and not stored_id and not customers:
+            invoice_id = await self.inv_repo.latest_stripe_invoice_id(user_id)
         # No transaction stays open across the Stripe calls below.
         await self.sub_repo.session.commit()
         try:
+            if invoice_id:
+                customer = await asyncio.to_thread(StripeClient.invoice_customer, invoice_id)
+                if customer:
+                    customers = [customer]
+                    await self.sub_repo.add_customer_id(user_id, customer)
+                    await self.sub_repo.session.commit()
             live = await self._live_subscriptions(customers, [stored_id])
             ends: dict[str, datetime | None] = {}
             for remote in live:
@@ -417,6 +449,8 @@ class BillingService:
         customers = await self.sub_repo.get_customer_ids(user_id)
         if customer_id and customer_id not in customers:
             customers.append(customer_id)
+        # Nothing is written yet: hold no transaction across the Stripe calls.
+        await self.sub_repo.session.commit()
         try:
             live = await self._live_subscriptions(customers, subscription_ids)
         except StripeError as exc:
@@ -430,6 +464,32 @@ class BillingService:
                 user_id,
                 len(charging),
                 charging,
+            )
+
+    async def find_replacement(self, user_id: UUID, ended_id: str) -> dict | None:
+        """Another subscription to move the row to when ``ended_id``, its own, ends.
+
+        Call before writing: it talks to Stripe. The one returned is locked and
+        not recorded ended.
+        """
+        sub = await self.sub_repo.get_by_user(user_id)
+        if not sub or sub.stripe_subscription_id != ended_id:
+            return None
+        customers = await self.sub_repo.get_customer_ids(user_id)
+        await self.sub_repo.session.commit()
+        live = await self._live_subscriptions(customers, [ended_id])
+        for remote in charging_others(live, ended_id):
+            if not await self.subscription_has_ended(remote["id"]):
+                return remote
+        return None
+
+    async def take_over(self, user_id: UUID, ended_id: str, remote: dict) -> None:
+        row = await self.sub_repo.get_by_user_for_update(user_id)
+        if row and row.stripe_subscription_id == ended_id:
+            move_row_to(row, remote)
+            await self.sub_repo.session.flush()
+            self._logger.warning(
+                "User %s moved from ended subscription %s to %s", user_id, ended_id, remote["id"]
             )
 
     async def resume_subscription(self, user_id: UUID) -> Subscription | None:

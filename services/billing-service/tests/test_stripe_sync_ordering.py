@@ -432,9 +432,10 @@ async def test_checkout_completed_stores_the_stripe_subscription_id(engine):
     assert (await _committed(factory, user_id)).stripe_subscription_id == "sub_new"
 
 
-async def test_deleted_event_without_metadata_revokes_via_stored_id(engine):
+async def test_deleted_event_without_metadata_revokes_via_stored_id(engine, monkeypatch):
     from app.api.webhook_routes import _handle_subscription_deleted
 
+    monkeypatch.setattr(StripeClient, "find_subscriptions", lambda customers, ids: [])
     factory = async_sessionmaker(engine, expire_on_commit=False)
     user_id = await _seed(factory, ACTIVE)
     async with factory() as session:

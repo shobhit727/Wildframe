@@ -444,11 +444,14 @@ annotation variable; the HTTP alerts derive the service from `$labels.service`.
 - **Rule:** `billing_stripe_cancel_drift` above 0 (except `unverifiable`), or any
   `billing_cancellation_failures_total` increase in 15m (critical). Money is at stake.
 - **First steps:** search the billing logs for `ALERT cancellation failed` and
-  `still bills`; cancel the named subscriptions in the Stripe dashboard at period
-  end and refund charges made after the user cancelled. For `duplicate`, or
-  `billing_duplicate_subscriptions_total` rising, cancel the extra subscription
-  and decide the refund by hand. `unverifiable` rows need
-  a manual Stripe customer search by email.
+  `still bills`. A user charged after asking to cancel: cancel that subscription
+  in the Stripe dashboard at period end and refund the later charges. Check the
+  user did ask before cancelling anything for `still_billing`.
+- **Duplicate** (`duplicate` state or `billing_duplicate_subscriptions_total`
+  rising): cancel only **one** of the two and decide the refund by hand. The row
+  moves to the one still charging, at once or at the next hourly run. Do not
+  cancel the other one, even if it shows as `still_billing` until then.
+- `unverifiable` rows need a manual Stripe customer search by email.
 
 #### Alert: WildframeSLOAvailabilityFastBurn <a id="alert-wildframesloavailabilityfastburn"></a>
 

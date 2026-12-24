@@ -30,7 +30,7 @@ from app.core.metrics import (
 from app.core.reconcile import reconcile_cancellations
 from app.main import create_app
 from app.models import RevenueTier, Subscription, SubscriptionStatus
-from app.repositories import SubscriptionRepository
+from app.repositories import InvoiceRepository, SubscriptionRepository
 from tests._auth_tokens import bearer
 from tests._fake_stripe import install
 from tests.test_stripe_sync_ordering import (  # noqa: F401 - fixtures
@@ -489,3 +489,82 @@ async def test_checkout_keeps_the_billing_name_and_address_on_the_customer(facto
     assert sent["billing_address_collection"] == "required"
     assert (sent["customer_update[address]"], sent["customer_update[name]"]) == ("auto", "auto")
     assert sent["customer"] == f"cus_{user_id}"
+
+
+# --- Two subscriptions, one of them cancelled by support ---
+
+
+async def _two_subscriptions(factory, fake):
+    user_id = await _user(factory, sub_id="sub_B")
+    fake.add("sub_A", user_id=user_id)
+    fake.add("sub_B", status="canceled", user_id=user_id)
+    return user_id
+
+
+async def _paid_on(factory, user_id, sub_id):
+    row = await _committed(factory, user_id)
+    assert (row.status, row.tier, row.is_active) == (ACTIVE, RevenueTier.SVOD, True)
+    assert row.stripe_subscription_id == sub_id
+    return row
+
+
+async def _deleted(factory, user_id, sub_id):
+    session, svc = await _handler_session(factory)
+    obj = {"id": sub_id, "status": "canceled", "metadata": {"user_id": str(user_id)}}
+    async with session:
+        await _handle_subscription_deleted(_event("customer.subscription.deleted", obj, 9), svc)
+        await session.commit()
+
+
+async def test_cancelling_the_newer_duplicate_keeps_access_on_the_older(factory, fake):
+    user_id = await _two_subscriptions(factory, fake)
+    await _deleted(factory, user_id, "sub_B")
+    await _paid_on(factory, user_id, "sub_A")
+
+
+@pytest.mark.parametrize("revoked_first", [False, True])
+async def test_reconciliation_moves_to_the_charging_subscription(factory, fake, revoked_first):
+    user_id = await _two_subscriptions(factory, fake)
+    past = datetime(2020, 1, 1)
+    await _set(factory, user_id, cancel_at_period_end=True, access_ends_at=past)
+    if revoked_first:
+        await _post(factory, user_id, "subscription", method="GET")
+    result = await _reconcile(factory)
+    assert (result["repaired"], result["still_billing"]) == (1, 0)
+    row = await _paid_on(factory, user_id, "sub_A")
+    assert (row.cancel_at_period_end, row.access_ends_at) == (False, None)
+    assert (await _post(factory, user_id, "subscription", method="GET")).json()["is_active"]
+
+
+async def test_reconciliation_does_not_move_to_a_subscription_recorded_ended(factory, fake):
+    user_id = await _two_subscriptions(factory, fake)
+    async with factory() as session:
+        await SubscriptionRepository(session).save_stripe_state("sub_A", None, True)
+        await session.commit()
+    await _reconcile(factory)
+    assert (await _committed(factory, user_id)).status == CANCELLED
+
+
+async def test_reconciliation_ends_access_for_an_unpaid_subscription(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", status="unpaid", user_id=user_id)
+    assert (await _reconcile(factory))["repaired"] == 1
+    assert (await _committed(factory, user_id)).status == CANCELLED
+
+
+async def test_cancel_finds_the_customer_through_a_recorded_invoice(factory, fake):
+    user_id = await _user(factory, sub_id=None)
+    fake.add("sub_old", user_id=user_id)
+    async with factory() as session:
+        inv = await InvoiceRepository(session).create(
+            user_id=user_id,
+            amount=Decimal("9.99"),
+            currency="USD",
+            subscription_id=None,
+            stripe_invoice_id=f"in_{user_id.hex}",
+        )
+        assert inv
+        await session.commit()
+    fake.invoices[f"in_{user_id.hex}"] = f"cus_{user_id}"
+    assert (await _post(factory, user_id, "cancel")).status_code == 200
+    assert fake.subs["sub_old"]["cancel_at_period_end"] is True

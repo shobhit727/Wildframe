@@ -121,6 +121,7 @@ async def _handle_checkout_session_completed(
                 return
 
         previous = await service.sub_repo.get_by_user(user_id)
+        previous_id = previous.stripe_subscription_id if previous else None
         customer_id = session.get("customer")
         if not isinstance(customer_id, str):
             customer_id = None
@@ -128,7 +129,7 @@ async def _handle_checkout_session_completed(
             await service.alert_duplicate_subscriptions(
                 user_id,
                 customer_id,
-                [previous.stripe_subscription_id if previous else None, stripe_sub_id],
+                [previous_id, stripe_sub_id],
             )
         if customer_id:
             await service.sub_repo.add_customer_id(user_id, customer_id)
@@ -298,9 +299,13 @@ async def _handle_subscription_deleted(
         if sub_obj.get("id"):
             await service.record_subscription_ended(sub_obj["id"], event_created)
         return
+    ended_id = sub_obj.get("id")
+    replacement = await service.find_replacement(user_id, ended_id) if ended_id else None
     await service.sync_subscription_from_stripe(
-        user_id, "canceled", event_created, stripe_subscription_id=sub_obj.get("id")
+        user_id, "canceled", event_created, stripe_subscription_id=ended_id
     )
+    if replacement:
+        await service.take_over(user_id, ended_id, replacement)
     logger.info("Subscription cancelled for user %s (reverted to AVOD)", user_id)
 
 
