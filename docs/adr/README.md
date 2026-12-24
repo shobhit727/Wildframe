@@ -10,4 +10,15 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | ADR | Title | Status |
 |---|---|---|
 | [0001](0001-aws-eks-with-cloudflare-edge.md) | AWS EKS compute with a Cloudflare edge | Proposed |
+| [0003](0003-no-outside-contributions.md) | Outside contributions are not accepted | Accepted |
+| [0004](0004-logout-revokes-at-once.md) | Logout revokes the access token at once | Accepted |
+| [0005](0005-removed-content-hidden-files-kept.md) | Removed content is hidden, its files are kept | Accepted |
+| [0006](0006-cancel-at-period-end-at-stripe.md) | Cancellation takes effect at period end and reaches Stripe | Accepted |
+| [0007](0007-alembic-for-schema-changes.md) | Alembic for database schema changes | Accepted |
+| [0008](0008-pyjwt-replaces-python-jose.md) | PyJWT replaces python-jose | Proposed |
+| [0009](0009-server-request-ids-and-edge-trace-context.md) | The edge makes request IDs and ignores client trace context | Accepted |
+| [0010](0010-no-personal-data-in-traces.md) | No personal data in traces | Proposed |
+| [0011](0011-full-e2e-on-main-smoke-on-prs.md) | Full E2E on main and nightly, smoke on pull requests | Proposed |
 | [0017](0017-contracted-creators-only.md) | Only contracted creators upload; decisions take effect directly | Accepted |
+
+ADR-0002 (post-quantum cryptography) is in #1383.

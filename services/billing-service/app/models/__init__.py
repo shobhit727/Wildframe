@@ -163,6 +163,21 @@ class RevenueTier(str, Enum):
     TVOD = "tvod"
 
 
+class StripeSubscriptionState(Base):
+    """What is known about one Stripe subscription, with or without a local row.
+
+    ``ended_at`` is permanent (Stripe never revives a canceled subscription) and
+    is checked in the same transaction as every grant. ``last_event_ts`` is the
+    ordering watermark of this subscription alone.
+    """
+
+    __tablename__ = "stripe_subscription_states"
+
+    stripe_subscription_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    last_event_ts: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Subscription(Base):
     """A user's subscription to a revenue tier.
 
@@ -193,6 +208,12 @@ class Subscription(Base):
         BigInteger,
         nullable=True,
         comment="Epoch seconds of the newest Stripe event applied; monotonic guard (#482).",
+    )
+    stripe_subscription_id: Mapped[str | None] = mapped_column(
+        String(255),
+        nullable=True,
+        index=True,
+        comment="Stripe subscription (sub_...) behind this row; lets events without metadata resolve the user.",
     )
     started_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: naive_utc_now())
     renewal_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

@@ -32,8 +32,9 @@ Monetary invariants (#477/#478):
     boundaries (stripe_client, service methods, settings validator).
 """
 
+import asyncio
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 import httpx
 from typing import Mapping
@@ -157,6 +158,10 @@ PAYOUT_TRANSITIONS: Mapping[PayoutStatus, tuple[PayoutStatus, ...]] = {
 }
 
 
+# Stripe never brings a subscription back from these.
+ENDED_STATUSES = {"canceled", "incomplete_expired"}
+
+
 def validate_transition(
     current: str | SubscriptionStatus | InvoiceStatus | TrancheStatus,
     target: str | SubscriptionStatus | InvoiceStatus | TrancheStatus,
@@ -272,6 +277,11 @@ class BillingService:
         sub.cancelled_at = naive_utc_now()
         sub.is_active = False
         sub.status = SubscriptionStatus.CANCELLED
+        # Watermark the cancel: Stripe events created before it are stale and
+        # must not re-grant access (later ones still need Stripe's confirmation).
+        sub.last_stripe_event_ts = max(
+            sub.last_stripe_event_ts or 0, int(datetime.now(timezone.utc).timestamp())
+        )
         return sub
 
     # -----------------------------------------------------------------------
@@ -363,7 +373,14 @@ class BillingService:
     # -----------------------------------------------------------------------
 
     async def sync_subscription_from_stripe(
-        self, user_id: UUID, stripe_status: str, event_created: int
+        self,
+        user_id: UUID,
+        stripe_status: str,
+        event_created: int,
+        *,
+        tier: RevenueTier | None = None,
+        monthly_price: Decimal | None = None,
+        stripe_subscription_id: str | None = None,
     ) -> Subscription | None:
         """Reconcile local subscription from a Stripe event (#482).
 
@@ -372,41 +389,165 @@ class BillingService:
         to our FSM:
           - "active" -> ACTIVE
           - "canceled" / "unpaid" / "incomplete_expired" -> CANCELLED
+
+        On a transition to ACTIVE the tier and price are restored from the
+        Stripe subscription item (``tier`` / ``monthly_price``), defaulting to
+        SVOD at its list price, the only paid subscription tier. Without this a
+        re-activated subscriber stayed on the AVOD/0.00 a cancel had set (#1343).
+
+        Paid access is never re-granted on event order alone. ``created`` has
+        1 s resolution, so a ``deleted`` and a late ``updated(active)`` can tie,
+        and a local cancel leaves Stripe untouched. A CANCELLED -> ACTIVE move
+        therefore asks Stripe's API for the subscription's current status and
+        grants only if it is ``active``. No subscription id, or a non-active
+        answer, refuses the grant; an API failure raises ``StripeError`` so the
+        webhook returns 5xx and Stripe redelivers (fail closed, retried).
         """
+        target: SubscriptionStatus | None = None
+        if stripe_status == "active":
+            target = SubscriptionStatus.ACTIVE
+        elif stripe_status in {"canceled", "unpaid", "incomplete_expired"}:
+            target = SubscriptionStatus.CANCELLED
+        terminal = stripe_status in ENDED_STATUSES
+
+        # A re-grant asks Stripe BEFORE anything is locked, so no lock is held
+        # across the network call. What the answer was based on is remembered
+        # and re-checked under the lock.
+        confirmed_for: tuple[SubscriptionStatus, int | None] | None = None
+        if target == SubscriptionStatus.ACTIVE:
+            seen = await self.sub_repo.get_by_user(user_id)
+            if seen is not None and seen.status == SubscriptionStatus.CANCELLED:
+                known = (
+                    await self.sub_repo.get_stripe_state(stripe_subscription_id)
+                    if stripe_subscription_id
+                    else None
+                )
+                if not (known and known.ended_at) and not self._is_stale(
+                    seen, known, stripe_subscription_id, event_created
+                ):
+                    based_on = (seen.status, seen.last_stripe_event_ts)
+                    if not await self._stripe_confirms_active(user_id, stripe_subscription_id):
+                        return seen
+                    confirmed_for = based_on
+
+        state = None
+        if stripe_subscription_id:
+            await self.sub_repo.lock_stripe_subscription(stripe_subscription_id)
+            state = await self.sub_repo.get_stripe_state(stripe_subscription_id)
+            previous_ts = state.last_event_ts if state else None
+            ended = terminal or bool(state and state.ended_at)
+            # Recorded even without a row, or for another subscription of the user.
+            await self.sub_repo.save_stripe_state(stripe_subscription_id, event_created, terminal)
+            if ended and target == SubscriptionStatus.ACTIVE:
+                self._logger.warning(
+                    "Ignoring active for ended subscription %s", stripe_subscription_id
+                )
+                return await self.sub_repo.get_by_user(user_id)
+
         # Lock the row so the guard below and the write are one atomic step:
         # a concurrent event for the same user waits here, then re-reads the
         # committed timestamp, so an older event can never overwrite a newer one.
         sub = await self.sub_repo.get_by_user_for_update(user_id)
         if not sub:
             return None
-        if sub.last_stripe_event_ts is not None and event_created < sub.last_stripe_event_ts:
+        if stripe_subscription_id:
+            seen_ts = previous_ts
+            if seen_ts is None and sub.stripe_subscription_id is None:
+                seen_ts = sub.last_stripe_event_ts
+        else:
+            seen_ts = sub.last_stripe_event_ts
+        # "Ended" is final at Stripe, so it is never stale.
+        if not terminal and seen_ts is not None and event_created < seen_ts:
             self._logger.warning(
                 "Ignoring stale Stripe event for user %s: event_created=%d < last_applied=%d",
                 user_id,
                 event_created,
-                sub.last_stripe_event_ts,
+                seen_ts,
             )
             return sub
-
-        target: SubscriptionStatus | None = None
-        if stripe_status == "active":
-            target = SubscriptionStatus.ACTIVE
-        elif stripe_status in {"canceled", "unpaid", "incomplete_expired"}:
-            target = SubscriptionStatus.CANCELLED
         if target is None:
             return sub
 
+        other_subscription = bool(
+            stripe_subscription_id
+            and sub.stripe_subscription_id
+            and stripe_subscription_id != sub.stripe_subscription_id
+        )
+        if target == SubscriptionStatus.CANCELLED and other_subscription:
+            # An old subscription ending must not revoke the one that is paid for.
+            self._logger.warning(
+                "Ignoring %s for user %s: %s is not the current subscription %s",
+                stripe_status,
+                user_id,
+                stripe_subscription_id,
+                sub.stripe_subscription_id,
+            )
+            return sub
+
+        regrant = target == SubscriptionStatus.ACTIVE and sub.status == SubscriptionStatus.CANCELLED
+        if regrant and confirmed_for != (sub.status, sub.last_stripe_event_ts):
+            # Changed while we were asking: redeliver rather than trust the answer.
+            raise StripeError(f"Subscription of user {user_id} changed during confirmation")
+
+        if stripe_subscription_id and (regrant or sub.stripe_subscription_id is None):
+            sub.stripe_subscription_id = stripe_subscription_id
         if sub.status != target:
             validate_transition(sub.status, target, SUBSCRIPTION_TRANSITIONS, context="stripe_sync")
             sub.status = target
             sub.is_active = target == SubscriptionStatus.ACTIVE
+            if target == SubscriptionStatus.ACTIVE:
+                restored = tier if tier is not None else RevenueTier.SVOD
+                sub.tier = restored
+                sub.monthly_price = (
+                    monthly_price if monthly_price is not None else TIER_PRICES[restored]
+                )
+                sub.cancelled_at = None
             if target == SubscriptionStatus.CANCELLED:
                 sub.cancelled_at = naive_utc_now()
                 sub.tier = RevenueTier.AVOD
                 sub.monthly_price = Decimal("0.00")
-        sub.last_stripe_event_ts = event_created
+        # Another subscription's events never advance this row's watermark.
+        if not stripe_subscription_id or sub.stripe_subscription_id == stripe_subscription_id:
+            sub.last_stripe_event_ts = max(sub.last_stripe_event_ts or 0, event_created)
         await self.sub_repo.session.flush()
         return sub
+
+    async def record_subscription_ended(self, stripe_subscription_id: str, event_ts: int) -> None:
+        await self.sub_repo.lock_stripe_subscription(stripe_subscription_id)
+        await self.sub_repo.save_stripe_state(stripe_subscription_id, event_ts, True)
+
+    async def subscription_has_ended(self, stripe_subscription_id: str) -> bool:
+        """Call in the granting transaction: the lock is held until it commits."""
+        await self.sub_repo.lock_stripe_subscription(stripe_subscription_id)
+        state = await self.sub_repo.get_stripe_state(stripe_subscription_id)
+        return bool(state and state.ended_at)
+
+    @staticmethod
+    def _is_stale(sub: Subscription, state, stripe_subscription_id: str | None, ts: int) -> bool:
+        """Ordering is per Stripe subscription; the row's watermark is for legacy rows."""
+        seen = state.last_event_ts if state else None
+        if not stripe_subscription_id or (seen is None and sub.stripe_subscription_id is None):
+            seen = sub.last_stripe_event_ts
+        return seen is not None and ts < seen
+
+    async def _stripe_confirms_active(
+        self, user_id: UUID, stripe_subscription_id: str | None
+    ) -> bool:
+        if not stripe_subscription_id:
+            self._logger.warning(
+                "Refusing to re-grant access for user %s: event has no subscription id", user_id
+            )
+            return False
+        remote = await asyncio.to_thread(StripeClient.retrieve_subscription, stripe_subscription_id)
+        if remote.get("status") != "active":
+            self._logger.warning(
+                "Refusing to re-grant access for user %s: Stripe reports %s is %r",
+                user_id,
+                stripe_subscription_id,
+                remote.get("status"),
+            )
+            return False
+        return True
 
     async def process_refund(
         self,
