@@ -360,7 +360,46 @@ async def test_deleted_customer_does_not_block_its_events(factory, fake):
     assert not (await _committed(factory, u)).is_active
 
 
-async def test_migration_marks_what_may_have_been_cancelled_here_only():
+async def _insert_then_upgrade(scratch, cases, users):
+    db = create_async_engine(make_url(scratch).set(drivername="postgresql+asyncpg"))
+    try:
+        async with db.begin() as conn:
+            for name, (status, tier, sub_id, ended, _) in cases.items():
+                await conn.execute(
+                    text(
+                        "INSERT INTO subscriptions (id, user_id, tier, monthly_price,"
+                        " currency, status, stripe_subscription_id, started_at, created_at,"
+                        " updated_at, is_active) VALUES (:id, :user, :tier, 0, 'USD',"
+                        " :status, :sub, now(), now(), now(), true)"
+                    ),
+                    {
+                        "id": uuid4(),
+                        "user": users[name],
+                        "tier": tier,
+                        "status": status,
+                        "sub": sub_id,
+                    },
+                )
+                if ended:
+                    await conn.execute(
+                        text(
+                            "INSERT INTO stripe_subscription_states"
+                            " (stripe_subscription_id, ended_at) VALUES (:sub, now())"
+                        ),
+                        {"sub": sub_id},
+                    )
+        _ok(mc.alembic(SERVICE_DIR, scratch, "upgrade", "head"), "upgrade head")
+        async with db.connect() as conn:
+            rows = await conn.execute(
+                text("SELECT user_id, legacy_cancel_suspect FROM subscriptions")
+            )
+            marked = dict(rows.all())
+    finally:
+        await db.dispose()
+    return marked
+
+
+def test_migration_marks_what_may_have_been_cancelled_here_only():
     """Revision 0003 marks cancelled and downgraded rows with no recorded end."""
     url = os.environ["TEST_DATABASE_URL"]
     cases = {  # name: (status, tier, subscription, ended, marked)
@@ -373,40 +412,7 @@ async def test_migration_marks_what_may_have_been_cancelled_here_only():
     }
     with mc.scratch_database(url) as scratch:
         _ok(mc.alembic(SERVICE_DIR, scratch, "upgrade", "0002"), "upgrade 0002")
-        db = create_async_engine(make_url(scratch).set(drivername="postgresql+asyncpg"))
-        users = {name: uuid4() for name in cases}
-        try:
-            async with db.begin() as conn:
-                for name, (status, tier, sub_id, ended, _) in cases.items():
-                    await conn.execute(
-                        text(
-                            "INSERT INTO subscriptions (id, user_id, tier, monthly_price,"
-                            " currency, status, stripe_subscription_id, started_at, created_at,"
-                            " updated_at, is_active) VALUES (:id, :user, :tier, 0, 'USD',"
-                            " :status, :sub, now(), now(), now(), true)"
-                        ),
-                        {
-                            "id": uuid4(),
-                            "user": users[name],
-                            "tier": tier,
-                            "status": status,
-                            "sub": sub_id,
-                        },
-                    )
-                    if ended:
-                        await conn.execute(
-                            text(
-                                "INSERT INTO stripe_subscription_states"
-                                " (stripe_subscription_id, ended_at) VALUES (:sub, now())"
-                            ),
-                            {"sub": sub_id},
-                        )
-            _ok(mc.alembic(SERVICE_DIR, scratch, "upgrade", "head"), "upgrade head")
-            async with db.connect() as conn:
-                rows = await conn.execute(
-                    text("SELECT user_id, legacy_cancel_suspect FROM subscriptions")
-                )
-                marked = dict(rows.all())
-        finally:
-            await db.dispose()
+        marked = asyncio.run(
+            _insert_then_upgrade(scratch, cases, users := {n: uuid4() for n in cases})
+        )
     assert {n: marked[u] for n, u in users.items()} == {n: c[4] for n, c in cases.items()}
