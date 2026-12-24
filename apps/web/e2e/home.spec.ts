@@ -23,7 +23,7 @@ test.describe('Home page', () => {
 
   test('states the creator deal and the two plans in order', async ({ page }) => {
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Your art, your rules, our check' })
+      page.getByRole('heading', { level: 2, name: 'Made by studios, theirs to keep' })
     ).toBeVisible();
     await expect(page.getByText(/at least 55% of net subscription revenue/)).toBeVisible();
 

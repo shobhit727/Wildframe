@@ -50,11 +50,11 @@ export default function HomePage() {
       <section className="mt-16 grid overflow-hidden bg-cobalt sm:mt-24 lg:grid-cols-[7fr_5fr]">
         <div className="wf-gutter py-16 sm:py-24">
           <h2 className="wf-display text-[clamp(2.4rem,6.4vw,6.5rem)] !leading-[0.95] text-white">
-            Your art, your rules, our check
+            Made by studios, theirs to keep
           </h2>
           <p className="mt-8 max-w-xl text-lg font-medium leading-relaxed text-white sm:text-xl">
-            Creators on Wildframe keep every right to what they make, and at least 55% of net subscription revenue is
-            paid to them.
+            Films and series here come from studios and professional creators. They keep every right to what they
+            make, and at least 55% of net subscription revenue is paid to them.
           </p>
         </div>
         <Character name="t17" action="dance" colours={STARE} viewBox="-90 -225 180 190" className="h-72 w-full self-end lg:h-full" />
