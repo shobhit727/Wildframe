@@ -1,6 +1,6 @@
 # Account deletion and data export
 
-Design: [ADR-0018](../adr/0018-account-deletion-and-export.md).
+Design: [ADR-0023](../adr/0023-account-deletion-and-export.md).
 
 ## Turning it on
 

@@ -1,4 +1,4 @@
-# ADR-0018: Account deletion and data export are coordinated by auth-service
+# ADR-0023: Account deletion and data export are coordinated by auth-service
 
 Status: Accepted
 
