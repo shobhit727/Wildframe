@@ -56,8 +56,9 @@ import hashlib
 import ipaddress
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from enum import StrEnum
+from typing import Any, cast
 from uuid import UUID
 
 from redis.asyncio import Redis
@@ -65,6 +66,19 @@ from redis.asyncio import Redis
 from app.core.settings import settings
 
 logger = logging.getLogger(__name__)
+
+# Count one call and arm the window's expiry in one server-side step. The TTL is
+# set only by the call that creates the counter, so later calls (rejected ones
+# included) cannot push the window's end forward (#1242). A counter found with no
+# TTL is armed too, so no bucket stays closed for ever. Same script as the
+# api-gateway's limiter; unlike ``EXPIRE ... NX`` it does not need Redis 7.
+_INCREMENT_WINDOW_SCRIPT = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 or redis.call('TTL', KEYS[1]) < 0 then
+    redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return count
+"""
 
 _client: Redis | None = None
 
@@ -82,7 +96,7 @@ def _get_client() -> Redis | None:
                 socket_timeout=settings.REDIS_SOCKET_TIMEOUT,
                 socket_connect_timeout=settings.REDIS_SOCKET_CONNECT_TIMEOUT,
             )
-        except Exception:  # noqa: BLE001 - malformed URL etc. degrades to fail-open
+        except Exception:  # noqa: BLE001 - malformed URL etc. degrades to fail-closed
             _client = None
     return _client
 
@@ -340,8 +354,9 @@ async def allow(
     satisfy that is a wiring mistake, and it is refused rather than hashed;
     see the module docstring.
 
-    Requests are counted in a sliding-ish window via INCR + EXPIRE; when
-    ``cooldown_seconds`` is set, the key is allowed only if the cooldown
+    Requests are counted in a fixed window: the first call starts it, no later
+    call extends it, and at most ``max_requests`` calls pass before it ends.
+    When ``cooldown_seconds`` is set, the key is allowed only if the cooldown
     flag was just created -- i.e. send attempts are spaced at least
     cooldown_seconds apart.
     """
@@ -371,15 +386,17 @@ async def allow(
 
     client = _get_client()
     if client is None:
+        logger.warning("rate limiter has no Redis client; denying bucket %s", kind.value)
         return False
 
     scope = _scope(kind, subject)
     token_key = f"rl:token:{scope}"
     try:
-        async with client.pipeline(transaction=True) as pipe:
-            pipe.incr(token_key)
-            pipe.expire(token_key, window_seconds)
-            count = (await pipe.execute())[0]
+        # redis-py types ``eval`` for both its sync and asyncio clients.
+        count = await cast(
+            "Awaitable[Any]",
+            client.eval(_INCREMENT_WINDOW_SCRIPT, 1, token_key, str(window_seconds)),
+        )
         if int(count) > max_requests:
             return False
 
@@ -389,5 +406,10 @@ async def allow(
                 return False
 
         return True
-    except Exception:  # noqa: BLE001 - fail closed on Redis errors for auth
+    except Exception as exc:  # noqa: BLE001 - fail closed on Redis errors for auth
+        # Bucket and error type only: the subject is PII, and an exception
+        # message may repeat the command that carried it.
+        logger.warning(
+            "rate limiter Redis error (%s); denying bucket %s", type(exc).__name__, kind.value
+        )
         return False

@@ -87,36 +87,6 @@ EMAIL = "alice@example.com"
 KEY_SHAPE = re.compile(r"^rl:(token|cooldown):[0-9a-f]{40}$")
 
 
-class _Pipeline:
-    """Queues INCR/EXPIRE so ``execute`` can return the INCR results in order."""
-
-    def __init__(self, redis: "_FakeRedis") -> None:
-        self._redis = redis
-        self._queued: list[tuple[str, str, int | None]] = []
-
-    async def __aenter__(self) -> "_Pipeline":
-        return self
-
-    async def __aexit__(self, *exc_info: object) -> bool:
-        return False
-
-    def incr(self, key: str) -> None:
-        self._queued.append(("incr", key, None))
-
-    def expire(self, key: str, ttl: int) -> None:
-        self._queued.append(("expire", key, ttl))
-
-    async def execute(self) -> list[int]:
-        results: list[int] = []
-        for op, key, arg in self._queued:
-            if op == "incr":
-                results.append(self._redis._incr(key))
-            else:
-                self._redis._expire(key, arg)
-        self._queued.clear()
-        return results
-
-
 class _FakeRedis:
     """In-memory Redis with real INCR/EXPIRE/SET-NX semantics and a clock.
 
@@ -147,8 +117,12 @@ class _FakeRedis:
         self.now += seconds
         self._evict_expired()
 
-    def pipeline(self, transaction: bool = True) -> _Pipeline:
-        return _Pipeline(self)
+    async def eval(self, script: str, numkeys: int, key: str, window: str) -> int:
+        """The window script: count, and arm the TTL only when none is set."""
+        count = self._incr(key)
+        if key not in self._expiry:
+            self._expire(key, int(window))
+        return count
 
     def _incr(self, key: str) -> int:
         self._evict_expired()

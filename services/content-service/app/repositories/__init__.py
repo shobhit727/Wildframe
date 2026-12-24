@@ -201,6 +201,16 @@ class ContentRepository(BaseRepository):
         result = await self.session.execute(select(Content).where(Content.slug == slug))
         return result.scalars().first()
 
+    async def is_hidden(self, content_id: UUID) -> bool:
+        """True when the content is archived or deleted and must not be shown to users."""
+        result = await self.session.execute(
+            select(Content.id).where(
+                Content.id == content_id,
+                (Content.status == ContentStatus.ARCHIVED) | Content.deleted_at.is_not(None),
+            )
+        )
+        return result.scalar_one_or_none() is not None
+
     async def get_published(self) -> Sequence[Content]:
         """Get all published content."""
         result = await self.session.execute(
@@ -222,6 +232,8 @@ class ContentRepository(BaseRepository):
         stmt = select(Content).options(selectinload(Content.genres))
 
         # Soft-deleted content must never appear in the catalog (#433).
+        # Removed (ARCHIVED) titles stay away from users because the route forces
+        # non-admins to ``published``; admins can still list them to restore.
         conditions: list[ColumnElement[bool]] = [Content.deleted_at.is_(None)]
         if content_type:
             conditions.append(Content.content_type == ContentType(content_type))
@@ -610,9 +622,14 @@ class ContentRecommendationRepository(BaseRepository):
         self, content_id: UUID, limit: int = 10
     ) -> list[ContentRecommendation]:
         """Get recommendations for content."""
+        # Never recommend archived/removed titles.
+        visible = select(Content.id).where(
+            Content.status != ContentStatus.ARCHIVED, Content.deleted_at.is_(None)
+        )
         result = await self.session.execute(
             select(ContentRecommendation)
             .where(ContentRecommendation.content_id == content_id)
+            .where(ContentRecommendation.recommended_content_id.in_(visible))
             .order_by(
                 ContentRecommendation.similarity_score.desc(), ContentRecommendation.id.desc()
             )

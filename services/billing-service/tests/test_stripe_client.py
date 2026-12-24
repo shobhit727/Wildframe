@@ -131,6 +131,18 @@ class TestCreateCheckoutSession:
         assert kwargs["success_url"] == "https://x/s"
         assert kwargs["cancel_url"] == "https://x/c"
 
+    def test_subscription_carries_the_user_in_its_own_metadata(self):
+        """Session metadata is not copied to the Subscription; without this
+        every subscription.updated/deleted event arrives with no user_id."""
+        user = uuid4()
+        with patch("stripe.checkout.Session.create") as create:
+            StripeClient.create_checkout_session(
+                user, "price_1", "svod", "https://x/s", "https://x/c"
+            )
+        assert create.call_args.kwargs["subscription_data"] == {
+            "metadata": {"user_id": str(user), "tier": "svod"}
+        }
+
     def test_wraps_sdk_error_into_domain_error(self):
         with patch("stripe.checkout.Session.create", side_effect=_api_error("card declined")):
             with pytest.raises(StripeError) as exc:
