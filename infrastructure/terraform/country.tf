@@ -1,7 +1,8 @@
 # Country gate at the edge. The countries are the owner's list, shared with the
 # Helm chart, so it is changed in one place.
 locals {
-  allowed_countries = yamldecode(file("${path.module}/../helm/wildframe/allowed-countries.yaml")).countries
+  country_gate      = yamldecode(file("${path.module}/../helm/wildframe/allowed-countries.yaml"))
+  allowed_countries = flatten([for region in local.country_gate.open_regions : local.country_gate.regions[region]])
 
   # Answered from any country: probes and Stripe's webhook. Exact paths only.
   country_exempt_paths = [

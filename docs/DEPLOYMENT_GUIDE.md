@@ -535,8 +535,13 @@ A green CI run proves that the repository's automated checks passed. It does **n
 ## Country gate
 
 Wildframe serves only the countries in
-`infrastructure/helm/wildframe/allowed-countries.yaml`. The owner decides the
-list; change it there, then apply Terraform and upgrade the release.
+`infrastructure/helm/wildframe/allowed-countries.yaml`: India, the United
+States, the United Kingdom, Australia and the EU member states. The countries are
+grouped by region and `open_regions` says which regions are served, so removing
+one name holds a region back. After a change, upgrade the release and apply
+Terraform. The reasons are in
+[ADR-0019](adr/0019-country-gate-closed-by-default.md). Territories with their
+own country code (such as `PR`, `JE` or `RE`) are closed unless listed.
 
 | Layer | What it does with any other country |
 |---|---|

@@ -108,8 +108,13 @@ spec:
           value: {{ . | quote }}
         {{- end }}
         {{- if eq $name "api-gateway" }}
+        {{- $gate := $.Files.Get "allowed-countries.yaml" | fromYaml }}
+        {{- $codes := list }}
+        {{- range $region := $gate.open_regions }}
+        {{- $codes = concat $codes (required (printf "allowed-countries.yaml: no region %s" $region) (index $gate.regions $region)) }}
+        {{- end }}
         - name: ALLOWED_COUNTRIES
-          value: {{ ($.Files.Get "allowed-countries.yaml" | fromYaml).countries | join "," | quote }}
+          value: {{ join "," $codes | quote }}
         - name: COUNTRY_HEADER
           value: {{ $.Values.countryGate.header | quote }}
         {{- end }}

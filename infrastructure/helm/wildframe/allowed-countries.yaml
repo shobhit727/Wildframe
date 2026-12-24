@@ -1,36 +1,23 @@
-# Countries Wildframe serves (ISO 3166-1 alpha-2). The owner decides this list.
+# Where Wildframe is served (ISO 3166-1 alpha-2). The owner decides this.
 # Every other country is refused. Read by the Helm chart (API gateway) and by
 # Terraform (CloudFront and the load balancer web ACL): change it here only,
-# then apply both.
-countries:
-  - IN
-  - US
-  - GB
-# EU members, not open: add them after the lawyer clears them.
-#  - AT
-#  - BE
-#  - BG
-#  - HR
-#  - CY
-#  - CZ
-#  - DK
-#  - EE
-#  - FI
-#  - FR
-#  - DE
-#  - GR
-#  - HU
-#  - IE
-#  - IT
-#  - LV
-#  - LT
-#  - LU
-#  - MT
-#  - NL
-#  - PL
-#  - PT
-#  - RO
-#  - SK
-#  - SI
-#  - ES
-#  - SE
+# then upgrade the release and apply Terraform.
+
+# The open regions. Remove a name to hold that region back.
+open_regions:
+  - india
+  - united_states
+  - united_kingdom
+  - australia
+  - european_union
+
+# To open another country, add it under a region (new or existing) that is open.
+regions:
+  india: [IN]
+  united_states: [US]
+  united_kingdom: [GB]
+  australia: [AU]
+  european_union:
+    [AT, BE, BG, HR, CY, CZ, DK, EE, FI,
+     FR, DE, GR, HU, IE, IT, LV, LT, LU,
+     MT, NL, PL, PT, RO, SK, SI, ES, SE]

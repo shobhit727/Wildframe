@@ -141,5 +141,7 @@ def test_the_gate_runs_in_the_real_app_and_the_browser_can_read_it():
 
 def test_the_owner_list_is_the_one_the_chart_ships():
     chart = Path(__file__).resolve().parents[3] / "infrastructure/helm/wildframe"
-    countries = yaml.safe_load((chart / "allowed-countries.yaml").read_text())["countries"]
-    assert countries == ["IN", "US", "GB"]
+    gate = yaml.safe_load((chart / "allowed-countries.yaml").read_text())
+    countries = [c for region in gate["open_regions"] for c in gate["regions"][region]]
+    eu = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE"
+    assert sorted(countries) == sorted(["IN", "US", "GB", "AU", *eu.split()])
