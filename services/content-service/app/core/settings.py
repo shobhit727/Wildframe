@@ -71,6 +71,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     EVENT_PUBLISHER: str = "memory"
     KAFKA_BOOTSTRAP_SERVERS: str | None = None
     METRICS_TOKEN: str = ""
+    # Shared with the services allowed to call /api/v1/internal. Empty turns
+    # those routes off.
+    INTERNAL_API_TOKEN: str = ""
 
     @model_validator(mode="before")
     @classmethod
@@ -111,6 +114,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
             raise ValueError(
                 "KAFKA_BOOTSTRAP_SERVERS must be set explicitly when ENVIRONMENT is not development."
             )
+        if self.INTERNAL_API_TOKEN and len(self.INTERNAL_API_TOKEN) < 32:
+            raise ValueError("INTERNAL_API_TOKEN must be at least 32 characters long.")
         return self
 
     class Config:

@@ -239,6 +239,8 @@ class ContentCreateRequest(BaseModel):
     # Bounded so one row cannot bloat catalog list responses (#629 family).
     description: str = Field(..., min_length=1, max_length=5000)
     content_type: str = Field(..., pattern="^(movie|series|documentary)$")
+    # The studio or creator account allowed to upload this title's media.
+    creator_id: UUID | None = None
     release_date: NaiveUTCReleaseDate = None
     duration_minutes: int | None = Field(None, ge=1)
     original_language: str = Field(default="en", max_length=10)
