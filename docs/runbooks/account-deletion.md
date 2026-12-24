@@ -2,6 +2,13 @@
 
 Design: [ADR-0018](../adr/0018-account-deletion-and-export.md).
 
+## Turning it on
+
+`ACCOUNT_DATA_ROUTES_ENABLED` is `false` by default, and starting a deletion or
+an export then answers 503. Set it to `true` once every service that stores
+personal data is listed in `ERASURE_SERVICES`; until billing is one of them, a
+deleted account's subscription would keep charging.
+
 ## API (for the web app)
 
 All under auth-service, all with `Authorization: Bearer <access token>`.

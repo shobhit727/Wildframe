@@ -192,7 +192,7 @@ Source: `services/api-gateway/app/core/settings.py` (68 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (92 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (93 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -276,7 +276,8 @@ Source: `services/auth-service/app/core/settings.py` (92 settings, case-sensitiv
 | `MFA_ENCRYPTION_KEY` | `str` | `''` | no | - |
 | `MFA_ENCRYPTION_KEY_PREVIOUS` | `list[str]` | `[]` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
-| `ERASURE_GRACE_DAYS` | `int` | `14` | no | Account deletion and data export (docs/runbooks/account-deletion.md) |
+| `ACCOUNT_DATA_ROUTES_ENABLED` | `bool` | `False` | no | Account deletion and data export (docs/runbooks/account-deletion.md) Off until every service that holds personal data is in ERASURE_SERVICES: deleting with billing missing would leave a subscription charging. |
+| `ERASURE_GRACE_DAYS` | `int` | `14` | no | the user can cancel during this time |
 | `ERASURE_SERVICES` | `list[str]` | `['user-service']` | no | each must answer |
 | `ERASURE_PROPAGATION_DELAY_MINUTES` | `int` | `16` | no | longer than an access token lives |
 | `ERASURE_POLL_SECONDS` | `int` | `30` | no | - |

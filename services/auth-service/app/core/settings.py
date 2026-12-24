@@ -140,6 +140,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     METRICS_TOKEN: str = ""
 
     # Account deletion and data export (docs/runbooks/account-deletion.md)
+    # Off until every service that holds personal data is in ERASURE_SERVICES:
+    # deleting with billing missing would leave a subscription charging.
+    ACCOUNT_DATA_ROUTES_ENABLED: bool = False
     ERASURE_GRACE_DAYS: int = 14  # the user can cancel during this time
     ERASURE_SERVICES: list[str] = ["user-service"]  # each must answer
     ERASURE_PROPAGATION_DELAY_MINUTES: int = 16  # longer than an access token lives

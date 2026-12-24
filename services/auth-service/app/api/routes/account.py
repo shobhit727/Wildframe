@@ -20,6 +20,14 @@ from app.models import DataExport, ErasureRequest
 from app.repositories import UserRepository
 from app.security import PasswordManager, SecretCipher
 
+
+def _require_enabled() -> None:
+    if not settings.ACCOUNT_DATA_ROUTES_ENABLED:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "Account deletion and export are not enabled"
+        )
+
+
 router = APIRouter(prefix="/auth/account", tags=["account"])
 
 
@@ -54,7 +62,12 @@ async def _step_up(db: AsyncSession, user_id: UUID, credentials: Credentials) ->
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid MFA code")
 
 
-@router.post("/deletion", response_model=DeletionStatus, status_code=status.HTTP_202_ACCEPTED)
+@router.post(
+    "/deletion",
+    response_model=DeletionStatus,
+    status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(_require_enabled)],
+)
 async def request_deletion(
     credentials: Credentials,
     user_id: Annotated[UUID, Depends(get_current_user)],
@@ -89,7 +102,9 @@ async def cancel_deletion(
     await db.commit()
 
 
-@router.post("/export", status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/export", status_code=status.HTTP_201_CREATED, dependencies=[Depends(_require_enabled)]
+)
 async def create_export(
     credentials: Credentials,
     request: Request,

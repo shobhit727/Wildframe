@@ -270,6 +270,7 @@ async def api(sessions, monkeypatch):
         return True
 
     monkeypatch.setattr(account, "allow", allowed)
+    monkeypatch.setattr(settings, "ACCOUNT_DATA_ROUTES_ENABLED", True)
     monkeypatch.setattr(account.PasswordManager, "verify_password", lambda p, _: p == "right")
     app.dependency_overrides[get_db] = database
     async with httpx.AsyncClient(
@@ -382,3 +383,12 @@ async def test_routes_without_a_body_ignore_junk(api, sessions):
             verb, path + "?user_id=1%27%20OR%201=1&x=%00", content=b"\xff{not json"
         )
         assert response.status_code == 404, (verb, path, response.text)
+
+
+async def test_nothing_can_be_started_while_the_routes_are_off(api, sessions, monkeypatch):
+    monkeypatch.setattr(settings, "ACCOUNT_DATA_ROUTES_ENABLED", False)
+    sign_in(api, await make_user(sessions))
+    for path in (DELETION, EXPORT):
+        response = await api.post(path, json=RIGHT, headers={"Authorization": "Bearer t"})
+        assert response.status_code == 503, path
+    assert await count(sessions, ErasureRequest) == 0
