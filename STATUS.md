@@ -1,37 +1,22 @@
 # Wildframe Status
 
-**Last reviewed:** 6 December 2026
+**Last reviewed:** 23 December 2026
 
 ## Current state
 
-**Active development. Not production-ready** (as `README.md` says). Every
-fact below was checked on 6 December 2026 against `main` at `934926fc`; each
-line says how to re-check it.
+**Active development. Not production-ready** (as `README.md` says). Checked on
+23 December 2026 against `main` at `1fcd4ddb`; each line says how to re-check it.
 
-- **Open issues: 126.**
-  Check: `gh api 'search/issues?q=repo:shobhit727/Wildframe+is:issue+is:open&per_page=1' --jq .total_count`
-- **CI on `main` is red, and has been since 2026-11-17.** Every `CI/CD` push
-  run on `main` from `155ec2b8` (2026-11-17) to `934926fc` (2026-11-29) that
-  was not cancelled concluded `failure`.
-  Check: `gh api 'repos/shobhit727/Wildframe/actions/runs?branch=main&event=push&per_page=30' --jq '.workflow_runs[]|"\(.created_at) \(.head_sha[0:8]) \(.conclusion)"'`
-- **Cause: an OpenTelemetry version mismatch.** `services/auth-service`,
-  `services/user-service` and `services/admin-service` `requirements.txt` pin
-  `opentelemetry-api==1.45.1` beside `opentelemetry-sdk==1.43.0`, so the
-  Docker Build Smoke jobs for those three services fail in pip's resolver.
-  Tracked in **#1153** (open), which also lists the other failing jobs and
-  their causes. A fix for **#1163** (move the whole OpenTelemetry family to
-  1.45.2 / 0.66b2) is in progress: branch `fix/1163-otel-family-1452` exists,
-  with no PR yet. Draft PR #1158 proposes the alternative (realign to 1.43.0).
-  Check: `grep -n '^opentelemetry-\(api\|sdk\)==' services/{auth,user,admin}-service/requirements.txt`
-  and `gh api 'repos/shobhit727/Wildframe/commits/main/check-runs?per_page=100' --jq '.check_runs[]|select(.conclusion=="failure")|.name'`
-- **Critical open issues** (all open on 6 December 2026):
-  - #999 — billing `payout_ledger` declared twice with disjoint columns; every creator payout fails
-  - #1023 — gateway age gate is never called
-  - #1024 — streaming `GET /manifests/{id}` has no entitlement check
-  - #1025 — search-service treats a token with no role claim as admin
-  - #1026 — moderation-service DMCA endpoints are unreachable
-  - #1153 — CI is running again and `main` is red
-  Check: `for n in 999 1023 1024 1025 1026 1153; do gh api repos/shobhit727/Wildframe/issues/$n --jq '"\(.number) \(.state) \(.title)"'; done`
+- **Open issues: 133.**
+  Check: `gh api 'search/issues?q=repo:shobhit727/wildframe+is:issue+is:open&per_page=1' --jq .total_count`
+- **CI on `main` is red.** At `1fcd4ddb` the failures are: image scans for all
+  15 services and the web app (fix open in #1374), `Compose Runtime Smoke
+  (advisory)` (verdict fix open in #1381), and `main-health` in
+  `pytest tests/contract` (#1356).
+  Check: `gh api 'repos/shobhit727/wildframe/commits/main/check-runs?per_page=100' --jq '.check_runs[]|select(.conclusion=="failure")|.name'`
+- **Open among the critical issues listed here before:** #1023, #1026.
+- **Before a production deploy:** see the 2026-12-23 handover in
+  `Message-board.md` and the owner steps in `oner-task.md`.
 
 ---
 

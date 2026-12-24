@@ -290,8 +290,7 @@ def test_hs256_tokens_are_rejected_by_the_sdk_verifier() -> None:
         from cryptography.hazmat.primitives.asymmetric import rsa
         from jose import jwt as jose_jwt
         from jose.jwk import construct as jwk_construct
-        from jose.exceptions import JWTError
-        from wildframe_auth.verifier import ALLOWED_ALGORITHMS, verify_token
+        from wildframe_auth.verifier import ALLOWED_ALGORITHMS, JWTError, verify_token
 
         private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         pub = jwk_construct(private.public_key(), algorithm="RS256").to_dict()
