@@ -184,6 +184,11 @@ class Topic:
     #: Idempotency key: ``moderated:{user_id}:{status}:{moderated_at}``
     USER_MODERATED = "user.moderated"
 
+    # Account deletion (docs/runbooks/account-deletion.md)
+    USER_DELETION_REQUESTED = "user.deletion_requested"
+
+    USER_DATA_ERASED = "user.data_erased"
+
     # -----------------------------------------------------------------------
     # Dead-letter topics
     # -----------------------------------------------------------------------
@@ -364,6 +369,18 @@ TOPIC_METADATA = {
         "idempotency_key_pattern": "moderated:{user_id}:{status}:{moderated_at}",
         "retry_strategy": "exponential_backoff(max_attempts=3)",
     },
+    Topic.USER_DELETION_REQUESTED: {
+        "producer": "auth-service",
+        "consumers": ["user-service"],
+        "idempotency_key_pattern": "deletion:{request_id}",
+        "retry_strategy": "republished by the coordinator until every service answers",
+    },
+    Topic.USER_DATA_ERASED: {
+        "producer": "user-service",
+        "consumers": ["auth-service"],
+        "idempotency_key_pattern": "erased:{request_id}:{service}",
+        "retry_strategy": "answered again when the deletion event is republished",
+    },
 }
 
 
@@ -506,12 +523,15 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
         ],
     },
     "user-service": {
-        "produce": [],
+        "produce": [
+            Topic.USER_DATA_ERASED,
+        ],
         "consume": [
             Topic.BILLING_SUBSCRIPTION_CREATED,
             Topic.BILLING_SUBSCRIPTION_UPDATED,
             Topic.BILLING_SUBSCRIPTION_CANCELLED,
             Topic.USER_REGISTERED,
+            Topic.USER_DELETION_REQUESTED,
         ],
     },
     # auth-service and admin-service were absent here entirely even though
@@ -532,9 +552,11 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
     "auth-service": {
         "produce": [
             Topic.USER_REGISTERED,
+            Topic.USER_DELETION_REQUESTED,
         ],
         "consume": [
             Topic.USER_MODERATED,
+            Topic.USER_DATA_ERASED,
         ],
     },
     "admin-service": {
