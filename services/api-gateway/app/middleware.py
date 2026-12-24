@@ -1284,3 +1284,73 @@ class AgeGateMiddleware(BaseHTTPMiddleware):
         request.scope["headers"] = headers
         if hasattr(request, "_headers"):
             del request._headers
+
+
+# The country the gateway tells the services. A client copy is always dropped.
+_VIEWER_COUNTRY_HEADER = b"x-viewer-country"
+
+# Must answer wherever they are called from: probes, and Stripe's webhook (its
+# signature is the check there). Exact paths only.
+_COUNTRY_EXEMPT_PATHS = frozenset(
+    {
+        "/health",
+        "/ready",
+        "/metrics",
+        "/gateway/health",
+        "/gateway/ready",
+        "/billing/api/v1/billing/webhooks/stripe",
+    }
+)
+
+
+def _viewer_country(request: Request) -> str | None:
+    """The ISO 3166-1 alpha-2 code the edge reported, or None if unknown.
+
+    Only a trusted proxy is believed. A repeated or malformed header, and the
+    codes that mean "no country" (XX, T1), count as unknown.
+    """
+    from app.core.settings import settings
+
+    name = settings.COUNTRY_HEADER
+    peer = request.client.host if request.client else ""
+    if not name or not settings.TRUST_PROXY or not _is_trusted_ip(peer, _trusted_proxies()):
+        return None
+    values = request.headers.getlist(name)
+    if len(values) != 1:
+        return None
+    code = values[0].strip().upper()
+    if len(code) != 2 or not (code.isascii() and code.isalpha()) or code == "XX":
+        return None
+    return code
+
+
+class CountryGateMiddleware(BaseHTTPMiddleware):
+    """Answer 451 unless the request comes from a country on the allowlist."""
+
+    async def dispatch(self, request: Request, call_next):
+        from app.core.settings import settings
+
+        country = _viewer_country(request)
+        headers = [
+            (k, v) for k, v in request.scope["headers"] if k.lower() != _VIEWER_COUNTRY_HEADER
+        ]
+        if country:
+            headers.append((_VIEWER_COUNTRY_HEADER, country.encode()))
+        # In place, so the proxy route forwards the edited headers.
+        request.scope["headers"] = headers
+        if hasattr(request, "_headers"):
+            del request._headers
+        if request.url.path not in _COUNTRY_EXEMPT_PATHS:
+            allowed = {c.strip().upper() for c in settings.ALLOWED_COUNTRIES.split(",")}
+            refused = country not in allowed if country else not settings.ALLOW_UNKNOWN_COUNTRY
+            if refused:
+                return JSONResponse(
+                    status_code=status.HTTP_451_UNAVAILABLE_FOR_LEGAL_REASONS,
+                    content={
+                        "detail": {
+                            "error": "country_not_available",
+                            "request_id": _request_id(request),
+                        }
+                    },
+                )
+        return await call_next(request)

@@ -1712,3 +1712,9 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 - **PR #1170 (#1143, analytics dedup):** on every existing `analytics_db`, run `services/analytics-service/sql/0001_client_event_key.sql` with `psql -v ON_ERROR_STOP=1 -f` **before** the new image takes traffic. `init_schemas` refuses this UNIQUE column, even with `--allow-add`. Without it, every query on `events` / `content_view_events` fails. The script can safely be re-run, and the old image keeps working after it, so apply the SQL first and deploy after.
 - **PR #1171 (#1133, Helm metrics token):** add a `METRICS_TOKEN` key to the `wildframe-runtime` Secret in every namespace before `helm upgrade`. Production renders `fail` without it. Store the token without a trailing newline (`--from-literal`), because a trailing newline makes every scrape return 401.
 - **Consent unique constraint (#1239, auth):** on every existing `auth_db`, run `services/auth-service/sql/0001_consent_unique.sql` with `psql -v ON_ERROR_STOP=1 -f` **before** the new image takes traffic. It deletes duplicate `consent_records` rows (keeps the newest per user, type, jurisdiction) and adds the unique constraint; `init_schemas` does not alter existing tables. Without it, `POST /privacy/consent` returns 500. Safe to re-run.
+
+### Country gate and title licences
+
+- **Decide the open countries** in `infrastructure/helm/wildframe/allowed-countries.yaml` (currently IN, US, GB; EU entries are commented out until the lawyer clears them).
+- **Turn the gate on** in production: the three steps in `docs/DEPLOYMENT_GUIDE.md`, "Country gate". Until then production refuses every request.
+- **Decide** whether a signed-in customer outside the open countries (for example travelling) should still be able to cancel or manage an account. Today those requests are refused with the rest.

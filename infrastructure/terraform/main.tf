@@ -753,7 +753,8 @@ resource "aws_cloudfront_distribution" "videos" {
 
   restrictions {
     geo_restriction {
-      restriction_type = "none"
+      restriction_type = "whitelist"
+      locations        = local.allowed_countries
     }
   }
 

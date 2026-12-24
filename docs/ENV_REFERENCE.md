@@ -108,7 +108,7 @@ Source: `services/analytics-service/app/core/settings.py` (32 settings, case-ins
 
 ## api-gateway
 
-Source: `services/api-gateway/app/core/settings.py` (67 settings, case-insensitive).
+Source: `services/api-gateway/app/core/settings.py` (70 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -174,6 +174,9 @@ Source: `services/api-gateway/app/core/settings.py` (67 settings, case-insensiti
 | `TRUSTED_PROXIES` | `str` | `''` | no | - |
 | `TRUSTED_PROXY_HOPS` | `int` | `1` | no | Proxies in front of the gateway that append to X-Forwarded-For: 1 for the load balancer alone, 2 with a CDN in front of it (add the CDN's ranges to TRUSTED_PROXIES too). |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `ALLOWED_COUNTRIES` | `str` | `''` | no | Country gate. Closed by default: an empty list serves no country. The Helm chart fills it from allowed-countries.yaml, which Terraform reads too. |
+| `COUNTRY_HEADER` | `str` | `''` | no | Header the edge puts the viewer's country in, read only from a TRUSTED_PROXIES peer. Empty means no edge is configured. |
+| `ALLOW_UNKNOWN_COUNTRY` | `bool` | `False` | no | Local development and tests only: serve requests with no known country. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |

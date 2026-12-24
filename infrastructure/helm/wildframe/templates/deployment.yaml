@@ -107,6 +107,12 @@ spec:
         - name: EVENT_PUBLISHER
           value: {{ . | quote }}
         {{- end }}
+        {{- if eq $name "api-gateway" }}
+        - name: ALLOWED_COUNTRIES
+          value: {{ ($.Files.Get "allowed-countries.yaml" | fromYaml).countries | join "," | quote }}
+        - name: COUNTRY_HEADER
+          value: {{ $.Values.countryGate.header | quote }}
+        {{- end }}
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: {{ $.Values.infra.kafkaBootstrap }}
         {{- if $.Values.kafka.sasl.enabled }}
