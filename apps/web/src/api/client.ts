@@ -560,6 +560,10 @@ class APIClient {
     return this.unwrap(this.client.get(`/billing/api/v1/billing/subscription/${userId}`));
   }
 
+  async getOffer(): Promise<{ free_plan_enabled: boolean }> {
+    return this.unwrap(this.client.get('/billing/api/v1/billing/offer'));
+  }
+
   async subscribe(userId: string, tier: 'avod' | 'svod' | 'tvod') {
     return this.unwrap(this.client.post(`/billing/api/v1/billing/subscribe/${userId}`, { tier }));
   }

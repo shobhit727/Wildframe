@@ -11,6 +11,7 @@ const { apiClient } = vi.hoisted(() => ({
     getSubscription: vi.fn(),
     subscribe: vi.fn(),
     cancelSubscription: vi.fn(),
+    getOffer: vi.fn(),
   },
 }));
 
@@ -94,6 +95,8 @@ beforeEach(() => {
   apiClient.getSubscription.mockResolvedValue(subscription());
   apiClient.subscribe.mockResolvedValue({});
   apiClient.cancelSubscription.mockResolvedValue({});
+  // Most cases below are about the page with the free plan offered.
+  apiClient.getOffer.mockResolvedValue({ free_plan_enabled: true });
 
   useAuthStore.setState({
     user: makeUser(),
@@ -116,7 +119,7 @@ describe('BillingPage (/billing)', () => {
   it('offers all three plans with their prices and benefits', async () => {
     renderWithQuery(<BillingPage />);
 
-    expect(await screen.findByRole('heading', { name: 'Choose your plan' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Free' })).toBeInTheDocument();
     expect(planCard('Free')).toHaveTextContent('$0');
     expect(planCard('Premium')).toHaveTextContent('$7.99');
     expect(planCard('Pay-Per-View')).toHaveTextContent('From $3.99');
@@ -132,7 +135,7 @@ describe('BillingPage (/billing)', () => {
 
   it('appends a per-month suffix to the subscription plan only', async () => {
     renderWithQuery(<BillingPage />);
-    await screen.findByRole('heading', { name: 'Choose your plan' });
+    await screen.findByRole('heading', { name: 'Free' });
 
     // $7.99 is a recurring price; "$0" and "From $3.99" are not, so a blanket
     // /mo would misstate the free and pay-per-view plans.
@@ -284,5 +287,28 @@ describe('BillingPage (/billing)', () => {
     renderWithQuery(<BillingPage />);
 
     expect(await screen.findByText(/Free plan is ad-supported/i)).toBeInTheDocument();
+  });
+});
+
+describe('BillingPage without the free plan', () => {
+  beforeEach(() => {
+    apiClient.getOffer.mockResolvedValue({ free_plan_enabled: false });
+    apiClient.getSubscription.mockResolvedValue(subscription({ tier: 'avod' }));
+  });
+
+  it('shows the paid plans and nothing about a free one', async () => {
+    renderWithQuery(<BillingPage />);
+    await screen.findByText('Choose a plan to start watching.');
+
+    expect(planCard('Premium')).toHaveTextContent('$7.99');
+    expect(document.body.textContent).not.toMatch(/(?<!-)\bfree\b|\$0(?!\.)/i);
+  });
+
+  it('shows no free plan while the offer is unknown', async () => {
+    apiClient.getOffer.mockRejectedValue(new Error('down'));
+    renderWithQuery(<BillingPage />);
+    await screen.findByRole('heading', { name: 'Choose your plan' });
+
+    expect(() => planCard('Free')).toThrow();
   });
 });

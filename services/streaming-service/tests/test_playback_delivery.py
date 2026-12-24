@@ -6,7 +6,8 @@ The object store is a local S3-compatible server (moto).
 # ruff: noqa: E501
 # covers: streaming-service | GET /api/v1/playback/{session_id}/{expires}/{signature}/{name} | authn,authz,contract,fuzz,ratelimit
 
-from urllib.parse import urlparse
+from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
 
 import boto3
@@ -125,6 +126,22 @@ async def test_access_lost_after_the_start_stops_the_playlist(viewer, viewer_ent
     http, started, _ = viewer
     viewer_entitled.return_value = Decision(False, "payment_required")
     assert (await http.get(started["playback_url"])).status_code == 402
+
+
+async def test_licensed_elsewhere_is_refused_here(viewer, viewer_entitled):
+    http, started, _ = viewer
+    viewer_entitled.return_value = Decision(False, "not_licensed_here")
+    response = await http.get(started["playback_url"], headers={"X-Viewer-Country": "FR"})
+    assert response.status_code == 451 and "#EXTM3U" not in response.text
+    assert viewer_entitled.call_args.args[3] == "FR"
+
+
+async def test_segment_urls_never_outlive_the_licence(viewer, viewer_entitled):
+    http, started, _ = viewer
+    viewer_entitled.return_value = Decision(True, "ok", datetime.now(UTC) + timedelta(seconds=90))
+    variant = await http.get(started["playback_url"].replace("master.m3u8", "index_0.m3u8"))
+    (segment,) = [line for line in variant.text.splitlines() if not line.startswith("#")]
+    assert int(parse_qs(urlparse(segment).query)["X-Amz-Expires"][0]) <= 90
 
 
 async def test_an_ended_session_gets_no_playlist(viewer, session):  # noqa: F811

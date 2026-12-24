@@ -32,6 +32,7 @@ function refusalMessage(error: unknown): string {
   const status = (error as { response?: { status?: number } })?.response?.status;
   if (status === 402) return 'You need a plan, or to buy this title, to watch it.';
   if (status === 404) return 'This title is not available.';
+  if (status === 451) return 'This title is not available in your country.';
   return 'Playback is not available right now. Please try again.';
 }
 

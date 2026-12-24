@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from app import entitlement
+from app.core import licence
 from app.core.settings import settings
 
 pytestmark = [pytest.mark.asyncio, pytest.mark.real_entitlement]
@@ -19,6 +20,13 @@ class Platform:
         self.rights = {"subscribed": False, "purchased": False}
         self.billing_up = True
         self.billing_calls = 0
+        self.licensed_in = {"IN", "GB"}
+
+    def availability(self, request):
+        country = request.url.params.get("country")
+        return httpx.Response(
+            200, json={"available": country in self.licensed_in, "available_until": None}
+        )
 
     def __call__(self, request):
         assert request.headers["x-internal-token"]
@@ -41,6 +49,7 @@ def platform(monkeypatch):
         monkeypatch.setattr(settings, name, value)
     fake = Platform()
     monkeypatch.setattr(entitlement, "_transport", httpx.MockTransport(fake))
+    monkeypatch.setattr(licence, "_transport", httpx.MockTransport(fake.availability))
     entitlement.clear_cache()
     return fake
 
@@ -55,14 +64,15 @@ def clock(monkeypatch):
 USER, TITLE = uuid4(), uuid4()
 
 
-async def _ask():
-    return await entitlement.may_play(USER, TITLE, None)
+async def _ask(country="IN"):
+    return await entitlement.may_play(USER, TITLE, None, country)
 
 
 async def test_without_a_plan_or_purchase_a_premium_title_is_refused(platform):
     assert await _ask() == entitlement.Decision(False, "payment_required")
 
 
+@pytest.mark.parametrize("free_plan", [False, True])
 @pytest.mark.parametrize(
     "premium,price,rights,allowed",
     [
@@ -70,13 +80,40 @@ async def test_without_a_plan_or_purchase_a_premium_title_is_refused(platform):
         (True, 3.99, {"purchased": True}, True),
         (False, 3.99, {"subscribed": True}, False),
         (False, 3.99, {"purchased": True}, True),
-        (False, None, {}, True),
+        (False, None, {"subscribed": True}, True),
+        (False, None, {"purchased": True}, True),
+        (True, None, {}, False),
     ],
 )
-async def test_the_access_rule(platform, premium, price, rights, allowed):
+async def test_the_access_rule(platform, monkeypatch, free_plan, premium, price, rights, allowed):
+    monkeypatch.setattr(settings, "FREE_PLAN_ENABLED", free_plan)
     platform.terms.update(is_premium=premium, price_usd=price)
     platform.rights.update(rights)
     assert (await _ask()).allowed is allowed
+
+
+def test_the_free_plan_is_off_unless_switched_on():
+    assert type(settings).model_fields["FREE_PLAN_ENABLED"].default is False
+
+
+async def test_without_the_free_plan_an_ordinary_title_needs_a_plan(platform):
+    platform.terms.update(is_premium=False, price_usd=None)
+    assert await _ask() == entitlement.Decision(False, "payment_required")
+
+
+async def test_with_the_free_plan_an_ordinary_title_plays_without_one(platform, monkeypatch):
+    monkeypatch.setattr(settings, "FREE_PLAN_ENABLED", True)
+    platform.terms.update(is_premium=False, price_usd=None)
+    platform.billing_up = False  # billing is not even asked
+    assert (await _ask()).allowed
+    assert platform.billing_calls == 0
+
+
+async def test_licensed_elsewhere_refused_here(platform):
+    platform.rights["subscribed"] = True
+    assert (await _ask("GB")).allowed
+    # The cached allow does not carry a title into another country.
+    assert await _ask("FR") == entitlement.Decision(False, "not_licensed_here")
 
 
 async def test_billing_down_and_never_seen_is_refused(platform):

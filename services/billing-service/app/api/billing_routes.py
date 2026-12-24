@@ -242,6 +242,12 @@ class SubscriptionResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+@router.get("/offer")
+async def get_offer(_user_id: Annotated[UUID, Depends(get_current_user_id)]):
+    """What is on sale now, for the web app."""
+    return {"free_plan_enabled": settings.FREE_PLAN_ENABLED}
+
+
 @router.get("/subscription/{user_id}", response_model=SubscriptionResponse)
 async def get_subscription(
     user_id: Annotated[UUID, Depends(require_self)],

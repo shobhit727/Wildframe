@@ -56,6 +56,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # Shared with the services allowed to call /api/v1/internal. Empty turns
     # those routes off.
     INTERNAL_API_TOKEN: str = ""
+    # Whether the free plan is offered. streaming-service reads the same
+    # variable to decide what an account without a paid plan may play.
+    FREE_PLAN_ENABLED: bool = False
     compliance_jurisdiction: Jurisdiction = Jurisdiction.GLOBAL
     compliance_additional_jurisdictions: list[Jurisdiction] = [
         Jurisdiction.EU,

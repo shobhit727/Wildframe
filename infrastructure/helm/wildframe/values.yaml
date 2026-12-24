@@ -103,6 +103,10 @@ probes:
 # a licence covers it. Read docs/DEPLOYMENT_GUIDE.md, "Title licences", first.
 titleLicence:
   enforce: false
+# The free plan. Off: every title needs a paid plan or a purchase. Read by
+# streaming-service (what plays) and billing-service (what the web app offers).
+freePlan:
+  enabled: false
 services:
   api-gateway:
     containerPort: 8000

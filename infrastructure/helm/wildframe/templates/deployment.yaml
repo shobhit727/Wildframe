@@ -111,6 +111,10 @@ spec:
         - name: TITLE_LICENCE_ENFORCEMENT
           value: {{ $.Values.titleLicence.enforce | quote }}
         {{- end }}
+        {{- if has $name (list "billing-service" "streaming-service") }}
+        - name: FREE_PLAN_ENABLED
+          value: {{ $.Values.freePlan.enabled | quote }}
+        {{- end }}
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: {{ $.Values.infra.kafkaBootstrap }}
         {{- if $.Values.kafka.sasl.enabled }}

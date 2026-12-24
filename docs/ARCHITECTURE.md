@@ -562,7 +562,8 @@ can retry it. See [ADR-0018](adr/0018-upload-to-ready.md).
 ### Playing a title
 
 `POST /playback-sessions` checks the title is published, then `may_play`
-(access terms from content-service, plan or purchase from billing-service) and
+(access terms from content-service, plan or purchase from billing-service, the
+country licence) and
 returns a `playback_url`. streaming-service serves the playlists under that URL
 with each segment URL signed; the player fetches segments from the CDN. See
 [ADR-0021](adr/0021-playback-entitlement.md).

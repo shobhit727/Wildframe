@@ -85,6 +85,10 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # billing or content-service cannot be asked.
     ENTITLEMENT_CACHE_SECONDS: int = 60
     ENTITLEMENT_GRACE_SECONDS: int = 600
+    # Off: every title needs a paid plan or a purchase. On: a title that is
+    # neither premium nor priced plays for any signed-in account. billing-service
+    # reads the same variable and tells the web app.
+    FREE_PLAN_ENABLED: bool = False
     # "cloudfront" in deployments, "s3" (presigned) for a local store. Empty:
     # nothing can be delivered.
     MEDIA_URL_SIGNER: str = ""

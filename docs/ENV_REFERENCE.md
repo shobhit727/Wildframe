@@ -284,7 +284,7 @@ Source: `services/auth-service/app/core/settings.py` (85 settings, case-sensitiv
 
 ## billing-service
 
-Source: `services/billing-service/app/core/settings.py` (48 settings, case-insensitive).
+Source: `services/billing-service/app/core/settings.py` (49 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -309,6 +309,7 @@ Source: `services/billing-service/app/core/settings.py` (48 settings, case-insen
 | `SERVER_HOST` | `str` | `'0.0.0.0'` | no | - |
 | `SERVER_PORT` | `int` | `8008` | no | - |
 | `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
+| `FREE_PLAN_ENABLED` | `bool` | `False` | no | Whether the free plan is offered. streaming-service reads the same variable to decide what an account without a paid plan may play. |
 | `compliance_jurisdiction` | `Jurisdiction` | `Jurisdiction.GLOBAL` | no | - |
 | `compliance_additional_jurisdictions` | `list[Jurisdiction]` | `[Jurisdiction.EU, Jurisdiction.US, Jurisdiction.IN]` | no | - |
 | `compliance_dpo_email` | `str` | `'dpo@wildframe.com'` | no | - |
@@ -680,7 +681,7 @@ Source: `services/search-service/app/core/settings.py` (37 settings, case-insens
 
 ## streaming-service
 
-Source: `services/streaming-service/app/core/settings.py` (52 settings, case-sensitive).
+Source: `services/streaming-service/app/core/settings.py` (53 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -723,6 +724,7 @@ Source: `services/streaming-service/app/core/settings.py` (52 settings, case-sen
 | `BILLING_INTERNAL_TOKEN` | `str` | `''` | no | - |
 | `ENTITLEMENT_CACHE_SECONDS` | `int` | `60` | no | How long an allowed play is reused, and how long it is honoured when billing or content-service cannot be asked. |
 | `ENTITLEMENT_GRACE_SECONDS` | `int` | `600` | no | - |
+| `FREE_PLAN_ENABLED` | `bool` | `False` | no | Off: every title needs a paid plan or a purchase. On: a title that is neither premium nor priced plays for any signed-in account. billing-service reads the same variable and tells the web app. |
 | `MEDIA_URL_SIGNER` | `str` | `''` | no | "cloudfront" in deployments, "s3" (presigned) for a local store. Empty: nothing can be delivered. |
 | `MEDIA_BUCKET` | `str` | `'wildframe-media'` | no | - |
 | `S3_REGION` | `str` | `'us-east-1'` | no | - |

@@ -221,6 +221,7 @@ describe('WatchPage (/watch/[id])', () => {
 
     it.each([
       [404, 'This title is not available.'],
+      [451, 'This title is not available in your country.'],
       [503, 'Playback is not available right now. Please try again.'],
     ])('explains a %i from streaming in place', async (status, message) => {
       apiClient.startPlaybackSession.mockRejectedValue(refusal(status));

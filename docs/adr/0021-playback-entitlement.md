@@ -2,16 +2,23 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed**: the access rule needs the owner's confirmation |
+| Status | **Proposed** |
 | Date | 2026-12-24 |
 | Implementation | streaming-service, content-service, billing-service, web |
 
 ## Decision
 
-- One function, `may_play` in streaming-service, decides. Country, rating and
-  profile rules are added there.
-- A premium title needs a live paid plan or a purchase; a title with a price and
-  no premium flag needs a purchase; anything else is free to a signed-in account.
+- One function, `may_play` in streaming-service, decides. Rating and profile
+  rules are added there.
+- A title needs a live paid plan or a purchase; a title with a price and no
+  premium flag needs a purchase.
+- `FREE_PLAN_ENABLED` (Helm `freePlan.enabled`) is off at launch: paid plans
+  only. When on, a title that is neither premium nor priced plays for any
+  signed-in account and the web app offers the free plan again. streaming-service
+  enforces it; billing-service tells the web app (`GET /api/v1/billing/offer`).
+- The title must be licensed for the viewer's country (ADR-0020). That answer is
+  asked every time, so an outage of content-service refuses once it is asked,
+  and the grace below covers billing and access terms only.
 - It fails closed. An allow is reused for 60 seconds; if billing or
   content-service cannot be asked, an allow already given holds for up to 10
   minutes. Refusals are never cached. The cache is per process, so after a
