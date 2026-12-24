@@ -11,10 +11,12 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
+from wildframe_compliance.erasure import attach_privacy
 from wildframe_observability.logging import get_correlation_id as sdk_correlation_id
 from wildframe_observability.logging import get_request_id as sdk_request_id
 from wildframe_observability.wire import wire_observability
 
+from app.api.routes import get_current_user_id
 from app.core.database import DatabaseManager
 from app.core.logging import set_correlation_id, set_request_id, setup_logging
 from app.core.settings import settings
@@ -254,6 +256,14 @@ def create_app() -> FastAPI:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"status_code": 500, "message": "Internal server error"},
         )
+
+    # Account deletion and data export (docs/runbooks/account-deletion.md).
+    attach_privacy(
+        app,
+        PRIVACY,
+        lambda: DatabaseManager.get_session_factory()(),
+        get_current_user_id,
+    )
 
     return app
 

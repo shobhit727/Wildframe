@@ -139,6 +139,15 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     MFA_ENCRYPTION_KEY_PREVIOUS: list[str] = []
     METRICS_TOKEN: str = ""
 
+    # Account deletion and data export (docs/runbooks/account-deletion.md)
+    ERASURE_GRACE_DAYS: int = 14  # the user can cancel during this time
+    ERASURE_SERVICES: list[str] = ["user-service"]  # each must answer
+    ERASURE_PROPAGATION_DELAY_MINUTES: int = 16  # longer than an access token lives
+    ERASURE_POLL_SECONDS: int = 30
+    ERASURE_RETRY_SECONDS: int = 300
+    ERASURE_DEADLINE_HOURS: int = 24  # alert when an answer is still missing
+    EXPORT_TTL_HOURS: int = 24
+
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:

@@ -23,7 +23,7 @@ import ssl
 import uuid
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from enum import Enum
@@ -88,8 +88,6 @@ class PrivacyMap:
     service: str
     rules: tuple[Rule, ...]
     expiries: tuple[Expire, ...] = ()
-    # Runs in the erasure transaction, before the rules.
-    before: tuple[Callable[[Any, uuid.UUID], Awaitable[None]], ...] = field(default=())
 
 
 def _value(model: Any, column: str, user_id: uuid.UUID) -> Any:
@@ -116,8 +114,6 @@ async def erase(session: Any, privacy: PrivacyMap, user_id: uuid.UUID) -> dict[s
     ``remaining`` counts rows that should be gone and are not, which is the proof
     the coordinator checks.
     """
-    for hook in privacy.before:
-        await hook(session, user_id)
     summary: dict[str, Any] = {"deleted": {}, "anonymised": {}, "kept": {}, "remaining": 0}
     for rule in privacy.rules:
         table = rule.model.__tablename__

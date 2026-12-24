@@ -67,9 +67,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         run_user_moderation_consumer(DatabaseManager.get_session_factory())
     )
 
+    from app.erasure import start_tasks
+
+    erasure_tasks = start_tasks(DatabaseManager.get_session_factory())
+
     yield
 
     consumer_task.cancel()
+    for task in erasure_tasks:
+        task.cancel()
     logger.info(f"Shutting down {settings.SERVICE_NAME}")
 
     # Shutdown

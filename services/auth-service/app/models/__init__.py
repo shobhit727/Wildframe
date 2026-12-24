@@ -298,9 +298,12 @@ __all__: Sequence[str] = (
     "SecurityAudit",
     "PrivacyNotice",
     "ConsentRecord",
+    "ErasureRequest",
+    "DataExport",
 )
 
 # Import all models at the end to avoid circular imports
 from .age_verification import AgeVerification
 from .audit import SecurityAudit
+from .erasure import DataExport, ErasureRequest
 from .privacy import ConsentRecord, PrivacyNotice
