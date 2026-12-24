@@ -287,7 +287,6 @@ METRICS_TOKEN
 STRIPE_API_KEY
 STRIPE_WEBHOOK_SECRET
 REDIS_URL            (production only: rediss://:<token>@host:6379/0)
-MFA_ENCRYPTION_KEY
 ```
 
 (`JWT_SECRET_KEY` is a legacy value, kept only because services still validate
