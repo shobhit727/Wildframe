@@ -1150,6 +1150,7 @@ services:
       dockerfile: services/creators-service/Dockerfile
       target: development
     environment:
+      AUTH_SERVICE_URL: http://auth-service:8000
       # Bearer token for the production /metrics guard (#841); matches the
       # file Prometheus reads via bearer_token_file.
       METRICS_TOKEN: ${METRICS_TOKEN:-wildframe-metrics-dev}

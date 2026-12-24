@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.pool import StaticPool
 
-from app.api.creators_routes import current_admin, current_user
+from app.api.creators_routes import current_admin, current_user, step_up_admin, verified_admin
 from app.core.database import get_db
 from app.main import app
 from app.models import Base
@@ -22,11 +22,14 @@ ADMIN = "/api/v1/admin/creators/invitations"
 # covers: creators-service | POST /api/v1/admin/creators/invitations/{user_id}/suspend | fuzz,ratelimit
 # covers: creators-service | POST /api/v1/admin/creators/invitations/{user_id}/end | authn,authz,contract
 # covers: creators-service | POST /api/v1/admin/creators/invitations/{user_id}/end | fuzz,ratelimit
+# covers: creators-service | GET /api/v1/admin/creators/uninvited | authn,authz,contract
+# covers: creators-service | GET /api/v1/admin/creators/uninvited | fuzz,ratelimit
 ROUTES = [
     ("GET", "/api/v1/creators/me/access"),
     ("POST", ADMIN),
     ("POST", f"{ADMIN}/{{user_id}}/suspend"),
     ("POST", f"{ADMIN}/{{user_id}}/end"),
+    ("GET", "/api/v1/admin/creators/uninvited"),
 ]
 
 
@@ -55,12 +58,18 @@ def client(ids):
     app.dependency_overrides.clear()
     app.dependency_overrides[get_db] = db
     app.dependency_overrides[current_user] = lambda: ids["user"]
-    app.dependency_overrides[current_admin] = lambda: ids["admin"]
+    for guard in (current_admin, verified_admin, step_up_admin):
+        app.dependency_overrides[guard] = lambda: ids["admin"]
     app.state.shutting_down = False
     test_client = TestClient(app, base_url="http://localhost")
     test_client.factory = factory
     yield test_client
     app.dependency_overrides.clear()
+
+
+def drop_admin_overrides():
+    for guard in (current_admin, verified_admin, step_up_admin):
+        app.dependency_overrides.pop(guard)
 
 
 def invite(client, ids, reference="C-2026-001"):
@@ -134,13 +143,14 @@ def test_repeating_an_action_changes_and_records_nothing(client, ids):
     assert {a[1] for a in audit(client)} == {ids["admin"]}
 
 
-def test_suspending_does_not_reopen_an_ended_contract(client, ids):
+def test_suspending_an_ended_contract_keeps_it_closed(client, ids):
     invite(client, ids)
     client.post(f"{ADMIN}/{ids['user']}/end", json={})
 
     response = client.post(f"{ADMIN}/{ids['user']}/suspend", json={})
 
-    assert response.json()["status"] == "ended"
+    assert response.json()["status"] == "suspended"
+    assert access(client)["allowed"] is False
 
 
 def test_inviting_again_restores_access_under_the_new_contract(client, ids):
@@ -156,12 +166,12 @@ def test_inviting_again_restores_access_under_the_new_contract(client, ids):
     assert audit(client)[-1] == ("invited", ids["admin"], "C-2027-002")
 
 
-def test_unknown_account_cannot_be_suspended(client):
-    assert client.post(f"{ADMIN}/{uuid4()}/suspend", json={}).status_code == 404
+def test_unknown_account_cannot_be_ended(client):
+    assert client.post(f"{ADMIN}/{uuid4()}/end", json={}).status_code == 404
 
 
 def test_invitation_routes_are_admin_only(client, ids):
-    app.dependency_overrides.pop(current_admin)
+    drop_admin_overrides()
 
     assert invite(client, ids).status_code == 401
     assert client.post(f"{ADMIN}/{ids['user']}/end", json={}).status_code == 401
@@ -169,7 +179,7 @@ def test_invitation_routes_are_admin_only(client, ids):
 
 @pytest.mark.parametrize("method,path", ROUTES)
 def test_route_refuses_anonymous_callers_with_an_error_body(client, method, path):
-    app.dependency_overrides.pop(current_admin)
+    drop_admin_overrides()
     app.dependency_overrides.pop(current_user)
 
     response = client.request(method, path.format(user_id=uuid4()), json={})
@@ -184,7 +194,7 @@ def test_route_refuses_an_ordinary_user(client, ids, monkeypatch, method, path):
         return {"sub": str(ids["user"]), "role": "user"}
 
     monkeypatch.setattr("app.api.creators_routes._decode_token", ordinary)
-    app.dependency_overrides.pop(current_admin)
+    drop_admin_overrides()
 
     response = client.request(
         method, path.format(user_id=ids["user"]), json={}, headers={"Authorization": "Bearer t"}
@@ -207,7 +217,7 @@ def test_route_is_in_the_published_schema(method, path):
     assert method.lower() in app.openapi()["paths"][path]
 
 
-@pytest.mark.parametrize("method,path", ROUTES[1:])
+@pytest.mark.parametrize("method,path", ROUTES[1:4])
 @pytest.mark.parametrize(
     "body", [b"[1]", b"{", b'{"reason": 1, "user_id": "x", "contract_reference": []}']
 )

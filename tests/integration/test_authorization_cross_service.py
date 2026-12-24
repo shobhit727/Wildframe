@@ -16,8 +16,10 @@ import pytest
 
 from conftest import (
     ANALYTICS_SERVICE,
+    AUTH_SERVICE,
     CONTENT_SERVICE,
     CREATORS_SERVICE,
+    REGISTER_PASSWORD,
     STREAMING_SERVICE,
     auth_headers,
     fetch_content_id,
@@ -240,9 +242,16 @@ class TestCreatorsAdminAuthorization:
 
     @pytest.fixture(scope="module")
     def creator_id(self, client: httpx.Client, user_a: dict, admin_user: dict) -> str:
+        grant = client.post(
+            f"{AUTH_SERVICE}/step-up",
+            headers=auth_headers(admin_user["access_token"]),
+            json={"password": REGISTER_PASSWORD},
+        )
+        assert grant.status_code == 200, grant.text
         invited = client.post(
             f"{CREATORS_SERVICE}/admin/creators/invitations",
-            headers=auth_headers(admin_user["access_token"]),
+            headers=auth_headers(admin_user["access_token"])
+            | {"X-Admin-Reauth": grant.json()["step_up_token"]},
             json={"user_id": user_a["user_id"], "contract_reference": "IT-CONTRACT"},
         )
         assert invited.status_code == 200, invited.text

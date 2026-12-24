@@ -21,6 +21,7 @@ from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 
 from app.core.database import get_db
 from app.core.content_client import (
+    ContentNotFoundError,
     ContentServiceUnavailableError,
     resolve_content_owner,
 )
@@ -173,8 +174,8 @@ async def flag_content(
         content_creator_id = await resolve_content_owner(request.content_id)
     except ContentServiceUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    if content_creator_id is None:
-        raise HTTPException(status_code=404, detail="Content not found")
+    except ContentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Content not found") from exc
     try:
         flag = await service.flag_content(
             content_id=request.content_id,

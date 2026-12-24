@@ -168,6 +168,7 @@ class ContentService:
                 can_stream=request.can_stream,
                 price_usd=request.price_usd,
                 genres=genres,
+                creator_id=request.creator_id,
             )
 
             await self.content_repo.commit()

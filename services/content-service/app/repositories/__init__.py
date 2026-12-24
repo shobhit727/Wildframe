@@ -156,9 +156,11 @@ class ContentRepository(BaseRepository):
         can_stream: bool = True,
         price_usd: float | None = None,
         genres: list[Genre] | None = None,
+        creator_id: UUID | None = None,
     ) -> Content:
         """Create a new content."""
         content = Content(
+            creator_id=creator_id,
             title=title,
             slug=slug,
             description=description,

@@ -21,6 +21,18 @@ users see and what a creator can do.
   moderator's token, before it commits the decision. Both calls are idempotent,
   so a failed decision is made again.
 
+- Inviting and ending need a verified admin (role version and auth version)
+  and a step-up token. Suspending needs the verified admin only:
+  moderation-service does it with the moderator's token, and it only takes
+  access away.
+- A strike-limit suspension applies to every account, invited or not and ended
+  or not. Payout accrual stops; amounts already accrued stay in the ledger.
+- A title records its creator (`creator_id`). A title without one can still be
+  flagged and taken down; no strike is issued.
+
+After the migration, `GET /api/v1/admin/creators/uninvited` lists the creators
+to invite.
+
 ## Why not events
 
 Nothing consumes the moderation topics, and there is no service credential a

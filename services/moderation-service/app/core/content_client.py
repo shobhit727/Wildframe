@@ -47,11 +47,16 @@ class ContentServiceUnavailableError(Exception):
     """content-service could not be reached; the creator must stay unresolved."""
 
 
+class ContentNotFoundError(Exception):
+    """content-service has no such title."""
+
+
 async def resolve_content_owner(content_id: UUID) -> UUID | None:
     """Return the authoritative ``creator_id`` owning ``content_id``.
 
-    Returns ``None`` when content-service reports the content does not exist.
-    Raises :class:`ContentServiceUnavailableError` on transport or protocol
+    Returns ``None`` when the title records no creator: it can still be flagged
+    and taken down, but no strike can be issued. Raises
+    :class:`ContentNotFoundError` when there is no such title, and :class:`ContentServiceUnavailableError` on transport or protocol
     errors — callers must fail the request closed, never fall back to a
     caller-supplied identity.
     """
@@ -62,7 +67,7 @@ async def resolve_content_owner(content_id: UUID) -> UUID | None:
         logger.warning("content-service unavailable: %s", exc)
         raise ContentServiceUnavailableError(f"could not resolve content {content_id}") from exc
     if response.status_code == 404:
-        return None
+        raise ContentNotFoundError(str(content_id))
     if response.status_code != 200:
         logger.warning(
             "content-service returned %s for content %s",

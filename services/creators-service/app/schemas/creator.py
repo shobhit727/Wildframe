@@ -155,3 +155,13 @@ class CreatorInvitationResponse(BaseModel):
 class CreatorAccessResponse(BaseModel):
     allowed: bool
     status: str
+
+
+class UninvitedCreatorResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    user_id: UUID
+    display_name: str
+    is_active: bool
+    created_at: datetime

@@ -1,7 +1,11 @@
 """Creators service API routes."""
 
+from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
+
+import httpx
+import redis.asyncio as redis
 
 from wildframe_auth import JWTError
 from fastapi import APIRouter, Body, Depends, Header, HTTPException, status
@@ -35,6 +39,7 @@ from app.schemas.creator import (
     PayoutAccrualRequest,
     PayoutLedgerResponse,
     TrancheCreate,
+    UninvitedCreatorResponse,
 )
 from app.services import CreatorService
 
@@ -44,7 +49,7 @@ router = APIRouter(prefix="/api/v1/creators", tags=["creators"])
 admin_router = APIRouter(prefix="/api/v1/admin/creators", tags=["admin-creators"])
 
 
-async def _decode_token(token: str) -> dict:
+async def _decode_token(token: str, expected_type: str = "access") -> dict:
     """Verify an access token against auth-service's published JWKS.
 
     Both guards below used to hand-roll their own shared-secret HMAC decode,
@@ -66,7 +71,7 @@ async def _decode_token(token: str) -> dict:
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
             url=settings.JWT_JWKS_URL,
-            expected_type="access",
+            expected_type=expected_type,
         )
     except JWKSUnavailableError as exc:
         raise HTTPException(
@@ -139,6 +144,94 @@ async def current_admin(
     return _subject(payload)
 
 
+async def _current_auth_version(authorization: str) -> int:
+    """The account's auth version now, asked from auth-service (fail closed)."""
+    try:
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            response = await client.get(
+                f"{settings.AUTH_SERVICE_URL}/api/v1/auth/me",
+                headers={"Authorization": authorization},
+            )
+        if response.status_code >= 500:
+            raise httpx.HTTPError("auth-service error")
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=503, detail="Auth service unavailable") from exc
+    if response.status_code != 200:
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    try:
+        return int(response.json()["auth_version"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(status_code=401, detail="Invalid or expired token") from exc
+
+
+async def verified_admin(
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> UUID:
+    """An admin whose role and sessions have not been revoked since sign-in.
+
+    For the routes that decide who may upload, the same check content-service
+    makes: admin role version and auth version, not the role claim alone.
+    """
+    payload = await _decode_token(_bearer_token(authorization))
+    if payload.get("role") != "admin" or payload.get("arv") != settings.ADMIN_ROLE_VERSION:
+        raise HTTPException(status_code=403, detail="Admin privileges required")
+    if payload.get("av") != await _current_auth_version(authorization):
+        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    return _subject(payload)
+
+
+async def _consume_step_up(jti: str, exp: int | float | None) -> bool:
+    """Mark a step-up token used; True when it already was.
+
+    The key is the one admin-service writes, so a grant works once.
+    """
+    ttl = 300
+    if isinstance(exp, (int, float)):
+        ttl = max(1, int(exp - datetime.now(UTC).timestamp()))
+    client = redis.from_url(
+        settings.REDIS_URL,
+        socket_timeout=settings.REDIS_SOCKET_TIMEOUT,
+        socket_connect_timeout=settings.REDIS_SOCKET_CONNECT_TIMEOUT,
+    )
+    try:
+        return not await client.set(f"stepup:jti:{jti}", "1", nx=True, ex=ttl)
+    finally:
+        await client.aclose()
+
+
+async def step_up_admin(
+    admin_id: Annotated[UUID, Depends(verified_admin)],
+    x_admin_reauth: Annotated[str | None, Header(alias="X-Admin-Reauth")] = None,
+) -> UUID:
+    """A verified admin who has just re-entered their password (single use)."""
+    refused = HTTPException(status_code=403, detail="Step-up authentication required")
+    if not x_admin_reauth:
+        raise refused
+    try:
+        grant = await _decode_token(x_admin_reauth, expected_type="admin_step_up")
+    except HTTPException as exc:
+        if exc.status_code == 401:
+            raise refused from exc
+        raise
+    jti = grant.get("jti")
+    if (
+        _subject(grant) != admin_id
+        or grant.get("role") != "admin"
+        or grant.get("arv") != settings.ADMIN_ROLE_VERSION
+        or grant.get("scope") != "admin:destructive"
+        or "pwd" not in (grant.get("amr") or [])
+        or not isinstance(jti, str)
+    ):
+        raise refused
+    try:
+        used = await _consume_step_up(jti, grant.get("exp"))
+    except Exception as exc:  # no replay protection, no grant
+        raise HTTPException(status_code=503, detail="Step-up is unavailable") from exc
+    if used:
+        raise refused
+    return admin_id
+
+
 def get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> CreatorService:
     return CreatorService(
         CreatorAccountRepository(db),
@@ -181,7 +274,12 @@ async def require_invitation(
     user_id: Annotated[UUID, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
-    """Only an account an admin has invited may become a creator."""
+    """Only an account an admin has invited may become a creator.
+
+    The invitation stays locked until the account is committed, so a suspension
+    waits and then sees the account.
+    """
+    await access.locked_invitation(db, user_id)
     if await access.access_status(db, user_id) != InvitationStatus.ACTIVE.value:
         raise HTTPException(status_code=403, detail="an invitation is required")
 
@@ -484,7 +582,7 @@ async def admin_kill_milestone(
 @admin_router.post("/invitations", response_model=CreatorInvitationResponse)
 async def admin_invite_creator(
     payload: CreatorInvitationCreate,
-    admin_id: Annotated[UUID, Depends(current_admin)],
+    admin_id: Annotated[UUID, Depends(step_up_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Invite an account under a contract; also restores a stopped one."""
@@ -502,7 +600,7 @@ async def _stop(db, user_id, new_status, admin_id, reason):
 async def admin_suspend_creator(
     user_id: UUID,
     payload: CreatorAccessChange,
-    admin_id: Annotated[UUID, Depends(current_admin)],
+    admin_id: Annotated[UUID, Depends(verified_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Stop new uploads and payout accrual. Published titles stay."""
@@ -513,8 +611,17 @@ async def admin_suspend_creator(
 async def admin_end_creator(
     user_id: UUID,
     payload: CreatorAccessChange,
-    admin_id: Annotated[UUID, Depends(current_admin)],
+    admin_id: Annotated[UUID, Depends(step_up_admin)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """End the contract: no new uploads. Published titles stay."""
     return await _stop(db, user_id, InvitationStatus.ENDED, admin_id, payload.reason)
+
+
+@admin_router.get("/uninvited", response_model=list[UninvitedCreatorResponse])
+async def admin_list_uninvited(
+    admin_id: Annotated[UUID, Depends(verified_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Creators who cannot upload until invited (accounts that predate invitations)."""
+    return await access.uninvited_accounts(db)
