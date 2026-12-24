@@ -3,6 +3,7 @@ import logging
 import os
 import socket
 import time
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -28,6 +29,8 @@ from app.repositories.admin import (
 # Hard ceiling for any list/bulk read, independent of route-level limits.
 MAX_LIST_LIMIT = 1000
 _STARTED_AT = time.monotonic()
+
+BeforeCommit = Callable[[], Awaitable[None]]
 
 
 def _clamp_limit(limit: int, maximum: int = MAX_LIST_LIMIT) -> int:
@@ -237,6 +240,7 @@ class AdminService:
         flagged_by: str,
         ip_address: str,
         status: str = "flagged",
+        before_commit: BeforeCommit | None = None,
     ) -> dict:
         if status == "flagged":
             existing = await self.content_repo.get_active_flag(content_id, flagged_by)
@@ -267,8 +271,18 @@ class AdminService:
         await self.audit_repo.create(
             flagged_by, audit_action, "content", content_id, reason, ip_address
         )
-        await self.db.commit()
+        await self._commit_after(before_commit)
         return self._serialize_content_moderation(moderation)
+
+    async def _commit_after(self, before_commit: BeforeCommit | None) -> None:
+        """Commit the pending moderation and audit rows only if ``before_commit`` succeeds."""
+        if before_commit is not None:
+            try:
+                await before_commit()
+            except Exception:
+                await self.db.rollback()
+                raise
+        await self.db.commit()
 
     @staticmethod
     def _serialize_content_moderation(moderation) -> dict:
@@ -284,16 +298,40 @@ class AdminService:
         }
 
     async def resolve_content_flag(
-        self, content_id: str, status: str, resolved_by: str, ip_address: str
+        self,
+        content_id: str,
+        status: str,
+        resolved_by: str,
+        ip_address: str,
+        before_commit: BeforeCommit | None = None,
+        create_if_unflagged: bool = False,
     ) -> dict | None:
         moderation = await self.content_repo.update_status(content_id, status, resolved_by)
         if moderation is None:
             existing = await self.content_repo.get_by_content_id(content_id)
-            return self._serialize_content_moderation(existing) if existing else None
+            removing = status == "removed"
+            if existing is None and not (removing and create_if_unflagged):
+                return None
+            if existing is not None and (not removing or existing.status == "removed"):
+                if before_commit is not None:  # re-assert the removal in the catalog
+                    await before_commit()
+                return self._serialize_content_moderation(existing)
+            # A removal with no open flag (never flagged, or dismissed earlier) still
+            # gets its own record and audit entry, committed with the catalog change.
+            moderation = await self.content_repo.create(
+                content_id,
+                existing.content_type if existing else "movie",
+                status,
+                existing.reason if existing else None,
+                None,
+            )
+            moderation.resolved_by = resolved_by
+            moderation.resolved_at = datetime.now(UTC)
+            await self.db.flush()
         await self.audit_repo.create(
             resolved_by, f"content_resolved_{status}", "content", content_id, None, ip_address
         )
-        await self.db.commit()
+        await self._commit_after(before_commit)
         return self._serialize_content_moderation(moderation)
 
     async def list_flagged_content(self, limit: int = 50, offset: int = 0) -> list[dict]:
