@@ -210,7 +210,7 @@ Backend persistence uses SQLAlchemy 2.x and PostgreSQL/asyncpg.
 - Keep database ownership inside the service.
 - Verify actual schema expectations before changing models or queries; historical documents contain schema drift.
 - Be careful with timestamp columns that are stored without timezone information. Use the representation expected by the existing model/database column.
-- The repository contains Alembic-related configuration and Helm migration-job infrastructure, while services also contain direct schema/bootstrap behavior. Inspect the target service and deployment path before introducing a migration convention.
+- Schema changes are Alembic revisions in `services/<svc>/migrations/`; services never create tables at start-up (`docs/runbooks/database-migrations.md`).
 - Never make a production schema change only in a model if the deployment path requires a corresponding database operation.
 
 ## 7. Authentication and authorization
@@ -568,6 +568,8 @@ flags generated dev certificates, which are gitignored and never committed.
 
 ## 21. Documentation
 
+Every PR updates the documents its change makes wrong, or says in its description why none is affected.
+
 Do not add another top-level completion report, final report, or duplicate quick-start document.
 
 Prefer README.md, STATUS.md, DOCS_INDEX.md, docs/ARCHITECTURE.md, docs/DEVELOPMENT.md, docs/QUICKSTART.md, docs/TEST_GUIDE.md, docs/DEPLOYMENT_GUIDE.md, docs/OPERATIONS.md, SECURITY.md, and PROJECT_MEMORY/ for current engineering context.
@@ -642,7 +644,7 @@ Reach for the logs before theorising. Every row here cost real time to derive.
 | Service healthy, every real route 500s | middleware raising before the handler | `logs <svc> \| grep -A20 Error` |
 | Blank page, HTTP 200, curl looks fine | page never hydrated; CSP blocked the inline script | `node scripts/browser-check.mjs /route` |
 | `502` from a Next.js server-side fetch | in-container code used a public host; `localhost` is the container itself | `exec <svc> curl -sv http://api-gateway:8000` |
-| `UndefinedColumnError` on an existing table | model declares a column the table lacks; `create_all` is `checkfirst` and never alters tables | `python scripts/init_schemas.py --allow-add <table>.<column>` on a populated table; it refuses an undeclared add. Then re-read 23.6 in AGENT_COORDINATION.md |
+| `UndefinedColumnError` on an existing table | model declares a column the table lacks; a missing Alembic revision, or a dev database built earlier by `create_all` | add the revision (`docs/runbooks/database-migrations.md`); dev only: `python scripts/init_schemas.py` |
 | Whole bootstrap exits 1 on a `NotNullViolationError` | a `nullable=False` column with no server default, against a populated table | needs a human `ALTER TABLE`, not the reconcile pass |
 | Build says `CACHED`, image has old code | layer cache; `--no-cache` plus `--force-recreate` | `build --no-cache && up -d --force-recreate` |
 | `up -d` did not pick up a new image | container was reused, not recreated | `up -d --no-deps --force-recreate` |
@@ -670,11 +672,9 @@ A single checkable list. Most of these cost me a correction during the last audi
 - [ ] Ran the change against the **running stack**, not only the test suite
 - [ ] Hit a **real endpoint**, not `/health` — a healthy service can 500 on every route
 - [ ] For anything browser-rendered: `node scripts/browser-check.mjs` passes
-- [ ] If a schema changed: `python scripts/init_schemas.py` run, verified on a **fresh
-      volume**, and the migration is additive or explicitly reviewed. On a populated
-      table the script refuses an undeclared add — pass `--allow-add <table>.<column>`
-      once you have decided the table is stale rather than the column being
-      deliberately absent
+- [ ] If a schema changed: an Alembic revision is included, `alembic check` is
+      clean, and it was verified on a **fresh volume**; the migration is additive or
+      explicitly reviewed
 - [ ] If a dependency moved: `pip check` clean, and the **whole family** moved together
 - [ ] Verified the **built artifact** contains the change, not just the source tree
 - [ ] New test **fails without the fix** — revert and watch it go red

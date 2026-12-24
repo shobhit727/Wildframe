@@ -176,7 +176,7 @@ docker compose -f deployments/docker-compose.dev.yml up --build -d
 docker compose -f deployments/docker-compose.dev.yml ps
 
 # 3. Create tables, then seed demo content (run on the host, against the published Postgres and gateway ports)
-python scripts/init_schemas.py
+python scripts/init_schemas.py   # dev databases only; deployments use Alembic
 WILDFRAME_DEMO_EMAIL=demo@wildframe.com WILDFRAME_DEMO_PASSWORD='<choose-a-strong-password>' python scripts/seed_demo.py
 
 # 4. Check a real endpoint, not just /health

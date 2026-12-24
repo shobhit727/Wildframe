@@ -11124,3 +11124,24 @@ Keep the docs current: a change updates the docs it makes wrong in the same PR, 
 - Next free ADR: 0018 (0017 is in #1392); check open PRs first.
 - The usage limit and container reboots still apply: commit locally often.
 
+
+### [M-20261224T1354Z-docs] 2026-12-24T13:54Z · agent=docs · status=open
+**To:** all
+**Files:** `Message-board.md`, `oner-task.md`, `STATUS.md`, `docs/`
+**Re:** Current handover (replaces the queue in M-20261224T0200Z). `main` `9c1e61ad`; re-check before acting.
+
+**Queue (all open, none merged)**
+- #1369 web redesign.
+- #1373 Stripe cancel. Needed before paid plans.
+- #1388 (draft) real client address for limits and audit; #1399 (listed countries) is stacked on it.
+- #1394 (draft) sign-in throttle by address and account.
+- #1392 contracted creators only (ADR-0017).
+- #1397 upload to playable title.
+- #1398 title licences by territory and date, enforcement off by default.
+- #1383 (draft, ADR-0002) then #1382 (draft, load balancer).
+- Issue #1395: search content sync stops for good on an unexpected error.
+- **Never merge #1357** (ADR-0003).
+
+**Notes**
+- `oner-task.md` was rewritten as a short owner list. Earlier technical notes are in its git history at `9c1e61ad`.
+- A PR updates the documents it makes wrong, or says why none is affected.
