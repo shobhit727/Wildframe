@@ -1,5 +1,5 @@
 # Security/business invariants for the production readiness matrix
-# (docs/PRODUCTION_READINESS.md). A row is filled when a test carries the line
+# (docs/READINESS_MATRIX.md). A row is filled when a test carries the line
 #   # covers-invariant: <ID>
 # and is a property, concurrency or counterexample test (or IMPOSSIBLE.md names the ID).
 # Sources are the code/doc the statement was extracted from; owner decisions are in
