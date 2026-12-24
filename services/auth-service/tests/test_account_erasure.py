@@ -370,3 +370,15 @@ async def test_password_routes_refuse_bad_input_and_too_many_tries(api, sessions
     for path in (DELETION, EXPORT):
         assert (await api.post(path, json=RIGHT, headers=headers)).status_code == 429
     assert await count(sessions, ErasureRequest) == 0
+
+
+# covers: auth-service | GET /api/v1/auth/account/deletion | fuzz
+# covers: auth-service | DELETE /api/v1/auth/account/deletion | fuzz
+# covers: auth-service | GET /api/v1/auth/account/export | fuzz
+async def test_routes_without_a_body_ignore_junk(api, sessions):
+    sign_in(api, await make_user(sessions))
+    for verb, path in (("GET", DELETION), ("DELETE", DELETION), ("GET", EXPORT)):
+        response = await api.request(
+            verb, path + "?user_id=1%27%20OR%201=1&x=%00", content=b"\xff{not json"
+        )
+        assert response.status_code == 404, (verb, path, response.text)
