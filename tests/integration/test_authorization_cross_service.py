@@ -239,7 +239,13 @@ class TestCreatorsAdminAuthorization:
     """
 
     @pytest.fixture(scope="module")
-    def creator_id(self, client: httpx.Client, user_a: dict) -> str:
+    def creator_id(self, client: httpx.Client, user_a: dict, admin_user: dict) -> str:
+        invited = client.post(
+            f"{CREATORS_SERVICE}/admin/creators/invitations",
+            headers=auth_headers(admin_user["access_token"]),
+            json={"user_id": user_a["user_id"], "contract_reference": "IT-CONTRACT"},
+        )
+        assert invited.status_code == 200, invited.text
         response = client.post(
             f"{CREATORS_SERVICE}/creators/onboard",
             headers=auth_headers(user_a["access_token"]),
@@ -281,11 +287,8 @@ class TestCreatorsAdminAuthorization:
         assert response.status_code == 401
 
     def test_admin_milestone_accepted_for_admin_role_token(
-        self, client: httpx.Client, creator_id: str
+        self, client: httpx.Client, creator_id: str, admin_user: dict
     ) -> None:
-        # The dev compose designates demo@wildframe.com as an admin email, so
-        # registering it yields a genuine auth-service-signed RS256 admin token.
-        admin_user = register_user(client, email="demo@wildframe.com")
         admin_token = admin_user["access_token"]
         response = client.post(
             f"{CREATORS_SERVICE}/admin/creators/{creator_id}/milestones",
@@ -305,6 +308,13 @@ class TestCreatorsAdminAuthorization:
             json={"threshold": 100},
         )
         assert response.status_code == 403
+
+
+@pytest.fixture(scope="module")
+def admin_user(client: httpx.Client) -> dict:
+    # The dev compose designates demo@wildframe.com as an admin email, so
+    # registering it yields a genuine auth-service-signed RS256 admin token.
+    return register_user(client, email="demo@wildframe.com")
 
 
 @pytest.fixture(scope="module")

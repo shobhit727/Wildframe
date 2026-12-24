@@ -39,6 +39,7 @@ from app.schemas import (
     StrikeResponse,
     StrikesResponse,
 )
+from app.core.enforcement import EnforcementError, HttpEnforcer
 from app.services import DuplicateFlagError, ModerationError, ModerationService
 
 router = APIRouter(prefix="/api/v1/moderation", tags=["moderation"])
@@ -207,8 +208,10 @@ async def make_decision(
     request: MakeDecisionRequest,
     moderator_id: Annotated[str, Depends(get_current_admin_id)],
     service: Annotated[ModerationService, Depends(get_moderation_service)],
+    authorization: Annotated[str, Header(alias="Authorization")] = "",
 ):
     """Make a moderation decision (approve / reject / escalate) on a flag.
+    A rejection takes the title down.
 
     Admin only; the moderator identity is the verified token subject, never
     a caller-supplied body field.
@@ -219,7 +222,10 @@ async def make_decision(
             decision=request.decision,
             moderator_id=UUID(moderator_id),
             notes=request.notes,
+            enforcer=HttpEnforcer(authorization),
         )
+    except EnforcementError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ModerationError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _decision_to_response(decision)

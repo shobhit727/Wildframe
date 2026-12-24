@@ -8,9 +8,10 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 
+from app import access
 from app.core.database import get_db
 from app.core.settings import settings
-from app.models import CreatorSuspendedError
+from app.models import CreatorSuspendedError, InvitationStatus
 from app.repositories import (
     CreatorAccountRepository,
     CreatorPoolBalanceRepository,
@@ -19,6 +20,10 @@ from app.repositories import (
     PayoutLedgerRepository,
 )
 from app.schemas.creator import (
+    CreatorAccessChange,
+    CreatorAccessResponse,
+    CreatorInvitationCreate,
+    CreatorInvitationResponse,
     CreatorAccountCreate,
     CreatorAccountResponse,
     CreatorAccountUpdate,
@@ -172,13 +177,26 @@ def _to_t_response(t) -> MilestoneTrancheResponse:
 
 
 # ---------------------------------------------------------------- onboarding
-@router.post("/onboard", response_model=CreatorAccountResponse)
+async def require_invitation(
+    user_id: Annotated[UUID, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Only an account an admin has invited may become a creator."""
+    if await access.access_status(db, user_id) != InvitationStatus.ACTIVE.value:
+        raise HTTPException(status_code=403, detail="an invitation is required")
+
+
+@router.post(
+    "/onboard",
+    response_model=CreatorAccountResponse,
+    dependencies=[Depends(require_invitation)],
+)
 async def onboard(
     payload: CreatorAccountCreate,
     user_id: Annotated[UUID, Depends(current_user)],
     service: Annotated[CreatorService, Depends(get_service)],
 ):
-    """Onboard a new creator. KYC defaults to pending (verified only after
+    """Onboard an invited creator. KYC defaults to pending (verified only after
     identity review — see PRODUCT_VISION §4)."""
     existing = await service.acct_repo.get_by_user(user_id)
     if existing is not None:
@@ -207,6 +225,16 @@ async def onboard(
 
 
 # --------------------------------------------------------------------- me
+@router.get("/me/access", response_model=CreatorAccessResponse)
+async def get_my_access(
+    user_id: Annotated[UUID, Depends(current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Whether the caller may upload. uploads-service asks before every session."""
+    current = await access.access_status(db, user_id)
+    return CreatorAccessResponse(allowed=current == InvitationStatus.ACTIVE.value, status=current)
+
+
 @router.get("/me", response_model=CreatorAccountResponse)
 async def get_me(
     user_id: Annotated[UUID, Depends(current_user)],
@@ -450,3 +478,43 @@ async def admin_kill_milestone(
         raise HTTPException(status_code=404, detail="milestone not found")
     killed = await service.kill_milestone(mid, reason=reason)
     return _to_ms_response(killed)
+
+
+# ---------------------------------------------------------------- invitations
+@admin_router.post("/invitations", response_model=CreatorInvitationResponse)
+async def admin_invite_creator(
+    payload: CreatorInvitationCreate,
+    admin_id: Annotated[UUID, Depends(current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Invite an account under a contract; also restores a stopped one."""
+    return await access.invite(db, payload.user_id, payload.contract_reference, admin_id)
+
+
+async def _stop(db, user_id, new_status, admin_id, reason):
+    invitation = await access.stop(db, user_id, new_status, admin_id, reason)
+    if invitation is None:
+        raise HTTPException(status_code=404, detail="no invitation for this account")
+    return invitation
+
+
+@admin_router.post("/invitations/{user_id}/suspend", response_model=CreatorInvitationResponse)
+async def admin_suspend_creator(
+    user_id: UUID,
+    payload: CreatorAccessChange,
+    admin_id: Annotated[UUID, Depends(current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Stop new uploads and payout accrual. Published titles stay."""
+    return await _stop(db, user_id, InvitationStatus.SUSPENDED, admin_id, payload.reason)
+
+
+@admin_router.post("/invitations/{user_id}/end", response_model=CreatorInvitationResponse)
+async def admin_end_creator(
+    user_id: UUID,
+    payload: CreatorAccessChange,
+    admin_id: Annotated[UUID, Depends(current_admin)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """End the contract: no new uploads. Published titles stay."""
+    return await _stop(db, user_id, InvitationStatus.ENDED, admin_id, payload.reason)

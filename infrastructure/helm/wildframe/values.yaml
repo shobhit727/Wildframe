@@ -202,11 +202,17 @@ services:
     eventPublisher: kafka
     replicas: 1
     db: moderation_db
+    env:
+      CONTENT_SERVICE_URL: http://content-service:8000
+      CREATORS_SERVICE_URL: http://creators-service:8000
+      AUTH_SERVICE_URL: http://auth-service:8000
   uploads-service:
     containerPort: 8014
     eventPublisher: kafka
     replicas: 1
     db: uploads_db
+    env:
+      CREATORS_SERVICE_URL: http://creators-service:8000
   admin-service:
     containerPort: 8006
     eventPublisher: kafka

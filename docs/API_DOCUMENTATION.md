@@ -603,6 +603,26 @@ Authorization: Bearer <access_token>
 
 ---
 
+## Creators, uploads and moderation decisions
+
+Content comes only from studios and professional creators under contract
+([ADR-0017](adr/0017-contracted-creators-only.md)). All routes need a Bearer
+access token; the ones under `/admin` need the admin role.
+
+| Service | Route | Notes |
+|---|---|---|
+| creators | `GET /api/v1/creators/me/access` | `{"allowed": bool, "status": "active" \| "suspended" \| "ended" \| "not_invited"}` |
+| creators | `POST /api/v1/creators/onboard` | `403` without an active invitation |
+| creators | `POST /api/v1/admin/creators/invitations` | `{"user_id", "contract_reference"}`; also restores a stopped account |
+| creators | `POST /api/v1/admin/creators/invitations/{user_id}/suspend` | `{"reason"}`; stops new uploads and payout accrual |
+| creators | `POST /api/v1/admin/creators/invitations/{user_id}/end` | `{"reason"}`; stops new uploads |
+| uploads | `POST /api/v1/uploads/sessions`, `.../{id}/complete` | `403` without an active contract, `503` if it cannot be checked |
+| moderation | `POST /api/v1/moderation/decisions` | `reject` archives the title and, at the strike threshold, suspends the creator; `502` if either fails, and nothing is recorded |
+
+Suspending or ending never changes published titles.
+
+---
+
 ## Error Response Format
 
 All error responses follow this format:
