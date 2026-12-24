@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 2026-12-23 |
-| Implementation | Request IDs: merged (#1308). Trace context at the edge: **open** (#1371). |
+| Implementation | Request IDs: merged (#1308). Trace context at the edge: merged (#1371). |
 
 ## Context
 
