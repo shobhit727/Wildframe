@@ -64,7 +64,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
 
     EVENT_PUBLISHER: str = "memory"
     KAFKA_BOOTSTRAP_SERVERS: str | None = None
-    TRUST_PROXY: bool = False
+    # IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed
+    # (see wildframe_observability.client_ip). Empty trusts nobody.
+    TRUSTED_PROXIES: str = ""
 
     @model_validator(mode="before")
     @classmethod

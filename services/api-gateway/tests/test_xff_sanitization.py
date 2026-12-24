@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -469,3 +471,32 @@ def test_the_client_is_counted_in_trusted_hops(monkeypatch, hops, xff, expected)
 
 def test_one_proxy_is_the_default():
     assert type(settings).model_fields["TRUSTED_PROXY_HOPS"].default == 1
+
+
+@pytest.mark.parametrize(
+    ("entry", "expected"),
+    [
+        ("203.0.113.7:4431", "203.0.113.7"),
+        ("[2001:db8::7]:4431", "2001:db8::7"),
+        ("[2001:db8::7]", "2001:db8::7"),
+        ("203.0.113.7:port", "10.0.0.5"),
+        ("[2001:db8::7]4431", "10.0.0.5"),
+    ],
+)
+def test_an_entry_may_carry_a_port(monkeypatch, entry, expected):
+    monkeypatch.setattr(settings, "TRUST_PROXY", True)
+    monkeypatch.setattr(settings, "TRUSTED_PROXIES", "10.0.0.0/16")
+    assert _derive_real_ip("10.0.0.5", entry) == expected
+
+
+@pytest.mark.asyncio
+async def test_every_forwarded_for_line_is_read(monkeypatch):
+    monkeypatch.setattr(settings, "TRUST_PROXY", True)
+    monkeypatch.setattr(settings, "TRUSTED_PROXIES", "10.0.0.0/16")
+    request = _make_request(client_host="10.0.0.5")
+    request.scope["headers"] = [
+        (b"x-forwarded-for", b"198.51.100.66"),
+        (b"x-forwarded-for", b"203.0.113.7"),
+    ]
+    body = json.loads((await _run_middleware(request)).body)
+    assert body["x-real-ip"] == "203.0.113.7"

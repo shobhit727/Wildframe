@@ -62,7 +62,7 @@ Source: `services/admin-service/app/core/settings.py` (32 settings, case-sensiti
 | `compliance_allowed_data_regions` | `list[str]` | `['US', 'EU', 'IN', 'SG']` | no | - |
 | `EVENT_PUBLISHER` | `str` | `'memory'` | no | - |
 | `KAFKA_BOOTSTRAP_SERVERS` | `str \| None` | `None` | yes | - |
-| `TRUST_PROXY` | `bool` | `False` | no | - |
+| `TRUSTED_PROXIES` | `str` | `''` | no | IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed (see wildframe_observability.client_ip). Empty trusts nobody. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -203,7 +203,7 @@ Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitiv
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
 | `REDIS_SOCKET_CONNECT_TIMEOUT` | `float` | `2.0` | no | - |
 | `REDIS_TIMEOUT` | `int` | `5` | no | - |
-| `TRUSTED_PROXIES` | `str` | `''` | no | IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed (see app/core/client_ip.py). Comma-separated; empty trusts nobody. |
+| `TRUSTED_PROXIES` | `str` | `''` | no | IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed (see wildframe_observability.client_ip). Comma-separated; empty trusts nobody. |
 | `JWT_SECRET_KEY` | `str \| None` | `None` | no | - |
 | `JWT_ALGORITHM` | `str` | `'RS256'` | no | - |
 | `JWT_ISSUER` | `str` | `'wildframe-auth'` | no | - |
@@ -762,7 +762,7 @@ Source: `services/uploads-service/app/core/settings.py` (52 settings, case-insen
 
 ## user-service
 
-Source: `services/user-service/app/core/settings.py` (41 settings, case-sensitive).
+Source: `services/user-service/app/core/settings.py` (42 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -770,6 +770,7 @@ Source: `services/user-service/app/core/settings.py` (41 settings, case-sensitiv
 | `SERVICE_VERSION` | `str` | `'1.0.0'` | no | - |
 | `ENVIRONMENT` | `str` | `'development'` | no | - |
 | `DEBUG` | `bool` | `False` | no | - |
+| `TRUSTED_PROXIES` | `str` | `''` | no | IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed (see wildframe_observability.client_ip). Empty trusts nobody. |
 | `DATABASE_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |

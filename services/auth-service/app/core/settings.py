@@ -61,7 +61,7 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     REDIS_SOCKET_CONNECT_TIMEOUT: float = 2.0
     REDIS_TIMEOUT: int = 5
     # IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed
-    # (see app/core/client_ip.py). Comma-separated; empty trusts nobody.
+    # (see wildframe_observability.client_ip). Comma-separated; empty trusts nobody.
     TRUSTED_PROXIES: str = ""
     JWT_SECRET_KEY: str | None = None
     JWT_ALGORITHM: str = "RS256"

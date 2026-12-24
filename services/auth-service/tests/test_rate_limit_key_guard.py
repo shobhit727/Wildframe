@@ -676,3 +676,13 @@ def test_registration_email_has_exactly_one_caller_and_it_is_schema_validated():
     assert any(
         "email" in str(error["loc"]) for error in excinfo.value.errors()
     ), "the address was not the field that failed validation"
+
+
+def test_one_ipv6_network_shares_a_bucket():
+    def scope(address):
+        return rate_limit._scope(rate_limit.BucketKind.STEP_UP_IP, address)
+
+    assert scope("2001:db8:1:2::1") == scope("2001:db8:1:2:ffff::2")
+    assert scope("2001:db8:1:2::1") != scope("2001:db8:1:3::1")
+    assert scope("::ffff:203.0.113.7") == scope("203.0.113.7")
+    assert scope("203.0.113.7") != scope("203.0.113.8")

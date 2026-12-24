@@ -48,7 +48,14 @@ def _start(code: str, cwd: Path, env: dict[str, str], log: Path) -> subprocess.P
         return subprocess.Popen(
             [sys.executable, "-c", code],
             cwd=cwd,
-            env={**os.environ, "PYTHONPATH": path, "ENVIRONMENT": "development", **env},
+            # pytest-cov's variables would measure the child too, and the
+            # gateway's package is also called "app".
+            env={
+                **{k: v for k, v in os.environ.items() if not k.startswith(("COV_", "COVERAGE_"))},
+                "PYTHONPATH": path,
+                "ENVIRONMENT": "development",
+                **env,
+            },
             stdout=out,
             stderr=subprocess.STDOUT,
         )
