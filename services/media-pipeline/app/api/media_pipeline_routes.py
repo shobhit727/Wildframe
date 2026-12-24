@@ -96,6 +96,17 @@ async def get_pipeline_service(
     return MediaPipelineService(PipelineJobRepository(db), PipelineStageLogRepository(db))
 
 
+async def require_admin(
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> UUID:
+    """Starting and retrying jobs by hand is an operator's action."""
+    user_id = await get_current_user_id(authorization)
+    payload = await _decode_token((authorization or "").removeprefix("Bearer "))
+    if payload.get("role") != "admin" or payload.get("arv") != settings.ADMIN_ROLE_VERSION:
+        raise HTTPException(status_code=403, detail="Administrator privileges required")
+    return user_id
+
+
 # ---------------------------------------------------------------------------
 # Request / response schemas.
 # ---------------------------------------------------------------------------
@@ -109,6 +120,9 @@ class StartJobRequest(BaseModel):
     storage_key: str
     # idempotency_key is required for external callers to prevent duplicate jobs.
     idempotency_key: str
+    # Whose title this is, when an operator starts a job for a creator.
+    creator_id: UUID | None = None
+    episode_id: UUID | None = None
 
 
 class JobResponse(BaseModel):
@@ -145,7 +159,7 @@ async def start_job(
     upload_session_id: UUID,
     request: StartJobRequest,
     service: Annotated[MediaPipelineService, Depends(get_pipeline_service)],
-    current_user: Annotated[UUID, Depends(get_current_user_id)],
+    current_user: Annotated[UUID, Depends(require_admin)],
 ):
     """Start (or idempotently fetch) the pipeline for an uploaded file.
 
@@ -158,21 +172,13 @@ async def start_job(
             upload_session_id=upload_session_id,
             storage_key=request.storage_key,
             idempotency_key=request.idempotency_key,
-            creator_id=current_user,
+            creator_id=request.creator_id or current_user,
+            context={"episode_id": str(request.episode_id) if request.episode_id else None},
         )
         job = await service.advance(job.id)
     except PipelineError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return _job_to_response(job)
-
-
-async def require_admin(
-    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
-) -> None:
-    await get_current_user_id(authorization)
-    payload = await _decode_token((authorization or "").removeprefix("Bearer "))
-    if payload.get("role") != "admin" or payload.get("arv") != settings.ADMIN_ROLE_VERSION:
-        raise HTTPException(status_code=403, detail="Administrator privileges required")
 
 
 @router.post(

@@ -121,9 +121,7 @@ async def test_a_malformed_upload_event_is_quarantined(sessions, change):
 
 
 @needs_ffmpeg
-async def test_an_uploaded_video_is_stored_and_registered(
-    sessions, s3, tmp_path, monkeypatch
-):
+async def test_an_uploaded_video_is_stored_and_registered(sessions, s3, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "MEDIA_PIPELINE_ADAPTERS", "ffmpeg")
     monkeypatch.setattr(stages, "ClamavScanner", stages.StubVirusScanner)
     source = tmp_path / "source.mp4"
@@ -214,9 +212,7 @@ async def test_the_catalog_sends_each_service_its_own_token():
     assert seen == [("streaming", "s-token", "PUT"), ("content", "c-token", "PUT")]
 
 
-@pytest.mark.parametrize(
-    "status,error", [(409, UploadTargetRefused), (500, CatalogUnavailable)]
-)
+@pytest.mark.parametrize("status,error", [(409, UploadTargetRefused), (500, CatalogUnavailable)])
 async def test_the_catalog_tells_refusal_from_outage(status, error):
     catalog = HttpCatalog(
         content_url="http://content",
@@ -238,6 +234,6 @@ async def test_dash_namespaces_are_not_origin_urls(tmp_path):
         'instance" xsi:schemaLocation="urn:mpeg:DASH http://standards.iso.org/x.xsd"></MPD>'
     )
     validate_manifest_no_origin_urls(str(manifest))
-    manifest.write_text('<MPD><BaseURL>https://origin.example/</BaseURL></MPD>')
+    manifest.write_text("<MPD><BaseURL>https://origin.example/</BaseURL></MPD>")
     with pytest.raises(UnsafeInput):
         validate_manifest_no_origin_urls(str(manifest))

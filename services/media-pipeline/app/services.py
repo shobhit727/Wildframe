@@ -301,26 +301,28 @@ class MediaPipelineService:
                 else StubCDN()
             )
 
-            roots = {
-                "work_root": settings.PIPELINE_WORK_ROOT,
-                "quarantine_root": settings.PIPELINE_QUARANTINE_ROOT,
-            }
+            work, quarantine = settings.PIPELINE_WORK_ROOT, settings.PIPELINE_QUARANTINE_ROOT
             return {
                 "virus_scanner": ClamavScanner(),
-                "metadata_extractor": FFprobeMetadataExtractor(**roots),
+                "metadata_extractor": FFprobeMetadataExtractor(
+                    work_root=work, quarantine_root=quarantine
+                ),
                 "thumbnail_generator": FFmpegThumbnailGenerator(
-                    **roots,
+                    work_root=work,
+                    quarantine_root=quarantine,
                     memory_limit_bytes=settings.PIPELINE_MAX_MEMORY_BYTES,
                 ),
                 "encoder": FFmpegMultiBitrateEncoder(
-                    **roots,
+                    work_root=work,
+                    quarantine_root=quarantine,
                     cpu_threads=settings.PIPELINE_MAX_CPU_THREADS,
                     max_output_bytes=settings.PIPELINE_MAX_OUTPUT_BYTES,
                     max_duration_seconds=settings.PIPELINE_MAX_DURATION_SECONDS,
                     memory_limit_bytes=settings.PIPELINE_MAX_MEMORY_BYTES,
                 ),
                 "packager": FFmpegPackager(
-                    **roots,
+                    work_root=work,
+                    quarantine_root=quarantine,
                     memory_limit_bytes=settings.PIPELINE_MAX_MEMORY_BYTES,
                 ),
                 "cdn": cdn,
@@ -1012,16 +1014,16 @@ class MediaPipelineService:
         job = await self.job_repo.lock(job_id)
         if job is None or job.status != PipelineJobStatus.FAILED:
             raise PipelineError(f"pipeline job {job_id} is not in a failed state")
-        self._circuit_breaker[job.current_stage or ""] = 0
+        self._circuit_breaker[job.current_stage or ""] = 0  # type: ignore[index]
         # Before the upload the only copy of the output was the (now removed)
         # work directory, so start again from the source.
         if "s3_upload" not in job.stage_versions:
-            job.stage_versions = {}
+            job.stage_versions = {}  # type: ignore[assignment]
         job.context = {**(job.context or {}), "_total_retry_time_seconds": 0.0}
         job.status = PipelineJobStatus.PENDING
-        job.current_stage = None
-        job.error = None
-        job.retries = 0
+        job.current_stage = None  # type: ignore[assignment]
+        job.error = None  # type: ignore[assignment]
+        job.retries = 0  # type: ignore[assignment]
         job.leased_by = job.leased_at = None
         await self.job_repo.save(job)
         await self.job_repo.session.commit()

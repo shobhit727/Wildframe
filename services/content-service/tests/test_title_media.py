@@ -1,5 +1,8 @@
 """A title is published only once it has media a viewer can play."""
 
+# covers: content-service | GET /api/v1/internal/titles/{content_id}/upload-target | authn,authz,contract,fuzz,ratelimit
+# covers: content-service | PUT /api/v1/internal/titles/{content_id}/media | authn,authz,contract,fuzz,ratelimit
+
 from uuid import uuid4
 
 import pytest
@@ -148,3 +151,21 @@ async def test_internal_routes_are_off_without_a_configured_token(client, monkey
         f"/api/v1/internal/titles/{uuid4()}/media", json=_media(uuid4()), headers=HEADERS
     )
     assert response.status_code == 503
+
+
+@pytest.mark.parametrize("junk", ["x", "1 OR 1=1", "0" * 500, "%00"])
+async def test_junk_input_gets_a_validation_error_not_a_crash(client, junk):
+    responses = [
+        await client.get(
+            f"/api/v1/internal/titles/{uuid4()}/upload-target",
+            params={"creator_id": junk},
+            headers=HEADERS,
+        ),
+        await client.put(
+            f"/api/v1/internal/titles/{uuid4()}/media",
+            json={**_media(uuid4()), "status": junk},
+            headers=HEADERS,
+        ),
+    ]
+    for response in responses:
+        assert response.status_code == 422 and "detail" in response.json()

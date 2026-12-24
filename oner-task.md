@@ -1735,3 +1735,10 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 
 - **Legal review of the consent archive** (#1335): the archive table holds consent records with IP address and user agent, and its 7-year retention is only a default. Confirm the period and how a user erasure request treats it. #1335 adds the technical note; the review itself is yours.
 - **Deployment secrets:** items 25, 34 and 35, plus the ones added by #1340 (`MFA_ENCRYPTION_KEY`) and #1351 (`REDIS_URL`), must exist in every environment before the first deploy. No secret value goes in git.
+
+### Before uploads can become playable titles (upload-to-ready PR)
+
+- Add `CONTENT_INTERNAL_TOKEN` and `STREAMING_INTERNAL_TOKEN` (different, 32+ characters each) to the `wildframe-runtime` Secret.
+- Create the media bucket, and give media-pipeline read access to the uploads bucket and write access to the media bucket.
+- Run `alembic upgrade head` for `content_db`, `uploads_db` and `streaming_db`.
+- Run a ClamAV daemon that media-pipeline can reach. With the ffmpeg adapters every job fails at `virus_scan` without one.

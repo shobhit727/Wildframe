@@ -334,7 +334,7 @@ Source: `services/billing-service/app/core/settings.py` (47 settings, case-insen
 
 ## content-service
 
-Source: `services/content-service/app/core/settings.py` (35 settings, case-sensitive).
+Source: `services/content-service/app/core/settings.py` (36 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -368,6 +368,7 @@ Source: `services/content-service/app/core/settings.py` (35 settings, case-sensi
 | `EVENT_PUBLISHER` | `str` | `'memory'` | no | - |
 | `KAFKA_BOOTSTRAP_SERVERS` | `str \| None` | `None` | yes | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -412,7 +413,7 @@ Source: `services/creators-service/app/core/settings.py` (29 settings, case-inse
 
 ## media-pipeline
 
-Source: `services/media-pipeline/app/core/settings.py` (54 settings, case-insensitive).
+Source: `services/media-pipeline/app/core/settings.py` (65 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -465,6 +466,17 @@ Source: `services/media-pipeline/app/core/settings.py` (54 settings, case-insens
 | `FFPROBE_BIN` | `str` | `'ffprobe'` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
 | `CLOUDFRONT_DISTRIBUTION_ID` | `str \| None` | `None` | no | - |
+| `OBJECT_STORAGE_BACKEND` | `str` | `'stub'` | no | "s3" reads uploads from MEDIA_SOURCE_BUCKET and writes packaged media to MEDIA_BUCKET; "stub" stores nothing. Credentials come from the usual AWS sources. S3_ENDPOINT_URL points at an S3-compatible store. |
+| `S3_REGION` | `str` | `'us-east-1'` | no | - |
+| `S3_ENDPOINT_URL` | `str` | `''` | no | - |
+| `MEDIA_SOURCE_BUCKET` | `str` | `'wildframe-uploads'` | no | - |
+| `MEDIA_BUCKET` | `str` | `'wildframe-media'` | no | - |
+| `CONTENT_SERVICE_URL` | `str` | `'http://content-service:8000'` | no | Where finished media is registered. The tokens match INTERNAL_API_TOKEN of each service. |
+| `CONTENT_INTERNAL_TOKEN` | `str` | `''` | no | - |
+| `STREAMING_SERVICE_URL` | `str` | `'http://streaming-service:8000'` | no | - |
+| `STREAMING_INTERNAL_TOKEN` | `str` | `''` | no | - |
+| `PIPELINE_WORKER_POLL_SECONDS` | `float` | `5.0` | no | - |
+| `ADMIN_ROLE_VERSION` | `int` | `0` | no | - |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -658,7 +670,7 @@ Source: `services/search-service/app/core/settings.py` (36 settings, case-insens
 
 ## streaming-service
 
-Source: `services/streaming-service/app/core/settings.py` (38 settings, case-sensitive).
+Source: `services/streaming-service/app/core/settings.py` (39 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -695,6 +707,7 @@ Source: `services/streaming-service/app/core/settings.py` (38 settings, case-sen
 | `PLAYBACK_URL_SIGNING_SECRET` | `str` | `<required>` | yes | - |
 | `PLAYBACK_URL_TTL_SECONDS` | `int` | `3600` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |

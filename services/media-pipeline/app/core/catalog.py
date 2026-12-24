@@ -17,9 +17,7 @@ class CatalogUnavailable(Exception):
 
 class Catalog(ABC):
     @abstractmethod
-    async def check_target(
-        self, content_id: str, episode_id: str | None, creator_id: str
-    ) -> None:
+    async def check_target(self, content_id: str, episode_id: str | None, creator_id: str) -> None:
         """Raise unless ``creator_id`` may attach media to this title."""
 
     @abstractmethod
@@ -95,9 +93,7 @@ class HttpCatalog(Catalog):
         params = {"creator_id": creator_id}
         if episode_id:
             params["episode_id"] = episode_id
-        await self._call(
-            self._content, "GET", f"/titles/{content_id}/upload-target", params=params
-        )
+        await self._call(self._content, "GET", f"/titles/{content_id}/upload-target", params=params)
 
     async def _mark(self, *, content_id, episode_id, creator_id, job_id, status) -> None:
         await self._call(

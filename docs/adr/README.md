@@ -19,5 +19,6 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0009](0009-server-request-ids-and-edge-trace-context.md) | The edge makes request IDs and ignores client trace context | Accepted |
 | [0010](0010-no-personal-data-in-traces.md) | No personal data in traces | Proposed |
 | [0011](0011-full-e2e-on-main-smoke-on-prs.md) | Full E2E on main and nightly, smoke on pull requests | Proposed |
+| [0018](0018-upload-to-ready.md) | How an upload becomes a playable title | Proposed |
 
 ADR-0002 (post-quantum cryptography) is in #1383.

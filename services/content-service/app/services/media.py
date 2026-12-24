@@ -47,7 +47,7 @@ async def check_upload_target(
     content = await session.get(Content, content_id)
     if content is None or content.deleted_at is not None:
         raise UploadRefused("Title not found")
-    if content.creator_id != creator_id:
+    if content.creator_id != creator_id:  # type: ignore[unreachable]
         raise UploadRefused("Title belongs to another creator")
     if content.content_type != ContentType.SERIES:
         if episode_id is not None:

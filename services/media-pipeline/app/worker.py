@@ -48,7 +48,7 @@ async def run_next_job(sessions: async_sessionmaker, catalog: Catalog | None = N
                 return False
         if job.status == PipelineJobStatus.RUNNING and "s3_upload" not in job.stage_versions:
             # Interrupted before anything was stored; its work files may be gone.
-            job.stage_versions = {}
+            job.stage_versions = {}  # type: ignore[assignment]
             await jobs.save(job)
             await session.commit()
         try:

@@ -1,5 +1,7 @@
 """media-pipeline registers where each title's HLS lives."""
 
+# covers: streaming-service | PUT /api/v1/internal/media-assets/{asset_id} | authn,authz,contract,fuzz,ratelimit
+
 from uuid import uuid4
 
 import pytest
@@ -97,3 +99,14 @@ async def test_registration_is_off_without_a_configured_token(client, monkeypatc
         f"/api/v1/internal/media-assets/{content_id}", json=_body(content_id), headers=HEADERS
     )
     assert response.status_code == 503
+
+
+@pytest.mark.parametrize("junk", ["x", None, 7, {"a": 1}, "0" * 500])
+async def test_junk_input_gets_a_validation_error_not_a_crash(client, junk):
+    content_id = uuid4()
+    response = await client.put(
+        f"/api/v1/internal/media-assets/{content_id}",
+        json={**_body(content_id), "job_id": junk},
+        headers=HEADERS,
+    )
+    assert response.status_code == 422 and "detail" in response.json()
