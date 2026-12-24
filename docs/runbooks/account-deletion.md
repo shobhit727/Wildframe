@@ -5,9 +5,32 @@ Design: [ADR-0023](../adr/0023-account-deletion-and-export.md).
 ## Turning it on
 
 `ACCOUNT_DATA_ROUTES_ENABLED` is `false` by default, and starting a deletion or
-an export then answers 503. Set it to `true` once every service that stores
-personal data is listed in `ERASURE_SERVICES`; until billing is one of them, a
-deleted account's subscription would keep charging.
+an export then answers 503. Every service that stores personal data is listed in
+`ERASURE_SERVICES`, but billing does not yet cancel at Stripe: turn the routes on
+only after that change (#1373) is merged, or a deleted account's subscription
+would keep charging.
+
+## What each service does
+
+| Service | Deleted | Kept, and why |
+|---|---|---|
+| auth | account, tokens, age checks, moderation state | audit and consent rows, anonymised |
+| user | profiles, teen profiles, devices, preferences | consent records, anonymised |
+| billing | | subscription (cancelled first), purchases, invoices, refunds and payout rows: tax and accounting |
+| streaming | playback and download history | |
+| analytics | viewing events, tracking consents, export records | creators' own totals |
+| recommendation | preferences and recommendations | |
+| search | search history (the index holds catalog entries only) | |
+| notification | notifications and preferences | |
+| content | reviews and star ratings | studio titles and credits |
+| creators | | creator contract and payment records |
+| uploads | | upload records of studio content |
+| moderation | reporter id replaced by a zero id | strikes |
+| admin | | moderation decisions |
+
+Staff identifiers in moderation and admin logs are kept. Redis holds only
+rate-limit and sign-in counters, which expire by themselves. Each service checks
+the export request's token with auth-service (`AUTH_SERVICE_URL`).
 
 ## API (for the web app)
 
@@ -69,5 +92,9 @@ Days; 0 keeps the rows. Purged hourly.
 | `SECURITY_AUDIT_RETENTION_DAYS` | 365 |
 | `EXPIRED_TOKEN_RETENTION_DAYS` | 30 (after expiry) |
 | `ERASURE_LEDGER_RETENTION_DAYS` | 400 |
+| `PLAYBACK_HISTORY_RETENTION_DAYS` | 730 |
+| `SEARCH_QUERY_RETENTION_DAYS` | 90 |
+| `ANALYTICS_EVENT_RETENTION_DAYS` | 395 |
+| `NOTIFICATION_RETENTION_DAYS` | 180 |
 
 An export is readable for `EXPORT_TTL_HOURS` (default 24) and then removed.

@@ -117,6 +117,7 @@ class TestRoutersAreUnmountedInProduction:
             "/api/v1/admin/users/moderate",
             "/api/v1/admin/users/moderated",
             "/api/v1/admin/users/moderation/{user_id}",
+            "/api/v1/privacy-export/mine",  # the caller's own data, not an admin route
             "/health",
             "/metrics",
             "/ready",

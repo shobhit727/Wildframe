@@ -278,7 +278,7 @@ Source: `services/auth-service/app/core/settings.py` (93 settings, case-sensitiv
 | `METRICS_TOKEN` | `str` | `''` | no | - |
 | `ACCOUNT_DATA_ROUTES_ENABLED` | `bool` | `False` | no | Account deletion and data export (docs/runbooks/account-deletion.md) Off until every service that holds personal data is in ERASURE_SERVICES: deleting with billing missing would leave a subscription charging. |
 | `ERASURE_GRACE_DAYS` | `int` | `14` | no | the user can cancel during this time |
-| `ERASURE_SERVICES` | `list[str]` | `['user-service']` | no | each must answer |
+| `ERASURE_SERVICES` | `list[str]` | `['user-service', 'billing-service', 'streaming-service', 'analytics-service', 'recommendation-service', 'search-service', 'notification-service', 'content-service', 'creators-service', 'uploads-service', 'moderation-service', 'admin-service']` | no | each must answer |
 | `ERASURE_PROPAGATION_DELAY_MINUTES` | `int` | `16` | no | longer than an access token lives |
 | `ERASURE_POLL_SECONDS` | `int` | `30` | no | - |
 | `ERASURE_RETRY_SECONDS` | `int` | `300` | no | - |
@@ -391,7 +391,7 @@ Source: `services/content-service/app/core/settings.py` (38 settings, case-sensi
 
 ## creators-service
 
-Source: `services/creators-service/app/core/settings.py` (29 settings, case-insensitive).
+Source: `services/creators-service/app/core/settings.py` (34 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -424,6 +424,11 @@ Source: `services/creators-service/app/core/settings.py` (29 settings, case-inse
 | `STRIPE_SECRET_KEY` | `str` | `''` | no | - |
 | `STRIPE_WEBHOOK_SECRET` | `str` | `''` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
+| `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
+| `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
+| `compliance_data_residency_required` | `bool` | `False` | no | Require data to stay within jurisdiction |
+| `compliance_transfer_mechanism` | `str` | `'scc'` | no | Transfer mechanism: scc, bcr, adequacy, consent |
 
 ## media-pipeline
 

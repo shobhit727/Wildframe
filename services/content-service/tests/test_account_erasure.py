@@ -19,7 +19,11 @@ from app.privacy import PRIVACY
 
 USER_COLUMNS = {"user_id", "viewer_id", "creator_id", "reported_by"}
 # Tables with such a column that hold no row of their own to act on, and why.
-NOT_PERSONAL = {}
+NOT_PERSONAL = {
+    "content": "studio titles are never touched",
+    "content_series": "studio titles are never touched",
+    "content_creator": "credits on studio titles",
+}
 
 
 def metadatas():
