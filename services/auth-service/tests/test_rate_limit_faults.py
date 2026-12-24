@@ -41,51 +41,33 @@ async def test_no_redis_client_fails_open():
 
 async def test_redis_error_fails_open():
     client = AsyncMock()
-    client.pipeline.side_effect = Exception("connection refused")
+    client.eval.side_effect = Exception("connection refused")
     with patch("app.core.rate_limit._get_client", return_value=client):
         assert await allow(PROBE_KEY, max_requests=5, window_seconds=60) is False
 
 
 async def test_over_limit_rejected():
     client = AsyncMock()
-    pipe = MagicMock()
-    pipe.incr = MagicMock()
-    pipe.expire = MagicMock()
-    pipe.execute = AsyncMock(return_value=[11])
-    cm = MagicMock()
-    cm.__aenter__.return_value = pipe
-    client.pipeline = MagicMock(return_value=cm)
+    client.eval = AsyncMock(return_value=11)
     with patch("app.core.rate_limit._get_client", return_value=client):
         assert await allow(PROBE_KEY, max_requests=5, window_seconds=60) is False
 
 
 async def test_under_limit_allowed_with_ttl_and_namespace():
     client = AsyncMock()
-    pipe = MagicMock()
-    pipe.incr = MagicMock()
-    pipe.expire = MagicMock()
-    pipe.execute = AsyncMock(return_value=[1])
-    cm = MagicMock()
-    cm.__aenter__.return_value = pipe
-    client.pipeline = MagicMock(return_value=cm)
+    client.eval = AsyncMock(return_value=1)
     with patch("app.core.rate_limit._get_client", return_value=client):
         assert await allow(PROBE_KEY, max_requests=5, window_seconds=60) is True
 
-    key = pipe.incr.call_args.args[0]
+    _script, numkeys, key, window = client.eval.call_args.args
+    assert (numkeys, window) == (1, "60")
     assert key.startswith("rl:token:")
     assert PROBE_IP not in key  # PII/raw keys are hashed
-    pipe.expire.assert_called_once_with(key, 60)
 
 
 async def test_cooldown_spacing():
     client = AsyncMock()
-    pipe = MagicMock()
-    pipe.incr = MagicMock()
-    pipe.expire = MagicMock()
-    pipe.execute = AsyncMock(return_value=[1])
-    cm = MagicMock()
-    cm.__aenter__.return_value = pipe
-    client.pipeline = MagicMock(return_value=cm)
+    client.eval = AsyncMock(return_value=1)
     client.set = AsyncMock(return_value=True)  # first send creates the flag
 
     with patch("app.core.rate_limit._get_client", return_value=client):
@@ -173,13 +155,7 @@ async def test_close_client_is_a_noop_without_a_client():
 
 async def test_cooldown_flag_uses_a_separate_namespaced_key():
     client = AsyncMock()
-    pipe = MagicMock()
-    pipe.incr = MagicMock()
-    pipe.expire = MagicMock()
-    pipe.execute = AsyncMock(return_value=[1])
-    cm = MagicMock()
-    cm.__aenter__.return_value = pipe
-    client.pipeline = MagicMock(return_value=cm)
+    client.eval = AsyncMock(return_value=1)
     client.set = AsyncMock(return_value=True)
 
     with patch("app.core.rate_limit._get_client", return_value=client):
@@ -187,7 +163,7 @@ async def test_cooldown_flag_uses_a_separate_namespaced_key():
             f"resend:email:{EMAIL}", max_requests=5, window_seconds=60, cooldown_seconds=120
         )
 
-    token_key = pipe.incr.call_args.args[0]
+    token_key = client.eval.call_args.args[2]
     cooldown_key = client.set.call_args.args[0]
     assert token_key.startswith("rl:token:")
     assert cooldown_key.startswith("rl:cooldown:")

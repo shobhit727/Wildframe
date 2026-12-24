@@ -72,6 +72,15 @@ resource "aws_vpc" "main" {
   }
 }
 
+# The default security group allows nothing; every workload uses its own group.
+resource "aws_default_security_group" "main" {
+  vpc_id = aws_vpc.main.id
+
+  tags = {
+    Name = "wildframe-${var.environment}-default-deny"
+  }
+}
+
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
 
@@ -177,7 +186,6 @@ resource "aws_route_table_association" "private" {
 locals {
   # Aurora Global Database: on in production unless overridden (see variables.tf).
   aurora_global      = var.aurora_global_enabled == null ? var.environment == "production" : var.aurora_global_enabled
-  public_subnet_ids  = aws_subnet.public[*].id
   private_subnet_ids = aws_subnet.private[*].id
 }
 
@@ -254,6 +262,7 @@ resource "aws_kms_key" "eks_secrets" {
   description             = "Cluster secrets encryption at rest"
   deletion_window_in_days = 30
   enable_key_rotation     = true
+  policy                  = local.kms_policy_default
 
   tags = {
     Name = "wildframe-${var.environment}-eks-secrets"
@@ -263,6 +272,35 @@ resource "aws_kms_key" "eks_secrets" {
 resource "aws_kms_alias" "eks_secrets" {
   name          = "alias/wildframe-${var.environment}-eks-secrets"
   target_key_id = aws_kms_key.eks_secrets.key_id
+}
+
+# KMS key for this stack's CloudWatch log groups (EKS, WAF, flow logs, Redis).
+resource "aws_kms_key" "logs" {
+  description             = "KMS key for CloudWatch log groups"
+  deletion_window_in_days = 30
+  enable_key_rotation     = true
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      local.kms_root_statement,
+      {
+        Sid       = "AllowCloudWatchLogs"
+        Effect    = "Allow"
+        Principal = { Service = "logs.${var.aws_region}.amazonaws.com" }
+        Action    = ["kms:Encrypt*", "kms:Decrypt*", "kms:ReEncrypt*", "kms:GenerateDataKey*", "kms:Describe*"]
+        Resource  = "*"
+      },
+    ]
+  })
+
+  tags = {
+    Name = "wildframe-${var.environment}-logs"
+  }
+}
+
+resource "aws_kms_alias" "logs" {
+  name          = "alias/wildframe-${var.environment}-logs"
+  target_key_id = aws_kms_key.logs.key_id
 }
 
 # EKS Cluster security group
@@ -284,11 +322,25 @@ resource "aws_security_group" "eks_cluster" {
   }
 }
 
+# Control-plane log group, created up front so it is encrypted and retained.
+resource "aws_cloudwatch_log_group" "eks" {
+  name              = "/aws/eks/wildframe-${var.environment}/cluster"
+  retention_in_days = 365
+  kms_key_id        = aws_kms_key.logs.arn
+
+  tags = {
+    Name = "wildframe-${var.environment}-eks"
+  }
+}
+
 # EKS Cluster
 resource "aws_eks_cluster" "main" {
   name     = "wildframe-${var.environment}"
   role_arn = aws_iam_role.eks_cluster_role.arn
   version  = var.kubernetes_version
+
+  enabled_cluster_log_types = ["api", "audit", "authenticator", "controllerManager", "scheduler"]
+
   vpc_config {
     subnet_ids              = local.private_subnet_ids
     security_group_ids      = [aws_security_group.eks_cluster.id]
@@ -310,6 +362,7 @@ resource "aws_eks_cluster" "main" {
   depends_on = [
     aws_iam_role_policy_attachment.eks_cluster_policy,
     aws_iam_role_policy_attachment.eks_service_policy,
+    aws_cloudwatch_log_group.eks,
   ]
 }
 
@@ -346,6 +399,7 @@ resource "aws_kms_key" "rds" {
   description             = "KMS key for RDS encryption"
   deletion_window_in_days = 30
   enable_key_rotation     = true
+  policy                  = local.kms_policy_default
 
   tags = {
     Name = "wildframe-${var.environment}-rds"
@@ -378,6 +432,12 @@ resource "aws_rds_cluster_parameter_group" "postgres" {
   parameter {
     name  = "log_min_duration_statement"
     value = "1000"
+  }
+
+  # Query logging: DDL statements (checkov CKV2_AWS_27); slow queries above.
+  parameter {
+    name  = "log_statement"
+    value = "ddl"
   }
 
   parameter {
@@ -444,6 +504,7 @@ resource "aws_rds_cluster" "postgres" {
   delete_automated_backups = false
 
   # Deletion protection + final snapshot in production (#362/#364/#400).
+  # checkov:skip=CKV_AWS_139:Deletion protection is on in staging and production; it is deliberately off in development so the throwaway stack can be destroyed. Checkov cannot evaluate the conditional.
   deletion_protection       = var.environment != "development"
   skip_final_snapshot       = var.environment != "production"
   final_snapshot_identifier = var.environment == "production" ? "wildframe-${var.environment}-final" : null
@@ -458,6 +519,8 @@ resource "aws_rds_cluster" "postgres" {
 
   enabled_cloudwatch_logs_exports = ["postgresql"]
 
+  iam_database_authentication_enabled = true
+
   storage_encrypted = true
   kms_key_id        = aws_kms_key.rds.arn
 
@@ -470,6 +533,23 @@ resource "aws_rds_cluster" "postgres" {
   }
 }
 
+resource "aws_iam_role" "rds_monitoring" {
+  name = "wildframe-${var.environment}-rds-monitoring"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "monitoring.rds.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "rds_monitoring" {
+  role       = aws_iam_role.rds_monitoring.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonRDSEnhancedMonitoringRole"
+}
+
 resource "aws_rds_cluster_instance" "postgres" {
   count              = var.db_instance_count
   cluster_identifier = aws_rds_cluster.postgres.id
@@ -477,7 +557,12 @@ resource "aws_rds_cluster_instance" "postgres" {
   engine             = aws_rds_cluster.postgres.engine
   engine_version     = aws_rds_cluster.postgres.engine_version
 
-  performance_insights_enabled = true
+  auto_minor_version_upgrade = true
+  monitoring_interval        = 60
+  monitoring_role_arn        = aws_iam_role.rds_monitoring.arn
+
+  performance_insights_enabled    = true
+  performance_insights_kms_key_id = aws_kms_key.rds.arn
   # Explicit retention control (#373): 7 days is the free-tier maximum.
   performance_insights_retention_period = 7
   # Instance maintenance window declared explicitly (#372).
@@ -538,7 +623,8 @@ resource "aws_security_group" "redis" {
 # ElastiCache slow log group
 resource "aws_cloudwatch_log_group" "redis_slow_log" {
   name              = "/aws/elasticache/wildframe-${var.environment}/slow-log"
-  retention_in_days = 30
+  retention_in_days = 365
+  kms_key_id        = aws_kms_key.logs.arn
 
   tags = {
     Name = "wildframe-${var.environment}-redis-slow-log"
@@ -550,10 +636,18 @@ resource "aws_kms_key" "redis" {
   description             = "KMS key (CMK) for ElastiCache at-rest encryption (#375)"
   deletion_window_in_days = 30
   enable_key_rotation     = true
+  policy                  = local.kms_policy_default
 
   tags = {
     Name = "wildframe-${var.environment}-redis"
   }
+}
+
+# Alphanumeric only: the token is embedded in a rediss:// URL, so no character
+# needs percent-encoding. 64 chars is well inside ElastiCache's 16-128 limit.
+resource "random_password" "redis_auth" {
+  length  = 64
+  special = false
 }
 
 resource "aws_elasticache_replication_group" "redis" {
@@ -574,7 +668,19 @@ resource "aws_elasticache_replication_group" "redis" {
 
   at_rest_encryption_enabled = true
   transit_encryption_enabled = true
-  kms_key_id                 = aws_kms_key.redis.arn
+  # "required": TLS only (rediss://). New groups default to this; it is explicit
+  # so a console change to "preferred" shows as drift.
+  transit_encryption_mode = "required"
+  kms_key_id              = aws_kms_key.redis.arn
+
+  # AUTH token generated by Terraform (random_password, never an output) and
+  # published only to Secrets Manager (aws_secretsmanager_secret.redis).
+  # Changing the token later is an in-place ROTATE (no replacement). ROTATE keeps
+  # the previous token valid: it is revoked only by a later SET with the new
+  # token. Adding AUTH to an existing group is also ROTATE, then SET. Steps in
+  # docs/DEPLOYMENT_GUIDE.md ("Redis AUTH and TLS").
+  auth_token                 = random_password.redis_auth.result
+  auth_token_update_strategy = "ROTATE"
 
   # Snapshot policy declared explicitly (#374).
   snapshot_retention_limit = 7
@@ -687,6 +793,7 @@ resource "aws_cloudfront_response_headers_policy" "security_headers" {
     strict_transport_security {
       access_control_max_age_sec = 31536000
       include_subdomains         = true
+      preload                    = true
       override                   = true
     }
     content_type_options {
@@ -719,6 +826,9 @@ resource "aws_cloudfront_origin_access_control" "videos" {
 
 # CloudFront distribution for video delivery
 resource "aws_cloudfront_distribution" "videos" {
+  # checkov:skip=CKV_AWS_310:Origin failover needs a second origin; the only other copy is the DR replica bucket, which is gated by dr_enabled and in another region. Failover for media is the documented region failover (docs/runbooks/disaster-recovery.md), not an origin group.
+  # checkov:skip=CKV_AWS_374:Geo restriction is a product decision. The OTT audience is global, so no country filter is applied.
+  # checkov:skip=CKV2_AWS_42:The custom certificate is used whenever cloudfront_acm_certificate_arn is set (viewer_certificate below); the CloudFront default certificate is only the fallback for stacks without a domain. Checkov cannot evaluate the conditional.
   origin {
     domain_name = aws_s3_bucket.videos.bucket_regional_domain_name
     origin_id   = "s3-videos"
@@ -726,7 +836,14 @@ resource "aws_cloudfront_distribution" "videos" {
     origin_access_control_id = aws_cloudfront_origin_access_control.videos.id
   }
 
-  enabled = true
+  enabled             = true
+  default_root_object = "index.html"
+
+  logging_config {
+    bucket          = aws_s3_bucket.cloudfront_logs.bucket_domain_name
+    prefix          = "videos/"
+    include_cookies = false
+  }
 
   default_cache_behavior {
     allowed_methods  = ["GET", "HEAD"]
@@ -798,6 +915,30 @@ resource "aws_wafv2_web_acl" "videos" {
     visibility_config {
       cloudwatch_metrics_enabled = true
       metric_name                = "wildframe-common-rules"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  # Anonymous IP list in count (monitor) mode: legitimate viewers use VPNs, so
+  # this labels and meters traffic without blocking it.
+  rule {
+    name     = "AWSManagedRulesAnonymousIpList"
+    priority = 3
+
+    override_action {
+      count {}
+    }
+
+    statement {
+      managed_rule_group_statement {
+        vendor_name = "AWS"
+        name        = "AWSManagedRulesAnonymousIpList"
+      }
+    }
+
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "wildframe-anonymous-ip"
       sampled_requests_enabled   = true
     }
   }
@@ -901,7 +1042,8 @@ resource "aws_acm_certificate" "api" {
 # VPC flow logs (all traffic) to CloudWatch (#409).
 resource "aws_cloudwatch_log_group" "vpc_flow_logs" {
   name              = "/aws/vpc/wildframe-${var.environment}-flow-logs"
-  retention_in_days = 90
+  retention_in_days = 365
+  kms_key_id        = aws_kms_key.logs.arn
 
   tags = {
     Name = "wildframe-${var.environment}-vpc-flow-logs"
@@ -968,6 +1110,7 @@ data "aws_eks_cluster_auth" "main" {
 # ---------------------------------------------------------------------------
 
 resource "aws_s3_bucket" "terraform_state" {
+  # checkov:skip=CKV_AWS_144:The state bucket is managed only during bootstrap (manage_terraform_state_bucket) and is versioned; cross-region recovery is the object-version restore in docs/runbooks/terraform-state-migration.md. A replica needs a second bucket in another account/region; tracked as follow-up.
   count = var.manage_terraform_state_bucket ? 1 : 0
 
   bucket = "wildframe-terraform-state"
@@ -1032,4 +1175,36 @@ resource "aws_dynamodb_table" "terraform_locks" {
     Name        = "terraform-locks"
     Environment = "shared"
   }
+}
+
+# --- Redis AUTH secret -----------------------------------------------------------
+# The services read REDIS_URL. This secret carries the full TLS URL; the Helm
+# chart reads it from the `wildframe-runtime` Kubernetes Secret key REDIS_URL
+# (secrets.redisUrlKey), which the owner syncs from here (DEPLOYMENT_GUIDE.md).
+# The token is also in Terraform state (random_password); the state bucket is
+# KMS-encrypted and access-controlled. It is never an output.
+
+resource "aws_secretsmanager_secret" "redis" {
+  # checkov:skip=CKV2_AWS_57:Managed rotation needs a custom rotation Lambda for ElastiCache. The token is rotated by Terraform instead (taint random_password.redis_auth; auth_token_update_strategy ROTATE applies it in place), documented in DEPLOYMENT_GUIDE.md.
+  name                    = "wildframe/${var.environment}/redis"
+  description             = "Redis AUTH token and rediss:// URL for the services (REDIS_URL)"
+  kms_key_id              = aws_kms_key.redis.arn
+  recovery_window_in_days = 30
+
+  tags = {
+    Name = "wildframe-${var.environment}-redis"
+  }
+}
+
+resource "aws_secretsmanager_secret_version" "redis" {
+  secret_id = aws_secretsmanager_secret.redis.id
+  secret_string = jsonencode({
+    REDIS_AUTH_TOKEN = random_password.redis_auth.result
+    REDIS_URL        = "rediss://:${random_password.redis_auth.result}@${aws_elasticache_replication_group.redis.primary_endpoint_address}:${aws_elasticache_replication_group.redis.port}/0"
+  })
+}
+
+output "redis_secret_name" {
+  description = "Secrets Manager secret holding REDIS_URL and REDIS_AUTH_TOKEN (name only)"
+  value       = aws_secretsmanager_secret.redis.name
 }

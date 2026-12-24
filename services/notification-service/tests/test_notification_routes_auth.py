@@ -26,7 +26,8 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from jose import JWTError, jwt
+from jose import jwt
+from wildframe_auth import JWTError
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -299,13 +300,12 @@ def test_the_verifier_enforces_the_platform_audience_and_issuer():
     assert settings.JWT_JWKS_URL
 
 
-def test_garbage_raises_a_jose_error_not_a_bare_exception():
+def test_garbage_raises_a_jwt_error_not_a_bare_exception():
     """`get_current_user_id` only catches JWTError, so assert that is the case."""
     with pytest.raises(JWTError):
-        jwt.decode(
+        wildframe_auth.verify_token(
             "not-a-jwt",
-            PRIVATE_PEM,
-            algorithms=["RS256"],
+            JWKS,
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
         )

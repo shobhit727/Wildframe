@@ -17,13 +17,10 @@ resolved in this order:
    ``docker run -d -p 6379:6379 redis:7-alpine`` one.
 
 When neither answers, the live tests **skip** with that message rather than
-passing against a double. That is a real gap, not a formality: CI defines a
-`postgres` service and no `redis` one (see .github/workflows/ci-cd.yml), so on
-CI only the textual proxy at the bottom of this file runs. The proxy is
-labelled as the weaker thing it is -- it catches a mutation to the operator in
-the script text and nothing else; the boundary behaviour itself is proven only
-by the live tests. Adding a `redis` service to the gateway CI job is what would
-close that gap, and it needs a change to .github/workflows/ci-cd.yml.
+passing against a double. CI's backend-test job runs a ``redis`` service and
+sets ``WILDFRAME_TEST_REDIS_URL``, so the live tests run there. The textual proxy
+at the bottom of this file is the weaker check: it catches a mutation to the
+operator in the script text and nothing else.
 
 Run against a live Redis with:
 
@@ -93,7 +90,8 @@ def _limiter(client, concurrency: int) -> RateLimiter:
 
 
 def _ip() -> str:
-    return f"203.0.113.{uuid.uuid4().int % 250}"
+    # Unique per call: leases outlive the run, and CI runs the suite twice.
+    return f"ip-{uuid.uuid4().hex}"
 
 
 def _inflight_key(ip: str, service: str = "uploads") -> str:
@@ -187,12 +185,12 @@ async def test_a_partially_taken_lease_is_rolled_back(live_redis):
     account key leaves the ip key holding two leases unless the rollback runs.
     """
     limiter = _limiter(live_redis, concurrency=1)
-    ip = _ip()
+    ip, account = _ip(), _ip()
 
-    first = await limiter.acquire_rate_limits(ip, "uploads", account_id="acct")
+    first = await limiter.acquire_rate_limits(ip, "uploads", account_id=account)
     assert first[0] is True
 
-    second = await limiter.acquire_rate_limits(ip, "uploads", account_id="acct")
+    second = await limiter.acquire_rate_limits(ip, "uploads", account_id=account)
     assert second == (False, None)
 
     # One live lease, not two: the refused acquire gave its ip key back.

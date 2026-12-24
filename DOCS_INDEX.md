@@ -55,6 +55,15 @@ merged; completion reports and audit snapshots moved to `docs/archive/`)
 | [`docs/TIMEOUT_ORDERING.md`](docs/TIMEOUT_ORDERING.md) | Timeout propagation and ordering notes. **Partly aspirational**: it describes a reverse-proxy `proxy_read_timeout` and a `WithTimeout` wrapper that do not exist in the source. |
 | [`docs/adr/README.md`](docs/adr/README.md) | Architecture decision record index and numbering convention. |
 | [`docs/adr/0001-aws-eks-with-cloudflare-edge.md`](docs/adr/0001-aws-eks-with-cloudflare-edge.md) | **Proposed** ADR: keep AWS EKS for compute, put Cloudflare in front of app/API/admin hostnames; the video edge (keep Terraform's CloudFront+WAFv2 or not) is left to the owner — options A–C (D rejected), B (split edge) recommended. |
+| [`docs/adr/0003-no-outside-contributions.md`](docs/adr/0003-no-outside-contributions.md) | **Accepted** ADR: Outside contributions are not accepted. |
+| [`docs/adr/0004-logout-revokes-at-once.md`](docs/adr/0004-logout-revokes-at-once.md) | **Accepted** ADR: Logout revokes the access token at once. |
+| [`docs/adr/0005-removed-content-hidden-files-kept.md`](docs/adr/0005-removed-content-hidden-files-kept.md) | **Accepted** ADR: Removed content is hidden, its files are kept. |
+| [`docs/adr/0006-cancel-at-period-end-at-stripe.md`](docs/adr/0006-cancel-at-period-end-at-stripe.md) | **Accepted** ADR: Cancellation takes effect at period end and reaches Stripe. |
+| [`docs/adr/0007-alembic-for-schema-changes.md`](docs/adr/0007-alembic-for-schema-changes.md) | **Accepted** ADR: Alembic for database schema changes. |
+| [`docs/adr/0008-pyjwt-replaces-python-jose.md`](docs/adr/0008-pyjwt-replaces-python-jose.md) | **Proposed** ADR: PyJWT replaces python-jose. |
+| [`docs/adr/0009-server-request-ids-and-edge-trace-context.md`](docs/adr/0009-server-request-ids-and-edge-trace-context.md) | **Accepted** ADR: The edge makes request IDs and ignores client trace context. |
+| [`docs/adr/0010-no-personal-data-in-traces.md`](docs/adr/0010-no-personal-data-in-traces.md) | **Proposed** ADR: No personal data in traces. |
+| [`docs/adr/0011-full-e2e-on-main-smoke-on-prs.md`](docs/adr/0011-full-e2e-on-main-smoke-on-prs.md) | **Proposed** ADR: Full E2E on main and nightly, smoke on pull requests. |
 
 ---
 
