@@ -69,6 +69,10 @@ class UploadSession(Base):
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
     filename: Mapped[str] = mapped_column(String(512), nullable=False)
     mime: Mapped[str] = mapped_column(String(127), nullable=False)
+    # The title (and, for a series, the episode) this media is for. NULL when
+    # the upload is not tied to one yet; such uploads are not processed.
+    content_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    episode_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     status: Mapped[UploadSessionStatus] = mapped_column(
         SQLEnum(UploadSessionStatus),
