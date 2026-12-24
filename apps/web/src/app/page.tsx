@@ -34,7 +34,7 @@ export default function HomePage() {
           </h1>
           <div className="mt-8 flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <p className="max-w-[38rem] text-lg font-medium leading-relaxed text-white sm:text-xl">
-              Adult animation from independent creators. Satire, swearing and violence, yes. Pornography, never.
+              Animated films and series, most of them rated 14+ or 16+. Satire, swearing and violence, yes. Pornography, never.
             </p>
             <Link href="/signup" className="wf-btn wf-btn-primary shrink-0 self-start !min-h-14 !px-8 !text-lg">
               Start watching free

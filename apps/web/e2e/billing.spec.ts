@@ -169,3 +169,25 @@ test.describe('/billing — payment provider returns', () => {
     await expect(page.getByRole('link', { name: 'Back to plans' })).toHaveAttribute('href', '/billing');
   });
 });
+
+test.describe('/billing — current plan', () => {
+  const answer = async (page: import('@playwright/test').Page, status: number) => {
+    await signedIn(page);
+    await page.route('**/billing/api/v1/billing/subscription/**', (route) =>
+      route.fulfill({ status, contentType: 'application/json', body: '{"detail":"x"}' }),
+    );
+    await page.goto('/billing');
+  };
+
+  test('shows the free plan to a viewer with no subscription record', async ({ page }) => {
+    await answer(page, 404);
+    await expect(page.getByRole('button', { name: 'Current plan' })).toBeDisabled();
+    await expect(page.getByText(/You are on the\s+Free\s+plan/)).toBeVisible();
+    await expect(page.getByText(/couldn’t load your current plan/)).toHaveCount(0);
+  });
+
+  test('says so when the plan cannot be read', async ({ page }) => {
+    await answer(page, 500);
+    await expect(page.getByText(/couldn’t load your current plan/)).toBeVisible({ timeout: 20_000 });
+  });
+});

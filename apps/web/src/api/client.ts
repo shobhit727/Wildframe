@@ -561,8 +561,14 @@ class APIClient {
 
   // ---- Billing ----
 
+  /** The service keeps no record for a free viewer and answers 404: that is the free plan. */
   async getSubscription(userId: string): Promise<Subscription> {
-    return this.unwrap(this.client.get(`/billing/api/v1/billing/subscription/${userId}`));
+    try {
+      return await this.unwrap<Subscription>(this.client.get(`/billing/api/v1/billing/subscription/${userId}`));
+    } catch (error) {
+      if ((error as { response?: { status?: number } }).response?.status !== 404) throw error;
+      return { id: '', tier: 'avod', monthly_price: '0', is_active: true };
+    }
   }
 
   async subscribe(

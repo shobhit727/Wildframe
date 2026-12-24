@@ -15,8 +15,8 @@ import { Toaster } from 'sonner';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Wildframe: independent animation, streaming',
-  description: 'Films and series from independent animators. Watch free with ads, or go ad-free for $7.99 a month.',
+  title: 'Wildframe: animated films and series, streaming',
+  description: 'Animated films and series from studios and professional creators. Watch free with ads, or go ad-free for $7.99 a month.',
 };
 
 export default function RootLayout({

@@ -16,7 +16,7 @@ test.describe('Home page', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Cartoons that aren’t afraid to say it' })
     ).toBeVisible();
-    await expect(page.getByText(/Adult animation from independent creators/)).toBeVisible();
+    await expect(page.getByText(/Animated films and series/)).toBeVisible();
     await expect(page.getByRole('link', { name: 'Start watching free' })).toHaveAttribute('href', '/signup');
     await expect(page.getByRole('link', { name: 'Sign in' }).first()).toHaveAttribute('href', '/login');
   });

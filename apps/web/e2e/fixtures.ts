@@ -189,7 +189,7 @@ export const SHOWS: FixtureContent[] = [
     duration_minutes: null,
     audience_score: 88,
     matchPercentage: 84,
-    content_rating: 'TV-MA',
+    content_rating: '16+',
     is_hd: true,
     poster_url: null,
     backdrop_url: null,

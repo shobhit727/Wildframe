@@ -687,6 +687,16 @@ describe('billing', () => {
     expect(await apiClient.getSubscription('u1')).toEqual({ tier: 'svod' });
   });
 
+  it('puts a viewer with no subscription record on the free plan', async () => {
+    install([on('GET', '/billing/subscription/u1', httpError(404))]);
+    expect(await apiClient.getSubscription('u1')).toMatchObject({ tier: 'avod', is_active: true });
+  });
+
+  it('reports any other failure to read the subscription', async () => {
+    install([on('GET', '/billing/subscription/u1', httpError(500))]);
+    await expect(apiClient.getSubscription('u1')).rejects.toMatchObject({ response: { status: 500 } });
+  });
+
   it('posts the requested tier when subscribing', async () => {
     install([on('POST', '/billing/subscribe/u1', { status: 'active' })]);
 
