@@ -245,6 +245,8 @@ class SubscriptionResponse(BaseModel):
     is_active: bool
     cancel_at_period_end: bool = False
     access_ends_at: str | None = None
+    billed_after_cancel: bool = False
+    """Has access because Stripe still charges, though a cancel was recorded here."""
 
 
 def _iso_utc(value: datetime | None) -> str | None:
@@ -287,6 +289,9 @@ async def get_subscription(
         is_active=sub.is_active,
         cancel_at_period_end=sub.cancel_at_period_end,
         access_ends_at=_iso_utc(sub.access_ends_at),
+        billed_after_cancel=(
+            sub.legacy_cancel_suspect and sub.is_active and not sub.cancel_at_period_end
+        ),
     )
 
 

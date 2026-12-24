@@ -1,103 +1,152 @@
-"""Compare billing rows with Stripe, repair what is certain, report the rest.
+"""Bring every user who could differ from Stripe in line, and report the rest.
 
 Gauge ``billing_stripe_cancel_drift`` states:
-  * ``still_billing``  cancelled here, Stripe renews it (never re-granted here);
+  * ``still_billing``  Stripe renews it though it was cancelled here, or gives no access;
+  * ``unmatched``      a paying Stripe customer that no user can be named for;
   * ``unverifiable``   no Stripe record to check against (not alerted);
   * ``check_failed``   Stripe could not be asked;
   * ``duplicate``      one user charged by two subscriptions (never auto-refunded).
-``repaired`` (returned, not a state) counts rows made to match Stripe: access
-ended because Stripe says the subscription ended, or the pending cancellation and
-period end copied from Stripe.
+``repaired`` (returned, not a state) counts rows made to match Stripe.
+
+Users are checked one at a time, to stay within Stripe's rate limits.
 """
 
 import asyncio
 import logging
-from datetime import datetime
+from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.metrics import CANCEL_DRIFT
 from app.core.stripe_client import StripeClient, StripeError
-from app.models import RevenueTier, Subscription, SubscriptionStatus
-from app.repositories import SubscriptionRepository
-from app.services import CHARGING_STATUSES, ENDED_STATUSES, apply_access, has_access
+from app.models import StripeCustomer, Subscription
+from app.repositories import InvoiceRepository, SubscriptionRepository
+from app.services import (
+    CHARGING_STATUSES,
+    ENDED_STATUSES,
+    has_access,
+    is_renewing,
+    sync_access,
+)
 
 logger = logging.getLogger(__name__)
 
 
+def _uuid(value: object) -> UUID | None:
+    try:
+        return UUID(str(value))
+    except ValueError:
+        return None
+
+
+async def _owner(remote: dict) -> UUID | None:
+    """The user a Stripe subscription was bought by: exact ids we wrote, never a guess."""
+    user_id = _uuid((remote.get("metadata") or {}).get("user_id"))
+    if user_id:
+        return user_id
+    checkout = await asyncio.to_thread(
+        StripeClient.find_checkout_session_for_subscription, remote["id"]
+    )
+    user_id = _uuid((checkout or {}).get("client_reference_id"))
+    if user_id:
+        return user_id
+    return _uuid(await asyncio.to_thread(StripeClient.customer_user_id, remote["customer"]))
+
+
 async def reconcile_cancellations(session: AsyncSession) -> dict:
-    rows = (
-        await session.execute(
-            select(
-                Subscription.user_id,
-                Subscription.stripe_subscription_id,
-                Subscription.status,
-                Subscription.cancel_at_period_end,
-                Subscription.updated_at,
-            ).where(
-                or_(
-                    Subscription.status == SubscriptionStatus.CANCELLED,
-                    Subscription.cancel_at_period_end.is_(True),
-                    Subscription.tier != RevenueTier.AVOD,
-                )
-            )
-        )
-    ).all()
     repo = SubscriptionRepository(session)
-    customers = {row.user_id: await repo.get_customer_ids(row.user_id) for row in rows}
+    counts = dict.fromkeys(
+        ("still_billing", "unmatched", "unverifiable", "check_failed", "duplicate"), 0
+    )
+    duplicates: dict[str, list[str]] = {}
+    repaired = 0
+
+    owners = dict(
+        (
+            await session.execute(select(StripeCustomer.stripe_customer_id, StripeCustomer.user_id))
+        ).all()
+    )
+    rows = {
+        row.user_id: row for row in (await session.execute(select(Subscription))).scalars().all()
+    }
+    linked = {u: (has_access(r) or r.legacy_cancel_suspect) for u, r in rows.items()}
+    stored = {u: r.stripe_subscription_id for u, r in rows.items()}
     # Do not keep a transaction open across the Stripe calls below.
     await session.rollback()
 
-    counts = {"still_billing": 0, "unverifiable": 0, "check_failed": 0, "duplicate": 0}
-    duplicates: dict[str, list[str]] = {}
-    repaired = 0
-    for user_id, stored_id, status, pending, seen_at in rows:
+    # What Stripe holds, to find payers the database does not know about.
+    listed: dict[UUID, set[str]] = {}
+    complete = True
+    try:
+        for remote in await asyncio.to_thread(StripeClient.list_subscriptions):
+            if remote.get("status") in ENDED_STATUSES:
+                continue
+            customer = remote["customer"]
+            user_id = owners.get(customer) or await _owner(remote)
+            if user_id:
+                listed.setdefault(user_id, set()).add(customer)
+            elif remote.get("status") in CHARGING_STATUSES:
+                logger.error(
+                    "ALERT Stripe charges customer %s (%s) for nobody known here",
+                    customer,
+                    remote["id"],
+                )
+                counts["unmatched"] += 1
+    except StripeError as exc:
+        logger.error("Reconciliation could not list Stripe subscriptions: %s", exc)
+        counts["check_failed"] += 1
+        complete = False
+
+    for user_id in sorted(set(rows) | set(owners.values()) | set(listed), key=str):
+        # Stripe has nothing live for them and they have nothing to lose.
+        if complete and user_id not in listed and not linked.get(user_id):
+            continue
         try:
-            found = await asyncio.to_thread(
-                StripeClient.find_subscriptions,
-                customers[user_id],
-                [stored_id] if stored_id else [],
+            customers = sorted(listed.get(user_id, set()))
+            customers += await repo.get_customer_ids(user_id)
+            if not customers and not stored.get(user_id):
+                for invoice_id in await InvoiceRepository(session).stripe_invoice_ids(user_id):
+                    found = await asyncio.to_thread(StripeClient.invoice_customer, invoice_id)
+                    if found:
+                        customers.append(found)
+                        await repo.add_customer_id(user_id, found)
+                await session.commit()
+            if not customers and not stored.get(user_id):
+                logger.warning("User %s has no Stripe record to check", user_id)
+                counts["unverifiable"] += 1
+                continue
+            for customer in customers[1:]:
+                await repo.add_customer_id(user_id, customer)
+            result = await sync_access(repo, customers[0] if customers else None, user_id=user_id)
+            row = result.row
+            renewing = [s["id"] for s in result.subs if is_renewing(s)]
+            charging = sorted(s["id"] for s in result.subs if s.get("status") in CHARGING_STATUSES)
+            # Read before the commit expires the row.
+            still_billed = bool(
+                renewing and (row is None or row.legacy_cancel_suspect or not has_access(row))
             )
+            await session.commit()
         except StripeError as exc:
-            logger.error("Cancellation reconciliation failed for user %s: %s", user_id, exc)
+            await session.rollback()
+            logger.error("Reconciliation failed for user %s: %s", user_id, exc)
             counts["check_failed"] += 1
             continue
-        by_id = {s["id"]: s for s in found}
-        charging = sorted(i for i, s in by_id.items() if s.get("status") in CHARGING_STATUSES)
+        if result.changed:
+            repaired += 1
+            logger.warning("Reconciliation repaired the subscription of user %s", user_id)
+        if not result.subs:
+            counts["unverifiable"] += 1
+        if still_billed:
+            logger.error(
+                "ALERT user %s cancelled here but Stripe still bills %s", user_id, renewing
+            )
+            counts["still_billing"] += 1
         if len(charging) > 1:
             logger.error("ALERT user %s is charged by %s", user_id, charging)
             duplicates[str(user_id)] = charging
             counts["duplicate"] += 1
 
-        if not found and (status == SubscriptionStatus.ACTIVE or not stored_id):
-            counts["unverifiable"] += 1
-        changed = await _repair(session, user_id, stored_id, seen_at, found)
-        repaired += changed
-        if status == SubscriptionStatus.CANCELLED and not changed:
-            renewing = [i for i in charging if not by_id[i].get("cancel_at_period_end")]
-            if renewing:
-                logger.error("User %s cancelled here but Stripe still bills %s", user_id, renewing)
-                counts["still_billing"] += 1
-
     for state, value in counts.items():
         CANCEL_DRIFT.labels(state=state).set(value)
     return {**counts, "duplicates": duplicates, "repaired": repaired}
-
-
-async def _repair(
-    session: AsyncSession, user_id, stored_id: str | None, seen_at: datetime, subs: list[dict]
-) -> int:
-    """Make a row match Stripe, unless it changed while we were asking."""
-    repo = SubscriptionRepository(session)
-    for sub_id in sorted(s["id"] for s in subs if s.get("status") in ENDED_STATUSES):
-        await repo.lock_stripe_subscription(sub_id)
-        await repo.save_stripe_state(sub_id, None, True)
-    row = await repo.get_by_user_for_update(user_id)
-    changed = False
-    if row and row.updated_at == seen_at and (stored_id or has_access(row)):
-        changed = await apply_access(repo, row, subs, had_access=has_access(row), regrant_own=False)
-    await session.commit()
-    if changed:
-        logger.warning("Reconciliation repaired the subscription of user %s", user_id)
-    return int(changed)

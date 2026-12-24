@@ -270,6 +270,18 @@ class SubscriptionRepository:
             .execution_options(synchronize_session="fetch")
         )
 
+    async def lock_user(self, user_id: UUID) -> None:
+        """Serialise access changes of one user, with or without a row, until commit."""
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(f"user:{user_id}", 0)))
+        )
+
+    async def get_customer_owner(self, stripe_customer_id: str) -> UUID | None:
+        stmt = select(StripeCustomer.user_id).where(
+            StripeCustomer.stripe_customer_id == stripe_customer_id
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
     async def lock_stripe_subscription(self, stripe_subscription_id: str) -> None:
         """Serialise "it ended" and "grant it" until this transaction ends."""
         await self.session.execute(
@@ -424,14 +436,13 @@ class InvoiceRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def latest_stripe_invoice_id(self, user_id: UUID) -> str | None:
+    async def stripe_invoice_ids(self, user_id: UUID) -> list[str]:
         stmt = (
             select(Invoice.stripe_invoice_id)
             .where(Invoice.user_id == user_id, Invoice.stripe_invoice_id.is_not(None))
             .order_by(Invoice.issued_at.desc())
-            .limit(1)
         )
-        return (await self.session.execute(stmt)).scalar_one_or_none()
+        return list((await self.session.execute(stmt)).scalars().all())
 
     async def get_by_stripe_invoice_id(self, stripe_invoice_id: str) -> Invoice | None:
         stmt = select(Invoice).where(Invoice.stripe_invoice_id == stripe_invoice_id)

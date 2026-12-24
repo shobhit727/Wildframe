@@ -374,12 +374,34 @@ class StripeClient:
                 if customer and customer not in customers:
                     customers.append(customer)
             for customer in customers:
-                page: Any = stripe.Subscription.list(customer=customer, status="all", limit=100)
-                for item in page["data"]:
-                    found[item["id"]] = item
+                try:
+                    page: Any = stripe.Subscription.list(customer=customer, status="all", limit=100)
+                    for item in page.auto_paging_iter():
+                        found[item["id"]] = item
+                except stripe.InvalidRequestError as exc:
+                    if exc.code != "resource_missing":  # a deleted customer
+                        raise
         except _StripeError as exc:
             raise StripeError(f"Failed to read subscriptions: {exc}") from exc
         return [dict(s) for s in found.values()]
+
+    @staticmethod
+    def list_subscriptions() -> list[dict[str, Any]]:
+        """Every subscription Stripe has not cancelled, 100 to a request."""
+        try:
+            page: Any = stripe.Subscription.list(limit=100)
+            return [dict(s) for s in page.auto_paging_iter()]
+        except _StripeError as exc:
+            raise StripeError(f"Failed to list subscriptions: {exc}") from exc
+
+    @staticmethod
+    def customer_user_id(customer_id: str) -> str | None:
+        try:
+            customer: Any = stripe.Customer.retrieve(customer_id)
+        except _StripeError as exc:
+            raise StripeError(f"Failed to read customer {customer_id}: {exc}") from exc
+        metadata = customer.get("metadata") or {}
+        return metadata["user_id"] if "user_id" in metadata else None
 
     @staticmethod
     def invoice_customer(invoice_id: str) -> str | None:

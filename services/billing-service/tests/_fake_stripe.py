@@ -27,6 +27,9 @@ class FakeStripe(stripe.HTTPClient):
         self.on_request = None
         self.sessions: dict[str, dict] = {}
         self.by_key: dict[str, str] = {}
+        self.customers: dict[str, dict] = {}  # id -> metadata
+        self.deleted_customers: set[str] = set()
+        self.page = 100
 
     def add(self, sub_id: str, status: str = "active", user_id=None, **extra) -> dict:
         self.subs[sub_id] = {
@@ -64,8 +67,26 @@ class FakeStripe(stripe.HTTPClient):
             user = params["metadata[user_id]"]
             return self._reply(200, {"id": f"cus_{user}", "object": "customer"})
         if parts.path == "/v1/subscriptions" and method == "get":
-            data = [s for s in self.subs.values() if s["customer"] == params["customer"]]
-            return self._reply(200, {"object": "list", "data": data, "has_more": False})
+            customer = params.get("customer")
+            if customer in self.deleted_customers:
+                error = {"message": "No such customer", "code": "resource_missing"}
+                return self._reply(404, {"error": error})
+            data = [
+                s
+                for s in self.subs.values()
+                if (s["customer"] == customer if customer else s["status"] != "canceled")
+                and (customer is None or params.get("status") == "all" or s["status"] != "canceled")
+            ]
+            after = params.get("starting_after")
+            if after:
+                data = data[[s["id"] for s in data].index(after) + 1 :]
+            page = {"object": "list", "url": "/v1/subscriptions", "data": data[: self.page]}
+            return self._reply(200, page | {"has_more": len(data) > self.page})
+        if parts.path.startswith("/v1/customers/"):
+            name = parts.path.rsplit("/", 1)[1]
+            return self._reply(
+                200, {"id": name, "object": "customer", "metadata": self.customers.get(name, {})}
+            )
         if parts.path.startswith("/v1/checkout/sessions/"):
             return self._reply(200, self.sessions[parts.path.rsplit("/", 1)[1]])
         if parts.path == "/v1/checkout/sessions" and method == "post":
@@ -84,7 +105,9 @@ class FakeStripe(stripe.HTTPClient):
                     self.by_key[key] = sid
             return self._reply(200, self.sessions[sid])
         if parts.path == "/v1/checkout/sessions":
-            return self._reply(200, {"object": "list", "data": [], "has_more": False})
+            wanted = params.get("subscription")
+            data = [s for s in self.sessions.values() if wanted and s.get("subscription") == wanted]
+            return self._reply(200, {"object": "list", "data": data, "has_more": False})
         if sub_id in self.subs:
             sub = self.subs[sub_id]
             if method == "post" and "cancel_at_period_end" in params:

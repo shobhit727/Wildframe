@@ -228,72 +228,113 @@ def has_access(row: Subscription) -> bool:
     return row.status == SubscriptionStatus.ACTIVE and row.tier != RevenueTier.AVOD
 
 
-def _access(row: Subscription) -> tuple:
+def is_renewing(remote: Mapping) -> bool:
+    return remote.get("status") in CHARGING_STATUSES and not remote.get("cancel_at_period_end")
+
+
+def _access(row: Subscription | None) -> tuple | None:
+    if row is None:
+        return None
     return (
         row.stripe_subscription_id,
         row.status,
         row.tier,
         row.cancel_at_period_end,
         row.access_ends_at,
+        row.legacy_cancel_suspect,
     )
 
 
-async def apply_access(
-    repo: SubscriptionRepository,
-    row: Subscription,
-    subs: list[dict],
-    *,
-    had_access: bool,
-    event_id: str | None = None,
-    regrant_own: bool = True,
-) -> bool:
-    """Set a locked row's access from all of the customer's subscriptions.
+class SyncResult(NamedTuple):
+    changed: bool
+    row: Subscription | None
+    subs: list[dict]
 
-    The webhook and the reconciler both use this. ``subs`` is Stripe's current
-    answer. Access ends only when Stripe answered about the row's own subscription
-    (or the event's, for a row without one) and none of them gives it.
-    ``regrant_own=False``: a row without access is not granted again while its own
-    subscription renews, as it may have been cancelled here only.
+
+async def sync_access(
+    repo: SubscriptionRepository,
+    customer_id: str | None,
+    *,
+    user_id: UUID | None = None,
+    subscription_id: str | None = None,
+) -> SyncResult:
+    """Write a user's access from what Stripe says now. The only writer of it from Stripe.
+
+    Webhooks and the reconciler only trigger this. Stripe is read while the
+    user's lock is held, so an older answer can never overwrite a newer one. The
+    caller commits. ``customer_id`` names the user when it is already stored.
     """
-    before = _access(row)
-    own = row.stripe_subscription_id
+    if user_id is None and customer_id:
+        user_id = await repo.get_customer_owner(customer_id)
+    if user_id is None:
+        return SyncResult(False, None, [])
+    await repo.lock_user(user_id)
+    row = await repo.get_by_user_for_update(user_id)
+    customers = await repo.get_customer_ids(user_id)
+    if customer_id and customer_id not in customers:
+        customers.append(customer_id)
+    own = row.stripe_subscription_id if row else None
+    ids = list(dict.fromkeys(i for i in (own, subscription_id) if i))
+    subs = await asyncio.to_thread(StripeClient.find_subscriptions, customers, ids)
+
+    for found in {s.get("customer") for s in subs} | {customer_id}:
+        if found:
+            await repo.add_customer_id(user_id, found)
     usable = []
     for remote in subs:
+        if remote.get("status") in ENDED_STATUSES:
+            await repo.save_stripe_state(remote["id"], None, True)
+            usable.append(remote)
+            continue
         state = await repo.get_stripe_state(remote["id"])
         if state is None or state.ended_at is None:
             usable.append(remote)
-    best = entitling_subscription(usable, own, had_access)
+
+    before = _access(row)
+    had = bool(row and (has_access(row) or row.legacy_cancel_suspect))
+    best = entitling_subscription(usable, own, had)
     if best is not None:
-        renews = any(
-            s["id"] == own
-            and s.get("status") in PAID_STATUSES
-            and not s.get("cancel_at_period_end")
-            for s in usable
-        )
-        if regrant_own or has_access(row) or not renews:
-            move_row_to(row, best)
-    elif has_access(row) and any(s["id"] == (own or event_id) for s in subs):
-        row.status = SubscriptionStatus.CANCELLED
-        row.is_active = False
-        row.tier = RevenueTier.AVOD
-        row.monthly_price = Decimal("0.00")
-        row.cancelled_at = naive_utc_now()
-        row.cancel_at_period_end = False
-        row.access_ends_at = None
+        if row is None:
+            row = await repo.create(user_id, RevenueTier.AVOD, Decimal("0.00"))
+        move_row_to(row, best)
+    elif row and has_access(row) and any(s["id"] in (own, subscription_id) for s in subs):
+        # Only on an answer about the row's subscription, or the event's.
+        revoke(row)
+    if row and row.legacy_cancel_suspect and subs and not any(map(is_renewing, subs)):
+        row.legacy_cancel_suspect = False
     await repo.session.flush()
-    return _access(row) != before
+    return SyncResult(_access(row) != before, row, subs)
+
+
+def revoke(row: Subscription) -> None:
+    row.status = SubscriptionStatus.CANCELLED
+    row.is_active = False
+    row.tier = RevenueTier.AVOD
+    row.monthly_price = Decimal("0.00")
+    row.cancelled_at = naive_utc_now()
+    row.cancel_at_period_end = False
+    row.access_ends_at = None
+
+
+def _monthly_price(remote: Mapping) -> Decimal:
+    try:
+        price = remote["items"]["data"][0]["price"]
+        return from_minor_units(int(price["unit_amount"]), str(price["currency"]))
+    except (KeyError, IndexError, TypeError, ValueError):  # CurrencyError is a ValueError
+        return TIER_PRICES[RevenueTier.SVOD]
 
 
 def move_row_to(row: Subscription, remote: Mapping) -> None:
     """Point a row at the subscription that gives it access."""
     pending = bool(remote.get("cancel_at_period_end"))
     if not has_access(row):
-        row.tier = RevenueTier.SVOD
-        row.monthly_price = TIER_PRICES[RevenueTier.SVOD]
+        row.tier = RevenueTier.SVOD  # the only paid subscription tier
+        row.monthly_price = _monthly_price(remote)
     row.stripe_subscription_id = remote["id"]
     row.status = SubscriptionStatus.ACTIVE
     row.is_active = True
-    row.cancelled_at = None
+    if not row.legacy_cancel_suspect:
+        row.cancelled_at = None
     row.cancel_at_period_end = pending
     row.access_ends_at = period_end(remote) if pending else None
 
@@ -317,12 +358,6 @@ def validate_transition(
 # ---------------------------------------------------------------------------
 # BillingService
 # ---------------------------------------------------------------------------
-
-
-class StripeAccess(NamedTuple):
-    subs: list[dict]
-    had_access: bool
-    event_id: str
 
 
 class BillingService:
@@ -421,18 +456,20 @@ class BillingService:
         stored_id = sub.stripe_subscription_id
         version = sub.updated_at.isoformat() if sub.updated_at else ""
         customers = await self.sub_repo.get_customer_ids(user_id)
-        invoice_id = None
-        if paid and not stored_id and not customers:
-            invoice_id = await self.inv_repo.latest_stripe_invoice_id(user_id)
+        invoice_ids = await self.inv_repo.stripe_invoice_ids(user_id)
         # No transaction stays open across the Stripe calls below.
         await self.sub_repo.session.commit()
         try:
-            if invoice_id:
+            # Old checkouts each made a customer: every invoice names one.
+            found: list[str] = []
+            for invoice_id in invoice_ids:
                 customer = await asyncio.to_thread(StripeClient.invoice_customer, invoice_id)
-                if customer:
-                    customers = [customer]
-                    await self.sub_repo.add_customer_id(user_id, customer)
-                    await self.sub_repo.session.commit()
+                if customer and customer not in customers + found:
+                    found.append(customer)
+            for customer in found:
+                await self.sub_repo.add_customer_id(user_id, customer)
+            await self.sub_repo.session.commit()
+            customers += found
             live = await self._live_subscriptions(customers, [stored_id])
             ends: dict[str, datetime | None] = {}
             for remote in live:
@@ -554,32 +591,6 @@ class BillingService:
                 user_id,
                 len(charging),
                 charging,
-            )
-
-    async def read_stripe_access(self, user_id: UUID, event_sub_id: str) -> "StripeAccess":
-        """Everything Stripe says about this user. Call before writing: it commits."""
-        row = await self.sub_repo.get_by_user(user_id)
-        version = row.updated_at if row else None
-        had_access = bool(row and has_access(row))
-        stored_id = row.stripe_subscription_id if row else None
-        customers = await self.sub_repo.get_customer_ids(user_id)
-        await self.sub_repo.session.commit()
-        ids = list(dict.fromkeys(i for i in (stored_id, event_sub_id) if i))
-        subs = await asyncio.to_thread(StripeClient.find_subscriptions, customers, ids)
-        # Another event may have changed the row meanwhile: redeliver then.
-        row = await self.sub_repo.get_by_user_for_update(user_id)
-        if (row.updated_at if row else None) != version:
-            raise StripeError(f"Subscription of user {user_id} changed while reading Stripe")
-        await self.sub_repo.session.commit()
-        return StripeAccess(subs, had_access, event_sub_id)
-
-    async def apply_stripe_access(self, user_id: UUID, seen: "StripeAccess") -> None:
-        row = await self.sub_repo.get_by_user_for_update(user_id)
-        if row and await apply_access(
-            self.sub_repo, row, seen.subs, had_access=seen.had_access, event_id=seen.event_id
-        ):
-            self._logger.info(
-                "Access of user %s now follows %s", user_id, row.stripe_subscription_id
             )
 
     async def resume_subscription(self, user_id: UUID) -> Subscription | None:
@@ -704,197 +715,12 @@ class BillingService:
         return purchase
 
     # -----------------------------------------------------------------------
-    # Stripe webhook reconciliation
+    # Stripe webhooks
     # -----------------------------------------------------------------------
-
-    async def sync_subscription_from_stripe(
-        self,
-        user_id: UUID,
-        stripe_status: str,
-        event_created: int,
-        *,
-        tier: RevenueTier | None = None,
-        monthly_price: Decimal | None = None,
-        stripe_subscription_id: str | None = None,
-        pending_cancel: tuple[bool, datetime | None] | None = None,
-    ) -> Subscription | None:
-        """Reconcile local subscription from a Stripe event (#482).
-
-        Monotonic guard: events with ``created`` older than the last
-        applied event are ignored (stale retries). ``stripe_status`` maps
-        to our FSM:
-          - "active" -> ACTIVE
-          - "canceled" / "unpaid" / "incomplete_expired" -> CANCELLED
-
-        On a transition to ACTIVE the tier and price are restored from the
-        Stripe subscription item (``tier`` / ``monthly_price``), defaulting to
-        SVOD at its list price, the only paid subscription tier. Without this a
-        re-activated subscriber stayed on the AVOD/0.00 a cancel had set (#1343).
-
-        Paid access is never re-granted on event order alone. ``created`` has
-        1 s resolution, so a ``deleted`` and a late ``updated(active)`` can tie,
-        and a local cancel leaves Stripe untouched. A CANCELLED -> ACTIVE move
-        therefore asks Stripe's API for the subscription's current status and
-        grants only if it is ``active``. No subscription id, or a non-active
-        answer, refuses the grant; an API failure raises ``StripeError`` so the
-        webhook returns 5xx and Stripe redelivers (fail closed, retried).
-        """
-        target: SubscriptionStatus | None = None
-        if stripe_status == "active":
-            target = SubscriptionStatus.ACTIVE
-        elif stripe_status in {"canceled", "unpaid", "incomplete_expired"}:
-            target = SubscriptionStatus.CANCELLED
-        terminal = stripe_status in ENDED_STATUSES
-
-        # A re-grant asks Stripe BEFORE anything is locked, so no lock is held
-        # across the network call. What the answer was based on is remembered
-        # and re-checked under the lock.
-        confirmed_for: tuple[SubscriptionStatus, int | None] | None = None
-        if target == SubscriptionStatus.ACTIVE:
-            seen = await self.sub_repo.get_by_user(user_id)
-            if seen is not None and seen.status == SubscriptionStatus.CANCELLED:
-                known = (
-                    await self.sub_repo.get_stripe_state(stripe_subscription_id)
-                    if stripe_subscription_id
-                    else None
-                )
-                if not (known and known.ended_at) and not self._is_stale(
-                    seen, known, stripe_subscription_id, event_created
-                ):
-                    based_on = (seen.status, seen.last_stripe_event_ts)
-                    if not await self._stripe_confirms_active(user_id, stripe_subscription_id):
-                        return seen
-                    confirmed_for = based_on
-
-        state = None
-        if stripe_subscription_id:
-            await self.sub_repo.lock_stripe_subscription(stripe_subscription_id)
-            state = await self.sub_repo.get_stripe_state(stripe_subscription_id)
-            previous_ts = state.last_event_ts if state else None
-            ended = terminal or bool(state and state.ended_at)
-            # Recorded even without a row, or for another subscription of the user.
-            await self.sub_repo.save_stripe_state(stripe_subscription_id, event_created, terminal)
-            if ended and target == SubscriptionStatus.ACTIVE:
-                self._logger.warning(
-                    "Ignoring active for ended subscription %s", stripe_subscription_id
-                )
-                return await self.sub_repo.get_by_user(user_id)
-
-        # Lock the row so the guard below and the write are one atomic step:
-        # a concurrent event for the same user waits here, then re-reads the
-        # committed timestamp, so an older event can never overwrite a newer one.
-        sub = await self.sub_repo.get_by_user_for_update(user_id)
-        if not sub:
-            return None
-        if stripe_subscription_id:
-            seen_ts = previous_ts
-            if seen_ts is None and sub.stripe_subscription_id is None:
-                seen_ts = sub.last_stripe_event_ts
-        else:
-            seen_ts = sub.last_stripe_event_ts
-        # "Ended" is final at Stripe, so it is never stale.
-        if not terminal and seen_ts is not None and event_created < seen_ts:
-            self._logger.warning(
-                "Ignoring stale Stripe event for user %s: event_created=%d < last_applied=%d",
-                user_id,
-                event_created,
-                seen_ts,
-            )
-            return sub
-        if target is None:
-            return sub
-
-        other_subscription = bool(
-            stripe_subscription_id
-            and sub.stripe_subscription_id
-            and stripe_subscription_id != sub.stripe_subscription_id
-        )
-        if target == SubscriptionStatus.CANCELLED and other_subscription:
-            # An old subscription ending must not revoke the one that is paid for.
-            self._logger.warning(
-                "Ignoring %s for user %s: %s is not the current subscription %s",
-                stripe_status,
-                user_id,
-                stripe_subscription_id,
-                sub.stripe_subscription_id,
-            )
-            return sub
-
-        regrant = target == SubscriptionStatus.ACTIVE and sub.status == SubscriptionStatus.CANCELLED
-        if regrant and confirmed_for != (sub.status, sub.last_stripe_event_ts):
-            # Changed while we were asking: redeliver rather than trust the answer.
-            raise StripeError(f"Subscription of user {user_id} changed during confirmation")
-
-        if stripe_subscription_id and (regrant or sub.stripe_subscription_id is None):
-            sub.stripe_subscription_id = stripe_subscription_id
-        if sub.status != target:
-            validate_transition(sub.status, target, SUBSCRIPTION_TRANSITIONS, context="stripe_sync")
-            sub.status = target
-            sub.is_active = target == SubscriptionStatus.ACTIVE
-            if target == SubscriptionStatus.ACTIVE:
-                restored = tier if tier is not None else RevenueTier.SVOD
-                sub.tier = restored
-                sub.monthly_price = (
-                    monthly_price if monthly_price is not None else TIER_PRICES[restored]
-                )
-                sub.cancelled_at = None
-            if target == SubscriptionStatus.CANCELLED:
-                sub.cancelled_at = naive_utc_now()
-                sub.cancel_at_period_end = False
-                sub.access_ends_at = None
-                sub.tier = RevenueTier.AVOD
-                sub.monthly_price = Decimal("0.00")
-        # A cancel made in the Stripe dashboard, or one of ours that timed out
-        # after Stripe accepted it, reaches the row through this.
-        if (
-            pending_cancel is not None
-            and target == SubscriptionStatus.ACTIVE
-            and sub.stripe_subscription_id == stripe_subscription_id
-        ):
-            sub.cancel_at_period_end = pending_cancel[0]
-            sub.access_ends_at = pending_cancel[1] if pending_cancel[0] else None
-        # Another subscription's events never advance this row's watermark.
-        if not stripe_subscription_id or sub.stripe_subscription_id == stripe_subscription_id:
-            sub.last_stripe_event_ts = max(sub.last_stripe_event_ts or 0, event_created)
-        await self.sub_repo.session.flush()
-        return sub
 
     async def record_subscription_ended(self, stripe_subscription_id: str, event_ts: int) -> None:
         await self.sub_repo.lock_stripe_subscription(stripe_subscription_id)
         await self.sub_repo.save_stripe_state(stripe_subscription_id, event_ts, True)
-
-    async def subscription_has_ended(self, stripe_subscription_id: str) -> bool:
-        """Call in the granting transaction: the lock is held until it commits."""
-        await self.sub_repo.lock_stripe_subscription(stripe_subscription_id)
-        state = await self.sub_repo.get_stripe_state(stripe_subscription_id)
-        return bool(state and state.ended_at)
-
-    @staticmethod
-    def _is_stale(sub: Subscription, state, stripe_subscription_id: str | None, ts: int) -> bool:
-        """Ordering is per Stripe subscription; the row's watermark is for legacy rows."""
-        seen = state.last_event_ts if state else None
-        if not stripe_subscription_id or (seen is None and sub.stripe_subscription_id is None):
-            seen = sub.last_stripe_event_ts
-        return seen is not None and ts < seen
-
-    async def _stripe_confirms_active(
-        self, user_id: UUID, stripe_subscription_id: str | None
-    ) -> bool:
-        if not stripe_subscription_id:
-            self._logger.warning(
-                "Refusing to re-grant access for user %s: event has no subscription id", user_id
-            )
-            return False
-        remote = await asyncio.to_thread(StripeClient.retrieve_subscription, stripe_subscription_id)
-        if remote.get("status") != "active":
-            self._logger.warning(
-                "Refusing to re-grant access for user %s: Stripe reports %s is %r",
-                user_id,
-                stripe_subscription_id,
-                remote.get("status"),
-            )
-            return False
-        return True
 
     async def process_refund(
         self,

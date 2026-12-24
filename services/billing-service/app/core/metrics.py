@@ -10,7 +10,7 @@ CANCELLATION_FAILURES = Counter(
 
 CANCEL_DRIFT = Gauge(
     "billing_stripe_cancel_drift",
-    "Users cancelled here whose billing is not confirmed stopped, at the last reconciliation.",
+    "Users whose billing needs a person, at the last reconciliation.",
     ["state"],
 )
 

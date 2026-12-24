@@ -231,6 +231,13 @@ class Subscription(Base):
     access_ends_at: Mapped[datetime | None] = mapped_column(
         DateTime, nullable=True, comment="End of the paid period once a cancellation is pending."
     )
+    legacy_cancel_suspect: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=false(),
+        nullable=False,
+        comment="May have been cancelled here only; kept until Stripe stops renewing.",
+    )
     started_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: naive_utc_now())
     renewal_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

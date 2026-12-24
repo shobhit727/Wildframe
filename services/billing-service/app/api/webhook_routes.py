@@ -45,7 +45,7 @@ from app.repositories import (
     SubscriptionRepository,
     WebhookEventRepository,
 )
-from app.services import BillingError, BillingService, period_end
+from app.services import BillingError, BillingService, sync_access
 
 logger = logging.getLogger(__name__)
 
@@ -97,63 +97,29 @@ async def _handle_checkout_session_completed(
             logger.warning("Unknown tier '%s' in checkout.session.completed", tier)
             return
 
+        if tier_enum == RevenueTier.AVOD:
+            return
         stripe_sub_id = session.get("subscription")
-        if tier_enum != RevenueTier.AVOD:
-            # This event can be a retry that arrives after the subscription
-            # already ended, so Stripe's current state decides, not the order.
-            if not isinstance(stripe_sub_id, str) or not stripe_sub_id:
-                logger.warning(
-                    "Refusing to grant %s to user %s: session %s has no subscription",
-                    tier,
-                    user_id,
-                    session.get("id"),
-                )
-                return
-            remote = await asyncio.to_thread(StripeClient.retrieve_subscription, stripe_sub_id)
-            if remote.get("status") not in {"active", "trialing"}:
-                logger.warning(
-                    "Refusing to grant %s to user %s: Stripe reports %s is %r",
-                    tier,
-                    user_id,
-                    stripe_sub_id,
-                    remote.get("status"),
-                )
-                return
-
-        previous = await service.sub_repo.get_by_user(user_id)
-        previous_id = previous.stripe_subscription_id if previous else None
+        if not isinstance(stripe_sub_id, str) or not stripe_sub_id:
+            logger.warning(
+                "Refusing to grant %s to user %s: session %s has no subscription",
+                tier,
+                user_id,
+                session.get("id"),
+            )
+            return
         customer_id = session.get("customer")
         if not isinstance(customer_id, str):
             customer_id = None
-        if tier_enum != RevenueTier.AVOD and isinstance(stripe_sub_id, str):
-            await service.alert_duplicate_subscriptions(
-                user_id,
-                customer_id,
-                [previous_id, stripe_sub_id],
-            )
-        if customer_id:
-            await service.sub_repo.add_customer_id(user_id, customer_id)
-
-        # Same transaction as the grant: a "deleted" that committed while we
-        # asked Stripe, or before this user had a row, wins.
-        if (
-            tier_enum != RevenueTier.AVOD
-            and isinstance(stripe_sub_id, str)
-            and await service.subscription_has_ended(stripe_sub_id)
-        ):
-            logger.warning("Refusing to grant ended subscription %s", stripe_sub_id)
-            return
-
-        sub = await service.subscribe(user_id, tier_enum.value)
-        if isinstance(stripe_sub_id, str) and stripe_sub_id:
-            # Remember which Stripe subscription backs this row, so later
-            # events that carry no user_id metadata still resolve to the user,
-            # and so another subscription's end cannot revoke this one.
-            sub.stripe_subscription_id = stripe_sub_id
-            sub.cancel_at_period_end = False
-            sub.access_ends_at = None
-
-        logger.info("SVOD subscription activated for user %s (tier=%s)", user_id, tier)
+        previous = await service.sub_repo.get_by_user(user_id)
+        await service.alert_duplicate_subscriptions(
+            user_id,
+            customer_id,
+            [previous.stripe_subscription_id if previous else None, stripe_sub_id],
+        )
+        await sync_access(
+            service.sub_repo, customer_id, user_id=user_id, subscription_id=stripe_sub_id
+        )
 
     elif metadata.get("type") == "tvod":
         content_id_str = metadata.get("content_id")
@@ -201,24 +167,6 @@ async def _handle_checkout_session_completed(
         )
 
 
-def _subscription_tier_and_price(
-    sub_obj: dict[str, Any],
-) -> tuple[RevenueTier | None, Decimal | None]:
-    """Tier (metadata) and monthly price (first subscription item) from Stripe."""
-    tier: RevenueTier | None = None
-    try:
-        tier = RevenueTier(str((sub_obj.get("metadata") or {}).get("tier", "")).lower())
-    except ValueError:
-        pass
-    price: Decimal | None = None
-    try:
-        item_price = sub_obj["items"]["data"][0]["price"]
-        price = from_minor_units(int(item_price["unit_amount"]), str(item_price["currency"]))
-    except (KeyError, IndexError, TypeError, ValueError, CurrencyError):
-        pass
-    return tier, price
-
-
 async def _resolve_subscription_user(
     sub_obj: dict[str, Any], service: BillingService
 ) -> UUID | None:
@@ -251,66 +199,35 @@ async def _resolve_subscription_user(
         return None
 
 
+async def _sync_from_event(sub_obj: dict[str, Any], service: BillingService) -> UUID | None:
+    """A subscription event only says whom to ask Stripe about, never what is true."""
+    user_id = await _resolve_subscription_user(sub_obj, service)
+    if user_id is not None:
+        customer = sub_obj.get("customer")
+        await sync_access(
+            service.sub_repo,
+            customer if isinstance(customer, str) else None,
+            user_id=user_id,
+            subscription_id=sub_obj.get("id"),
+        )
+    return user_id
+
+
 async def _handle_subscription_updated(
     event: dict[str, Any],
     service: BillingService,
 ) -> None:
-    """Handle customer.subscription.updated.
-
-    Syncs the subscription status in our DB via sync_subscription_from_stripe
-    which enforces a monotonic guard on event.created.
-    """
-    sub_obj = event["data"]["object"]
-    user_id = await _resolve_subscription_user(sub_obj, service)
-    if user_id is None:
-        return
-    stripe_status = sub_obj.get("status")  # active, past_due, canceled, etc.
-    event_created = event.get("created", 0)
-    period = {}
-    if "cancel_at_period_end" in sub_obj:
-        period["pending_cancel"] = (bool(sub_obj["cancel_at_period_end"]), period_end(sub_obj))
-    tier, monthly_price = _subscription_tier_and_price(sub_obj)
-    sub_id = sub_obj.get("id")
-    seen = await service.read_stripe_access(user_id, sub_id) if sub_id else None
-    await service.sync_subscription_from_stripe(
-        user_id,
-        stripe_status,
-        event_created,
-        tier=tier,
-        monthly_price=monthly_price,
-        stripe_subscription_id=sub_obj.get("id"),
-        **period,
-    )
-    if seen:
-        await service.apply_stripe_access(user_id, seen)
-    if isinstance(sub_obj.get("customer"), str):
-        await service.sub_repo.add_customer_id(user_id, sub_obj["customer"])
-    logger.info("Subscription synced for user %s (stripe_status=%s)", user_id, stripe_status)
+    await _sync_from_event(event["data"]["object"], service)
 
 
 async def _handle_subscription_deleted(
     event: dict[str, Any],
     service: BillingService,
 ) -> None:
-    """Handle customer.subscription.deleted.
-
-    Cancels the local subscription, reverting the user to AVOD.
-    """
     sub_obj = event["data"]["object"]
-    user_id = await _resolve_subscription_user(sub_obj, service)
-    event_created = event.get("created", 0)
-    if user_id is None:
-        if sub_obj.get("id"):
-            await service.record_subscription_ended(sub_obj["id"], event_created)
-        return
-    ended_id = sub_obj.get("id")
-    seen = await service.read_stripe_access(user_id, ended_id) if ended_id else None
-    await service.sync_subscription_from_stripe(
-        user_id, "canceled", event_created, stripe_subscription_id=ended_id
-    )
-    if seen:
-        await service.apply_stripe_access(user_id, seen)
-    logger.info("Subscription %s of user %s ended", ended_id, user_id)
+    if await _sync_from_event(sub_obj, service) is None and sub_obj.get("id"):
+        # Nobody to sync yet: remember it, so it is never granted.
+        await service.record_subscription_ended(sub_obj["id"], event.get("created", 0))
 
 
 def _invoice_amount_major_units(invoice_obj: dict[str, Any]) -> tuple[Decimal, str] | None:

@@ -196,6 +196,8 @@ async def test_only_the_deleted_event_ends_access(factory, fake):
         (_handle_subscription_updated, "customer.subscription.updated"),
         (_handle_subscription_deleted, "customer.subscription.deleted"),
     ):
+        if handler is _handle_subscription_deleted:
+            fake.subs["sub_A"]["status"] = "canceled"
         session, svc = await _handler_session(factory)
         async with session:
             await handler(_event(kind, obj, 100), svc)
@@ -245,7 +247,9 @@ async def test_failed_resume_is_a_502_and_stays_pending(factory, fake):
 async def test_reconciliation_reports_cancelled_here_still_billing_there(factory, fake):
     charged = await _user(factory, sub_id="sub_A", status=CANCELLED)
     stopped = await _user(factory, sub_id="sub_B", status=CANCELLED)
-    await _user(factory, sub_id=None, status=CANCELLED)
+    lost = await _user(factory, sub_id=None, status=CANCELLED)
+    await _set(factory, charged, legacy_cancel_suspect=True)
+    await _set(factory, lost, legacy_cancel_suspect=True)
     fake.add("sub_A", user_id=charged)
     fake.add("sub_B", status="canceled", user_id=stopped)
     async with factory() as session:
@@ -255,8 +259,9 @@ async def test_reconciliation_reports_cancelled_here_still_billing_there(factory
         "unverifiable": 1,
         "check_failed": 0,
         "duplicate": 0,
+        "unmatched": 0,
         "duplicates": {},
-        "repaired": 0,
+        "repaired": 1,  # charged, so given access
     }
     assert CANCEL_DRIFT.labels(state="still_billing")._value.get() == 1
     assert not _modifies(fake)
@@ -403,6 +408,7 @@ async def test_timeout_after_stripe_accepted_is_corrected_by_reconciliation(fact
 
 async def test_updated_event_carries_a_dashboard_cancellation(factory, fake):
     user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id, cancel_at_period_end=True)
     session, svc = await _handler_session(factory)
     obj = {
         "id": "sub_A",
@@ -457,7 +463,7 @@ async def test_cancel_and_checkout_hold_no_transaction_across_stripe(factory, fa
     assert seen and set(seen) == {(0, 0)}
 
 
-async def test_duplicate_check_holds_no_row_lock(factory, fake):
+async def test_only_the_final_read_of_stripe_holds_the_row_lock(factory, fake):
     user_id = await _user(factory)
     fake.add("sub_A", user_id=user_id)
     fake.add("sub_B", user_id=user_id)
@@ -472,7 +478,9 @@ async def test_duplicate_check_holds_no_row_lock(factory, fake):
     async with session:
         await _handle_checkout_session_completed(_event("checkout.session.completed", obj, 1), svc)
         await session.commit()
-    assert seen and {locked for _, locked in seen} == {0}
+    locks = [locked for _, locked in seen]
+    # The duplicate check holds none; the read that is then written holds one.
+    assert locks == sorted(locks) and locks[0] == 0 and locks[-1] == 1
 
 
 def test_alert_counts_the_first_failure_and_ignores_unverifiable():
@@ -630,8 +638,7 @@ async def test_access_for_every_pair_of_statuses(factory, fake, a, b):
     revoked, _ = await _pair(factory, fake, "revoked", a, b, status=CANCELLED)
     await _reconcile(factory)
     await _assert_access(factory, fake, stale, keeps, "stale grant")
-    # A renewing A may have been cancelled here only: reported, never re-granted.
-    await _assert_access(factory, fake, revoked, a not in PAID and b in PAID, "revoked")
+    await _assert_access(factory, fake, revoked, bool({a, b} & PAID), "revoked")
 
 
 @pytest.mark.parametrize("b", STATUSES)

@@ -16,7 +16,6 @@ from app.api.webhook_routes import (
     _handle_subscription_deleted,
     _handle_subscription_updated,
 )
-from app.core.stripe_client import StripeError
 from app.models import RevenueTier, SubscriptionStatus
 from app.repositories import SubscriptionRepository
 from tests._fake_stripe import install
@@ -95,8 +94,8 @@ async def test_every_delivery_order(
     wrong = []
     loop = asyncio.get_running_loop()
     for order in set(itertools.permutations(events)):
-        # Also: every "deleted" that follows an event directly may instead commit
-        # while that event is waiting for Stripe, after Stripe has answered.
+        # Also: every "deleted" that follows an event directly may instead arrive
+        # while that event is reading Stripe, after Stripe has answered.
         races = [None] + [i for i, e in enumerate(order[1:]) if e[0] == "deleted"]
         for race in races:
             user_id, tag = uuid4(), uuid4().hex[:8]
@@ -120,15 +119,17 @@ async def test_every_delivery_order(
                     def during(method, path, late=late, fired=fired):
                         fake.on_request = None
                         fired.append(asyncio.run_coroutine_threadsafe(send(late), loop))
-                        fired[0].result(timeout=10)
+                        try:  # it waits for the first one's lock, if that holds it
+                            fired[0].result(timeout=0.2)
+                        except TimeoutError:
+                            pass
 
                     fake.on_request = during
-                    try:
-                        await send(event)
-                    except StripeError:  # 5xx: Stripe redelivers
-                        await send(event)
+                    await send(event)
                     fake.on_request = None
-                    if not fired:  # the event asked Stripe nothing
+                    if fired:
+                        await asyncio.wrap_future(fired[0])
+                    else:  # the event asked Stripe nothing
                         await send(late)
                 else:
                     await send(event)

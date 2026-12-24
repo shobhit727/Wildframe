@@ -187,6 +187,7 @@ async def test_get_subscription_returns_the_current_tier():
         "is_active": True,
         "cancel_at_period_end": False,
         "access_ends_at": None,
+        "billed_after_cancel": False,
     }
 
 
