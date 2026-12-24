@@ -7,11 +7,10 @@ from typing import Annotated
 # from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
-from wildframe_auth import JWTError
+from wildframe_auth import JWTError, RevocationUnavailableError, ensure_not_revoked
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.repositories import TokenBlacklistRepository
 from app.schemas.dsar_verify import DSARVerifyRequest, DSARVerifyResponse
 from app.security import TokenManager
 
@@ -34,12 +33,14 @@ async def verify_dsar_identity(
     # #851: verify_token re-raises JWTError on a token-type mismatch by design,
     # so an unhandled call turns a refresh/MFA/step-up token into a 500. Every
     # other call site wraps it; this one now does too.
-    if await TokenBlacklistRepository(db).is_blacklisted(TokenManager.hash_token(token)):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has been revoked"
-        )
     try:
         payload = TokenManager.verify_token(token, token_type="access")
+        await ensure_not_revoked(token)
+    except RevocationUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Token verification is unavailable",
+        )
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"

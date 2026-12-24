@@ -1,9 +1,13 @@
 """Logout adds the access token to the list every other service reads."""
 
+from uuid import uuid4
+
 import pytest
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from wildframe_auth import TokenRevokedError, ensure_not_revoked, revocation
 
+from app.api.routes.dsar_verify import DSARVerifyRequest, verify_dsar_identity
 from app.core.database import get_db
 from app.main import app
 
@@ -65,20 +69,18 @@ async def test_logout_that_cannot_reach_the_list_says_so(client, monkeypatch):
     assert response.status_code == 503
 
 
-async def test_identity_check_rejects_a_logged_out_token(client):
+async def test_identity_checks_reject_a_logged_out_token(client, monkeypatch):
+    store = FakeRedis()
+    monkeypatch.setattr(revocation, "_client", lambda: store)
     registered = await _register(client)
-    token = registered["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
+    headers = {"Authorization": f"Bearer {registered['access_token']}"}
     await client.post("/api/v1/auth/logout", headers=headers)
+
     me = await client.get("/api/v1/auth/me", headers=headers)
-    from app.api.routes.dsar_verify import verify_dsar_identity
-    from app.api.routes.dsar_verify import DSARVerifyRequest
-    from fastapi import HTTPException
-
-    request = DSARVerifyRequest(user_id=registered["user"]["id"], verification_method="email")
-    db = [d async for d in app.dependency_overrides[get_db]()][0]
-
+    request = DSARVerifyRequest(
+        user_id=uuid4(), email="viewer@example.com", verification_method="email_otp"
+    )
     with pytest.raises(HTTPException) as exc:
-        await verify_dsar_identity(request, db, headers["Authorization"])
+        await verify_dsar_identity(request, None, headers["Authorization"])
 
     assert (me.status_code, exc.value.status_code) == (401, 401)

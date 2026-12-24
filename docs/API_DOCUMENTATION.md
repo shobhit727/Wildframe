@@ -270,6 +270,10 @@ Authorization: Bearer <access_token>
 (empty body)
 ```
 
+The access token stops working on every service at once. `503` means the shared
+revocation list could not be written; send the request again. While that list is
+unreachable, authenticated requests answer `503` ([ADR-0004](adr/0004-logout-revokes-at-once.md)).
+
 ---
 
 ### 2. User Service (Host port 8002)
