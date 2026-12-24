@@ -12,12 +12,14 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
+from wildframe_compliance.erasure import attach_privacy
 from wildframe_observability.wire import wire_observability
 
 from app.api.routes import router
-from app.core.database import db_manager
+from app.core.database import db_manager, get_db
 from app.core.logging import set_correlation_id, set_request_id, setup_logging
 from app.core.settings import settings
+from app.privacy import PRIVACY
 from app.schemas import ErrorResponse, HealthCheckResponse
 
 logger = logging.getLogger(__name__)
@@ -225,10 +227,13 @@ def create_app() -> FastAPI:
 
     @app.get("/metrics", dependencies=[Depends(require_metrics_token)])
     async def gated_metrics():
-        from prometheus_client import generate_latest
         from fastapi import Response
+        from prometheus_client import generate_latest
 
         return Response(content=generate_latest(), media_type="text/plain")
+
+    # Account deletion and data export (docs/runbooks/account-deletion.md).
+    attach_privacy(app, PRIVACY, asynccontextmanager(get_db))
 
     return app
 

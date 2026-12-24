@@ -144,7 +144,20 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # deleting with billing missing would leave a subscription charging.
     ACCOUNT_DATA_ROUTES_ENABLED: bool = False
     ERASURE_GRACE_DAYS: int = 14  # the user can cancel during this time
-    ERASURE_SERVICES: list[str] = ["user-service"]  # each must answer
+    ERASURE_SERVICES: list[str] = [  # each must answer
+        "user-service",
+        "billing-service",
+        "streaming-service",
+        "analytics-service",
+        "recommendation-service",
+        "search-service",
+        "notification-service",
+        "content-service",
+        "creators-service",
+        "uploads-service",
+        "moderation-service",
+        "admin-service",
+    ]
     ERASURE_PROPAGATION_DELAY_MINUTES: int = 16  # longer than an access token lives
     ERASURE_POLL_SECONDS: int = 30
     ERASURE_RETRY_SECONDS: int = 300

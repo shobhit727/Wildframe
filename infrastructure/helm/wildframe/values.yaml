@@ -343,7 +343,10 @@ kafka:
         produce:
         - content.uploaded
         - content.uploaded.aborted
-        consume: []
+        - user.deletion_requested.dlq
+        - user.data_erased
+        consume:
+        - user.deletion_requested
       media-pipeline:
         produce:
         - content.scanned
@@ -367,6 +370,8 @@ kafka:
         - content.pipeline.failed.dlq
         - creator.suspended.dlq
         - moderation.decision_made.dlq
+        - user.deletion_requested.dlq
+        - user.data_erased
         consume:
         - content.uploaded
         - content.uploaded.aborted
@@ -376,35 +381,45 @@ kafka:
         - content.pipeline.failed
         - creator.suspended
         - moderation.decision_made
+        - user.deletion_requested
       streaming-service:
         produce:
         - content.encoded.dlq
         - content.packaged.dlq
         - content.published.dlq
+        - user.deletion_requested.dlq
+        - user.data_erased
         consume:
         - content.encoded
         - content.packaged
         - content.published
+        - user.deletion_requested
       search-service:
         produce:
         - content.metadata_extracted.dlq
         - content.published.dlq
         - content.deleted.dlq
         - content.unpublished.dlq
+        - user.deletion_requested.dlq
+        - user.data_erased
         consume:
         - content.metadata_extracted
         - content.published
         - content.deleted
         - content.unpublished
+        - user.deletion_requested
       recommendation-service:
         produce:
         - content.published.dlq
         - content.deleted.dlq
         - content.unpublished.dlq
+        - user.deletion_requested.dlq
+        - user.data_erased
         consume:
         - content.published
         - content.deleted
         - content.unpublished
+        - user.deletion_requested
       billing-service:
         produce:
         - billing.subscription.created
@@ -417,11 +432,14 @@ kafka:
         - creator.milestone.reached.dlq
         - creator.floor.adjusted.dlq
         - creator.suspended.dlq
+        - user.deletion_requested.dlq
+        - user.data_erased
         consume:
         - creator.onboarded
         - creator.milestone.reached
         - creator.floor.adjusted
         - creator.suspended
+        - user.deletion_requested
       creators-service:
         produce:
         - creator.onboarded
@@ -432,20 +450,26 @@ kafka:
         - billing.payout.accrued.dlq
         - billing.payout.transferred.dlq
         - creator.suspended.dlq
+        - user.deletion_requested.dlq
+        - user.data_erased
         consume:
         - billing.subscription.created
         - billing.subscription.cancelled
         - billing.payout.accrued
         - billing.payout.transferred
         - creator.suspended
+        - user.deletion_requested
       moderation-service:
         produce:
         - moderation.flagged
         - moderation.decision_made
         - creator.suspended
         - content.scanned.dlq
+        - user.deletion_requested.dlq
+        - user.data_erased
         consume:
         - content.scanned
+        - user.deletion_requested
       notification-service:
         produce:
         - content.scanned.dlq
@@ -460,6 +484,8 @@ kafka:
         - moderation.flagged.dlq
         - moderation.decision_made.dlq
         - billing.payout.transferred.dlq
+        - user.deletion_requested.dlq
+        - user.data_erased
         consume:
         - content.scanned
         - content.published
@@ -473,6 +499,7 @@ kafka:
         - moderation.flagged
         - moderation.decision_made
         - billing.payout.transferred
+        - user.deletion_requested
       analytics-service:
         produce:
         - content.published.dlq
@@ -482,6 +509,8 @@ kafka:
         - creator.floor.adjusted.dlq
         - moderation.flagged.dlq
         - moderation.decision_made.dlq
+        - user.deletion_requested.dlq
+        - user.data_erased
         consume:
         - content.published
         - billing.subscription.created
@@ -490,6 +519,7 @@ kafka:
         - creator.floor.adjusted
         - moderation.flagged
         - moderation.decision_made
+        - user.deletion_requested
       user-service:
         produce:
         - billing.subscription.created.dlq
@@ -508,6 +538,12 @@ kafka:
         - user.data_erased.dlq
         consume:
         - user.data_erased
+      admin-service:
+        produce:
+        - user.deletion_requested.dlq
+        - user.data_erased
+        consume:
+        - user.deletion_requested
     authorizer: kafka.security.authorizer.AclAuthorizer
     allowEveryoneIfNoAclFound: false
     superUsers:

@@ -19,8 +19,8 @@ from wildframe_observability.wire import wire_observability
 from app.api.routes import get_current_user_id
 from app.core.database import DatabaseManager
 from app.core.logging import set_correlation_id, set_request_id, setup_logging
-from app.privacy import PRIVACY
 from app.core.settings import settings
+from app.privacy import PRIVACY
 from app.schemas import ErrorResponse
 
 logger = logging.getLogger(__name__)
@@ -244,8 +244,8 @@ def create_app() -> FastAPI:
 
     @app.get("/metrics", dependencies=[Depends(require_metrics_token)])
     async def gated_metrics():
-        from prometheus_client import generate_latest
         from fastapi import Response
+        from prometheus_client import generate_latest
 
         return Response(content=generate_latest(), media_type="text/plain")
 

@@ -371,7 +371,20 @@ TOPIC_METADATA = {
     },
     Topic.USER_DELETION_REQUESTED: {
         "producer": "auth-service",
-        "consumers": ["user-service"],
+        "consumers": [
+            "user-service",
+            "billing-service",
+            "streaming-service",
+            "analytics-service",
+            "recommendation-service",
+            "search-service",
+            "notification-service",
+            "content-service",
+            "creators-service",
+            "uploads-service",
+            "moderation-service",
+            "admin-service",
+        ],
         "idempotency_key_pattern": "deletion:{request_id}",
         "retry_strategy": "republished by the coordinator until every service answers",
     },
@@ -396,8 +409,11 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
         "produce": [
             Topic.CONTENT_UPLOADED,
             Topic.CONTENT_UPLOAD_ABORTED,
+            Topic.USER_DATA_ERASED,
         ],
-        "consume": [],
+        "consume": [
+            Topic.USER_DELETION_REQUESTED,
+        ],
     },
     "media-pipeline": {
         "produce": [
@@ -416,6 +432,7 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
             Topic.CONTENT_PUBLISHED,
             Topic.CONTENT_DELETED,
             Topic.CONTENT_UNPUBLISHED,
+            Topic.USER_DATA_ERASED,
         ],
         "consume": [
             Topic.CONTENT_UPLOADED,
@@ -426,31 +443,41 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
             Topic.CONTENT_PIPELINE_FAILED,
             Topic.CREATOR_SUSPENDED,
             Topic.MODERATION_DECISION_MADE,
+            Topic.USER_DELETION_REQUESTED,
         ],
     },
     "streaming-service": {
-        "produce": [],
+        "produce": [
+            Topic.USER_DATA_ERASED,
+        ],
         "consume": [
             Topic.CONTENT_ENCODED,
             Topic.CONTENT_PACKAGED,
             Topic.CONTENT_PUBLISHED,
+            Topic.USER_DELETION_REQUESTED,
         ],
     },
     "search-service": {
-        "produce": [],
+        "produce": [
+            Topic.USER_DATA_ERASED,
+        ],
         "consume": [
             Topic.CONTENT_METADATA_EXTRACTED,
             Topic.CONTENT_PUBLISHED,
             Topic.CONTENT_DELETED,
             Topic.CONTENT_UNPUBLISHED,
+            Topic.USER_DELETION_REQUESTED,
         ],
     },
     "recommendation-service": {
-        "produce": [],
+        "produce": [
+            Topic.USER_DATA_ERASED,
+        ],
         "consume": [
             Topic.CONTENT_PUBLISHED,
             Topic.CONTENT_DELETED,
             Topic.CONTENT_UNPUBLISHED,
+            Topic.USER_DELETION_REQUESTED,
         ],
     },
     "billing-service": {
@@ -461,12 +488,14 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
             Topic.BILLING_CHECKOUT_SESSION_CREATED,
             Topic.BILLING_PAYOUT_ACCRUED,
             Topic.BILLING_PAYOUT_TRANSFERRED,
+            Topic.USER_DATA_ERASED,
         ],
         "consume": [
             Topic.CREATOR_ONBOARDED,
             Topic.CREATOR_MILESTONE_REACHED,
             Topic.CREATOR_FLOOR_ADJUSTED,
             Topic.CREATOR_SUSPENDED,
+            Topic.USER_DELETION_REQUESTED,
         ],
     },
     "creators-service": {
@@ -474,6 +503,7 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
             Topic.CREATOR_ONBOARDED,
             Topic.CREATOR_MILESTONE_REACHED,
             Topic.CREATOR_FLOOR_ADJUSTED,
+            Topic.USER_DATA_ERASED,
         ],
         "consume": [
             Topic.BILLING_SUBSCRIPTION_CREATED,
@@ -481,6 +511,7 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
             Topic.BILLING_PAYOUT_ACCRUED,
             Topic.BILLING_PAYOUT_TRANSFERRED,
             Topic.CREATOR_SUSPENDED,
+            Topic.USER_DELETION_REQUESTED,
         ],
     },
     "moderation-service": {
@@ -488,13 +519,17 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
             Topic.MODERATION_FLAGGED,
             Topic.MODERATION_DECISION_MADE,
             Topic.CREATOR_SUSPENDED,
+            Topic.USER_DATA_ERASED,
         ],
         "consume": [
             Topic.CONTENT_SCANNED,
+            Topic.USER_DELETION_REQUESTED,
         ],
     },
     "notification-service": {
-        "produce": [],
+        "produce": [
+            Topic.USER_DATA_ERASED,
+        ],
         "consume": [
             Topic.CONTENT_SCANNED,
             Topic.CONTENT_PUBLISHED,
@@ -508,10 +543,13 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
             Topic.MODERATION_FLAGGED,
             Topic.MODERATION_DECISION_MADE,
             Topic.BILLING_PAYOUT_TRANSFERRED,
+            Topic.USER_DELETION_REQUESTED,
         ],
     },
     "analytics-service": {
-        "produce": [],
+        "produce": [
+            Topic.USER_DATA_ERASED,
+        ],
         "consume": [
             Topic.CONTENT_PUBLISHED,
             Topic.BILLING_SUBSCRIPTION_CREATED,
@@ -520,6 +558,7 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
             Topic.CREATOR_FLOOR_ADJUSTED,
             Topic.MODERATION_FLAGGED,
             Topic.MODERATION_DECISION_MADE,
+            Topic.USER_DELETION_REQUESTED,
         ],
     },
     "user-service": {
@@ -562,8 +601,11 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
     "admin-service": {
         "produce": [
             Topic.USER_MODERATED,
+            Topic.USER_DATA_ERASED,
         ],
-        "consume": [],
+        "consume": [
+            Topic.USER_DELETION_REQUESTED,
+        ],
     },
 }
 

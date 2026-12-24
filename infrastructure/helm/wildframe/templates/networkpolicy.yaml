@@ -8,7 +8,7 @@
 # external.postgres/redis.enabled with cidrs, ipBlock rules are added.
 # FQDNs require Cilium/Calico FQDN policy support (not in vanilla k8s).
 # Data export: auth-service asks each of these for the signed-in user's rows.
-{{- $exportTargets := list "user-service" }}
+{{- $exportTargets := list "user-service" "billing-service" "streaming-service" "analytics-service" "recommendation-service" "search-service" "notification-service" "content-service" "creators-service" "uploads-service" "moderation-service" "admin-service" }}
 {{- range $name, $svc := .Values.services }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -26,6 +26,17 @@ spec:
   - Ingress
   - Egress
   ingress:
+  {{- if eq $name "auth-service" }}
+  - from:
+    {{- range $exportTargets }}
+    - podSelector:
+        matchLabels:
+          app: {{ . }}
+    {{- end }}
+    ports:
+    - protocol: TCP
+      port: {{ $svc.containerPort }}
+  {{- end }}
   {{- if eq $name "api-gateway" }}
   - from:
     - namespaceSelector:
@@ -146,7 +157,7 @@ spec:
   {{- end }}
   # NetworkPolicy matches destination pod ports, not the Service's port.
   {{- range $target, $targetSvc := $.Values.services }}
-  {{- if or (eq $name "api-gateway") (and (eq $target "content-service") (has $name (list "analytics-service" "billing-service" "recommendation-service" "search-service"))) (and (eq $name "auth-service") (has $target $exportTargets)) }}
+  {{- if or (eq $name "api-gateway") (and (eq $target "content-service") (has $name (list "analytics-service" "billing-service" "recommendation-service" "search-service"))) (and (eq $name "auth-service") (has $target $exportTargets)) (and (eq $target "auth-service") (has $name $exportTargets)) }}
   - to:
     - podSelector:
         matchLabels:

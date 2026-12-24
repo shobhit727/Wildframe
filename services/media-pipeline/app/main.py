@@ -9,6 +9,7 @@ import redis.asyncio as redis
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from wildframe_observability.schema import schema_ready
 from wildframe_observability.wire import wire_observability
 
 from app.api.media_pipeline_routes import legacy_router as media_router
@@ -16,7 +17,6 @@ from app.api.media_pipeline_routes import router as pipeline_router
 from app.core.database import DatabaseManager
 from app.core.logging import setup_logging
 from app.core.settings import settings
-from wildframe_observability.schema import schema_ready
 
 #: Table the service always creates; /ready reports "missing" when it is absent.
 SCHEMA_SENTINEL_TABLES = ["pipeline_jobs"]
@@ -279,8 +279,8 @@ def create_app() -> FastAPI:
 
     @app.get("/metrics", dependencies=[Depends(require_metrics_token)])
     async def gated_metrics():
-        from prometheus_client import generate_latest
         from fastapi import Response
+        from prometheus_client import generate_latest
 
         return Response(content=generate_latest(), media_type="text/plain")
 

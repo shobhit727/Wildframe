@@ -5,12 +5,15 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
+from wildframe_compliance.erasure import attach_privacy
 from wildframe_observability.wire import wire_observability
 
-from app.api.search_routes import close_es_client, es_client, router as search_router
-from app.core.database import DatabaseManager
+from app.api.search_routes import close_es_client, es_client
+from app.api.search_routes import router as search_router
+from app.core.database import DatabaseManager, get_db
 from app.core.events import start_event_subscriber, stop_event_subscriber
 from app.core.settings import settings
+from app.privacy import PRIVACY
 from app.repositories import SearchIndexRepository, SearchQueryRepository
 from app.services import SearchService
 
@@ -39,8 +42,8 @@ async def lifespan(app: FastAPI):
 
     # Bounded retention on DLQ topics (#553) — best-effort, never blocks.
     # Incremental index sync: content.published/deleted/unpublished (#96).
-    from app.core.event_consumer import run_content_sync_consumer, run_parked_reconciler
     from app.api.search_routes import es_client
+    from app.core.event_consumer import run_content_sync_consumer, run_parked_reconciler
 
     if settings.EVENT_PUBLISHER == "kafka":
         from wildframe_events.dlq_retention import apply_dlq_retention
@@ -184,8 +187,8 @@ def create_app() -> FastAPI:
 
     @app.get("/metrics", dependencies=[Depends(require_metrics_token)])
     async def gated_metrics():
-        from prometheus_client import generate_latest
         from fastapi import Response
+        from prometheus_client import generate_latest
 
         return Response(content=generate_latest(), media_type="text/plain")
 
@@ -197,6 +200,9 @@ def create_app() -> FastAPI:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"status_code": 500, "message": "Internal server error"},
         )
+
+    # Account deletion and data export (docs/runbooks/account-deletion.md).
+    attach_privacy(app, PRIVACY, asynccontextmanager(get_db))
 
     return app
 

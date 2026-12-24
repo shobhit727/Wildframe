@@ -8,6 +8,7 @@ import redis.asyncio as redis
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+from wildframe_observability.wire import wire_observability
 
 from app.api.gateway_routes import router as gateway_router
 
@@ -23,7 +24,6 @@ from app.middleware import (
     install_header_redaction,
     shared_client_lifespan,
 )
-from wildframe_observability.wire import wire_observability
 
 logger = logging.getLogger(__name__)
 

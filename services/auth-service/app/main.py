@@ -9,10 +9,6 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 
-from app.core.database import DatabaseManager
-from app.core.logging import set_correlation_id, set_request_id, setup_logging
-from app.core.settings import settings
-from app.schemas import ErrorResponse, HealthCheckResponse
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,6 +18,11 @@ from starlette.types import Message
 from wildframe_observability.logging import get_correlation_id as sdk_correlation_id
 from wildframe_observability.logging import get_request_id as sdk_request_id
 from wildframe_observability.wire import wire_observability
+
+from app.core.database import DatabaseManager
+from app.core.logging import set_correlation_id, set_request_id, setup_logging
+from app.core.settings import settings
+from app.schemas import ErrorResponse, HealthCheckResponse
 
 logger = logging.getLogger(__name__)
 
@@ -387,8 +388,8 @@ def create_app() -> FastAPI:
 
     @app.get("/metrics", dependencies=[Depends(require_metrics_token)])
     async def gated_metrics():
-        from prometheus_client import generate_latest
         from fastapi.responses import Response
+        from prometheus_client import generate_latest
 
         return Response(content=generate_latest(), media_type="text/plain")
 

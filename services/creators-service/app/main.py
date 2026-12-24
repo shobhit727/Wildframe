@@ -6,13 +6,15 @@ import redis.asyncio as redis
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from wildframe_compliance.erasure import attach_privacy
+from wildframe_observability.schema import schema_ready
 from wildframe_observability.wire import wire_observability
 
 from app.api.creators_routes import admin_router as creators_admin_router
 from app.api.creators_routes import router as creators_router
 from app.core.database import DatabaseManager, get_db
 from app.core.settings import settings
-from wildframe_observability.schema import schema_ready
+from app.privacy import PRIVACY
 from app.repositories import InboundEventRepository
 from app.services import CreatorService
 
@@ -279,8 +281,8 @@ def create_app() -> FastAPI:
 
     @app.get("/metrics", dependencies=[Depends(require_metrics_token)])
     async def gated_metrics():
-        from prometheus_client import generate_latest
         from fastapi import Response
+        from prometheus_client import generate_latest
 
         return Response(content=generate_latest(), media_type="text/plain")
 
@@ -292,6 +294,9 @@ def create_app() -> FastAPI:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"status_code": 500, "message": "Internal server error"},
         )
+
+    # Account deletion and data export (docs/runbooks/account-deletion.md).
+    attach_privacy(app, PRIVACY, asynccontextmanager(get_db))
 
     return app
 

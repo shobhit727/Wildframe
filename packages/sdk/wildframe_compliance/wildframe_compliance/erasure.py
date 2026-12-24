@@ -29,6 +29,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any
 
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import delete, func, select, update
 
 logger = logging.getLogger(__name__)
@@ -88,6 +89,9 @@ class PrivacyMap:
     service: str
     rules: tuple[Rule, ...]
     expiries: tuple[Expire, ...] = ()
+    # Runs first, in the erasure transaction: work outside the database that has
+    # to succeed (cancelling a subscription). It must be safe to repeat.
+    before: tuple[Callable[[Any, uuid.UUID], Awaitable[Any]], ...] = ()
 
 
 def _value(model: Any, column: str, user_id: uuid.UUID) -> Any:
@@ -114,6 +118,8 @@ async def erase(session: Any, privacy: PrivacyMap, user_id: uuid.UUID) -> dict[s
     ``remaining`` counts rows that should be gone and are not, which is the proof
     the coordinator checks.
     """
+    for hook in privacy.before:
+        await hook(session, user_id)
     summary: dict[str, Any] = {"deleted": {}, "anonymised": {}, "kept": {}, "remaining": 0}
     for rule in privacy.rules:
         table = rule.model.__tablename__
@@ -341,17 +347,48 @@ def run_in_lifespan(app: Any, *factories: Callable[[], Awaitable[Any]]) -> None:
     app.router.lifespan_context = lifespan
 
 
+async def signed_in_user(authorization: str, host: str) -> uuid.UUID | None:
+    """Ask auth-service who this token belongs to; None if it rejects it."""
+    import httpx
+
+    url = os.getenv("AUTH_SERVICE_URL", "http://auth-service:8000") + "/api/v1/auth/me"
+    async with httpx.AsyncClient(timeout=5) as client:
+        response = await client.get(url, headers={"Authorization": authorization, "Host": host})
+    if response.status_code != 200:
+        return None
+    return uuid.UUID(str(response.json()["id"]))
+
+
+def _introspected_user() -> Callable[..., Any]:
+    import httpx
+
+    async def current_user_id(request: Request) -> uuid.UUID:
+        authorization = request.headers.get("authorization", "")
+        if not authorization.startswith("Bearer "):
+            raise HTTPException(401, "Missing or invalid authorization header")
+        try:
+            user_id = await signed_in_user(authorization, request.headers.get("host", ""))
+        except (httpx.HTTPError, KeyError, ValueError) as exc:
+            raise HTTPException(503, "Token verification is unavailable") from exc
+        if user_id is None:
+            raise HTTPException(401, "Invalid or expired token")
+        return user_id
+
+    return current_user_id
+
+
 def attach_privacy(
     app: Any,
     privacy: PrivacyMap,
     session_scope: Callable[[], Any],
-    current_user_id: Callable[..., Any],
+    current_user_id: Callable[..., Any] | None = None,
 ) -> None:
     """Give a service its deletion consumer, export route and retention purge.
 
-    ``current_user_id`` is the service's own authentication dependency.
+    ``current_user_id`` is the service's own authentication dependency; without
+    one, the token is checked with auth-service.
     """
-    from fastapi import Depends
+    current_user_id = current_user_id or _introspected_user()
 
     async def export_mine(user_id: Any = Depends(current_user_id)) -> dict:
         async with session_scope() as session:

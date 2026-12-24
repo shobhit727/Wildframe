@@ -6,14 +6,16 @@ import redis.asyncio as redis
 from fastapi import FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from wildframe_compliance.erasure import attach_privacy
 from wildframe_observability.logging import get_correlation_id
+from wildframe_observability.schema import schema_ready
 from wildframe_observability.wire import wire_observability
 
 from app.api.recommendation_routes import router as recommendation_router
-from app.core.database import DatabaseManager
+from app.core.database import DatabaseManager, get_db
 from app.core.events import start_event_subscriber, stop_event_subscriber
 from app.core.settings import settings
-from wildframe_observability.schema import schema_ready
+from app.privacy import PRIVACY
 from app.services import close_catalog_client
 
 #: Table the service always creates; /ready reports "missing" when it is absent.
@@ -261,6 +263,9 @@ def create_app() -> FastAPI:
                 "correlation_id": corr_id,
             },
         )
+
+    # Account deletion and data export (docs/runbooks/account-deletion.md).
+    attach_privacy(app, PRIVACY, asynccontextmanager(get_db))
 
     return app
 
