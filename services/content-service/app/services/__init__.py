@@ -4,6 +4,7 @@ Orchestrates repositories and business rules.
 """
 
 import logging
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import insert
@@ -192,6 +193,39 @@ class ContentService:
             return None
         return content
 
+    async def is_hidden(self, content_id: UUID) -> bool:
+        """True when content was removed (archived or deleted) and must be hidden."""
+        return await self.content_repo.is_hidden(content_id)
+
+    async def is_playable(self, episode_id: UUID, content_id: UUID | None = None) -> bool:
+        """Whether users may play ``episode_id`` (optionally claimed to be of ``content_id``).
+
+        Ids with no episode row are media of a single title (a film): they are judged by
+        that title. A series has no playable media without an episode row.
+        """
+        # The models use untyped ``Column`` attributes; Any keeps mypy on their runtime values.
+        episode: Any = await self.episode_repo.get_by_id(episode_id)
+        title: Any
+        if episode is not None:
+            if episode.is_available is False:
+                return False
+            if content_id is not None and episode.content_id != content_id:
+                return False
+            title = await self.content_repo.get_by_id(episode.content_id)
+        elif content_id is not None:
+            title = await self.content_repo.get_by_id(content_id)
+            if title is not None and title.content_type == ContentType.SERIES:
+                return False
+        else:
+            title = await self.content_repo.get_by_id(episode_id)
+            if title is None:
+                return True
+        return (
+            title is not None
+            and title.deleted_at is None
+            and title.status == ContentStatus.PUBLISHED
+        )
+
     async def list_content(
         self,
         page: int = 1,
@@ -206,8 +240,11 @@ class ContentService:
         )
 
     async def get_content_by_slug(self, slug: str):
-        """Get content by slug."""
-        return await self.content_repo.get_by_slug(slug)
+        """Get content by slug. Removed (archived) content is not served."""
+        content = await self.content_repo.get_by_slug(slug)
+        if content is not None and content.status == ContentStatus.ARCHIVED:
+            return None
+        return content
 
     async def list_content_by_type(self, content_type: str):
         """List content by type."""
@@ -418,7 +455,26 @@ class ContentService:
         episode = await self.episode_repo.get_by_id(episode_id)
         if not episode or episode.season_id != season_id:
             return None
+        if (
+            episode.is_available is not None and not episode.is_available
+        ):  # removed by an admin: hidden from users
+            return None
         return episode
+
+    async def set_episode_availability(self, episode_id: UUID, is_available: bool):
+        """Show or hide one episode by id. The row is never deleted.
+
+        Admin "removed" for an episode lands here: episodes are not rows of the
+        ``content`` table, so ``publish_content`` cannot reach them.
+        """
+        try:
+            episode = await self.episode_repo.update(episode_id, is_available=is_available)
+            await self.episode_repo.commit()
+            return episode
+        except Exception as e:
+            await self.episode_repo.rollback()
+            logger.error(f"Failed to set episode availability: {e}")
+            raise
 
     async def list_season_episodes(self, season_id: UUID):
         """List all episodes in season."""
@@ -429,7 +485,8 @@ class ContentService:
         season = await self.season_repo.get_by_id(season_id)
         if not season or season.content_id != content_id:
             return []
-        return await self.episode_repo.get_season_episodes(season_id)
+        episodes = await self.episode_repo.get_season_episodes(season_id)
+        return [e for e in episodes if getattr(e, "is_available", True) is not False]
 
     async def delete_episode(self, content_id: UUID, season_id: UUID, episode_id: UUID):
         """Delete an episode."""

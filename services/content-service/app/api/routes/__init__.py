@@ -7,7 +7,7 @@ from typing import Annotated
 from uuid import UUID
 
 import httpx
-from jose import JWTError
+from wildframe_auth import JWTError
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +28,7 @@ from app.schemas import (
     ContentRecommendationResponse,
     ContentResponse,
     ContentUpdateRequest,
+    EpisodeAvailabilityRequest,
     EpisodeCreateRequest,
     EpisodeResponse,
     EpisodeUpdateRequest,
@@ -103,6 +104,27 @@ async def get_optional_viewer(
     except HTTPException:
         return None, False
     return user_id, role == "admin" and arv == settings.ADMIN_ROLE_VERSION
+
+
+def _may_view(content, viewer: tuple[UUID | None, bool]) -> bool:
+    """Published: everyone. Draft: admin or creator. Removed (archived): admin only."""
+    user_id, is_admin = viewer
+    if is_admin or content.status == ContentStatus.PUBLISHED:
+        return True
+    is_creator = user_id is not None and content.creator_id == user_id
+    return is_creator and content.status != ContentStatus.ARCHIVED
+
+
+async def require_visible_content(
+    content_id: UUID,
+    service: Annotated[ContentService, Depends(get_content_service)],
+    viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
+) -> None:
+    """Seasons, episodes, cast and ratings are only as visible as their title."""
+    removed = not viewer[1] and await service.is_hidden(content_id)
+    content = None if removed else await service.get_content(content_id)
+    if content is None or not _may_view(content, viewer):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
 
 
 async def _enforce_auth_version(authorization: str, payload: dict) -> None:
@@ -356,18 +378,13 @@ async def get_content(
 ):
     """Get content by ID.
 
-    Soft-deleted titles are always 404 (service layer). Unpublished titles
-    (draft, archived) are visible only to admins and to the title's creator;
-    everyone else, including anonymous callers, gets 404 so a draft's
-    existence is not disclosed.
+    Soft-deleted titles are always 404 (service layer). Drafts are visible only
+    to admins and to the title's creator, everyone else gets 404 so a draft's
+    existence is not disclosed. Removed (archived) titles are admin-only: the
+    creator does not see them either.
     """
     content = await service.get_content(content_id)
-    if not content:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
-    user_id, is_admin = viewer
-    if content.status != ContentStatus.PUBLISHED and not (
-        is_admin or (user_id is not None and content.creator_id == user_id)
-    ):
+    if not content or not _may_view(content, viewer):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
     return content
 
@@ -442,7 +459,11 @@ async def create_season(
     return await service.create_season(content_id, request)
 
 
-@router.get("/content/{content_id}/seasons", response_model=list[SeasonResponse])
+@router.get(
+    "/content/{content_id}/seasons",
+    response_model=list[SeasonResponse],
+    dependencies=[Depends(require_visible_content)],
+)
 async def list_seasons(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
@@ -451,7 +472,11 @@ async def list_seasons(
     return await service.list_seasons(content_id)
 
 
-@router.get("/content/{content_id}/seasons/{season_id}", response_model=SeasonResponse)
+@router.get(
+    "/content/{content_id}/seasons/{season_id}",
+    response_model=SeasonResponse,
+    dependencies=[Depends(require_visible_content)],
+)
 async def get_season(
     content_id: UUID,
     season_id: UUID,
@@ -521,7 +546,9 @@ async def create_episode(
 
 
 @router.get(
-    "/content/{content_id}/seasons/{season_id}/episodes", response_model=list[EpisodeResponse]
+    "/content/{content_id}/seasons/{season_id}/episodes",
+    response_model=list[EpisodeResponse],
+    dependencies=[Depends(require_visible_content)],
 )
 async def list_episodes(
     content_id: UUID,
@@ -535,6 +562,7 @@ async def list_episodes(
 @router.get(
     "/content/{content_id}/seasons/{season_id}/episodes/{episode_id}",
     response_model=EpisodeResponse,
+    dependencies=[Depends(require_visible_content)],
 )
 async def get_episode(
     content_id: UUID,
@@ -585,6 +613,38 @@ async def delete_episode(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Episode not found")
 
 
+@router.put(
+    "/episodes/{episode_id}/availability",
+    response_model=EpisodeResponse,
+    dependencies=[Depends(get_admin_identity)],
+)
+async def set_episode_availability(
+    episode_id: UUID,
+    request: EpisodeAvailabilityRequest,
+    service: Annotated[ContentService, Depends(get_content_service)],
+):
+    """Hide or show one episode by id (admin-only; used by admin "removed")."""
+    episode = await service.set_episode_availability(episode_id, request.is_available)
+    if not episode:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Episode not found")
+    return episode
+
+
+@router.get("/episodes/{episode_id}/playable", status_code=status.HTTP_204_NO_CONTENT)
+async def check_episode_playable(
+    episode_id: UUID,
+    service: Annotated[ContentService, Depends(get_content_service)],
+    content_id: Annotated[UUID | None, Query()] = None,
+):
+    """204 when the asset may be played, 404 when removed or not published.
+
+    Called by streaming before every playback, manifest, resume and token path.
+    Anonymous on purpose: a removed episode is unplayable for everyone.
+    """
+    if not await service.is_playable(episode_id, content_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not available")
+
+
 # Rating endpoints
 
 
@@ -603,7 +663,11 @@ async def rate_content(
     return await service.rate_content(content_id, user_id, request)
 
 
-@router.get("/content/{content_id}/ratings", response_model=list[ContentRatingResponse])
+@router.get(
+    "/content/{content_id}/ratings",
+    response_model=list[ContentRatingResponse],
+    dependencies=[Depends(require_visible_content)],
+)
 async def list_ratings(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
@@ -631,7 +695,9 @@ async def add_recommendation(
 
 
 @router.get(
-    "/content/{content_id}/recommendations", response_model=list[ContentRecommendationResponse]
+    "/content/{content_id}/recommendations",
+    response_model=list[ContentRecommendationResponse],
+    dependencies=[Depends(require_visible_content)],
 )
 async def list_recommendations(
     content_id: UUID,
@@ -659,7 +725,11 @@ async def add_cast_member(
     return await service.add_cast_member(content_id, request)
 
 
-@router.get("/content/{content_id}/cast", response_model=list[CastMemberResponse])
+@router.get(
+    "/content/{content_id}/cast",
+    response_model=list[CastMemberResponse],
+    dependencies=[Depends(require_visible_content)],
+)
 async def list_cast(
     content_id: UUID,
     service: Annotated[ContentService, Depends(get_content_service)],
