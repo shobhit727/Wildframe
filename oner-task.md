@@ -1745,9 +1745,13 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 
 ### Before viewers can play (entitlement-at-playback PR)
 
-- Confirm the access rule in ADR-0020 (premium: plan or purchase; priced: purchase; otherwise free with an account). Mark titles premium or priced accordingly.
+- Confirm the access rule in ADR-0021 (premium: plan or purchase; priced: purchase; otherwise free with an account). Mark titles premium or priced accordingly.
 - Generate an RSA-2048 key pair. Public half: Terraform `playback_public_key_pem`. Private half: `CLOUDFRONT_PRIVATE_KEY` in the `wildframe-runtime` Secret.
 - Add `BILLING_INTERNAL_TOKEN` (32+ characters) to the same Secret.
 - Set `playback_web_origins` in Terraform, and in Helm `MEDIA_BUCKET`, `CLOUDFRONT_MEDIA_DOMAIN` and `CLOUDFRONT_KEY_PAIR_ID` for streaming-service.
 - Give streaming-service read access to the media bucket (including its KMS key).
 - Decide on DRM (`docs/DRM_SCOPE.md`) before signing studio contracts.
+
+### Title licences
+
+- **Enter a licence for every title**, then set `titleLicence.enforce: true` (off now). Steps: `docs/DEPLOYMENT_GUIDE.md`, "Title licences".

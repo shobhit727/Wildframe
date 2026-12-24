@@ -339,7 +339,7 @@ Source: `services/billing-service/app/core/settings.py` (48 settings, case-insen
 
 ## content-service
 
-Source: `services/content-service/app/core/settings.py` (39 settings, case-sensitive).
+Source: `services/content-service/app/core/settings.py` (40 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -348,6 +348,7 @@ Source: `services/content-service/app/core/settings.py` (39 settings, case-sensi
 | `SERVICE_VERSION` | `str` | `'1.0.0'` | no | - |
 | `ENVIRONMENT` | `str` | `'development'` | no | - |
 | `DEBUG` | `bool` | `False` | no | - |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | When on, a title is listed, shown and playable only in a country and period one of its licences covers; a title without a licence is hidden. Check GET /api/v1/rights/unlicensed before switching it on. |
 | `DATABASE_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
@@ -635,7 +636,7 @@ Source: `services/recommendation-service/app/core/settings.py` (40 settings, cas
 
 ## search-service
 
-Source: `services/search-service/app/core/settings.py` (36 settings, case-insensitive).
+Source: `services/search-service/app/core/settings.py` (37 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -665,6 +666,7 @@ Source: `services/search-service/app/core/settings.py` (36 settings, case-insens
 | `SERVER_HOST` | `str` | `'0.0.0.0'` | no | - |
 | `SERVER_PORT` | `int` | `8005` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | Same switch as content-service: search then returns only titles licensed in the viewer's country. |
 | `compliance_jurisdiction` | `Jurisdiction` | `Jurisdiction.GLOBAL` | no | - |
 | `compliance_additional_jurisdictions` | `list[Jurisdiction]` | `[Jurisdiction.EU, Jurisdiction.US, Jurisdiction.IN]` | no | - |
 | `compliance_dpo_email` | `str` | `'dpo@wildframe.com'` | no | - |

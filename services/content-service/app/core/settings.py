@@ -41,6 +41,10 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     SERVICE_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "development"
     DEBUG: bool = False
+    # When on, a title is listed, shown and playable only in a country and period
+    # one of its licences covers; a title without a licence is hidden. Check
+    # GET /api/v1/rights/unlicensed before switching it on.
+    TITLE_LICENCE_ENFORCEMENT: bool = False
     DATABASE_URL: str | None = None
     REDIS_URL: str | None = None
     # Bound every Redis round trip so a hung Redis cannot hang requests or /ready.

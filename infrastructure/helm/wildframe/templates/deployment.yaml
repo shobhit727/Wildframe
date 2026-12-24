@@ -107,6 +107,10 @@ spec:
         - name: EVENT_PUBLISHER
           value: {{ . | quote }}
         {{- end }}
+        {{- if has $name (list "content-service" "search-service") }}
+        - name: TITLE_LICENCE_ENFORCEMENT
+          value: {{ $.Values.titleLicence.enforce | quote }}
+        {{- end }}
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: {{ $.Values.infra.kafkaBootstrap }}
         {{- if $.Values.kafka.sasl.enabled }}

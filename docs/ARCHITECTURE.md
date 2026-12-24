@@ -565,7 +565,7 @@ can retry it. See [ADR-0018](adr/0018-upload-to-ready.md).
 (access terms from content-service, plan or purchase from billing-service) and
 returns a `playback_url`. streaming-service serves the playlists under that URL
 with each segment URL signed; the player fetches segments from the CDN. See
-[ADR-0020](adr/0020-playback-entitlement.md).
+[ADR-0021](adr/0021-playback-entitlement.md).
 
 ### JWT Audience
 Auth-service tokens carry `aud: "wildframe-api"`. Every service verifying

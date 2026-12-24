@@ -1,3 +1,4 @@
+# ruff: noqa: F811
 """Playback asks billing what an account has paid for."""
 
 # covers: billing-service | GET /api/v1/internal/entitlements/{user_id} | authn,authz,contract,fuzz,ratelimit

@@ -1,3 +1,4 @@
+# ruff: noqa: F811, F401
 """Playback asks content-service on what terms a title may be watched."""
 
 # covers: content-service | GET /api/v1/internal/access-terms | authn,authz,contract,fuzz,ratelimit
@@ -38,7 +39,9 @@ async def test_an_episode_takes_its_series_terms(client, service, db_session):
     season = Season(content_id=series.id, season_number=1, title="S1")
     db_session.add(season)
     await db_session.flush()
-    episode = Episode(content_id=series.id, season_id=season.id, episode_number=1, title="One", duration_minutes=1)
+    episode = Episode(
+        content_id=series.id, season_id=season.id, episode_number=1, title="One", duration_minutes=1
+    )
     db_session.add(episode)
     await db_session.commit()
     await _publish(client, service, series, episode.id)

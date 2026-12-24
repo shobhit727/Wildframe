@@ -1,6 +1,7 @@
 """Tests for the routers that production ``main.py`` never mounts.
 
-``rights.py``, ``dsar.py``, ``reviews.py`` and ``ads.py`` are mountable, so they
+``dsar.py``, ``reviews.py`` and ``ads.py`` are mountable (``rights.py`` is now
+mounted and still driven here), so they
 are driven over HTTP through a throwaway FastAPI app with ``get_db`` overridden
 to a real PostgreSQL session (these tables use ``postgresql.UUID`` columns, so
 SQLite is not an option).
@@ -24,7 +25,9 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from app import models as app_models
 from app.api.routes import ads as ads_routes
+from app.api.routes import get_admin_identity
 from app.api.routes import dsar as dsar_routes
 from app.api.routes import reviews as review_routes
 from app.api.routes import rights as rights_routes
@@ -33,6 +36,7 @@ from app.models import ads as app_models_ads
 from app.models import dsar as app_models_dsar
 from app.models import reviews as app_models_reviews
 from app.models import rights as app_models_rights
+from app.models import ContentType
 from app.models.ads import AdConfig
 from app.models.dsar import ContentDSARRecord
 from app.models.reviews import Review
@@ -43,6 +47,7 @@ pytestmark = pytest.mark.unit
 # Each compliance module owns its own DeclarativeBase (and therefore its own
 # metadata), so the tables have to be created per base.
 BASES = [
+    app_models.Base,  # a licence names a real title
     app_models_rights.Base,
     app_models_reviews.Base,
     app_models_dsar.Base,
@@ -111,6 +116,8 @@ async def client(session):
         yield session
 
     application.dependency_overrides[get_db] = _override_get_db
+    # The rights routes are admin-only; their auth is tested in test_title_licences.py.
+    application.dependency_overrides[get_admin_identity] = lambda: "admin"
     async with AsyncClient(transport=ASGITransport(app=application), base_url="http://test") as ac:
         yield ac
 
@@ -145,6 +152,15 @@ async def independent_reader(engine_url: str):
 
 
 # ------------------------------------------------------------------ rights router
+async def _title_id(session) -> str:
+    title = app_models.Content(
+        title="T", slug=f"t-{uuid4().hex}", description="d", content_type=ContentType.MOVIE
+    )
+    session.add(title)
+    await session.commit()
+    return str(title.id)
+
+
 class TestRightsRouter:
     async def test_create_holder_persists_and_echoes_the_payload(self, client, session):
         payload = {"name": "Studio Aurora", "type": "studio", "contact": "legal@aurora.test"}
@@ -182,7 +198,7 @@ class TestRightsRouter:
         avail_start = datetime.now(UTC)
         avail_end = avail_start + timedelta(days=180)
         payload = {
-            "content_id": str(uuid4()),
+            "content_id": await _title_id(session),
             "rights_holder_id": holder_id,
             "territory": "US",
             "exclusive": True,
@@ -206,7 +222,7 @@ class TestRightsRouter:
     async def test_create_license_defaults_exclusive_and_royalty_rate(self, client, session):
         holder = await client.post("/rights/holders", json={"name": "D", "type": "creator"})
         payload = {
-            "content_id": str(uuid4()),
+            "content_id": await _title_id(session),
             "rights_holder_id": holder.json()["id"],
             "territory": "IN",
             "avail_start": datetime.now(UTC).isoformat(),
@@ -221,10 +237,10 @@ class TestRightsRouter:
         stored = await session.get(TerritorialLicense, UUID(response.json()["id"]))
         assert stored.territory == "IN"
 
-    async def test_create_license_rejects_an_unparsable_window(self, client):
+    async def test_create_license_rejects_an_unparsable_window(self, client, session):
         holder = await client.post("/rights/holders", json={"name": "E", "type": "creator"})
         payload = {
-            "content_id": str(uuid4()),
+            "content_id": await _title_id(session),
             "rights_holder_id": holder.json()["id"],
             "territory": "EU",
             "avail_start": "not-a-date",

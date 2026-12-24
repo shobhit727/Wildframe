@@ -7,7 +7,7 @@
 
 Streams are **not encrypted**. Access is controlled: streaming-service checks the
 viewer before serving playlists, and every segment URL is signed and expires
-(ADR-0020). Someone allowed to watch can still save the files.
+(ADR-0021). Someone allowed to watch can still save the files.
 
 - media-pipeline packages HLS and DASH with ffmpeg, without an encryption pass
 - `apps/web` plays with hls.js; no EME (Encrypted Media Extensions) usage

@@ -1,4 +1,6 @@
 # Not-applicable cells for the production readiness matrix. Each entry counts as filled
 # and renders as n/a. Entries that match no row/column fail the gate. Example:
 #   - {section: routes, row: "auth-service GET /health", column: authn, reason: "public liveness probe"}
-exempt: []
+exempt:
+  - {section: routes, row: "content-service GET /api/v1/content/{content_id}/availability", column: authz, reason: "public read: yes or no for a title and country, no licence terms"}
+  - {section: routes, row: "content-service GET /api/v1/availability", column: authz, reason: "public read: yes or no for a title and country, no licence terms"}
