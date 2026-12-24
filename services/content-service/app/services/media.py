@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Content, ContentType, Episode, TitleMedia
+from app.models import Content, ContentStatus, ContentType, Episode, TitleMedia
 
 
 class NotPlayable(Exception):
@@ -77,3 +77,24 @@ async def record_media(
     row.status = status
     row.job_id = job_id
     await session.commit()
+
+
+async def access_terms(
+    session: AsyncSession, content_id: UUID | None, episode_id: UUID | None
+) -> dict[str, str | bool | float | None] | None:
+    """None unless the title is published and the episode, if named, is its own."""
+    if episode_id is not None:
+        episode = await session.get(Episode, episode_id)
+        if episode is None or content_id not in (None, episode.content_id):
+            return None
+        content_id = episode.content_id
+    content = await session.get(Content, content_id)
+    if content is None or content.deleted_at is not None:
+        return None
+    if content.status != ContentStatus.PUBLISHED:
+        return None
+    return {
+        "content_id": str(content.id),
+        "is_premium": bool(content.is_premium),
+        "price_usd": content.price_usd,
+    }

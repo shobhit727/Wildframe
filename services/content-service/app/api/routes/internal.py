@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import db_manager
 from app.core.settings import settings
-from app.services.media import UploadRefused, check_upload_target, record_media
+from app.services.media import UploadRefused, access_terms, check_upload_target, record_media
 
 internal_token = APIKeyHeader(name="X-Internal-Token", auto_error=False)
 
@@ -72,3 +72,18 @@ async def put_media(content_id: UUID, body: MediaState, session: Session) -> dic
         status=body.status,
     )
     return {"status": body.status}
+
+
+@router.get("/access-terms")
+async def get_access_terms(
+    session: Session,
+    content_id: UUID | None = None,
+    episode_id: UUID | None = None,
+) -> dict[str, str | bool | float | None]:
+    """On what terms a published title (or one of its episodes) may be watched."""
+    if content_id is None and episode_id is None:
+        raise HTTPException(status_code=422, detail="content_id or episode_id is required")
+    terms = await access_terms(session, content_id, episode_id)
+    if terms is None:
+        raise HTTPException(status_code=404, detail="Content not available")
+    return terms

@@ -53,6 +53,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     CORS_ALLOW_CREDENTIALS: bool = True
     SERVER_HOST: str = "0.0.0.0"
     SERVER_PORT: int = 8008
+    # Shared with the services allowed to call /api/v1/internal. Empty turns
+    # those routes off.
+    INTERNAL_API_TOKEN: str = ""
     compliance_jurisdiction: Jurisdiction = Jurisdiction.GLOBAL
     compliance_additional_jurisdictions: list[Jurisdiction] = [
         Jurisdiction.EU,
@@ -117,6 +120,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
             )
         if not self.STRIPE_API_KEY.strip():
             raise ValueError("STRIPE_API_KEY must be set explicitly in production")
+        if self.INTERNAL_API_TOKEN and len(self.INTERNAL_API_TOKEN) < 32:
+            raise ValueError("INTERNAL_API_TOKEN must be at least 32 characters long.")
         if self.STRIPE_API_KEY.startswith("sk_test_"):
             raise ValueError("STRIPE_API_KEY must be a live key in production")
         if not self.STRIPE_WEBHOOK_SECRET.strip():
