@@ -593,7 +593,11 @@ own country code (such as `PR`, `JE` or `RE`) are closed unless listed.
 | Load balancer web ACL (`country.tf`) | 451, including an unknown country |
 | API gateway | 451 with `{"detail": {"error": "country_not_available"}}` |
 
-Health checks and the Stripe webhook are answered from anywhere.
+Health checks and the Stripe webhook are answered from anywhere. From a closed
+or unknown country, the account routes in
+`services/api-gateway/app/account_routes.json` are answered too, so existing
+users can manage and leave their account; add a route there only on purpose.
+Countries in `blocked_countries` get nothing, account routes included.
 
 **How the API learns the country.** An ALB adds no country header. A regional
 AWS WAF web ACL has one Allow rule per open country that inserts

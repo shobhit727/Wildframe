@@ -1,5 +1,6 @@
 """Requests are served only for countries on the allowlist."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -29,7 +30,7 @@ def _client(peer=LOAD_BALANCER):
     app = FastAPI()
     app.add_middleware(CountryGateMiddleware)
 
-    @app.api_route("/{path:path}", methods=["GET", "POST"])
+    @app.api_route("/{path:path}", methods=["GET", "POST", "DELETE", "PATCH"])
     async def echo(request: Request, path: str):
         return {"seen": request.headers.getlist(INTERNAL)}
 
@@ -46,6 +47,7 @@ def test_open_country_is_served_and_passed_on():
     "path",
     [
         "/auth/api/v1/auth/register",
+        "/billing/api/v1/billing/purchase",
         "/billing/api/v1/billing/subscribe/1",
         "/streaming/api/v1/playback-sessions",
     ],
@@ -145,3 +147,42 @@ def test_the_owner_list_is_the_one_the_chart_ships():
     countries = [c for region in gate["open_regions"] for c in gate["regions"][region]]
     eu = "AT BE BG HR CY CZ DK EE FI FR DE GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE"
     assert sorted(countries) == sorted(["IN", "US", "GB", "AU", *eu.split()])
+
+
+USER = "11111111-1111-1111-1111-111111111111"
+ACCOUNT_REQUESTS = [
+    (r["method"], r["path"].strip("^$").replace("[0-9a-fA-F-]{36}", USER))
+    for r in json.loads((Path(__file__).parents[1] / "app/account_routes.json").read_text())
+]
+
+
+def _account_path(path):
+    return path.replace("[A-Za-z0-9_-][A-Za-z0-9_.-]*", "v1")
+
+
+@pytest.mark.parametrize(("method", "path"), ACCOUNT_REQUESTS)
+@pytest.mark.parametrize("headers", [{EDGE: "CU"}, {}])
+def test_an_existing_user_can_manage_the_account_from_a_closed_country(method, path, headers):
+    client = _client()
+    assert client.request(method, _account_path(path), headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize(("method", "path"), ACCOUNT_REQUESTS)
+def test_a_blocked_country_is_refused_on_the_account_routes_too(monkeypatch, method, path):
+    monkeypatch.setattr(settings, "BLOCKED_COUNTRIES", "CU")
+    response = _client().request(method, _account_path(path), headers={EDGE: "CU"})
+    assert response.status_code == 451
+
+
+def test_blocking_wins_over_an_open_country(monkeypatch):
+    monkeypatch.setattr(settings, "BLOCKED_COUNTRIES", "IN")
+    assert _client().get("/x", headers={EDGE: "IN"}).status_code == 451
+    assert _client().get("/health", headers={EDGE: "IN"}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["/billing/api/v1/billing/subscription/..", "/auth/api/v1/auth/me/", "/auth/api/v1/auth/me%2F.."],
+)
+def test_only_the_exact_path_is_open(path):
+    assert _client().get(path, headers={EDGE: "CU"}).status_code == 451

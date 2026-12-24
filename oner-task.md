@@ -1729,9 +1729,9 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 ### Country gate and title licences
 
 - **Open countries** are India, the US, the UK, Australia and the EU 27. To hold a region back, remove its name from `open_regions` in `infrastructure/helm/wildframe/allowed-countries.yaml`.
-- **Decide** whether territories with their own country code (for example Puerto Rico, Jersey or Réunion) should be open. They are closed now.
+- **Lawyer:** fill `blocked_countries` in the same file (sanctions). Those countries lose account management too.
+- **Territories** with their own country code (for example Puerto Rico or Jersey) stay closed for now.
 - **Turn the gate on** in production: the three steps in `docs/DEPLOYMENT_GUIDE.md`, "Country gate". Until then production refuses every request.
-- **Decide** whether a signed-in customer outside the open countries (for example travelling) should still be able to cancel or manage an account. Today those requests are refused with the rest.
 
 
 ### Owner steps recorded 2026-12-23 (not covered by another item or open PR)

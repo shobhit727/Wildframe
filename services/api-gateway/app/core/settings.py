@@ -149,6 +149,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # Country gate. Closed by default: an empty list serves no country. The
     # Helm chart fills it from allowed-countries.yaml, which Terraform reads too.
     ALLOWED_COUNTRIES: str = ""
+    # Countries refused on every route, account management included (sanctions).
+    BLOCKED_COUNTRIES: str = ""
     # Header the edge puts the viewer's country in, read only from a
     # TRUSTED_PROXIES peer. Empty means no edge is configured.
     COUNTRY_HEADER: str = ""

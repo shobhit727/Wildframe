@@ -2,12 +2,15 @@
 
 import asyncio
 import ipaddress
+import json
 import logging
+import re
 import time
 import uuid
 import zlib
 from collections.abc import Awaitable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
 
@@ -1328,6 +1331,23 @@ _COUNTRY_EXEMPT_PATHS = frozenset(
 )
 
 
+# What stays open from a country Wildframe is not open in, so that someone who
+# already has an account can manage and leave it. Everything else is refused.
+# Terraform reads the same file for the load balancer's rules.
+_ACCOUNT_ROUTES = tuple(
+    (route["method"], re.compile(route["path"]))
+    for route in json.loads(Path(__file__).with_name("account_routes.json").read_text())
+)
+
+
+def _is_account_route(method: str, path: str) -> bool:
+    return any(method == m and pattern.fullmatch(path) for m, pattern in _ACCOUNT_ROUTES)
+
+
+def _codes(setting: str) -> set[str]:
+    return {c.strip().upper() for c in setting.split(",") if c.strip()}
+
+
 def _viewer_country(request: Request) -> str | None:
     """The ISO 3166-1 alpha-2 code the edge reported, or None if unknown.
 
@@ -1350,7 +1370,10 @@ def _viewer_country(request: Request) -> str | None:
 
 
 class CountryGateMiddleware(BaseHTTPMiddleware):
-    """Answer 451 unless the request comes from a country on the allowlist."""
+    """Answer 451 outside the open countries, except on the account routes.
+
+    A blocked country is refused on those too.
+    """
 
     async def dispatch(self, request: Request, call_next):
         from app.core.settings import settings
@@ -1366,8 +1389,14 @@ class CountryGateMiddleware(BaseHTTPMiddleware):
         if hasattr(request, "_headers"):
             del request._headers
         if request.url.path not in _COUNTRY_EXEMPT_PATHS:
-            allowed = {c.strip().upper() for c in settings.ALLOWED_COUNTRIES.split(",")}
-            refused = country not in allowed if country else not settings.ALLOW_UNKNOWN_COUNTRY
+            if country:
+                is_open = country in _codes(settings.ALLOWED_COUNTRIES)
+            else:
+                is_open = settings.ALLOW_UNKNOWN_COUNTRY
+            if country in _codes(settings.BLOCKED_COUNTRIES):
+                refused = True
+            else:
+                refused = not is_open and not _is_account_route(request.method, request.url.path)
             if refused:
                 return JSONResponse(
                     status_code=status.HTTP_451_UNAVAILABLE_FOR_LEGAL_REASONS,

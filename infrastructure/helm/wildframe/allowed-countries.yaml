@@ -11,6 +11,11 @@ open_regions:
   - australia
   - european_union
 
+# Countries refused completely, account management included (sanctions). Every
+# other closed country still lets an existing user manage and leave the account.
+# The owner's lawyer fills this in; it wins over open_regions.
+blocked_countries: []
+
 # To open another country, add it under a region (new or existing) that is open.
 regions:
   india: [IN]

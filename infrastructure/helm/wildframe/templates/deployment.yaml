@@ -115,6 +115,8 @@ spec:
         {{- end }}
         - name: ALLOWED_COUNTRIES
           value: {{ join "," $codes | quote }}
+        - name: BLOCKED_COUNTRIES
+          value: {{ join "," $gate.blocked_countries | quote }}
         - name: COUNTRY_HEADER
           value: {{ $.Values.countryGate.header | quote }}
         {{- end }}

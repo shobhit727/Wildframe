@@ -17,7 +17,7 @@ def test_terraform_and_chart_read_the_same_file():
 def test_cloudfront_serves_only_the_listed_countries():
     main_tf = (TF / "main.tf").read_text()
     assert 'restriction_type = "whitelist"' in main_tf
-    assert "locations        = local.allowed_countries" in main_tf
+    assert "setsubtract(local.allowed_countries, local.blocked_countries)" in main_tf
     assert 'restriction_type = "none"' not in main_tf
 
 

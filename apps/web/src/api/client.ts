@@ -2,6 +2,7 @@
 // /<service>/<path> to the upstream services (paths mirror each service's
 // mounted /api/v1 (or /billing, /search) prefixes).
 import axios, { AxiosInstance } from 'axios';
+import { COUNTRY_UNAVAILABLE_EVENT } from '@/components/common/UnavailableGate';
 import type {
   AuthTokens,
   BackendContent,
@@ -48,6 +49,18 @@ const AUTH_ENDPOINTS = [
   '/auth/api/v1/auth/refresh',
   '/auth/api/v1/auth/logout',
 ];
+
+function reportClosedCountry(error: {
+  response?: { status?: number; data?: { detail?: { error?: string } } };
+}): void {
+  if (
+    error.response?.status === 451 &&
+    error.response.data?.detail?.error === 'country_not_available' &&
+    typeof window !== 'undefined'
+  ) {
+    window.dispatchEvent(new Event(COUNTRY_UNAVAILABLE_EVENT));
+  }
+}
 
 function isAuthEndpoint(url: string | undefined): boolean {
   return !!url && AUTH_ENDPOINTS.some((p) => url.includes(p));
@@ -239,6 +252,7 @@ class APIClient {
       (response) => response,
       async (error) => {
         const original = error.config;
+        reportClosedCountry(error);
         // Skip refresh on auth endpoints to avoid infinite loops on bad credentials.
         if (
           error.response?.status !== 401 ||

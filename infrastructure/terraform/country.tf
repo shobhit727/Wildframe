@@ -4,6 +4,10 @@ locals {
   country_gate      = yamldecode(file("${path.module}/../helm/wildframe/allowed-countries.yaml"))
   allowed_countries = flatten([for region in local.country_gate.open_regions : local.country_gate.regions[region]])
 
+  blocked_countries = local.country_gate.blocked_countries
+  # Open to an existing user from a closed country. The gateway reads the same file.
+  account_routes = jsondecode(file("${path.module}/../../services/api-gateway/app/account_routes.json"))
+
   # Answered from any country: probes and Stripe's webhook. Exact paths only.
   country_exempt_paths = [
     "/health",
@@ -158,10 +162,40 @@ resource "aws_wafv2_web_acl" "api" {
     }
   }
 
+  # Refused on every route below this one, account management included.
+  dynamic "rule" {
+    for_each = length(local.blocked_countries) == 0 ? [] : [1]
+    content {
+      name     = "block-sanctioned-countries"
+      priority = 3
+
+      action {
+        block {
+          custom_response {
+            response_code            = 451
+            custom_response_body_key = "country_not_available"
+          }
+        }
+      }
+
+      statement {
+        geo_match_statement {
+          country_codes = local.blocked_countries
+        }
+      }
+
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "wildframe-country-blocked"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
   # CORS preflights carry no data and must succeed for the browser to read a 451.
   rule {
     name     = "allow-preflight"
-    priority = 3
+    priority = 4
 
     action {
       allow {}
@@ -216,6 +250,60 @@ resource "aws_wafv2_web_acl" "api" {
       visibility_config {
         cloudwatch_metrics_enabled = true
         metric_name                = "wildframe-country-${rule.value}"
+        sampled_requests_enabled   = true
+      }
+    }
+  }
+
+  # Reached by closed and unknown countries (open ones matched above). No
+  # country header is inserted: the gateway allows these routes without one.
+  dynamic "rule" {
+    for_each = local.account_routes
+    content {
+      name     = "allow-account-${rule.key}"
+      priority = 100 + rule.key
+
+      action {
+        allow {}
+      }
+
+      statement {
+        and_statement {
+          statement {
+            byte_match_statement {
+              search_string         = rule.value.method
+              positional_constraint = "EXACTLY"
+
+              field_to_match {
+                method {}
+              }
+
+              text_transformation {
+                priority = 0
+                type     = "NONE"
+              }
+            }
+          }
+          statement {
+            regex_match_statement {
+              regex_string = rule.value.path
+
+              field_to_match {
+                uri_path {}
+              }
+
+              text_transformation {
+                priority = 0
+                type     = "NONE"
+              }
+            }
+          }
+        }
+      }
+
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "wildframe-account-${rule.key}"
         sampled_requests_enabled   = true
       }
     }
