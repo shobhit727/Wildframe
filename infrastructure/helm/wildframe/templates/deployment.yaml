@@ -166,6 +166,13 @@ spec:
               name: {{ $.Values.secrets.existingSecret }}
               key: {{ . }}
         {{- end }}
+        {{- with trim (default "" $.Values.secrets.mfaEncryptionKeyKey) }}
+        - name: MFA_ENCRYPTION_KEY
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
         {{- end }}
         {{- if eq $name "streaming-service" }}
         {{- with trim (default "" $.Values.secrets.playbackUrlSigningSecretKey) }}
