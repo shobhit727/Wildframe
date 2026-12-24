@@ -56,6 +56,9 @@ postgresql://wildframe:$(POSTGRES_PASSWORD)@{{ .Values.infra.postgresHost }}:{{ 
 {{- if empty (trim (default "" .Values.secrets.jwtPrivateKeyKey)) }}
 {{- fail "production requires secrets.jwtPrivateKeyKey set to the key name holding the auth-service JWT private key (PEM) inside secrets.existingSecret" }}
 {{- end }}
+{{- if empty (trim (default "" .Values.secrets.mfaEncryptionKeyKey)) }}
+{{- fail "production requires secrets.mfaEncryptionKeyKey set to the key name holding the auth-service MFA encryption key inside secrets.existingSecret" }}
+{{- end }}
 {{- if empty (trim (default "" .Values.secrets.playbackUrlSigningSecretKey)) }}
 {{- fail "production requires secrets.playbackUrlSigningSecretKey set to the key name holding the playback URL signing secret inside secrets.existingSecret" }}
 {{- end }}
