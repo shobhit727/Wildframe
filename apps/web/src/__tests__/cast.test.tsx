@@ -198,3 +198,25 @@ describe('pause control', () => {
     expect(result.current).toBeGreaterThan(held);
   });
 });
+
+describe('pause control and hidden figures', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('does not show for a figure that is not on screen', () => {
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(private cb: (entries: { isIntersecting: boolean }[]) => void) {}
+        observe() {
+          this.cb([{ isIntersecting: false }]);
+        }
+        disconnect() {}
+      },
+    );
+    const stage = { current: document.createElement('div') };
+    render(<MotionToggle />);
+    renderHook(() => useDrawing(true, stage));
+
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+});

@@ -55,13 +55,24 @@ export function useDrawing(playing: boolean, stage?: RefObject<Element | null>):
   const held = useSyncExternalStore(subscribe, isPaused, () => false);
   useEffect(() => {
     if (!playing) return;
-    moving += 1;
-    changed();
-    return () => {
-      moving -= 1;
+    // Counted only while on screen, so that no control shows for a hidden figure.
+    let counted = false;
+    const count = (seen: boolean) => {
+      if (seen === counted) return;
+      counted = seen;
+      moving += seen ? 1 : -1;
       changed();
     };
-  }, [playing]);
+    let observer: IntersectionObserver | undefined;
+    if (stage?.current && typeof IntersectionObserver === 'function') {
+      observer = new IntersectionObserver(([entry]) => count(entry.isIntersecting));
+      observer.observe(stage.current);
+    } else count(true);
+    return () => {
+      observer?.disconnect();
+      count(false);
+    };
+  }, [playing, stage]);
   useEffect(() => {
     if (!playing || held) return;
     const reduced = typeof window.matchMedia === 'function' ? window.matchMedia(REDUCED) : null;

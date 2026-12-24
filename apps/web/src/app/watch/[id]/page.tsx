@@ -297,13 +297,14 @@ function WatchContent({ contentId }: { contentId: string }) {
             ) : activeSeason?.episodes?.length ? (
               <ol className="mt-5 divide-y divide-dark-700 border-y border-dark-700">
                 {activeSeason.episodes.map((ep) => {
-                  const playing = selectedEpisode?.id === ep.id;
+                  const playing = canPlay && selectedEpisode?.id === ep.id;
                   return (
                     <li key={ep.id}>
                       <button
                         type="button"
                         onClick={() => selectEpisode(ep.id, ep.episode_number, activeSeason.season_number)}
                         aria-current={playing}
+                        disabled={!canPlay}
                         className="group flex w-full items-center gap-4 py-4 text-left sm:gap-6"
                       >
                         <span className="relative aspect-video w-28 shrink-0 overflow-hidden bg-dark-900 sm:w-40">

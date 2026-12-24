@@ -684,11 +684,13 @@ describe('WatchPage with no free plan', () => {
   afterEach(() => void (offer.free = true));
 
   it('tells an account without a plan that it needs one and starts nothing', async () => {
+    apiClient.getSeasons.mockResolvedValue([makeBackendSeason()]);
     renderWithQuery(<WatchPage />);
 
     expect(await screen.findByRole('heading', { name: 'You need a plan to watch this' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/billing');
     expect(screen.queryByTestId('video-player')).toBeNull();
+    for (const row of await screen.findAllByRole('button', { name: /Episode \d/ })) expect(row).toBeDisabled();
     expect(apiClient.startPlaybackSession).not.toHaveBeenCalled();
   });
 
