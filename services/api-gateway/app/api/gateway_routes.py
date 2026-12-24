@@ -151,6 +151,9 @@ async def proxy_request(
     url, path = ServiceRegistry.route_request(f"/{service}")
     if not url:
         raise _error_response(404, "Service not found", request)
+    # Service-to-service routes are reached directly, never through the gateway.
+    if "internal" in path.lower().split("/"):
+        raise _error_response(404, "Not found", request)
 
     # Enforce per-client rate limits (user id when authenticated, IP otherwise).
     from app.main import rate_limiter  # late import: set in startup

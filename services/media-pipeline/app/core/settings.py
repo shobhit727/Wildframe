@@ -93,6 +93,24 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     METRICS_TOKEN: str = ""
     CLOUDFRONT_DISTRIBUTION_ID: str | None = None
 
+    # "s3" reads uploads from MEDIA_SOURCE_BUCKET and writes packaged media to
+    # MEDIA_BUCKET; "stub" stores nothing. Credentials come from the usual AWS
+    # sources. S3_ENDPOINT_URL points at an S3-compatible store.
+    OBJECT_STORAGE_BACKEND: str = "stub"
+    S3_REGION: str = "us-east-1"
+    S3_ENDPOINT_URL: str = ""
+    MEDIA_SOURCE_BUCKET: str = "wildframe-uploads"
+    MEDIA_BUCKET: str = "wildframe-media"
+
+    # Where finished media is registered. The tokens match INTERNAL_API_TOKEN
+    # of each service.
+    CONTENT_SERVICE_URL: str = "http://content-service:8000"
+    CONTENT_INTERNAL_TOKEN: str = ""
+    STREAMING_SERVICE_URL: str = "http://streaming-service:8000"
+    STREAMING_INTERNAL_TOKEN: str = ""
+    PIPELINE_WORKER_POLL_SECONDS: float = 5.0
+    ADMIN_ROLE_VERSION: int = 0
+
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:

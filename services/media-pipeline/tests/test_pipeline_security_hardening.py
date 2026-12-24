@@ -469,6 +469,6 @@ async def test_retry_never_reruns_completed_stage_and_publishes_once():
     assert encode.calls == 1, "completed encode stage must never re-run"
     assert package.calls == 3, "flaky stage retried within its own attempts"
     topics = [e.topic for e in service.publisher.sent]
-    assert topics.count("content.published") == 1
+    assert "content.published" not in topics  # content-service publishes
     assert topics.count("content.packaged") == 1
     assert set(job.stage_versions) == {"encode", "package"}  # no duplicate entries

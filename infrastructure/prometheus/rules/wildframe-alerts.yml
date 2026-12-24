@@ -146,3 +146,13 @@ groups:
           summary: "{{ $labels.service }}: p95 latency above 500ms"
           description: "{{ $labels.service }} p95 request latency is {{ $value | humanizeDuration }} over the last 5 minutes."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframehighlatencyp95"
+
+      - alert: WildframePipelineJobFailed
+        # An uploaded title did not become playable; someone has to look.
+        expr: sum by (stage) (increase(wildframe_pipeline_jobs_failed_total[15m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "media-pipeline: a job failed at {{ $labels.stage }}"
+          description: "At least one uploaded title failed processing in the last 15 minutes (stage {{ $labels.stage }})."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframepipelinejobfailed"

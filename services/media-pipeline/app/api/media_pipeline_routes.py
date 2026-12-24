@@ -166,6 +166,30 @@ async def start_job(
     return _job_to_response(job)
 
 
+async def require_admin(
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> None:
+    await get_current_user_id(authorization)
+    payload = await _decode_token((authorization or "").removeprefix("Bearer "))
+    if payload.get("role") != "admin" or payload.get("arv") != settings.ADMIN_ROLE_VERSION:
+        raise HTTPException(status_code=403, detail="Administrator privileges required")
+
+
+@router.post(
+    "/jobs/{job_id}/retry", response_model=JobResponse, dependencies=[Depends(require_admin)]
+)
+async def retry_job(
+    job_id: UUID,
+    service: Annotated[MediaPipelineService, Depends(get_pipeline_service)],
+):
+    """Queue a failed job again."""
+    try:
+        job = await service.retry_job(job_id)
+    except PipelineError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _job_to_response(job)
+
+
 @router.get("/jobs/{job_id}", response_model=JobDetailResponse)
 async def get_job(
     job_id: UUID,

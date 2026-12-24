@@ -168,7 +168,7 @@ async def test_a_durable_port_completes_the_job_under_real_adapters(tmp_path):
     topics = [event.topic for event in service.publisher.sent]
 
     assert result.status == PipelineJobStatus.COMPLETED
-    assert PUBLISHED in topics
+    assert PUBLISHED not in topics, "content-service publishes, not the pipeline"
     assert not os.path.exists(master), "a durable store means the sandbox is expendable"
 
 
@@ -333,5 +333,5 @@ async def test_the_stub_adapter_set_still_completes(tmp_path):
 
     topics = [event.topic for event in service.publisher.sent]
     assert result.status == PipelineJobStatus.COMPLETED
-    assert PUBLISHED in topics
+    assert PUBLISHED not in topics, "content-service publishes, not the pipeline"
     assert not os.path.exists(work_root / str(job.id)), "stub runs must still clean up"

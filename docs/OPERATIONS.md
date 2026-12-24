@@ -421,6 +421,16 @@ annotation variable; the HTTP alerts derive the service from `$labels.service`.
   `histogram_quantile(0.95, sum by (endpoint, le) (rate(http_request_duration_seconds_bucket{service="<service>"}[5m])))`;
   check for database pool exhaustion or slow upstreams.
 
+#### Alert: WildframePipelineJobFailed <a id="alert-wildframepipelinejobfailed"></a>
+
+- **Rule:** `wildframe_pipeline_jobs_failed_total` for a stage rose in the last
+  15 minutes (warning). The uploaded title is not playable and cannot be
+  published.
+- **First steps:** read the job (`GET /api/v1/pipeline/jobs/{job_id}`; the job id
+  is in the media-pipeline log) for its `error`. Fix the cause, then
+  `POST /api/v1/pipeline/jobs/{job_id}/retry` as an administrator. A bad source
+  file needs a new upload.
+
 #### Alert: WildframeSLOAvailabilityFastBurn <a id="alert-wildframesloavailabilityfastburn"></a>
 
 - **Rule:** one service's 5xx ratio is above 1.44 % (14.4x the 0.1 % budget of the
