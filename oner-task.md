@@ -553,6 +553,17 @@ The production chart now renders settings the services accept, so pods fail to s
 
 **BLOCKED: owner has no AWS access yet** for any part that lives in an AWS-hosted cluster or Kafka. Source: PR #1286.
 
+#### MFA encryption key (PR #1340)
+
+auth-service now refuses to start outside development without `MFA_ENCRYPTION_KEY`, and the chart reads it from `wildframe-runtime`. Before deploying, in **each** of staging and production:
+
+1. Generate one key per environment: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`.
+2. Add it to the `wildframe-runtime` Secret under `MFA_ENCRYPTION_KEY`, without a trailing newline. It must differ from `JWT_SECRET_KEY`. Never commit it.
+3. Keep a copy in your secret manager. Losing it makes enrolled users' MFA secrets unreadable.
+4. Keep `JWT_SECRET_KEY` unchanged while MFA secrets written with the old fallback still exist: it is still used to decrypt them.
+
+**BLOCKED: owner has no AWS access yet** if the cluster runs on AWS.
+
 ### 36. Terraform per-environment state move (PR #1312)
 
 **Owner: runs the move. An agent must not.**
@@ -574,17 +585,15 @@ Follow `docs/runbooks/terraform-state-migration.md` (in PR #1312, merge it first
 
 **BLOCKED: owner has no AWS access yet** (items 1-3, 5). Item 4 is not blocked. Source: `reports/dr1.md`, PR #1309.
 
-### 38. #1257 consent dedupe SQL (hand-run today; may move into Alembic)
+### 38. #1257 consent dedupe now ships as auth-service Alembic revision 0002
 
 **Owner: DBA step on every existing `auth_db`, before the new auth-service image takes traffic.**
 
-PR #1257 adds a unique constraint on consent per (user, type, jurisdiction) and creates rows with `ON CONFLICT`. `init_schemas.py` cannot alter an existing table, so on each existing `auth_db` run:
+PR #1257 added a unique constraint on consent per (user, type, jurisdiction) and creates rows with `ON CONFLICT`. `init_schemas.py` cannot alter an existing table, so the hand-run `sql/0001_consent_unique.sql` was replaced by Alembic revision `0002` (`services/auth-service/migrations/versions/0002_consent_unique.py`).
 
-`psql -v ON_ERROR_STOP=1 -d auth_db -f services/auth-service/sql/0001_consent_unique.sql`
+On each existing `auth_db`: `cd services/auth-service && alembic stamp 0001 && alembic upgrade head` (skip the stamp if the database is already under Alembic).
 
-It runs in one transaction, deletes duplicate rows (keeping the newest per key; the delete is irreversible, preview query in the file header) and adds the constraint. Safe to re-run. Without it `POST /privacy/consent` returns 500.
-
-**If superseded:** the owner decided to adopt Alembic per service. When the auth-service Alembic baseline contains this dedupe and constraint, this manual step is dropped and this item should be deleted. Check the merged state of #1257 and the Alembic PR before running the SQL by hand, so the dedupe is not applied twice or skipped.
+`0002` moves duplicate rows to `consent_records_archive` (keeping the last changed per key; a withdrawal wins a tie; preview query is in the revision docstring) and adds the constraint. The archive's 7-year retention is a default: **confirm it with legal**, and cover the table in user erasure. It is idempotent: a database `init_schemas.py` created after #1257 already has the constraint. Without it `POST /privacy/consent` returns 500.
 
 ### 39. Production rollback waits for production reviewers
 
@@ -1718,10 +1727,10 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 - **PR #1169 (#1145, uploads + moderation outbox):** on every populated `uploads_db` and `moderation_db`, first run `python scripts/init_schemas.py --allow-add outbox_events.claimed_by,outbox_events.claimed_at`. Without it, the outbox drain raises `UndefinedColumnError`.
 - **PR #1170 (#1143, analytics dedup):** on every existing `analytics_db`, run `services/analytics-service/sql/0001_client_event_key.sql` with `psql -v ON_ERROR_STOP=1 -f` **before** the new image takes traffic. `init_schemas` refuses this UNIQUE column, even with `--allow-add`. Without it, every query on `events` / `content_view_events` fails. The script can safely be re-run, and the old image keeps working after it, so apply the SQL first and deploy after.
 - **PR #1171 (#1133, Helm metrics token):** add a `METRICS_TOKEN` key to the `wildframe-runtime` Secret in every namespace before `helm upgrade`. Production renders `fail` without it. Store the token without a trailing newline (`--from-literal`), because a trailing newline makes every scrape return 401.
-- **Consent unique constraint (#1239, auth):** on every existing `auth_db`, run `services/auth-service/sql/0001_consent_unique.sql` with `psql -v ON_ERROR_STOP=1 -f` **before** the new image takes traffic. It deletes duplicate `consent_records` rows (keeps the newest per user, type, jurisdiction) and adds the unique constraint; `init_schemas` does not alter existing tables. Without it, `POST /privacy/consent` returns 500. Safe to re-run.
+- **Consent unique constraint (#1239, auth):** on every existing `auth_db`, run `alembic stamp 0001` (if not yet under Alembic) then `alembic upgrade head` in `services/auth-service` **before** the new image takes traffic. Revision `0002` moves duplicate `consent_records` rows to `consent_records_archive` (keeps the last changed per user, type, jurisdiction) and adds the unique constraint. Idempotent. Without it, `POST /privacy/consent` returns 500.
+
 
 ### Owner steps recorded 2026-12-23 (not covered by another item or open PR)
 
 - **Legal review of the consent archive** (#1335): the archive table holds consent records with IP address and user agent, and its 7-year retention is only a default. Confirm the period and how a user erasure request treats it. #1335 adds the technical note; the review itself is yours.
 - **Deployment secrets:** items 25, 34 and 35, plus the ones added by #1340 (`MFA_ENCRYPTION_KEY`) and #1351 (`REDIS_URL`), must exist in every environment before the first deploy. No secret value goes in git.
-
