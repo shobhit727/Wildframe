@@ -168,7 +168,7 @@ class TestTokenResolution:
         token = mint_token(sub=str(uuid4()), type="refresh")
         claims = pyjwt.decode(
             token,
-            JWKS["keys"][0],
+            pyjwt.PyJWK(JWKS["keys"][0]),
             algorithms=["RS256"],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,

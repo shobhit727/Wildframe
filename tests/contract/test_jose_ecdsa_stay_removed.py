@@ -21,10 +21,8 @@ REQUIREMENT = re.compile(
     r"""(?ix) (^\s*|["']|\bname\s*=\s*["']) (python[-_]jose|types-python-jose|ecdsa)
         (?![\w-])"""
 )
-IMPORT = re.compile(
-    r"""(?mx) ^\s*(from|import)\s+(jose|ecdsa)\b
-        | (__import__|import_module|importorskip)\(\s*["'](jose|ecdsa)\b"""
-)
+IMPORT = re.compile(r"""(?mx) ^\s*(from|import)\s+(jose|ecdsa)\b
+        | (__import__|import_module|importorskip)\(\s*["'](jose|ecdsa)\b""")
 
 
 def _tracked(pattern: re.Pattern[str]) -> list[str]:
