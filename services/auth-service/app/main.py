@@ -273,6 +273,9 @@ def create_app() -> FastAPI:
     from app.api.routes import router as api_router
 
     app.include_router(api_router, prefix="/api/v1")
+    from app.api.routes.account import router as account_router
+
+    app.include_router(account_router, prefix="/api/v1")
 
     logger.info(f"FastAPI app created: {settings.SERVICE_NAME} v{settings.SERVICE_VERSION}")
 
