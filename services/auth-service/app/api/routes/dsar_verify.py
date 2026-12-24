@@ -11,6 +11,7 @@ from wildframe_auth import JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
+from app.repositories import TokenBlacklistRepository
 from app.schemas.dsar_verify import DSARVerifyRequest, DSARVerifyResponse
 from app.security import TokenManager
 
@@ -33,6 +34,10 @@ async def verify_dsar_identity(
     # #851: verify_token re-raises JWTError on a token-type mismatch by design,
     # so an unhandled call turns a refresh/MFA/step-up token into a 500. Every
     # other call site wraps it; this one now does too.
+    if await TokenBlacklistRepository(db).is_blacklisted(TokenManager.hash_token(token)):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has been revoked"
+        )
     try:
         payload = TokenManager.verify_token(token, token_type="access")
     except JWTError:

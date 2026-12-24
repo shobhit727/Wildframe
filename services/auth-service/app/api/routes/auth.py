@@ -9,7 +9,7 @@ from typing import Annotated
 from uuid import UUID
 
 import pyotp
-from wildframe_auth import JWTError
+from wildframe_auth import JWTError, RevocationStoreError, revoke_token
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -445,6 +445,16 @@ async def logout(
                 token_hash=token_hash, user_id=user_id, expires_at=expires_at
             )
             await db.commit()
+            # The other services verify locally: they learn of the logout from
+            # the shared list. Retrying the call is safe.
+            try:
+                await revoke_token(token, payload["exp"])
+            except RevocationStoreError:
+                logger.error("Logout: the shared revocation list is unavailable")
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="Logout is incomplete, try again",
+                )
 
     except HTTPException:
         raise

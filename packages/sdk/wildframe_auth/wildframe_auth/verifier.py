@@ -5,6 +5,8 @@ from typing import Any
 
 import jwt as pyjwt
 
+from wildframe_auth.revocation import RevocationStoreError, is_revoked
+
 # ``JWTError`` and ``ExpiredSignatureError`` are the public exception types of
 # this package (re-exported from ``wildframe_auth``). Services must import them
 # from here, never from the JWT library underneath (issue #1303). PyJWT raises
@@ -62,6 +64,17 @@ class JWKSUnavailableError(JWTError):
     because ``except JWTError`` would miss it and the outage would surface as a
     500 instead of a 503.
     """
+
+
+class RevocationUnavailableError(JWKSUnavailableError):
+    """The revocation list cannot be read, so no access token can be trusted.
+
+    A :class:`JWKSUnavailableError`, so every caller already answers 503.
+    """
+
+
+class TokenRevokedError(JWTError):
+    """The token was revoked by logout."""
 
 
 class InvalidJWKSError(JWKSUnavailableError):
@@ -337,6 +350,59 @@ async def _jwks_or_unavailable(url: str, ttl: int, *, force: bool) -> dict:
         raise JWKSUnavailableError(f"jwks unavailable for {url}") from exc
 
 
+async def ensure_not_revoked(token: str) -> None:
+    """Raise when ``token`` was logged out, or when that cannot be checked."""
+    try:
+        revoked = await is_revoked(token)
+    except RevocationStoreError as exc:
+        raise RevocationUnavailableError(str(exc)) from exc
+    if revoked:
+        raise TokenRevokedError("token has been revoked")
+
+
+async def _verify_signed(
+    token: str,
+    *,
+    audience: str,
+    issuer: str,
+    url: str,
+    ttl: int = 300,
+    leeway: int = 60,
+    expected_type: str = "access",
+    unknown_kid_backoff: float = UNKNOWN_KID_BACKOFF_SECONDS,
+) -> dict[str, Any]:
+    """Signature and claims only; see :func:`verify_token_with_jwks`."""
+    jwks = await _jwks_or_unavailable(url, ttl, force=False)
+    try:
+        return verify_token(token, jwks, audience, issuer, leeway, expected_type)
+    except UnknownKidError as exc:
+        kid = exc.kid
+        if _unknown_kid_backoff_active(url, kid, unknown_kid_backoff):
+            # Still record the kid: it is evidence in its own right, and keeping
+            # it means a flood of distinct kids stays bounded while the
+            # per-URL window is what gates the egress.
+            _remember_unknown_kid(url, kid, unknown_kid_backoff)
+            logger.info(
+                "unknown kid %s is inside the JWKS refresh backoff for %s; not refetching",
+                kid,
+                url,
+            )
+            raise
+
+    # Stamp the window *before* asking, so the cap holds even when this call's
+    # refresh collapses into one another caller already has in flight.
+    _jwks_forced_at[url] = time.time()
+    jwks = await _jwks_or_unavailable(url, ttl, force=True)
+    if get_jwk_for_kid(jwks, kid) is None:
+        _remember_unknown_kid(url, kid, unknown_kid_backoff)
+    else:
+        # The refresh actually rotated the keys, so every kid recorded against
+        # the previous document is stale evidence. Dropping it keeps a kid that
+        # was seen once *before* the rotation from waiting out the window.
+        _unknown_kids[url] = {}
+    return verify_token(token, jwks, audience, issuer, leeway, expected_type)
+
+
 async def verify_token_with_jwks(
     token: str,
     *,
@@ -368,39 +434,27 @@ async def verify_token_with_jwks(
     immediately because its ``kid`` is new. See
     :func:`_unknown_kid_backoff_active`.
 
+    An access token is also looked up in the revocation list, so a logout takes
+    effect at once: :class:`TokenRevokedError` if it was revoked,
+    :class:`RevocationUnavailableError` (fail closed) if the list cannot be read.
+
     Raises :class:`JWKSUnavailableError` when the JWKS itself cannot be had
     (transport failure, or a body that is not a JWKS) and :class:`JWTError` —
     including :class:`UnknownKidError` — when the token is simply not valid.
     """
-    jwks = await _jwks_or_unavailable(url, ttl, force=False)
-    try:
-        return verify_token(token, jwks, audience, issuer, leeway, expected_type)
-    except UnknownKidError as exc:
-        kid = exc.kid
-        if _unknown_kid_backoff_active(url, kid, unknown_kid_backoff):
-            # Still record the kid: it is evidence in its own right, and keeping
-            # it means a flood of distinct kids stays bounded while the
-            # per-URL window is what gates the egress.
-            _remember_unknown_kid(url, kid, unknown_kid_backoff)
-            logger.info(
-                "unknown kid %s is inside the JWKS refresh backoff for %s; not refetching",
-                kid,
-                url,
-            )
-            raise
-
-    # Stamp the window *before* asking, so the cap holds even when this call's
-    # refresh collapses into one another caller already has in flight.
-    _jwks_forced_at[url] = time.time()
-    jwks = await _jwks_or_unavailable(url, ttl, force=True)
-    if get_jwk_for_kid(jwks, kid) is None:
-        _remember_unknown_kid(url, kid, unknown_kid_backoff)
-    else:
-        # The refresh actually rotated the keys, so every kid recorded against
-        # the previous document is stale evidence. Dropping it keeps a kid that
-        # was seen once *before* the rotation from waiting out the window.
-        _unknown_kids[url] = {}
-    return verify_token(token, jwks, audience, issuer, leeway, expected_type)
+    payload = await _verify_signed(
+        token,
+        audience=audience,
+        issuer=issuer,
+        url=url,
+        ttl=ttl,
+        leeway=leeway,
+        expected_type=expected_type,
+        unknown_kid_backoff=unknown_kid_backoff,
+    )
+    if expected_type == "access":
+        await ensure_not_revoked(token)
+    return payload
 
 
 def clear_jwks_cache() -> None:

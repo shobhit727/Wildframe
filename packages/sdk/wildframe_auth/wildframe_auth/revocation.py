@@ -1,0 +1,91 @@
+"""The shared list of access tokens revoked by logout.
+
+auth-service adds a token when its owner logs out; the shared verifier looks
+every access token up, so each service that verifies locally honours a logout at
+once. One Redis key per revoked token, holding only its SHA-256, expiring with
+the token itself.
+
+The list is shared, so it always lives in logical database 0 of the service's
+``REDIS_URL`` (services use different databases for their own data);
+``REVOCATION_REDIS_URL`` overrides that. If the list cannot be read the token
+cannot be trusted: verification fails closed (callers answer 503).
+"""
+
+import asyncio
+import hashlib
+import os
+import time
+import weakref
+from typing import Any
+from urllib.parse import urlsplit, urlunsplit
+
+KEY_PREFIX = "wildframe:revoked:"
+#: Matches the verifier's default leeway: a token stays acceptable that long past ``exp``.
+EXPIRY_MARGIN_SECONDS = 60
+TIMEOUT_SECONDS = 1.0
+_DEV_ENVIRONMENTS = {"", "development", "test"}
+
+# A redis.asyncio client belongs to the event loop that opened its connections.
+_clients: "weakref.WeakKeyDictionary[Any, dict[str, Any]]" = weakref.WeakKeyDictionary()
+
+
+class RevocationStoreError(Exception):
+    """The revocation list could not be read or written."""
+
+
+def revocation_url() -> str | None:
+    explicit = os.environ.get("REVOCATION_REDIS_URL")
+    if explicit:
+        return explicit
+    shared = os.environ.get("REDIS_URL")
+    if not shared:
+        return None
+    parts = urlsplit(shared)
+    return urlunsplit(parts._replace(path="/0"))
+
+
+def _key(token: str) -> str:
+    return KEY_PREFIX + hashlib.sha256(token.encode()).hexdigest()
+
+
+def _client() -> Any:
+    """The client for this loop, or None when development runs without Redis."""
+    url = revocation_url()
+    if url is None:
+        if os.environ.get("ENVIRONMENT", "") in _DEV_ENVIRONMENTS:
+            return None
+        raise RevocationStoreError("REDIS_URL is not configured")
+    per_loop = _clients.setdefault(asyncio.get_running_loop(), {})
+    client = per_loop.get(url)
+    if client is None:
+        from redis.asyncio import Redis  # every service that verifies tokens ships redis
+
+        client = per_loop[url] = Redis.from_url(
+            url, socket_timeout=TIMEOUT_SECONDS, socket_connect_timeout=TIMEOUT_SECONDS
+        )
+    return client
+
+
+async def is_revoked(token: str) -> bool:
+    try:
+        client = _client()
+        return client is not None and bool(await client.exists(_key(token)))
+    except RevocationStoreError:
+        raise
+    except Exception as exc:
+        raise RevocationStoreError("revocation list unavailable") from exc
+
+
+async def revoke_token(token: str, expires_at: float) -> None:
+    """Add ``token`` to the list until it can no longer be accepted anyway."""
+    ttl = int(expires_at - time.time()) + EXPIRY_MARGIN_SECONDS
+    if ttl <= 0:
+        return
+    try:
+        client = _client()
+        if client is not None:
+            await client.set(_key(token), "1", ex=ttl)
+    except RevocationStoreError:
+        raise
+    except Exception as exc:
+        raise RevocationStoreError("revocation list unavailable") from exc
