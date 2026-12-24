@@ -166,6 +166,7 @@ class TestPlaybackRoutes:
         session = make_playback_session()
         session.user_id = auth_user_id
         fake_service.start_playback_session = AsyncMock(return_value=session)
+        fake_service.playback_url = AsyncMock(return_value=None)
 
         response = client.post(
             "/api/v1/playback-sessions",

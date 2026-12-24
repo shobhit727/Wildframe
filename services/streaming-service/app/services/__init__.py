@@ -15,11 +15,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.repositories import (
     CDNRegionRepository,
     DownloadSessionRepository,
+    MediaAssetRepository,
     PlaybackSessionRepository,
     QualityProfileRepository,
     TranscodingJobRepository,
     VideoManifestRepository,
 )
+from app import delivery
 from app.core.settings import settings
 from app.models import PlaybackSessionStatus
 from app.schemas import (
@@ -107,6 +109,15 @@ class StreamingService:
             await self.playback_repo.rollback()
             logger.error(f"Failed to start playback session: {e}")
             raise
+
+    async def playback_url(self, session) -> str | None:
+        """Where the player fetches the playlist, if the title has stored media."""
+        asset = await MediaAssetRepository(self.session).get(
+            session.episode_id or session.content_id
+        )
+        if asset is None or asset.content_id != session.content_id:
+            return None
+        return delivery.playback_path(session.id)
 
     async def get_playback_session(self, session_id: UUID):
         """Get playback session by ID."""

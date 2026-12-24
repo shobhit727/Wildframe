@@ -76,6 +76,27 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # Shared with the services allowed to call /api/v1/internal. Empty turns
     # those routes off.
     INTERNAL_API_TOKEN: str = ""
+    BILLING_SERVICE_URL: str = "http://billing-service:8000"
+    # INTERNAL_API_TOKEN of content-service and of billing-service. Without them
+    # no title can be played.
+    CONTENT_INTERNAL_TOKEN: str = ""
+    BILLING_INTERNAL_TOKEN: str = ""
+    # How long an allowed play is reused, and how long it is honoured when
+    # billing or content-service cannot be asked.
+    ENTITLEMENT_CACHE_SECONDS: int = 60
+    ENTITLEMENT_GRACE_SECONDS: int = 600
+    # "cloudfront" in deployments, "s3" (presigned) for a local store. Empty:
+    # nothing can be delivered.
+    MEDIA_URL_SIGNER: str = ""
+    MEDIA_BUCKET: str = "wildframe-media"
+    S3_REGION: str = "us-east-1"
+    S3_ENDPOINT_URL: str = ""
+    CLOUDFRONT_MEDIA_DOMAIN: str = ""
+    CLOUDFRONT_KEY_PAIR_ID: str = ""
+    CLOUDFRONT_PRIVATE_KEY: str = ""
+    # Lifetime of the playlist and segment URLs of one playback. Has to outlast
+    # the longest film plus pauses.
+    PLAYBACK_GRANT_TTL_SECONDS: int = 21600
 
     @model_validator(mode="before")
     @classmethod
