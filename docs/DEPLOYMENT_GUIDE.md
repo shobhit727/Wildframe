@@ -281,6 +281,7 @@ JWT_SECRET_KEY
 POSTGRES_PASSWORD
 SEARCH_CURSOR_SECRET
 METRICS_TOKEN
+MFA_ENCRYPTION_KEY
 ```
 
 (`JWT_SECRET_KEY` is a legacy value, kept only because services still validate
@@ -299,6 +300,7 @@ Do not commit real credentials to `values.yaml`, `values-staging.yaml`, `values-
 | `POSTGRES_PASSWORD` | all services | must match the database deployment |
 | `SEARCH_CURSOR_SECRET` | `search-service` only | >= 32 chars, not a known-insecure value |
 | `METRICS_TOKEN` | all services (`/metrics` guard) | high-entropy random value (e.g. `openssl rand -hex 32`); the cluster Prometheus must send the same value |
+| `MFA_ENCRYPTION_KEY` | `auth-service` only | >= 32 chars, differs from `JWT_SECRET_KEY`; keep a copy, losing it makes stored MFA secrets unreadable |
 
 `SEARCH_CURSOR_SECRET` signs the search pagination cursor. It is deliberately a
 **separate key** from `JWT_SECRET_KEY`: the two have different lifecycles, and
@@ -344,6 +346,7 @@ kubectl -n wildframe-production create secret generic wildframe-runtime \
   --from-literal=POSTGRES_PASSWORD="$WILDFRAME_POSTGRES_PASSWORD" \
   --from-literal=SEARCH_CURSOR_SECRET="$NEW_CURSOR_SECRET" \
   --from-literal=METRICS_TOKEN="$WILDFRAME_METRICS_TOKEN" \
+  --from-literal=MFA_ENCRYPTION_KEY="$WILDFRAME_MFA_ENCRYPTION_KEY" \
   --dry-run=client -o yaml | kubectl apply -f -
 
 # secretKeyRef values are read at container start, so pods must roll to pick
@@ -390,10 +393,16 @@ header. No shared secret is involved in verification. The mechanism is in
 
 `JWT_SECRET_KEY` and `JWT_PREVIOUS_SECRETS` are **legacy** (from the removed
 HS256 scheme). Changing them does not rotate or revoke any token. Two caveats:
-`auth-service` still uses `JWT_SECRET_KEY` as an MFA-secret encryption key
-when `MFA_ENCRYPTION_KEY` is unset (see `MFA_ENCRYPTION_KEY` and
-`MFA_ENCRYPTION_KEY_PREVIOUS` in `docs/ENV_REFERENCE.md`), so changing it can
-make stored MFA secrets undecryptable; and most other services still refuse to
+`auth-service` still tries `JWT_SECRET_KEY` as a **decrypt-only** key for MFA
+secrets written before `MFA_ENCRYPTION_KEY` was mandatory (see
+`MFA_ENCRYPTION_KEY` and `MFA_ENCRYPTION_KEY_PREVIOUS` in
+`docs/ENV_REFERENCE.md`), so changing it can make those old MFA secrets
+undecryptable. It is never used to encrypt outside development. In production
+(`ENVIRONMENT` not `development`/`test`) `auth-service` refuses to start unless
+`MFA_ENCRYPTION_KEY` is set to a non-placeholder value of at least 32
+characters that differs from `JWT_SECRET_KEY` (not required when
+`MFA_ENABLED=false`); generate one with
+`python -c "import secrets; print(secrets.token_urlsafe(32))"`; and most other services still refuse to
 start in production without a 32+ character `JWT_SECRET_KEY` even though they
 no longer verify with it.
 

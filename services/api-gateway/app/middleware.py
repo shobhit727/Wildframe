@@ -89,6 +89,10 @@ _STRIP_HEADERS = frozenset(
         "x-request-id",
         "x-age-verified",
         "x-is-minor",
+        # Trace context from outside must not reach services, which trust it.
+        "traceparent",
+        "tracestate",
+        "baggage",
     }
 )
 

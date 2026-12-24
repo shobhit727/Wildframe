@@ -11,6 +11,10 @@ from wildframe_observability.wire import wire_observability
 from app.api.notification_routes import router as notification_router
 from app.core.database import DatabaseManager
 from app.core.settings import settings
+from wildframe_observability.schema import schema_ready
+
+#: Table the service always creates; /ready reports "missing" when it is absent.
+SCHEMA_SENTINEL_TABLES = ["notifications"]
 
 logger = logging.getLogger(__name__)
 
@@ -164,6 +168,13 @@ def create_app() -> FastAPI:
         if not db_ok:
             overall = "not_ready"
 
+        # A reachable database with no schema (failed bootstrap) is not ready (SELECT 1 passes on an empty DB).
+        if db_ok:
+            schema_ok = await schema_ready(DatabaseManager.engine, SCHEMA_SENTINEL_TABLES)
+            checks["schema"] = "ok" if schema_ok else "missing"
+            if not schema_ok:
+                overall = "not_ready"
+
         redis_url = settings.REDIS_URL
         if redis_url is None:
             logger.error("Redis readiness check failed: REDIS_URL is not configured")
@@ -171,7 +182,11 @@ def create_app() -> FastAPI:
             overall = "not_ready"
         else:
             try:
-                redis_client = await redis.from_url(redis_url)
+                redis_client = await redis.from_url(
+                    redis_url,
+                    socket_timeout=settings.REDIS_SOCKET_TIMEOUT,
+                    socket_connect_timeout=settings.REDIS_SOCKET_CONNECT_TIMEOUT,
+                )
                 await asyncio.wait_for(redis_client.ping(), timeout=2.0)
                 await redis_client.close()
                 checks["redis"] = "ok"

@@ -549,6 +549,17 @@ The production chart now renders settings the services accept, so pods fail to s
 
 **BLOCKED: owner has no AWS access yet** for any part that lives in an AWS-hosted cluster or Kafka. Source: PR #1286.
 
+#### MFA encryption key (PR #1340)
+
+auth-service now refuses to start outside development without `MFA_ENCRYPTION_KEY`, and the chart reads it from `wildframe-runtime`. Before deploying, in **each** of staging and production:
+
+1. Generate one key per environment: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`.
+2. Add it to the `wildframe-runtime` Secret under `MFA_ENCRYPTION_KEY`, without a trailing newline. It must differ from `JWT_SECRET_KEY`. Never commit it.
+3. Keep a copy in your secret manager. Losing it makes enrolled users' MFA secrets unreadable.
+4. Keep `JWT_SECRET_KEY` unchanged while MFA secrets written with the old fallback still exist: it is still used to decrypt them.
+
+**BLOCKED: owner has no AWS access yet** if the cluster runs on AWS.
+
 ### 36. Terraform per-environment state move (PR #1312)
 
 **Owner: runs the move. An agent must not.**
@@ -570,17 +581,15 @@ Follow `docs/runbooks/terraform-state-migration.md` (in PR #1312, merge it first
 
 **BLOCKED: owner has no AWS access yet** (items 1-3, 5). Item 4 is not blocked. Source: `reports/dr1.md`, PR #1309.
 
-### 38. #1257 consent dedupe SQL (hand-run today; may move into Alembic)
+### 38. #1257 consent dedupe now ships as auth-service Alembic revision 0002
 
 **Owner: DBA step on every existing `auth_db`, before the new auth-service image takes traffic.**
 
-PR #1257 adds a unique constraint on consent per (user, type, jurisdiction) and creates rows with `ON CONFLICT`. `init_schemas.py` cannot alter an existing table, so on each existing `auth_db` run:
+PR #1257 added a unique constraint on consent per (user, type, jurisdiction) and creates rows with `ON CONFLICT`. `init_schemas.py` cannot alter an existing table, so the hand-run `sql/0001_consent_unique.sql` was replaced by Alembic revision `0002` (`services/auth-service/migrations/versions/0002_consent_unique.py`).
 
-`psql -v ON_ERROR_STOP=1 -d auth_db -f services/auth-service/sql/0001_consent_unique.sql`
+On each existing `auth_db`: `cd services/auth-service && alembic stamp 0001 && alembic upgrade head` (skip the stamp if the database is already under Alembic).
 
-It runs in one transaction, deletes duplicate rows (keeping the newest per key; the delete is irreversible, preview query in the file header) and adds the constraint. Safe to re-run. Without it `POST /privacy/consent` returns 500.
-
-**If superseded:** the owner decided to adopt Alembic per service. When the auth-service Alembic baseline contains this dedupe and constraint, this manual step is dropped and this item should be deleted. Check the merged state of #1257 and the Alembic PR before running the SQL by hand, so the dedupe is not applied twice or skipped.
+`0002` moves duplicate rows to `consent_records_archive` (keeping the last changed per key; a withdrawal wins a tie; preview query is in the revision docstring) and adds the constraint. The archive's 7-year retention is a default: **confirm it with legal**, and cover the table in user erasure. It is idempotent: a database `init_schemas.py` created after #1257 already has the constraint. Without it `POST /privacy/consent` returns 500.
 
 ### 39. Production rollback waits for production reviewers
 
@@ -1718,3 +1727,5 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 - **Decide the open countries** in `infrastructure/helm/wildframe/allowed-countries.yaml` (currently IN, US, GB; EU entries are commented out until the lawyer clears them).
 - **Turn the gate on** in production: the three steps in `docs/DEPLOYMENT_GUIDE.md`, "Country gate". Until then production refuses every request.
 - **Decide** whether a signed-in customer outside the open countries (for example travelling) should still be able to cancel or manage an account. Today those requests are refused with the rest.
+
+- **Consent unique constraint (#1239, auth):** on every existing `auth_db`, run `alembic stamp 0001` (if not yet under Alembic) then `alembic upgrade head` in `services/auth-service` **before** the new image takes traffic. Revision `0002` moves duplicate `consent_records` rows to `consent_records_archive` (keeps the last changed per user, type, jurisdiction) and adds the unique constraint. Idempotent. Without it, `POST /privacy/consent` returns 500.

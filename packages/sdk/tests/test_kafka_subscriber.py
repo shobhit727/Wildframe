@@ -1111,8 +1111,9 @@ class TestRedisDedupStore:
 
         class FakeRedisClass:
             @staticmethod
-            def from_url(url: str) -> Any:
+            def from_url(url: str, **kwargs: Any) -> Any:
                 seen["url"] = url
+                seen["kwargs"] = kwargs
                 return "redis-from-url"
 
             def __init__(self, **kwargs: Any) -> None:
@@ -1121,7 +1122,10 @@ class TestRedisDedupStore:
         monkeypatch.setattr(redis_asyncio, "Redis", FakeRedisClass)
         store = RedisDeduplicationStore(redis_url="redis://cache:6379/2")
         assert store._redis == "redis-from-url"
-        assert seen == {"url": "redis://cache:6379/2"}
+        assert seen == {
+            "url": "redis://cache:6379/2",
+            "kwargs": {"socket_timeout": 2.0, "socket_connect_timeout": 2.0},
+        }
 
     def test_builds_default_redis_when_no_url_and_no_client(self, monkeypatch):
         import redis.asyncio as redis_asyncio
@@ -1129,12 +1133,16 @@ class TestRedisDedupStore:
         seen: dict[str, Any] = {}
 
         class FakeRedisClass:
-            def __init__(self) -> None:
+            def __init__(self, **kwargs: Any) -> None:
                 seen["default"] = True
+                seen["kwargs"] = kwargs
 
         monkeypatch.setattr(redis_asyncio, "Redis", FakeRedisClass)
         RedisDeduplicationStore()
-        assert seen == {"default": True}
+        assert seen == {
+            "default": True,
+            "kwargs": {"socket_timeout": 2.0, "socket_connect_timeout": 2.0},
+        }
 
     @pytest.mark.asyncio
     async def test_redis_store_works_end_to_end_in_a_subscriber(self, monkeypatch):
