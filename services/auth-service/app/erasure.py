@@ -41,6 +41,7 @@ from app.models import (
     SecurityAudit,
     TokenBlacklist,
     User,
+    UserModerationState,
 )
 from app.models.privacy import ConsentRecordArchive
 
@@ -62,6 +63,7 @@ PRIVACY = PrivacyMap(
         Delete(RefreshToken),
         Delete(TokenBlacklist),
         Delete(AgeVerification),
+        Delete(UserModerationState),
         Anonymise(
             LoginAudit,
             {"email": None, "user_agent": None},
