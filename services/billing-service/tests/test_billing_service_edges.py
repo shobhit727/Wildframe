@@ -93,6 +93,7 @@ class TestSubscribe:
         sub.tier = RevenueTier.SVOD
         sub.monthly_price = Decimal("7.99")
         sub.is_active = True
+        sub.last_stripe_event_ts = None
         service.sub_repo.get_by_user.return_value = sub
         service.sub_repo.save = AsyncMock(return_value=sub)
 
