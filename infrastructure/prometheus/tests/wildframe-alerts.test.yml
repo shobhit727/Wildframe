@@ -193,6 +193,29 @@ tests:
           - labels: '{service="slow-service"}'
             value: 0.975
 
+  # ---------------------------------------------------------------------------
+  # A title parked for over an hour pages; 0 (nothing parked) never does.
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'search_content_events_oldest_parked_timestamp_seconds{job="wildframe-services"}'
+        values: "60+0x90"
+      - series: 'search_content_events_oldest_parked_timestamp_seconds{job="idle"}'
+        values: "0+0x90"
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: SearchContentEventsParkedTooLong
+        exp_alerts: []
+      - eval_time: 62m
+        alertname: SearchContentEventsParkedTooLong
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "A title has been missing from search for over an hour"
+              description: "The oldest parked content event has waited more than 1 hour: automatic retries are not recovering it."
+              runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-searchcontenteventsparkedtoolong"
+
   # A failed pipeline job alerts; the zero-valued series of a healthy stage does not.
   - interval: 1m
     input_series:
