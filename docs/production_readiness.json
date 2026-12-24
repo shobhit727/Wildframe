@@ -1,26 +1,26 @@
 {
  "version": 1,
- "empty_total": 1590,
+ "empty_total": 1580,
  "summary": {
   "routes.authn": {
    "filled": 0,
-   "total": 225
+   "total": 223
   },
   "routes.authz": {
    "filled": 0,
-   "total": 225
+   "total": 223
   },
   "routes.contract": {
    "filled": 54,
-   "total": 225
+   "total": 223
   },
   "routes.fuzz": {
    "filled": 0,
-   "total": 225
+   "total": 223
   },
   "routes.ratelimit": {
    "filled": 0,
-   "total": 225
+   "total": 223
   },
   "services.slo": {
    "filled": 0,
@@ -2277,26 +2277,6 @@
     },
     {
      "id": "user-service POST /api/v1/profiles/{user_id}/onboarding/complete",
-     "cells": {
-      "authn": null,
-      "authz": null,
-      "contract": null,
-      "fuzz": null,
-      "ratelimit": null
-     }
-    },
-    {
-     "id": "user-service GET /api/v1/subscriptions/{user_id}",
-     "cells": {
-      "authn": null,
-      "authz": null,
-      "contract": null,
-      "fuzz": null,
-      "ratelimit": null
-     }
-    },
-    {
-     "id": "user-service POST /api/v1/subscriptions/{user_id}/upgrade",
      "cells": {
       "authn": null,
       "authz": null,

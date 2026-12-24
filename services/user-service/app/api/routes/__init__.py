@@ -27,7 +27,6 @@ from app.schemas import (
     UserProfileCompleteResponse,
     UserProfileResponse,
     UserProfileUpdateRequest,
-    UserSubscriptionProfileResponse,
 )
 from app.security.manager import TokenManager
 from app.services import UserService
@@ -352,35 +351,3 @@ async def update_preferences(
 ) -> UserPreferenceResponse:
     """Update user preferences."""
     return await user_service.update_preferences(user_id, request)
-
-
-# Subscription endpoints
-@router.get(
-    "/subscriptions/{user_id}",
-    response_model=UserSubscriptionProfileResponse,
-    tags=["Subscriptions"],
-    summary="Get user subscription",
-)
-async def get_subscription(
-    user_id: UUID,
-    _user: Annotated[UUID, Depends(require_self)],
-    user_service: Annotated[UserService, Depends(get_user_service)],
-) -> UserSubscriptionProfileResponse:
-    """Get user subscription."""
-    return await user_service.get_subscription(user_id)
-
-
-@router.post(
-    "/subscriptions/{user_id}/upgrade",
-    response_model=UserSubscriptionProfileResponse,
-    tags=["Subscriptions"],
-    summary="Upgrade subscription",
-)
-async def upgrade_subscription(
-    user_id: UUID,
-    new_tier: str,
-    _user: Annotated[UUID, Depends(require_self)],
-    user_service: Annotated[UserService, Depends(get_user_service)],
-) -> UserSubscriptionProfileResponse:
-    """Upgrade user subscription."""
-    return await user_service.upgrade_subscription(user_id, new_tier)

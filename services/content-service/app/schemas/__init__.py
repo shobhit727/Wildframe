@@ -81,9 +81,7 @@ class ContentRatingResponse(BaseModel):
     """Content rating response schema."""
 
     id: UUID
-    user_id: UUID
     rating: float
-    review: str | None = None
     created_at: datetime
 
     model_config = {"from_attributes": True}
@@ -292,7 +290,6 @@ class ContentRatingCreateRequest(BaseModel):
     """Content rating creation request schema."""
 
     rating: float = Field(..., ge=0, le=10)
-    review: str | None = None
 
 
 class ContentRecommendationCreateRequest(BaseModel):

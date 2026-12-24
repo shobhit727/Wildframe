@@ -724,7 +724,7 @@ class TestEngagementEndpoints:
         assert args[0] == content_id
         assert args[1] == CURRENT_USER_ID
         assert args[2].rating == 9.0
-        assert response.json()["user_id"] == str(CURRENT_USER_ID)
+        assert "user_id" not in response.json()
 
     async def test_rate_content_rejects_an_out_of_range_rating(self, client):
         response = await client.post(f"/api/v1/content/{uuid4()}/ratings", json={"rating": 11.0})

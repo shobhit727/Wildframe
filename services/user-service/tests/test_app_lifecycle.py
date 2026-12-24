@@ -188,7 +188,6 @@ def test_create_app_mounts_the_api_router_under_api_v1():
     assert "/api/v1/profiles" in paths
     assert "/api/v1/devices" in paths
     assert "/api/v1/preferences/{user_id}" in paths
-    assert "/api/v1/subscriptions/{user_id}" in paths
     # The child/privacy/dsar routers are intentionally NOT mounted (see
     # tests/test_unmounted_routers.py); assert that stays true.
     assert not any(path.startswith("/child-accounts") for path in paths)

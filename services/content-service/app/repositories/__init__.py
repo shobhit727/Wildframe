@@ -554,7 +554,8 @@ class ContentRatingRepository(BaseRepository):
         existing = await self.get_user_rating(content_id, user_id)
         if existing:
             existing.rating = rating  # type: ignore[assignment]
-            existing.review = review  # type: ignore[assignment]
+            if review is not None:  # ratings no longer carry text; keep what is stored
+                existing.review = review  # type: ignore[assignment]
             await self.flush()
             return existing
 
