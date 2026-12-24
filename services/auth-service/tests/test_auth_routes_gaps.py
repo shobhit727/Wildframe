@@ -801,7 +801,7 @@ class TestLogoutFailurePaths:
     def test_unexpected_error_becomes_opaque_500(self, client):
         with patch.object(
             auth_routes.TokenBlacklistRepository,
-            "create",
+            "create_if_absent",
             AsyncMock(side_effect=RuntimeError("blacklist table missing")),
         ):
             response = client.post(
@@ -1806,6 +1806,59 @@ class TestLogoutBlacklistPath:
         assert replay.status_code == 401
         assert replay.json()["detail"] == "Token has been revoked"
 
+    def test_logout_with_refresh_body_and_bearer_revokes_both(self, client):
+        """The web app sends the refresh token in the body AND the access token in
+        the header; the access token must stop working immediately."""
+        account = _register(client, email="logout-both@example.com")
+        assert client.get("/api/v1/auth/me", headers=account["headers"]).status_code == 200
+
+        response = client.post(
+            "/api/v1/auth/logout",
+            json={"refresh_token": account["refresh_token"]},
+            headers=account["headers"],
+        )
+        assert response.status_code == 204
+
+        me = client.get("/api/v1/auth/me", headers=account["headers"])
+        assert me.status_code == 401
+        assert me.json()["detail"] == "Token has been revoked"
+        refresh = client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": account["refresh_token"]}
+        )
+        assert refresh.status_code == 401
+
+    def test_logout_with_both_tokens_is_idempotent(self, client):
+        account = _register(client, email="logout-idem@example.com")
+        for _ in range(2):
+            response = client.post(
+                "/api/v1/auth/logout",
+                json={"refresh_token": account["refresh_token"]},
+                headers=account["headers"],
+            )
+            assert response.status_code == 204
+        assert client.get("/api/v1/auth/me", headers=account["headers"]).status_code == 401
+
+    def test_bearer_only_logout_is_idempotent(self, client):
+        account = _register(client, email="logout-idem-bearer@example.com")
+        for _ in range(2):
+            assert client.post("/api/v1/auth/logout", headers=account["headers"]).status_code == 204
+        assert client.get("/api/v1/auth/me", headers=account["headers"]).status_code == 401
+
+    def test_unusable_bearer_does_not_block_refresh_token_logout(self, client):
+        account = _register(client, email="logout-badbearer@example.com")
+
+        response = client.post(
+            "/api/v1/auth/logout",
+            json={"refresh_token": account["refresh_token"]},
+            headers={"Authorization": "Bearer not.a.jwt"},
+        )
+
+        assert response.status_code == 204
+        refresh = client.post(
+            "/api/v1/auth/refresh", json={"refresh_token": account["refresh_token"]}
+        )
+        assert refresh.status_code == 401
+
     def test_logout_without_a_token_or_body_is_401(self, client):
         response = client.post("/api/v1/auth/logout")
 
@@ -1893,3 +1946,55 @@ class TestUnreachableThroughHttpDirectCalls:
 
         assert exc_info.value.status_code == 404
         assert exc_info.value.detail == "User not found"
+
+
+class TestLogoutConcurrency:
+    """Concurrent logouts of the same access token must all succeed (no 500)."""
+
+    def test_logout_survives_check_then_insert_race(self, client):
+        """Simulate the race window: both requests see 'not blacklisted' before
+        either inserts. The old check-then-insert code hit the unique constraint
+        and returned 500 on the loser."""
+        account = _register(client, email="logout-race@example.com")
+        with patch(
+            "app.repositories.TokenBlacklistRepository.is_blacklisted",
+            AsyncMock(return_value=False),
+        ):
+            for _ in range(3):
+                response = client.post("/api/v1/auth/logout", headers=account["headers"])
+                assert response.status_code == 204, response.text
+        me = client.get("/api/v1/auth/me", headers=account["headers"])
+        assert me.status_code == 401
+
+    def test_concurrent_inserts_leave_exactly_one_row(self, app_db):
+        import asyncio
+
+        from app.models import TokenBlacklist
+        from app.repositories import TokenBlacklistRepository
+        from sqlalchemy import func, select
+
+        _engine, factory = app_db
+        user_id = uuid.uuid4()
+        expires = datetime.now(UTC) + timedelta(minutes=15)
+
+        async def _logout():
+            async with factory() as session:
+                inserted = await TokenBlacklistRepository(session).create_if_absent(
+                    token_hash="race-hash", user_id=user_id, expires_at=expires
+                )
+                await session.commit()
+                return inserted
+
+        async def _run():
+            results = await asyncio.gather(*[_logout() for _ in range(8)])
+            async with factory() as session:
+                count = await session.scalar(
+                    select(func.count())
+                    .select_from(TokenBlacklist)
+                    .where(TokenBlacklist.token_hash == "race-hash")
+                )
+            return results, count
+
+        results, count = asyncio.run(_run())
+        assert count == 1
+        assert sum(results) == 1

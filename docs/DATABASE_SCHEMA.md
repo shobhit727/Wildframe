@@ -27,11 +27,10 @@ logic and Kafka events.
 | What actually gets created | `scripts/init_schemas.py` → `scripts/schema_bootstrap.py`, which calls `create_all` and then reconciles missing columns. |
 | What exists in a running database | `\d <table>` against the live database. Models and database can drift; `init_schemas.py` reports what it repaired. |
 
-> **There is no migration framework.** No Alembic for this path. Schema change
-> means: change the model, run `python scripts/init_schemas.py`, and review
-> what it prints. On a populated table it refuses an undeclared column add —
-> re-run with `--allow-add <table>.<column>` only after you have confirmed the
-> table is stale rather than the column being deliberately absent.
+> **Schema changes are Alembic revisions** (`services/<svc>/migrations/`; see
+> `docs/DEVELOPMENT.md` "Database migrations"). `scripts/init_schemas.py` only
+> builds throwaway dev/compose databases from the models; a database built that
+> way is adopted once with `alembic stamp 0001`.
 
 ## Table of Contents
 
@@ -119,8 +118,10 @@ models declare.
 `consent_records` is unique on `(user_id, consent_type, jurisdiction)`
 (`uq_consent_record_user_type_jurisdiction`, #1239). `init_schemas.py` creates it
 on a fresh database but never alters an existing table, so an existing `auth_db`
-needs [`services/auth-service/sql/0001_consent_unique.sql`](../services/auth-service/sql/0001_consent_unique.sql)
-run by hand before that image takes traffic. It deletes duplicate rows, keeping the newest.
+needs auth-service Alembic revision `0002` (`alembic upgrade head`, after
+`alembic stamp 0001` on a database built by `create_all`) before that image takes
+traffic. It moves duplicate rows to `consent_records_archive`, keeping the last changed
+(a withdrawal wins a tie), then adds the constraint.
 
 ### `users_db` — user-service (7)
 
@@ -407,8 +408,10 @@ Transaction Logs (Continuous)
 
 ## Migration Strategy
 
-> **There is no migration framework on this path.** No Alembic for schema
-> creation. This section describes the actual procedure.
+> **Migrations are Alembic.** The procedure below predates it; use
+> `alembic revision --autogenerate` as described in `docs/DEVELOPMENT.md`
+> ("Database migrations") and `docs/runbooks/database-migrations.md`. The
+> `init_schemas.py` steps remain valid for throwaway dev databases only.
 
 ### Adding a column
 
