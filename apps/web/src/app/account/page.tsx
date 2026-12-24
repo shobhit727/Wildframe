@@ -1,7 +1,7 @@
 'use client';
 
 import { isLoadFailure } from '@/utils/loadFailure';
-import { isCancellationPending, pendingCancellationText } from '@/utils/billing';
+import { hasPaidPlan, isCancellationPending, noPlanText, pendingCancellationText } from '@/utils/billing';
 import { useRef, useState } from 'react';
 import { useUser } from '@/hooks';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -9,9 +9,11 @@ import { apiClient } from '@/api/client';
 import { HomeShell } from '@/components/layout/HomeShell';
 import { ProfileSkeleton } from '@/components/common/Skeleton';
 import { toast } from 'sonner';
+import { LoadError } from '@/components/common/LoadError';
 import Link from 'next/link';
 import * as Tabs from '@radix-ui/react-tabs';
 import { PLANS, planName } from '@/constants/plans';
+import { freePlanOffered } from '@/constants/freePlan';
 
 export default function AccountPage() {
   const user = useUser();
@@ -62,7 +64,7 @@ export default function AccountPage() {
     enabled: !!userId,
   });
 
-  const { data: devices } = useQuery({
+  const { data: devices, error: devicesError, refetch: refetchDevices } = useQuery({
     queryKey: ['devices', userId],
     queryFn: () => (userId ? apiClient.getDevices(userId) : Promise.reject(new Error('no user'))),
     enabled: !!userId,
@@ -164,6 +166,8 @@ export default function AccountPage() {
   }
 
   const plan = PLANS.find((p) => p.id === subscription?.tier);
+  const noPlan =
+    !!subscription && !freePlanOffered() && !hasPaidPlan(subscription) && !isCancellationPending(subscription);
   const facts = [
     ['Country', profile?.country || formData.country],
     ['Language', languageName(profile?.language || preferences?.language)],
@@ -301,6 +305,8 @@ export default function AccountPage() {
                 <p role="alert" className="text-lg text-muted">
                   We couldn’t load your subscription. Reload the page to try again.
                 </p>
+              ) : noPlan ? (
+                <p className="text-lg text-muted">{noPlanText(subscription)}</p>
               ) : subscription ? (
                 <>
                   <h2 className="wf-heading text-2xl text-white">{planName(subscription.tier)}</h2>
@@ -329,8 +335,8 @@ export default function AccountPage() {
               ) : (
                 <p className="text-lg text-muted">No active subscription</p>
               )}
-              <Link href="/billing" className="wf-btn wf-btn-quiet mt-6">
-                Change plan
+              <Link href="/billing" className={`wf-btn mt-6 ${noPlan ? 'wf-btn-primary' : 'wf-btn-quiet'}`}>
+                {noPlan ? 'See plans' : 'Change plan'}
               </Link>
             </Tabs.Content>
 
@@ -366,7 +372,9 @@ export default function AccountPage() {
             </Tabs.Content>
 
             <Tabs.Content value="devices">
-              {!devices || devices.length === 0 ? (
+              {devicesError && !devices ? (
+                <LoadError what="your devices" onRetry={() => refetchDevices()} />
+              ) : !devices || devices.length === 0 ? (
                 <p className="text-lg text-muted">No devices are registered to this account.</p>
               ) : (
                 <ul className="divide-y divide-dark-700 border-y border-dark-700">

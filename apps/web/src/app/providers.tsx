@@ -5,6 +5,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/auth';
 import { queryClient } from '@/utils/queryClient';
 import { Loading } from '@/components/common/Loading';
+import { MotionToggle } from '@/components/cast/MotionToggle';
 
 export function Providers({ children }: { children: ReactNode }) {
   const hydrate = useAuthStore((state) => state.hydrate);
@@ -25,6 +26,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       {children}
+      <MotionToggle />
     </QueryClientProvider>
   );
 }

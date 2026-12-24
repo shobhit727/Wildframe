@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 import WatchPage from '@/app/watch/[id]/page';
@@ -13,6 +13,11 @@ import {
   makeUser,
 } from '@/__tests__/app-helpers';
 
+// Free on: the states the pages had before. The paid-only state is set per test.
+const offer = vi.hoisted(() => ({ free: true }));
+vi.mock('@/constants/freePlan', () => ({ freePlanOffered: () => offer.free }));
+
+
 const { apiClient } = vi.hoisted(() => ({
   apiClient: {
     getContentById: vi.fn(),
@@ -21,6 +26,7 @@ const { apiClient } = vi.hoisted(() => ({
     startPlaybackSession: vi.fn(),
     getManifestForEpisode: vi.fn(),
     getPreferences: vi.fn(),
+    getSubscription: vi.fn(),
   },
 }));
 
@@ -666,5 +672,58 @@ describe('WatchPage seasons and autoplay', () => {
     await waitForPlayer();
 
     expect(screen.getByTestId('video-player')).toHaveAttribute('data-autoplay', 'false');
+  });
+});
+
+describe('WatchPage with no free plan', () => {
+  beforeEach(() => {
+    offer.free = false;
+    apiClient.getContentById.mockResolvedValue(SHOW);
+    apiClient.getSubscription.mockResolvedValue({ id: '', tier: 'avod', is_active: true });
+  });
+  afterEach(() => void (offer.free = true));
+
+  it('tells an account without a plan that it needs one and starts nothing', async () => {
+    renderWithQuery(<WatchPage />);
+
+    expect(await screen.findByRole('heading', { name: 'You need a plan to watch this' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/billing');
+    expect(screen.queryByTestId('video-player')).toBeNull();
+    expect(apiClient.startPlaybackSession).not.toHaveBeenCalled();
+  });
+
+  it('plays for an account with a paid plan', async () => {
+    apiClient.getSubscription.mockResolvedValue({ id: 's', tier: 'svod', is_active: true });
+    apiClient.startPlaybackSession.mockResolvedValue({ id: 'ps-1' });
+
+    renderWithQuery(<WatchPage />);
+
+    expect(await screen.findByTestId('video-player')).toBeInTheDocument();
+    expect(screen.queryByText('You need a plan to watch this')).toBeNull();
+  });
+
+  it('does not say there is no plan when the plan could not be read', async () => {
+    apiClient.getSubscription.mockRejectedValue({ response: { status: 500 } });
+
+    renderWithQuery(<WatchPage />);
+
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByText('You need a plan to watch this')).toBeNull();
+    expect(apiClient.startPlaybackSession).not.toHaveBeenCalled();
+  });
+});
+
+describe('WatchPage when a request fails', () => {
+  it('offers a retry for the episodes instead of saying there are none', async () => {
+    apiClient.getContentById.mockResolvedValue(SHOW);
+    apiClient.getSeasons.mockRejectedValue({ response: { status: 500 } });
+
+    renderWithQuery(<WatchPage />);
+
+    expect(await screen.findByText('We couldn’t load the episodes.')).toBeInTheDocument();
+    expect(screen.queryByText('No episodes have been published yet.')).toBeNull();
+    apiClient.getSeasons.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('No episodes have been published yet.')).toBeInTheDocument();
   });
 });

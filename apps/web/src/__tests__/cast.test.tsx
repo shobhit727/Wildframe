@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, render, renderHook } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 
 import { castFigure, drawing, DRAWINGS } from '@/components/cast/figures';
 import { hash, random } from '@/components/cast/draw';
-import { useDrawing } from '@/components/cast/useDrawing';
+import { setPaused, useDrawing } from '@/components/cast/useDrawing';
+import { MotionToggle } from '@/components/cast/MotionToggle';
 import { TitleArt } from '@/components/cast/TitleArt';
 
 describe('castFigure and drawing', () => {
@@ -173,5 +174,27 @@ describe('useDrawing', () => {
     const last = result.current;
     tick(1000);
     expect(result.current).toBe(last);
+  });
+});
+
+describe('pause control', () => {
+  afterEach(() => {
+    act(() => setPaused(false));
+    vi.useRealTimers();
+  });
+
+  it('shows only while something moves, and holds it when pressed', () => {
+    vi.useFakeTimers();
+    expect(render(<MotionToggle />).container.querySelector('button')).toBeNull();
+    const { result } = renderHook(() => useDrawing(true));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Pause animation' }));
+    const held = result.current;
+    act(() => void vi.advanceTimersByTime(2000));
+
+    expect(result.current).toBe(held);
+    fireEvent.click(screen.getByRole('button', { name: 'Play animation' }));
+    act(() => void vi.advanceTimersByTime(500));
+    expect(result.current).toBeGreaterThan(held);
   });
 });

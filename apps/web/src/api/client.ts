@@ -561,7 +561,7 @@ class APIClient {
 
   // ---- Billing ----
 
-  /** The service keeps no record for a free viewer and answers 404: that is the free plan. */
+  /** The service answers 404 for an account with no record: no paid plan, which is tier 'avod'. */
   async getSubscription(userId: string): Promise<Subscription> {
     try {
       return await this.unwrap<Subscription>(this.client.get(`/billing/api/v1/billing/subscription/${userId}`));

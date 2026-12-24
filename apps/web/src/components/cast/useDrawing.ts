@@ -1,18 +1,69 @@
 'use client';
 
-import { useEffect, useState, type RefObject } from 'react';
+import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
+const KEY = 'wf-motion-paused';
+
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((listener) => listener());
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+
+let moving = 0;
+let paused: boolean | undefined;
+
+/** The viewer's choice, remembered in this browser where storage allows it. */
+function isPaused(): boolean {
+  if (paused === undefined) {
+    try {
+      paused = window.localStorage.getItem(KEY) === '1';
+    } catch {
+      paused = false;
+    }
+  }
+  return paused;
+}
+
+export function setPaused(value: boolean) {
+  paused = value;
+  try {
+    window.localStorage.setItem(KEY, value ? '1' : '0');
+  } catch {
+    // Without storage the choice lasts until the page is left.
+  }
+  changed();
+}
+
+/** For the pause control: is anything on the page set to move, and is it held? */
+export function useMotion() {
+  return {
+    moving: useSyncExternalStore(subscribe, () => moving > 0, () => false),
+    paused: useSyncExternalStore(subscribe, isPaused, () => false),
+  };
+}
 
 /**
  * Counts drawings at twelve a second while `playing`. It holds still for
- * visitors who ask for less motion, while the tab is hidden, and while `stage`
- * is out of view or not displayed.
+ * visitors who ask for less motion or press pause, while the tab is hidden, and
+ * while `stage` is out of view or not displayed.
  */
 export function useDrawing(playing: boolean, stage?: RefObject<Element | null>): number {
   const [count, setCount] = useState(0);
+  const held = useSyncExternalStore(subscribe, isPaused, () => false);
   useEffect(() => {
     if (!playing) return;
+    moving += 1;
+    changed();
+    return () => {
+      moving -= 1;
+      changed();
+    };
+  }, [playing]);
+  useEffect(() => {
+    if (!playing || held) return;
     const reduced = typeof window.matchMedia === 'function' ? window.matchMedia(REDUCED) : null;
     let inView = true;
     let observer: IntersectionObserver | undefined;
@@ -29,6 +80,6 @@ export function useDrawing(playing: boolean, stage?: RefObject<Element | null>):
       clearInterval(timer);
       observer?.disconnect();
     };
-  }, [playing, stage]);
+  }, [playing, held, stage]);
   return count;
 }

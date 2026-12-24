@@ -1,10 +1,15 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import HomePage from '@/app/page';
 import { apiClient } from '@/api/client';
 import { PLANS } from '@/constants/plans';
+
+// Free on: the states the pages had before. The paid-only state is set per test.
+const offer = vi.hoisted(() => ({ free: true }));
+vi.mock('@/constants/freePlan', () => ({ freePlanOffered: () => offer.free }));
+
 
 vi.mock('@/api/client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/api/client')>();
@@ -80,5 +85,19 @@ describe('HomePage (/)', () => {
     expect(apiClient.getContentList).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'published' }),
     );
+  });
+});
+
+describe('HomePage with no free plan', () => {
+  beforeEach(() => void (offer.free = false));
+  afterEach(() => void (offer.free = true));
+
+  it('offers Premium alone and promises nothing free', () => {
+    const { container } = renderHome();
+
+    expect(screen.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/signup');
+    expect(screen.getByRole('heading', { level: 3, name: 'Premium' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 3, name: 'Free' })).toBeNull();
+    expect(container.textContent).not.toMatch(/free|watch the ads|with ads/i);
   });
 });

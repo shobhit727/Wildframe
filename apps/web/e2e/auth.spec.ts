@@ -221,7 +221,7 @@ test.describe('Create account — /signup', () => {
     await page.getByLabel('Confirm password', { exact: true }).fill('longenoughpass1!');
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
-    await expect(page.getByText('Account created. Sign in to start watching.')).toBeVisible();
+    await expect(page.getByText('Account created. Sign in to choose your plan.')).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in', exact: true })).toBeVisible();
   });

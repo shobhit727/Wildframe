@@ -15,6 +15,9 @@ import { Content } from '@/types';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { LoadError } from '@/components/common/LoadError';
+import { freePlanOffered } from '@/constants/freePlan';
+import { hasPaidPlan, noPlanText } from '@/utils/billing';
 
 // Dynamically import VideoPlayer to avoid SSR issues with hls.js/dashjs
 const VideoPlayer = dynamic(
@@ -45,14 +48,28 @@ function WatchContent({ contentId }: { contentId: string }) {
   const isStarting = startedKey !== sessionKey;
   const [inMyList, setInMyList] = useState(() => readMyList(user?.id).includes(contentId));
 
+  // Without a free plan, only an account with a paid plan may start playback.
+  const free = freePlanOffered();
+  const {
+    data: subscription,
+    isError: planFailed,
+    refetch: refetchPlan,
+  } = useQuery({
+    queryKey: ['billing-subscription', user?.id],
+    queryFn: () => apiClient.getSubscription(user!.id),
+    enabled: isAuthenticated && !!user && !free,
+  });
+  const canPlay = free || hasPaidPlan(subscription);
+  const planUnknown = !free && !subscription;
+
   // Fetch content details
-  const { data: contentData } = useQuery({
+  const { data: contentData, isError: contentFailed, refetch: refetchContent } = useQuery({
     queryKey: ['content', contentId],
     queryFn: () => apiClient.getContentById(contentId),
     enabled: isAuthenticated && !!contentId,
   });
 
-  const { data: seasonsData } = useQuery({
+  const { data: seasonsData, isError: seasonsFailed, refetch: refetchSeasons } = useQuery({
     queryKey: ['seasons', contentId],
     queryFn: () => apiClient.getSeasons(contentId),
     enabled: isAuthenticated && !!contentData && contentData.content_type === 'series',
@@ -77,7 +94,7 @@ function WatchContent({ contentId }: { contentId: string }) {
 
   // Start a real playback session against streaming-service.
   useEffect(() => {
-    if (!isAuthenticated || !user || !contentId) return;
+    if (!isAuthenticated || !user || !contentId || !canPlay) return;
 
     let cancelled = false;
 
@@ -112,7 +129,7 @@ function WatchContent({ contentId }: { contentId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [contentId, selectedEpisode?.id, user?.id, isAuthenticated, router, sessionKey]);
+  }, [contentId, selectedEpisode?.id, user?.id, isAuthenticated, router, sessionKey, canPlay]);
 
   // Titles that share a genre come first; the rest of the catalogue fills in.
   const similarContent: Content[] = useMemo(() => {
@@ -166,7 +183,8 @@ function WatchContent({ contentId }: { contentId: string }) {
     );
   }
 
-  if (isStarting) return <Loading label="Starting playback..." />;
+  if (planUnknown && !planFailed) return <Loading label="Loading" />;
+  if (canPlay && isStarting) return <Loading label="Starting playback..." />;
 
   const facts = content
     ? [
@@ -187,23 +205,45 @@ function WatchContent({ contentId }: { contentId: string }) {
         </Link>
       </div>
 
-      {/* The picture is as wide as the page, but never taller than the window. */}
-      <div className="bg-black">
-        <div className="mx-auto aspect-video w-full max-w-[calc((100vh-10rem)*16/9)]">
-          <VideoPlayer contentId={contentId} sessionId={sessionId} src={streamUrl || undefined} title={content?.title} autoPlay={continuing} onEnded={playNextEpisode} />
+      {canPlay ? (
+        <>
+          {/* The picture is as wide as the page, but never taller than the window. */}
+          <div className="bg-black">
+            <div className="mx-auto aspect-video w-full max-w-[calc((100vh-10rem)*16/9)]">
+              <VideoPlayer contentId={contentId} sessionId={sessionId} src={streamUrl || undefined} title={content?.title} autoPlay={continuing} onEnded={playNextEpisode} />
+            </div>
+          </div>
+          {streamUrl === DEMO_HLS_URL && (
+            <p className="wf-gutter bg-dark-900 py-3 text-sm text-dark-100" role="note">
+              This title’s video isn’t available yet, so a test video is playing in its place.
+            </p>
+          )}
+        </>
+      ) : (
+        <div className="bg-dark-900">
+          <div className="wf-gutter py-12 sm:py-16">
+            {planUnknown ? (
+              <LoadError what="your plan" onRetry={() => refetchPlan()} />
+            ) : (
+              <>
+                <h2 className="wf-heading text-2xl text-white sm:text-3xl">You need a plan to watch this</h2>
+                <p className="mt-3 text-lg text-muted">{noPlanText(subscription)}</p>
+                <Link href="/billing" className="wf-btn wf-btn-primary mt-6">
+                  See plans
+                </Link>
+              </>
+            )}
+          </div>
         </div>
-      </div>
-      {streamUrl === DEMO_HLS_URL && (
-        <p className="wf-gutter bg-dark-900 py-3 text-sm text-dark-100" role="note">
-          This title’s video isn’t available yet, so a test video is playing in its place.
-        </p>
       )}
 
       <div className="wf-gutter pb-20 pt-10">
+        {contentFailed && !content && <LoadError what="this title" onRetry={() => refetchContent()} />}
+
         {content && (
           <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
-            <div className="max-w-3xl">
-              <h1 className="wf-display text-3xl text-white sm:text-5xl">{content.title}</h1>
+            <div className="min-w-0 max-w-3xl">
+              <h1 className="wf-display text-3xl text-white [overflow-wrap:anywhere] sm:text-5xl">{content.title}</h1>
               {selectedEpisode && content.type === 'show' && (
                 <p className="mt-2 text-lg text-dark-100">
                   Season {selectedEpisode.season}, episode {selectedEpisode.number}
@@ -252,7 +292,9 @@ function WatchContent({ contentId }: { contentId: string }) {
                 </select>
               )}
             </div>
-            {activeSeason?.episodes?.length ? (
+            {seasonsFailed && !seasonsData ? (
+              <LoadError what="the episodes" onRetry={() => refetchSeasons()} />
+            ) : activeSeason?.episodes?.length ? (
               <ol className="mt-5 divide-y divide-dark-700 border-y border-dark-700">
                 {activeSeason.episodes.map((ep) => {
                   const playing = selectedEpisode?.id === ep.id;
@@ -282,8 +324,10 @@ function WatchContent({ contentId }: { contentId: string }) {
                   );
                 })}
               </ol>
-            ) : (
+            ) : seasonsData ? (
               <p className="mt-3 text-muted">No episodes have been published yet.</p>
+            ) : (
+              <p className="mt-3 text-muted">Loading episodes...</p>
             )}
           </section>
         )}

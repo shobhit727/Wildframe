@@ -1,3 +1,4 @@
+import { freePlanOffered } from '@/constants/freePlan';
 import type { Metadata } from 'next';
 import './globals.css';
 import { Providers } from './providers';
@@ -16,7 +17,9 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Wildframe: animated films and series, streaming',
-  description: 'Animated films and series from studios and professional creators. Watch free with ads, or go ad-free for $7.99 a month.',
+  description: `Animated films and series from studios and professional creators. ${
+    freePlanOffered() ? 'Watch free with ads, or go ad-free for $7.99 a month.' : '$7.99 a month, with no ads.'
+  }`,
 };
 
 export default function RootLayout({

@@ -5,6 +5,7 @@ import { useAuth } from '@/hooks';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { freePlanOffered } from '@/constants/freePlan';
 import { REGEX } from '@/constants';
 import { getApiErrorMessage } from '@/api/client';
 import { AuthShell, FormField } from '@/components/layout/AuthShell';
@@ -53,7 +54,9 @@ export default function SignupPage() {
 
     try {
       await register(email, password, firstName, lastName);
-      toast.success('Account created. Sign in to start watching.');
+      toast.success(freePlanOffered()
+          ? 'Account created. Sign in to start watching.'
+          : 'Account created. Sign in to choose your plan.');
       router.push('/login');
     } catch (error) {
       const status = (error as { response?: { status?: number } })?.response?.status;
@@ -92,6 +95,7 @@ export default function SignupPage() {
             }}
             className="wf-input"
             aria-invalid={!!errors.firstName}
+            aria-describedby={errors.firstName ? 'firstName-error' : undefined}
           />
         </FormField>
         <FormField id="lastName" label="Last name" error={errors.lastName}>
@@ -106,6 +110,7 @@ export default function SignupPage() {
             }}
             className="wf-input"
             aria-invalid={!!errors.lastName}
+            aria-describedby={errors.lastName ? 'lastName-error' : undefined}
           />
         </FormField>
         </div>
@@ -121,6 +126,7 @@ export default function SignupPage() {
             }}
             className="wf-input"
             aria-invalid={!!errors.email}
+            aria-describedby={errors.email ? 'email-error' : undefined}
           />
         </FormField>
         <FormField id="password" label="Password" error={errors.password} hint="At least 12 characters, mixing letters with numbers or symbols.">
@@ -135,7 +141,7 @@ export default function SignupPage() {
             }}
             className="wf-input"
             aria-invalid={!!errors.password}
-            aria-describedby={errors.password ? undefined : 'password-hint'}
+            aria-describedby={errors.password ? 'password-error' : 'password-hint'}
           />
         </FormField>
         <FormField id="confirmPassword" label="Confirm password" error={errors.confirmPassword}>
@@ -150,12 +156,14 @@ export default function SignupPage() {
             }}
             className="wf-input"
             aria-invalid={!!errors.confirmPassword}
+            aria-describedby={errors.confirmPassword ? 'confirmPassword-error' : undefined}
           />
         </FormField>
         <button type="submit" disabled={isLoading} className="wf-btn wf-btn-primary w-full">
           {isLoading ? 'Creating account...' : 'Create account'}
         </button>
-      </form>
+        {!freePlanOffered() && <p className="text-sm text-muted">Watching needs a plan, $7.99 a month.</p>}
+        </form>
     </AuthShell>
   );
 }

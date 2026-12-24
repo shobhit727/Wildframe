@@ -6,11 +6,13 @@ import { Character } from '@/components/cast/Character';
 import { Parade } from '@/components/cast/Parade';
 import { COBALT, painted } from '@/components/cast/inks';
 import { CatalogueStrip } from '@/components/browse/CatalogueStrip';
-import { PLANS } from '@/constants/plans';
+import { offeredPlans } from '@/constants/plans';
+import { freePlanOffered } from '@/constants/freePlan';
 
 const STARE = painted({ ...COBALT, skin: '#ffffff', cloth: '#a9d0ff', accent: '#8a3ffc' });
 
 export default function HomePage() {
+  const free = freePlanOffered();
   return (
     <main className="overflow-x-clip bg-night">
       <section className="flex flex-col bg-violet lg:min-h-screen">
@@ -37,7 +39,7 @@ export default function HomePage() {
               Animated films and series, most of them rated 14+ or 16+. Satire, swearing and violence, yes. Pornography, never.
             </p>
             <Link href="/signup" className="wf-btn wf-btn-primary shrink-0 self-start !min-h-14 !px-8 !text-lg">
-              Start watching free
+              {free ? 'Start watching free' : 'Get started'}
             </Link>
           </div>
         </div>
@@ -61,10 +63,10 @@ export default function HomePage() {
       </section>
 
       <section className="wf-gutter py-16 sm:py-24">
-        <h2 className="wf-display text-4xl text-white sm:text-6xl">Watch the ads, or pay to skip them</h2>
-        <div className="mt-12 grid md:grid-cols-2">
-          {PLANS.map((plan, i) => (
-            <div key={plan.id} className={`p-7 sm:p-9 ${['bg-pale text-ink', 'bg-white text-ink'][i]}`}>
+        <h2 className="wf-display text-4xl text-white sm:text-6xl">{free ? 'Watch the ads, or pay to skip them' : 'One plan, no ads'}</h2>
+        <div className={`mt-12 grid ${free ? 'md:grid-cols-2' : 'max-w-xl'}`}>
+          {offeredPlans().map((plan) => (
+            <div key={plan.id} className={`p-7 sm:p-9 ${plan.id === 'avod' ? 'bg-pale text-ink' : 'bg-white text-ink'}`}>
               <h3 className="text-xl font-bold">{plan.name}</h3>
               <p className="wf-display mt-3 text-5xl lg:text-6xl">{plan.price}</p>
               <p className="mt-2 min-h-6 font-semibold">{plan.period}</p>

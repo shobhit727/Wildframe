@@ -9,6 +9,16 @@ export function formatAccessEnd(iso: string | null | undefined): string | null {
   return date.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
+/** The account may play: it holds an active paid plan. */
+export function hasPaidPlan(sub: Subscription | null | undefined): boolean {
+  return !!sub && sub.tier !== 'avod' && sub.is_active;
+}
+
+/** What to say to an account with no active paid plan while there is no free one. */
+export function noPlanText(sub: Subscription | null | undefined): string {
+  return sub && sub.tier !== 'avod' ? 'Your Premium plan is not active.' : 'You don’t have a plan yet.';
+}
+
 /** A paid plan that has been cancelled and is running out its paid period. */
 export function isCancellationPending(sub: Subscription | null | undefined): boolean {
   return !!sub?.cancel_at_period_end && sub.tier !== 'avod';

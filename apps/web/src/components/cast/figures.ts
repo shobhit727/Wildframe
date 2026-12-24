@@ -62,9 +62,17 @@ export function heightOf(f: Figure): number {
   return f.build.leg + f.build.h * 1.86 + extra + (f.action === 'dance' ? 12 : 4);
 }
 
-/** One drawing of the figure, back to front. */
+const traced = new WeakMap<Figure, Mark[][]>();
+
+/** One drawing of the figure, back to front. Traced once, then kept with the figure. */
 export function drawing(f: Figure, index: number): Mark[] {
   const i = ((index % DRAWINGS) + DRAWINGS) % DRAWINGS;
+  let kept = traced.get(f);
+  if (!kept) traced.set(f, (kept = []));
+  return (kept[i] ??= trace(f, i));
+}
+
+function trace(f: Figure, i: number): Mark[] {
   const t = i / DRAWINGS;
   // Three alternating tracings keep the line alive without making it shake.
   const line = random(f.seed + (i % 3) * 7919);

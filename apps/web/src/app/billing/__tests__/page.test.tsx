@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 
 import BillingPage from '@/app/billing/page';
 import { useAuthStore } from '@/stores/auth';
 import { renderWithQuery, makeUser } from '@/__tests__/app-helpers';
 import { toast } from 'sonner';
 import type { Subscription } from '@/types';
+
+// Free on: the states the pages had before. The paid-only state is set per test.
+const offer = vi.hoisted(() => ({ free: true }));
+vi.mock('@/constants/freePlan', () => ({ freePlanOffered: () => offer.free }));
+
 
 const { apiClient } = vi.hoisted(() => ({
   apiClient: {
@@ -78,6 +83,7 @@ beforeEach(() => {
   assign.mockReset();
   vi.mocked(toast.success).mockReset();
   vi.mocked(toast.error).mockReset();
+  vi.mocked(toast.info).mockReset();
   Object.defineProperty(window, 'location', {
     configurable: true,
     value: { ...realLocation, assign },
@@ -192,6 +198,7 @@ describe('BillingPage (/billing)', () => {
 
   describe('plan changes', () => {
     it('switches to the free plan and confirms it', async () => {
+      apiClient.subscribe.mockResolvedValue({ status: 'subscribed', tier: 'avod' });
       renderWithQuery(<BillingPage />);
       await waitForSubscription();
 
@@ -385,5 +392,85 @@ describe('BillingPage (/billing)', () => {
       );
       expect(assign).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('BillingPage with no free plan', () => {
+  const none = () => subscription({ tier: 'avod', monthly_price: '0' });
+  const premium = () => screen.getByRole('button', { name: /choose premium|opening payment/i });
+
+  beforeEach(() => {
+    offer.free = false;
+    apiClient.getSubscription.mockResolvedValue(none());
+    apiClient.subscribe.mockResolvedValue({ status: 'checkout_required', checkout_url: 'https://pay.example/s' });
+  });
+  afterEach(() => void (offer.free = true));
+
+  it('says there is no plan yet and offers Premium alone', async () => {
+    renderWithQuery(<BillingPage />);
+
+    expect(await screen.findByText('You don’t have a plan yet.')).toBeInTheDocument();
+    expect(planButton('Premium')).toBeEnabled();
+    expect(screen.queryByRole('heading', { name: 'Free' })).toBeNull();
+    expect(document.body.textContent).not.toMatch(/free/i);
+  });
+
+  it('keeps Choose Premium disabled while the plan is loading', async () => {
+    apiClient.getSubscription.mockReturnValue(new Promise(() => {}));
+
+    renderWithQuery(<BillingPage />);
+
+    expect(await screen.findByRole('button', { name: 'Choose Premium' })).toBeDisabled();
+  });
+
+  it('keeps Choose Premium disabled when the plan could not be loaded', async () => {
+    apiClient.getSubscription.mockRejectedValue({ response: { status: 500 } });
+
+    renderWithQuery(<BillingPage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t load your current plan');
+    expect(premium()).toBeDisabled();
+    fireEvent.click(premium());
+    expect(apiClient.subscribe).not.toHaveBeenCalled();
+  });
+
+  it('sends one request for a double click and stays disabled while leaving for checkout', async () => {
+    renderWithQuery(<BillingPage />);
+    await screen.findByText('You don’t have a plan yet.');
+
+    const button = premium();
+    act(() => {
+      button.click();
+      button.click();
+    });
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://pay.example/s'));
+    fireEvent.click(premium());
+
+    expect(apiClient.subscribe).toHaveBeenCalledTimes(1);
+    expect(premium()).toBeDisabled();
+  });
+
+  it('enables the button again when checkout could not be started', async () => {
+    apiClient.subscribe.mockRejectedValue({ response: { status: 502 } });
+    renderWithQuery(<BillingPage />);
+    await screen.findByText('You don’t have a plan yet.');
+
+    fireEvent.click(premium());
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    await waitFor(() => expect(premium()).toBeEnabled());
+  });
+
+  it('claims no cancellation that the answer does not state', async () => {
+    apiClient.getSubscription.mockResolvedValue(subscription());
+    apiClient.cancelSubscription.mockResolvedValue({ status: 'something_else' } as never);
+    renderWithQuery(<BillingPage />);
+    await screen.findByText(/You are on the/);
+
+    fireEvent.click(screen.getByRole('button', { name: /cancel subscription/i }));
+
+    await waitFor(() => expect(toast.info).toHaveBeenCalled());
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toMatch(/free plan|as soon as you cancel/i);
   });
 });

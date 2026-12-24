@@ -85,6 +85,7 @@ export default function LoginPage() {
               autoComplete="one-time-code"
               className="wf-input"
               aria-invalid={!!errors.mfa}
+              aria-describedby={errors.mfa ? 'mfa-code-error' : undefined}
             />
           </FormField>
         ) : (
@@ -101,6 +102,7 @@ export default function LoginPage() {
                 }}
                 className="wf-input"
                 aria-invalid={!!errors.email}
+              aria-describedby={errors.email ? 'email-error' : undefined}
               />
             </FormField>
             <FormField id="password" label="Password" error={errors.password}>
@@ -115,6 +117,7 @@ export default function LoginPage() {
                 }}
                 className="wf-input"
                 aria-invalid={!!errors.password}
+              aria-describedby={errors.password ? 'password-error' : undefined}
               />
             </FormField>
           </>

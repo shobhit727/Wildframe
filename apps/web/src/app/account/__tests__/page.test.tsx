@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 import { toast } from 'sonner';
@@ -6,6 +6,11 @@ import AccountPage from '@/app/account/page';
 import { useAuthStore } from '@/stores/auth';
 import { renderWithQuery, makeUser } from '@/__tests__/app-helpers';
 import type { Subscription, UserDevice, UserPreferences, UserProfile } from '@/types';
+
+// Free on: the states the pages had before. The paid-only state is set per test.
+const offer = vi.hoisted(() => ({ free: true }));
+vi.mock('@/constants/freePlan', () => ({ freePlanOffered: () => offer.free }));
+
 
 const { apiClient } = vi.hoisted(() => ({
   apiClient: {
@@ -543,15 +548,32 @@ describe('AccountPage (/account)', () => {
       expect(screen.getByText('Ada’s Laptop')).toBeInTheDocument();
     });
 
-    it('shows the empty state when the device lookup fails', async () => {
+    it('says the devices could not be loaded, not that there are none', async () => {
       apiClient.getDevices.mockRejectedValue(new Error('users 503'));
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Devices');
 
-      expect(await screen.findByText(/No devices are registered to this account/)).toBeInTheDocument();
+      expect(await screen.findByText('We couldn’t load your devices.')).toBeInTheDocument();
+      expect(screen.queryByText(/No devices are registered/)).toBeNull();
     });
 
+  });
+});
+
+describe('AccountPage with no free plan', () => {
+  beforeEach(() => void (offer.free = false));
+  afterEach(() => void (offer.free = true));
+
+  it('says there is no plan yet and links to the plans', async () => {
+    apiClient.getSubscription.mockResolvedValue({ id: '', tier: 'avod', is_active: true } satisfies Subscription);
+    renderWithQuery(<AccountPage />);
+    await screen.findByRole('tab', { name: 'Subscription' });
+    openTab('Subscription');
+
+    expect(await screen.findByText('You don’t have a plan yet.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/billing');
+    expect(screen.queryByText('Free')).toBeNull();
   });
 });

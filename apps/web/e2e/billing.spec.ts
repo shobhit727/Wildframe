@@ -29,17 +29,16 @@ test.describe('/billing — plan grid', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Choose your plan' })).toBeVisible();
   });
 
-  test('renders the two plans with their headline prices', async ({ page }) => {
-    for (const plan of ['Free', 'Premium']) {
-      await expect(page.getByRole('heading', { level: 2, name: plan, exact: true })).toBeVisible();
-    }
+  // The browser runs the shipped build, where the free plan is off; the states
+  // with it on are covered by the unit tests.
+  test('offers Premium alone, with its price', async ({ page }) => {
+    await expect(page.getByRole('heading', { level: 2, name: 'Premium', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Free', exact: true })).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 2, name: 'Pay-Per-View' })).toHaveCount(0);
-    await expect(page.getByText('$0', { exact: true })).toBeVisible();
     await expect(page.getByText('$7.99', { exact: false })).toBeVisible();
   });
 
-  test('states what each plan is: ads and creator share', async ({ page }) => {
-    await expect(page.getByText(/Watch with ads/)).toBeVisible();
+  test('states what the plan is: no ads and creator share', async ({ page }) => {
     await expect(page.getByText(/Watch without ads/)).toBeVisible();
     await expect(page.getByText(/55% of net subscription revenue/)).toBeVisible();
   });
@@ -51,19 +50,12 @@ test.describe('/billing — plan grid', () => {
     const currentPlanButton = page.getByRole('button', { name: 'Current plan' });
     await expect(currentPlanButton).toHaveCount(1);
     await expect(currentPlanButton).toBeDisabled();
-
-    // The other plan still offers a change.
-    await expect(page.getByRole('button', { name: 'Choose Free' })).toBeEnabled();
   });
 
-  test('offers cancellation for a paid plan and says it takes effect at once', async ({ page }) => {
+  test('offers cancellation for a paid plan, promising no free plan', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 2, name: 'Cancel Premium' })).toBeVisible();
-    await expect(
-      page.getByText('You move to the free plan as soon as you cancel.')
-    ).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: 'Cancel subscription' })
-    ).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Cancel subscription' })).toBeEnabled();
+    await expect(page.getByText(/free plan/i)).toHaveCount(0);
   });
 
   test('cancels through the billing API and confirms', async ({ page }) => {
@@ -103,16 +95,27 @@ test.describe('/billing — plan changes', () => {
     expect(hits).toHaveLength(1);
   });
 
-  test('switches to the free plan at once and confirms', async ({ page }) => {
+  test('sends one checkout request for a double click', async ({ page }) => {
     await signedIn(page);
+    await page.route('**/billing/api/v1/billing/subscription/**', (route) =>
+      route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"x"}' }),
+    );
+    let posts = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().includes('/billing/subscribe/')) posts += 1;
+    });
+    await page.route(CHECKOUT_URL, (route) =>
+      route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Payment provider</h1>' }),
+    );
     await page.goto('/billing');
 
-    await page.getByRole('button', { name: 'Choose Free' }).click();
+    await page.getByRole('button', { name: 'Choose Premium' }).dblclick();
 
-    await expect(page.getByText('Your plan is now Free')).toBeVisible();
+    await expect(page).toHaveURL(CHECKOUT_URL);
+    expect(posts).toBe(1);
   });
 
-  test('hides the cancel section for a user on the free plan', async ({ page }) => {
+  test('hides the cancel section for an account with no plan', async ({ page }) => {
     await signedIn(page);
     // Registered after the catch-all so this override wins.
     await page.route(
@@ -126,10 +129,10 @@ test.describe('/billing — plan changes', () => {
     );
     await page.goto('/billing');
 
-    await expect(page.locator('p', { hasText: 'You are on the' })).toContainText('Free');
-    // avod is the free tier, so there is nothing to cancel.
+    await expect(page.getByText('You don’t have a plan yet.')).toBeVisible();
+    // tier 'avod' is no paid plan, so there is nothing to cancel.
     await expect(page.getByRole('button', { name: 'Cancel subscription' })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Current plan' })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Choose Premium' })).toBeEnabled();
   });
 
   test('falls back to generic copy while the subscription is still loading', async ({
@@ -179,15 +182,15 @@ test.describe('/billing — current plan', () => {
     await page.goto('/billing');
   };
 
-  test('shows the free plan to a viewer with no subscription record', async ({ page }) => {
+  test('tells a viewer with no subscription record there is no plan yet', async ({ page }) => {
     await answer(page, 404);
-    await expect(page.getByRole('button', { name: 'Current plan' })).toBeDisabled();
-    await expect(page.getByText(/You are on the\s+Free\s+plan/)).toBeVisible();
+    await expect(page.getByText('You don’t have a plan yet.')).toBeVisible();
     await expect(page.getByText(/couldn’t load your current plan/)).toHaveCount(0);
   });
 
   test('says so when the plan cannot be read', async ({ page }) => {
     await answer(page, 500);
     await expect(page.getByText(/couldn’t load your current plan/)).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Choose Premium' })).toBeDisabled();
   });
 });

@@ -1,3 +1,5 @@
+import { freePlanOffered } from './freePlan';
+
 /**
  * The plans a viewer can choose. Only list what the services actually do:
  * price and advertising. billing-service also knows `tvod` (pay per title), but
@@ -28,6 +30,9 @@ export const PLANS: readonly Plan[] = [
     summary: 'Watch without ads. At least 55% of net subscription revenue goes to creators.',
   },
 ];
+
+/** The plans a viewer can choose now; the free one stays in PLANS for when it is offered. */
+export const offeredPlans = () => PLANS.filter((plan) => plan.id !== 'avod' || freePlanOffered());
 
 export function planName(id?: string | null): string {
   if (id === 'tvod') return 'Pay per title';

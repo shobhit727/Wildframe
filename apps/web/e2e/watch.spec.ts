@@ -173,3 +173,22 @@ test.describe('/watch/[id] — unknown id', () => {
     await expect(page.getByRole('link', { name: 'Back to Browse' }).first()).toBeVisible();
   });
 });
+
+test.describe('/watch/[id] — no plan', () => {
+  test('says a plan is needed, links to the plans and starts no playback', async ({ page }) => {
+    await signedIn(page);
+    await page.route('**/billing/api/v1/billing/subscription/**', (route) =>
+      route.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"x"}' }),
+    );
+    let sessions = 0;
+    page.on('request', (r) => {
+      if (r.method() === 'POST' && r.url().includes('playback-sessions')) sessions += 1;
+    });
+    await page.goto(`/watch/${MOVIE_ID}`);
+
+    await expect(page.getByRole('heading', { name: 'You need a plan to watch this' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/billing');
+    await expect(page.locator('video')).toHaveCount(0);
+    expect(sessions).toBe(0);
+  });
+});

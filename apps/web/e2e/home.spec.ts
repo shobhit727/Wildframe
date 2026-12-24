@@ -17,21 +17,21 @@ test.describe('Home page', () => {
       page.getByRole('heading', { level: 1, name: 'Cartoons that aren’t afraid to say it' })
     ).toBeVisible();
     await expect(page.getByText(/Animated films and series/)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Start watching free' })).toHaveAttribute('href', '/signup');
+    await expect(page.getByRole('link', { name: 'Get started' })).toHaveAttribute('href', '/signup');
     await expect(page.getByRole('link', { name: 'Sign in' }).first()).toHaveAttribute('href', '/login');
   });
 
-  test('states the creator deal and the two plans in order', async ({ page }) => {
+  test('states the creator deal and the one paid plan', async ({ page }) => {
     await expect(
       page.getByRole('heading', { level: 2, name: 'Made by studios, theirs to keep' })
     ).toBeVisible();
     await expect(page.getByText(/at least 55% of net subscription revenue/)).toBeVisible();
 
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Watch the ads, or pay to skip them' })
+      page.getByRole('heading', { level: 2, name: 'One plan, no ads' })
     ).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Free', 'Premium']);
-    await expect(page.getByText('$0', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3 })).toHaveText(['Premium']);
+    await expect(page.getByText(/free/i)).toHaveCount(0);
     await expect(page.getByText('$7.99', { exact: true })).toBeVisible();
   });
 

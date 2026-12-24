@@ -1,8 +1,7 @@
 'use client';
 
-import { useId, useMemo, useRef } from 'react';
-import { FigureDrawing } from './Character';
-import { castFigure } from './figures';
+import { useEffect, useMemo, useRef } from 'react';
+import { castFigure, drawing, type Mark } from './figures';
 import { COBALT, INK, INK_SETS, lineOnly, painted } from './inks';
 import { useDrawing } from './useDrawing';
 
@@ -14,14 +13,20 @@ const STEP = 9;
 
 const NAMES = ['wade', 'three', 'grit', 't13', 'pip', 't4', 'moth', 't17', 'odd', 't9'];
 
+const shapes = new WeakMap<Mark[], Path2D[]>();
+const shapesOf = (marks: Mark[]) => {
+  let kept = shapes.get(marks);
+  if (!kept) shapes.set(marks, (kept = marks.map((mark) => new Path2D(mark.d))));
+  return kept;
+};
+
 /**
  * The cast walks through the three stages of a cartoon: blue rough, inked
  * line, finished paint. Each figure changes as it crosses from one sheet to
  * the next.
  */
 export function Parade({ width = 1440, className = '' }: { width?: number; className?: string }) {
-  const id = useId();
-  const stage = useRef<SVGSVGElement>(null);
+  const stage = useRef<HTMLCanvasElement>(null);
   const tick = useDrawing(true, stage);
   const count = Math.ceil(width / SPACING) + 2;
   const loop = count * SPACING;
@@ -41,27 +46,55 @@ export function Parade({ width = 1440, className = '' }: { width?: number; class
     { paper: COBALT.ground, floor: COBALT.floor, colours: null },
   ];
 
+  // Painted on a canvas: the same paths as SVG elements cost the main thread
+  // several times as much to restyle and repaint twelve times a second.
+  useEffect(() => {
+    const canvas = stage.current;
+    const context = canvas?.getContext('2d');
+    if (!canvas || !context) return;
+    const paint = () => {
+      const pixels = Math.round(canvas.clientWidth * Math.min(2, window.devicePixelRatio || 1));
+      if (!pixels) return;
+      if (canvas.width !== pixels) {
+        canvas.width = pixels;
+        canvas.height = Math.round((pixels * HEIGHT) / width);
+      }
+      const scale = pixels / width;
+      sheets.forEach((sheet, s) => {
+        const left = s * third;
+        context.save();
+        context.setTransform(scale, 0, 0, scale, 0, 0);
+        context.beginPath();
+        context.rect(left, 0, third + 0.5, HEIGHT);
+        context.clip();
+        context.fillStyle = sheet.paper;
+        context.fillRect(left, 0, third + 0.5, HEIGHT);
+        context.fillStyle = sheet.floor;
+        context.fillRect(left, FLOOR - 14, third + 0.5, HEIGHT);
+        if (s < 2) {
+          context.fillStyle = s ? INK : '#5b8dff';
+          context.fillRect(left, FLOOR - 1, third, 2.5);
+        }
+        cast.forEach((member, i) => {
+          const x = ((i * SPACING + tick * STEP) % loop) - SPACING * 0.75;
+          if (x < left - 150 || x > left + third + 150) return;
+          const marks = drawing(member.figure, (tick + i * 5) % 12);
+          const colours = sheet.colours ?? member.colours;
+          context.setTransform(scale, 0, 0, scale, x * scale, FLOOR * scale);
+          shapesOf(marks).forEach((shape, m) => {
+            context.fillStyle = colours[marks[m].paint];
+            context.fill(shape);
+          });
+        });
+        context.restore();
+      });
+    };
+    paint();
+    window.addEventListener('resize', paint);
+    return () => window.removeEventListener('resize', paint);
+  });
+
   return (
-    <svg ref={stage} viewBox={`0 0 ${width} ${HEIGHT}`} className={`block w-full ${className}`} aria-hidden="true">
-      {sheets.map((sheet, s) => (
-        <g key={s} clipPath={`url(#${id}-${s})`}>
-          <clipPath id={`${id}-${s}`}>
-            <rect x={s * third} y="0" width={third + 0.5} height={HEIGHT} />
-          </clipPath>
-          <rect x={s * third} width={third + 0.5} height={HEIGHT} fill={sheet.paper} />
-          <rect x={s * third} y={FLOOR - 14} width={third + 0.5} height={HEIGHT} fill={sheet.floor} />
-          {s < 2 && <rect x={s * third} y={FLOOR - 1} width={third} height="2.5" fill={s ? INK : '#5b8dff'} />}
-          {cast.map((member, i) => {
-            const x = ((i * SPACING + tick * STEP) % loop) - SPACING * 0.75;
-            if (x < s * third - 150 || x > (s + 1) * third + 150) return null;
-            return (
-              <g key={i} transform={`translate(${x} ${FLOOR})`}>
-                <FigureDrawing figure={member.figure} index={(tick + i * 5) % 12} colours={sheet.colours ?? member.colours} />
-              </g>
-            );
-          })}
-        </g>
-      ))}
-    </svg>
+    <canvas ref={stage} className={`block w-full ${className}`} style={{ aspectRatio: `${width} / ${HEIGHT}` }} aria-hidden="true" />
   );
 }
