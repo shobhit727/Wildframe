@@ -159,7 +159,7 @@ series is a row in `content_series`.
 
 ### `search_db` — search-service (2)
 
-`parked_content_events` · `search_indexes` · `search_queries`
+`content_event_attempts` · `parked_content_events` · `search_indexes` · `search_queries`
 
 `search_indexes` is a **projection cache**, not the search engine. It has no
 `tsvector` and no GIN index — search is Elasticsearch, and this table exists so

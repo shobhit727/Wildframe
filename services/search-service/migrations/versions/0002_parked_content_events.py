@@ -1,4 +1,4 @@
-"""parked_content_events: content events awaiting reconciliation (#1353)
+"""parked content events and per-message attempt counts (#1353)
 
 Revision ID: 0002
 Revises: 0001
@@ -23,9 +23,21 @@ def upgrade() -> None:
         sa.Column("topic", sa.String(100), nullable=False),
         sa.Column("last_error", sa.String(500), nullable=False),
         sa.Column("parked_at", sa.DateTime(), nullable=False),
+        sa.Column("first_parked_at", sa.DateTime(), nullable=False),
         sa.PrimaryKeyConstraint("content_id"),
     )
 
 
+    op.create_table(
+        "content_event_attempts",
+        sa.Column("topic", sa.String(100), nullable=False),
+        sa.Column("event_partition", sa.Integer(), autoincrement=False, nullable=False),
+        sa.Column("event_offset", sa.BigInteger(), autoincrement=False, nullable=False),
+        sa.Column("attempts", sa.Integer(), nullable=False),
+        sa.PrimaryKeyConstraint("topic", "event_partition", "event_offset"),
+    )
+
+
 def downgrade() -> None:
+    op.drop_table("content_event_attempts")
     op.drop_table("parked_content_events")

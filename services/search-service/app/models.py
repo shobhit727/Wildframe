@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import JSON, Column, DateTime, Index, Integer, String, Text
+from sqlalchemy import JSON, BigInteger, Column, DateTime, Index, Integer, String, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -39,6 +39,18 @@ class ParkedContentEvent(Base):
     topic: Mapped[str] = mapped_column(String(100), nullable=False)
     last_error: Mapped[str] = mapped_column(String(500), nullable=False)
     parked_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    # Kept when the title is parked again, so its age is not reset.
+    first_parked_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+
+class ContentEventAttempt(Base):
+    """Failed attempts on one Kafka message; kept so a restart does not reset them."""
+
+    __tablename__ = "content_event_attempts"
+    topic: Mapped[str] = mapped_column(String(100), primary_key=True)
+    event_partition: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
+    event_offset: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class SearchIndex(Base):

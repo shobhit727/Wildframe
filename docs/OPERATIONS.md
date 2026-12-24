@@ -368,11 +368,20 @@ annotation variable; the HTTP alerts derive the service from `$labels.service`.
 
 #### Alert: SearchContentEventsParked <a id="alert-searchcontenteventsparked"></a>
 
-content-service kept failing (5xx, 429 or timeout) for a title, so search-service
-removed it from the index, recorded it in `search_db.parked_content_events` and
-moved on. It is retried every 60 seconds and restored automatically once
-`GET /api/v1/content/{id}` answers. Read `last_error` in that table and fix the
-failing title in content-service.
+search-service could not apply a content event, so it removed the title from the
+index, recorded it in `search_db.parked_content_events` and moved on.
+`last_error` in that table starts with the kind of failure: `unavailable` (5xx,
+429 or timeout, after 5 attempts on that message), `http_<status>` (such as 401
+or 403: check the service's access to content-service), `malformed_response`,
+`oversized` or `invalid_data`. Parked titles are retried every 60 seconds, also
+when the Kafka consumer has stopped, and restored once
+`GET /api/v1/content/{id}` answers properly.
+
+#### Alert: SearchContentEventsParkedTooLong <a id="alert-searchcontenteventsparkedtoolong"></a>
+
+The oldest parked title has waited more than an hour (critical). Fix the cause
+shown in `last_error`. If it has already been fixed, check the search-service
+logs for `parked content reconciliation failed` and restart the service.
 
 #### Alert: PostgresExporterDown <a id="alert-postgresexporterdown"></a>
 

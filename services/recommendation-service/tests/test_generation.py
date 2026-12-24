@@ -579,3 +579,23 @@ async def test_generate_excludes_disliked_genre_expressed_by_slug(service):
     assert count == 1
     args, kwargs = service.rec_repo.create.await_args_list[0]
     assert kwargs.get("content_id") == UUID(kept_id) or (args and args[1] == UUID(kept_id))
+
+
+@pytest.mark.asyncio
+async def test_generate_skips_removed_content(service):
+    """Content an admin removed (archived) is never recommended, even if the catalog leaks it."""
+    kept_id, removed_id = str(uuid4()), str(uuid4())
+    items = [
+        {"id": removed_id, "title": "Removed", "audience_score": 99, "status": "archived"},
+        {"id": kept_id, "title": "Live", "audience_score": 50, "status": "published"},
+    ]
+    client = make_client(
+        fetch_genres=AsyncMock(return_value=[]),
+        fetch_global=AsyncMock(return_value=items),
+    )
+    with patch("app.services.ContentCatalogClient", return_value=client):
+        count = await service.generate(uuid4(), [], [], limit=10)
+
+    assert count == 1
+    args, kwargs = service.rec_repo.create.await_args_list[0]
+    assert kwargs.get("content_id") == UUID(kept_id) or (args and args[1] == UUID(kept_id))

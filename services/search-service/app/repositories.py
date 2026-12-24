@@ -3,11 +3,12 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import delete, desc, select
+from sqlalchemy import func, delete, desc, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
+    ContentEventAttempt,
     ParkedContentEvent,
     SearchIndex,
     SearchQuery,
@@ -52,7 +53,9 @@ class ParkedContentEventRepository:
             "last_error": error[:500],
             "parked_at": datetime.now(UTC).replace(tzinfo=None),
         }
-        stmt = pg_insert(ParkedContentEvent).values(content_id=content_id, **values)
+        stmt = pg_insert(ParkedContentEvent).values(
+            content_id=content_id, first_parked_at=values["parked_at"], **values
+        )
         await self.session.execute(
             stmt.on_conflict_do_update(index_elements=["content_id"], set_=values)
         )
@@ -65,12 +68,44 @@ class ParkedContentEventRepository:
         )
         return [(row.content_id, row.parked_at) for row in rows]
 
+    async def oldest(self) -> datetime | None:
+        """When the longest-waiting title was first parked (UTC, naive)."""
+        rows = await self.session.execute(select(func.min(ParkedContentEvent.first_parked_at)))
+        return rows.scalar_one()
+
     async def resolve(self, content_id: UUID, parked_at: datetime) -> None:
         """Delete the row, unless the title was parked again in the meantime."""
         await self.session.execute(
             delete(ParkedContentEvent).where(
                 ParkedContentEvent.content_id == content_id,
                 ParkedContentEvent.parked_at == parked_at,
+            )
+        )
+
+
+class ContentEventAttemptRepository:
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    async def bump(self, topic: str, partition: int, offset: int) -> int:
+        """Count one more failed attempt on a message and return the total."""
+        stmt = pg_insert(ContentEventAttempt).values(
+            topic=topic, event_partition=partition, event_offset=offset, attempts=1
+        )
+        result = await self.session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["topic", "event_partition", "event_offset"],
+                set_={"attempts": ContentEventAttempt.attempts + 1},
+            ).returning(ContentEventAttempt.attempts)
+        )
+        return int(result.scalar_one())
+
+    async def clear(self, topic: str, partition: int, offset: int) -> None:
+        await self.session.execute(
+            delete(ContentEventAttempt).where(
+                ContentEventAttempt.topic == topic,
+                ContentEventAttempt.event_partition == partition,
+                ContentEventAttempt.event_offset == offset,
             )
         )
 

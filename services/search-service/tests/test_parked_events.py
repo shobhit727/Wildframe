@@ -8,9 +8,10 @@ import pytest
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.core import event_consumer
 from app.core.event_consumer import _reconcile_parked
 from app.models import Base
-from app.repositories import ParkedContentEventRepository
+from app.repositories import ContentEventAttemptRepository, ParkedContentEventRepository
 from app.services import CatalogUnavailable
 
 
@@ -41,10 +42,28 @@ async def test_a_parked_title_is_reconciled_once_the_catalog_answers():
     try:
         await _reconcile_parked(catalog, es, factory)
         assert await waiting() == [content_id]
+        first_seen = event_consumer.EVENTS_OLDEST_PARKED._value.get()
+        assert first_seen > 0
+        # Parked again later: the age still counts from the first time.
+        async with factory.begin() as session:
+            await ParkedContentEventRepository(session).park(content_id, "t", "500")
+        await _reconcile_parked(catalog, es, factory)
+        assert event_consumer.EVENTS_OLDEST_PARKED._value.get() == first_seen
 
         catalog._fetch_detail = AsyncMock(return_value={"title": "T", "content_type": "movie"})
         await _reconcile_parked(catalog, es, factory)
         assert await waiting() == []
         es.index.assert_awaited()
+        assert event_consumer.EVENTS_OLDEST_PARKED._value.get() == 0
+
+        key = ("content.published", 0, 7)
+        for expected in (1, 2, 3):
+            async with factory.begin() as session:
+                assert await ContentEventAttemptRepository(session).bump(*key) == expected
+        async with factory.begin() as session:
+            await ContentEventAttemptRepository(session).clear(*key)
+        async with factory.begin() as session:
+            assert await ContentEventAttemptRepository(session).bump(*key) == 1
+            await ContentEventAttemptRepository(session).clear(*key)
     finally:
         await engine.dispose()

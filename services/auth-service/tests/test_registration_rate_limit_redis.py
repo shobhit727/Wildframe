@@ -64,36 +64,6 @@ class _FakeRedisServer:
         self.keys_used: list[str] = []
 
 
-class _FakePipeline:
-    """Queues INCR/EXPIRE so ``execute`` returns the INCR result in order."""
-
-    def __init__(self, connection: "_FakeRedis") -> None:
-        self._connection = connection
-        self._queued: list[tuple[str, str, int | None]] = []
-
-    async def __aenter__(self) -> "_FakePipeline":
-        return self
-
-    async def __aexit__(self, *exc_info: object) -> bool:
-        return False
-
-    def incr(self, key: str) -> None:
-        self._queued.append(("incr", key, None))
-
-    def expire(self, key: str, ttl: int) -> None:
-        self._queued.append(("expire", key, ttl))
-
-    async def execute(self) -> list[int]:
-        results: list[int] = []
-        for op, key, arg in self._queued:
-            if op == "incr":
-                results.append(self._connection._incr(key))
-            else:
-                self._connection._expire(key, arg)
-        self._queued.clear()
-        return results
-
-
 class _FakeRedis:
     """A client connection to a :class:`_FakeRedisServer`.
 
@@ -113,8 +83,12 @@ class _FakeRedis:
     def new_connection(self) -> "_FakeRedis":
         return _FakeRedis(self._server)
 
-    def pipeline(self, transaction: bool = True) -> _FakePipeline:
-        return _FakePipeline(self)
+    async def eval(self, script: str, numkeys: int, key: str, window: str) -> int:
+        """The window script: count, and arm the TTL only when none is set."""
+        count = self._incr(key)
+        if key not in self._server.expiry:
+            self._expire(key, int(window))
+        return count
 
     def _incr(self, key: str) -> int:
         if key not in self._server.keys_used:

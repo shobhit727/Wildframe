@@ -423,6 +423,23 @@ def consumer_env(monkeypatch):
     factory = _SessionFactory()
     monkeypatch.setattr(database_mod.DatabaseManager, "session_factory", factory, raising=False)
 
+    attempts: dict[tuple, int] = {}
+
+    class _Attempts:
+        def __init__(self, session):
+            pass
+
+        async def bump(self, *key):
+            attempts[key] = attempts.get(key, 0) + 1
+            return attempts[key]
+
+        async def clear(self, *key):
+            attempts.pop(key, None)
+
+    import app.repositories as repositories_mod
+
+    monkeypatch.setattr(repositories_mod, "ContentEventAttemptRepository", _Attempts, raising=False)
+
     catalog = MagicMock()
     catalog.fetch_published = AsyncMock(return_value=[])
     catalog._fetch_detail = AsyncMock(return_value={"title": "T", "content_type": "movie"})
@@ -849,35 +866,45 @@ class TestConsumerLoopPoisonResilience:
         consumer_env.es.index.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_a_catalog_rejection_is_skipped_but_a_dependency_failure_stops(
-        self, consumer_env
+    @pytest.mark.parametrize("failure", ["http_403", "malformed_response", "oversized"])
+    async def test_a_catalog_rejection_is_parked_not_lost(
+        self, consumer_env, failure, caplog, monkeypatch
     ):
-        """CatalogFetchError = rejected event (skip). ES outage = dependency
-        failure (stop, do NOT commit, replay on restart)."""
-        from app.services import CatalogFetchError
+        """403 or a bad body: the title is recorded for reconciliation, then committed."""
+        first, second = str(uuid4()), str(uuid4())
 
-        rejected = await self._drive(
+        async def get(url):
+            request = httpx.Request("GET", "http://content" + url)
+            if not url.endswith(first):
+                return httpx.Response(200, json={"title": "T"}, request=request)
+            if failure == "http_403":
+                return httpx.Response(403, request=request)
+            body = b"{nope" if failure == "malformed_response" else b" " * 2048
+            return httpx.Response(200, content=body, request=request)
+
+        import app.services as services_mod
+
+        monkeypatch.setattr(services_mod, "MAX_UPSTREAM_BODY_BYTES", 1024)
+        real = object.__new__(_REAL_CATALOG_CLIENT)
+        real.client = MagicMock(get=get)
+        consumer_env.catalog._fetch_detail = real._fetch_detail
+
+        consumer = await self._drive(
             consumer_env,
             [
-                _envelope("content.published", {"content_id": str(uuid4())}, partition=0, offset=0),
+                _envelope("content.published", {"content_id": first}, partition=0, offset=0),
+                _envelope("content.published", {"content_id": second}, partition=0, offset=1),
             ],
         )
-        # Make the catalog reject this one event.
-        consumer_env.catalog._fetch_detail = AsyncMock(
-            side_effect=CatalogFetchError("upstream exploded")
-        )
-        rejected = await self._drive(
-            consumer_env,
-            [
-                _envelope("content.published", {"content_id": str(uuid4())}, partition=0, offset=0),
-                _envelope("content.published", {"content_id": str(uuid4())}, partition=0, offset=1),
-            ],
-        )
-        # The rejected event was skipped and the next one applied.
-        assert self._commits(rejected) == [
+
+        assert self._commits(consumer) == [
             ("content.published", 0, 1),
             ("content.published", 0, 2),
         ]
+        parked = _parked_rows(consumer_env)
+        assert [str(p["content_id"]) for p in parked] == [first]
+        assert parked[0]["last_error"].startswith(failure)
+        assert f"kind={failure}" in caplog.text
 
     @pytest.mark.asyncio
     async def test_an_es_failure_stops_the_loop_without_committing(self, consumer_env):
@@ -900,6 +927,15 @@ class TestConsumerLoopPoisonResilience:
 
 
 _REAL_CATALOG_CLIENT = ContentCatalogClient
+
+
+def _parked_rows(consumer_env) -> list[dict]:
+    return [
+        call.args[0].compile().params
+        for session in consumer_env.factory.sessions
+        for call in session.execute.await_args_list
+        if str(call.args[0]).startswith("INSERT INTO parked_content_events")
+    ]
 
 
 class TestCatalogOutage:
@@ -1003,6 +1039,111 @@ async def test_one_failing_title_does_not_block_a_later_unpublish(consumer_env, 
         call.args[0].compile().params
         for session in consumer_env.factory.sessions
         for call in session.execute.await_args_list
-        if "parked_content_events" in str(call.args[0])
+        if str(call.args[0]).startswith("INSERT INTO parked_content_events")
     ]
     assert [str(p["content_id"]) for p in parked] == [bad]
+
+
+class _PartitionedConsumer(_FakeConsumer):
+    """Like a broker: partitions are served in turn, a seek rewinds only its own."""
+
+    def seek(self, tp, offset):
+        self._positions[tp.partition] = next(
+            i for i, m in enumerate(self._logs[tp.partition]) if m.offset == offset
+        )
+
+    async def _iterate(self):
+        self._logs = {}
+        for msg in self.messages:
+            self._logs.setdefault(msg.partition, []).append(msg)
+        self._positions = dict.fromkeys(self._logs, 0)
+        while any(self._positions[p] < len(log) for p, log in self._logs.items()):
+            for partition, log in self._logs.items():
+                position = self._positions[partition]
+                if position < len(log):
+                    self._positions[partition] = position + 1
+                    yield log[position]
+
+
+async def _run_messages(monkeypatch, consumer_env, messages, cls=_PartitionedConsumer):
+    import aiokafka
+
+    def capture(*topics, **kwargs):
+        consumer = cls(*topics, **kwargs)
+        consumer.messages = messages
+        consumer_env.built.append(consumer)
+        return consumer
+
+    monkeypatch.setattr(aiokafka, "AIOKafkaConsumer", capture)
+    await run_content_sync_consumer(consumer_env.es)
+    return consumer_env.built[-1]
+
+
+@pytest.mark.asyncio
+async def test_successes_on_another_partition_do_not_reset_the_retry_count(
+    consumer_env, monkeypatch
+):
+    from app.services import CatalogUnavailable
+
+    bad = str(uuid4())
+    calls = []
+
+    async def fetch(content_id):
+        if content_id == bad:
+            calls.append(content_id)
+            assert len(calls) <= 5, "the retry count is shared between partitions"
+            raise CatalogUnavailable("500")
+        return {"title": "T"}
+
+    consumer_env.catalog._fetch_detail = fetch
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    messages = [_envelope("content.published", {"content_id": bad}, partition=0, offset=0)]
+    messages += [
+        _envelope("content.published", {"content_id": str(uuid4())}, partition=1, offset=i)
+        for i in range(20)
+    ]
+
+    await _run_messages(monkeypatch, consumer_env, messages)
+
+    assert len(calls) == 5
+    assert [str(p["content_id"]) for p in _parked_rows(consumer_env)] == [bad]
+
+
+@pytest.mark.asyncio
+async def test_the_retry_count_survives_a_consumer_restart(consumer_env, monkeypatch):
+    from app.services import CatalogUnavailable
+
+    consumer_env.catalog._fetch_detail = AsyncMock(side_effect=CatalogUnavailable("500"))
+    monkeypatch.setattr(asyncio, "sleep", AsyncMock())
+    message = _envelope("content.published", {"content_id": str(uuid4())}, partition=0, offset=3)
+
+    class Restarted(_FakeConsumer):
+        def seek(self, tp, offset):
+            if consumer_env.catalog._fetch_detail.await_count == 3:
+                raise RuntimeError("process killed")
+            super().seek(tp, offset)
+
+    await _run_messages(monkeypatch, consumer_env, [message], cls=Restarted)
+    second = await _run_messages(monkeypatch, consumer_env, [message])
+
+    assert consumer_env.catalog._fetch_detail.await_count == 5
+    assert [list(c.values()) for c in second.commits] == [[4]]
+
+
+@pytest.mark.asyncio
+async def test_parking_raises_the_gauges_even_if_the_consumer_then_dies(consumer_env, monkeypatch):
+    from app.core import event_consumer as mod
+    from app.services import CatalogFetchError
+
+    mod.EVENTS_PARKED.set(0)
+    consumer_env.catalog._fetch_detail = AsyncMock(side_effect=CatalogFetchError("403"))
+    consumer_env.es.index = AsyncMock()
+    consumer = await _run_messages(
+        monkeypatch,
+        consumer_env,
+        [_envelope("content.published", {"content_id": str(uuid4())}, partition=0, offset=0)],
+    )
+
+    assert consumer.stopped is True
+    assert mod.EVENTS_PARKED._value.get() == 1
+    assert mod.EVENTS_OLDEST_PARKED._value.get() > 0

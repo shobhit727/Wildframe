@@ -14,7 +14,9 @@ import asyncio
 import logging
 import os
 import ssl
+from datetime import UTC
 from typing import Any
+from uuid import UUID
 
 from prometheus_client import Counter, Gauge
 
@@ -24,7 +26,7 @@ CONSUMER_GROUP = "search-service"
 TOPICS = ("content.published", "content.deleted", "content.unpublished")
 # Longest pause between retries of an event while the catalog is unavailable.
 MAX_RETRY_DELAY_SECONDS = 30.0
-# Attempts on one event before it is parked, so one title cannot block its
+# Failed attempts on one message before it is parked, so one title cannot block its
 # partition (and with it every later removal).
 MAX_EVENT_ATTEMPTS = 5
 RECONCILE_INTERVAL_SECONDS = 60.0
@@ -33,11 +35,21 @@ EVENTS_PARKED_TOTAL = Counter(
     "search_content_events_parked_total", "Content events parked after repeated failures"
 )
 EVENTS_PARKED = Gauge("search_content_events_waiting", "Titles still waiting for reconciliation")
+# A time, not an age: the age keeps growing even if this process stops updating it.
+EVENTS_OLDEST_PARKED = Gauge(
+    "search_content_events_oldest_parked_timestamp_seconds",
+    "When the longest-waiting parked title was first parked (0 when none)",
+)
+
+
+def _content_id(event) -> UUID | None:
+    try:
+        return UUID(str(event.get("payload", event)["content_id"]))
+    except (AttributeError, KeyError, TypeError, ValueError):
+        return None
 
 
 async def _handle(catalog, search_service, event: dict) -> None:
-    from uuid import UUID
-
     topic = event.get("topic")
     payload = event.get("payload", event)
     content_id = payload.get("content_id")
@@ -102,8 +114,16 @@ async def _reconcile_parked(catalog, es_client, factory) -> None:
     )
     from app.services import SearchService
 
+    async def _publish_oldest() -> None:
+        async with factory.begin() as session:
+            oldest = await ParkedContentEventRepository(session).oldest()
+        EVENTS_OLDEST_PARKED.set(oldest.replace(tzinfo=UTC).timestamp() if oldest else 0)
+
     async with factory.begin() as session:
         parked = await ParkedContentEventRepository(session).list_all()
+    # Before the pass too: a hanging catalog must not delay what alerts read.
+    EVENTS_PARKED.set(len(parked))
+    await _publish_oldest()
     remaining = len(parked)
     for content_id, parked_at in parked:
         try:
@@ -120,6 +140,7 @@ async def _reconcile_parked(catalog, es_client, factory) -> None:
         except Exception as exc:  # noqa: BLE001 - one bad title must not stop the rest
             logger.warning("content %s still cannot be reconciled: %s", content_id, exc)
     EVENTS_PARKED.set(remaining)
+    await _publish_oldest()
 
 
 async def _reconcile_forever(catalog, es_client, factory) -> None:
@@ -129,6 +150,47 @@ async def _reconcile_forever(catalog, es_client, factory) -> None:
         except Exception:  # noqa: BLE001 - retried on the next tick
             logger.exception("parked content reconciliation failed")
         await asyncio.sleep(RECONCILE_INTERVAL_SECONDS)
+
+
+async def run_parked_reconciler(es_client) -> None:
+    """Retry parked titles. Its own task: it must outlive the Kafka consumer."""
+    from app.core.database import DatabaseManager
+    from app.services import ContentCatalogClient
+
+    catalog = ContentCatalogClient()
+    try:
+        await _reconcile_forever(catalog, es_client, DatabaseManager.session_factory)
+    finally:
+        await catalog.aclose()
+
+
+async def _park(es_client, factory, content_id: UUID, msg, error: str) -> None:
+    """Hide the title (it may have been unpublished) and record it durably.
+
+    The caller commits the offset afterwards: if either write fails, nothing is
+    committed and the event replays.
+    """
+    from app.repositories import (
+        ContentEventAttemptRepository,
+        ParkedContentEventRepository,
+        SearchIndexRepository,
+        SearchQueryRepository,
+    )
+    from app.services import SearchService
+
+    async with factory.begin() as session:
+        await SearchService(
+            es_client=es_client,
+            query_repo=SearchQueryRepository(session),
+            index_repo=SearchIndexRepository(session),
+        ).delete_content(content_id)
+        await ParkedContentEventRepository(session).park(content_id, msg.topic, error)
+        await ContentEventAttemptRepository(session).clear(msg.topic, msg.partition, msg.offset)
+    EVENTS_PARKED_TOTAL.inc()
+    # Raised here as well, so alerts do not wait for the reconciler.
+    EVENTS_PARKED.inc()
+    if not EVENTS_OLDEST_PARKED._value.get():
+        EVENTS_OLDEST_PARKED.set_to_current_time()
 
 
 def _kafka_consumer_options() -> dict:
@@ -171,7 +233,7 @@ async def run_content_sync_consumer(es_client) -> None:
 
     from app.core.database import DatabaseManager
     from app.repositories import (
-        ParkedContentEventRepository,
+        ContentEventAttemptRepository,
         SearchIndexRepository,
         SearchQueryRepository,
     )
@@ -194,12 +256,9 @@ async def run_content_sync_consumer(es_client) -> None:
         auto_offset_reset="earliest",
         **_kafka_consumer_options(),
     )
-    reconciler = None
     try:
         await consumer.start()
-        reconciler = asyncio.create_task(_reconcile_forever(catalog, es_client, factory))
         logger.info("content sync consumer started (%s) on %s", bootstrap, TOPICS)
-        retry_delay, attempts = 1.0, 0
         async for msg in consumer:
             from aiokafka.structs import TopicPartition
 
@@ -233,9 +292,16 @@ async def run_content_sync_consumer(es_client) -> None:
                         index_repo=SearchIndexRepository(session),
                     )
                     await _handle(catalog, search_service, event)
+                    await ContentEventAttemptRepository(session).clear(
+                        msg.topic, msg.partition, msg.offset
+                    )
             except CatalogUnavailable as exc:
-                attempts += 1
                 tp = TopicPartition(msg.topic, msg.partition)
+                # Counted per message: other partitions' successes must not reset it.
+                async with factory.begin() as session:
+                    attempts = await ContentEventAttemptRepository(session).bump(
+                        msg.topic, msg.partition, msg.offset
+                    )
                 if attempts < MAX_EVENT_ATTEMPTS:
                     # Transient: do not commit. Rewind and try again; polling
                     # continues, so the group membership is kept.
@@ -247,27 +313,14 @@ async def run_content_sync_consumer(es_client) -> None:
                         exc,
                     )
                     consumer.seek(tp, msg.offset)
-                    await asyncio.sleep(retry_delay)
-                    retry_delay = min(retry_delay * 2, MAX_RETRY_DELAY_SECONDS)
+                    await asyncio.sleep(min(2.0 ** (attempts - 1), MAX_RETRY_DELAY_SECONDS))
                     continue
-                # Park: hide the title (it may have been unpublished), record it
-                # durably, then commit. If either write fails, nothing is
-                # committed and the event replays.
-                from uuid import UUID
-
-                content_id = UUID(event.get("payload", event)["content_id"])
-                async with factory.begin() as session:
-                    await SearchService(
-                        es_client=es_client,
-                        query_repo=SearchQueryRepository(session),
-                        index_repo=SearchIndexRepository(session),
-                    ).delete_content(content_id)
-                    await ParkedContentEventRepository(session).park(
-                        content_id, msg.topic, str(exc)
-                    )
-                EVENTS_PARKED_TOTAL.inc()
+                content_id = _content_id(event)
+                if content_id is not None:
+                    await _park(es_client, factory, content_id, msg, f"unavailable: {exc}")
                 logger.error(
-                    "parked content %s after %d attempts topic=%s partition=%s offset=%s: %s",
+                    "parked content %s kind=unavailable after %d attempts "
+                    "topic=%s partition=%s offset=%s: %s",
                     content_id,
                     attempts,
                     msg.topic,
@@ -275,31 +328,32 @@ async def run_content_sync_consumer(es_client) -> None:
                     msg.offset,
                     exc,
                 )
-                retry_delay, attempts = 1.0, 0
                 await consumer.commit({tp: msg.offset + 1})
                 continue
             except (CatalogFetchError, ValueError) as exc:
-                # Rejected event: missing content_id (ValueError from UUID)
-                # or a catalog response the domain rejects. Retrying cannot
-                # succeed while the event stays in the log; skip it.
+                # Retrying now cannot help. A title with a usable id is parked
+                # (the reconciler recovers it once the cause is fixed); only an
+                # event without one is dropped.
+                kind = getattr(exc, "kind", "invalid_data")
+                content_id = _content_id(event)
+                if content_id is not None:
+                    await _park(es_client, factory, content_id, msg, f"{kind}: {exc}")
                 logger.error(
-                    "skipping unapplicable event topic=%s partition=%s offset=%s: %s",
+                    "%s kind=%s topic=%s partition=%s offset=%s: %s",
+                    f"parked content {content_id}" if content_id else "skipping unapplicable event",
+                    kind,
                     msg.topic,
                     msg.partition,
                     msg.offset,
                     exc,
                 )
-                retry_delay, attempts = 1.0, 0
                 await consumer.commit({TopicPartition(msg.topic, msg.partition): msg.offset + 1})
                 continue
             # Stop on failure: a later commit must never skip an unapplied event.
-            retry_delay, attempts = 1.0, 0
             await consumer.commit({TopicPartition(msg.topic, msg.partition): msg.offset + 1})
     except Exception:  # noqa: BLE001
         logger.exception("content sync consumer stopped")
     finally:
-        if reconciler is not None:
-            reconciler.cancel()
         try:
             await consumer.stop()
         except Exception:  # noqa: BLE001

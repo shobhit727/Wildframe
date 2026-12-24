@@ -33,18 +33,19 @@ async def _bounded_json(resp: httpx.Response) -> list | dict:
     length = resp.headers.get("content-length")
     if length and length.isdigit() and int(length) > MAX_UPSTREAM_BODY_BYTES:
         raise CatalogFetchError(
-            f"upstream response too large: {length} > {MAX_UPSTREAM_BODY_BYTES}"
+            f"upstream response too large: {length} > {MAX_UPSTREAM_BODY_BYTES}",
+            kind="oversized",
         )
     body = await resp.aread()
     if len(body) > MAX_UPSTREAM_BODY_BYTES:
-        raise CatalogFetchError(f"upstream response too large: {len(body)} bytes")
+        raise CatalogFetchError(f"upstream response too large: {len(body)} bytes", kind="oversized")
     import json as _json
 
     try:
         parsed: list | dict = _json.loads(body)
         return parsed
     except Exception as e:
-        raise CatalogFetchError(f"malformed upstream JSON: {e}") from e
+        raise CatalogFetchError(f"malformed upstream JSON: {e}", kind="malformed_response") from e
 
 
 # Elasticsearch index mapping: searchable text + filterable keywords.
@@ -68,6 +69,10 @@ CONTENT_INDEX_MAPPING = {
 
 class CatalogFetchError(RuntimeError):
     """Raised when content-service catalog cannot be fetched or parsed."""
+
+    def __init__(self, message: str, kind: str = "catalog_error"):
+        super().__init__(message)
+        self.kind = kind
 
 
 class CatalogContentGone(CatalogFetchError):
@@ -156,15 +161,22 @@ class ContentCatalogClient:
                 e.response.status_code == 429 or e.response.status_code >= 500
             ):
                 raise CatalogUnavailable(f"detail fetch for {content_id} failed: {e}") from e
-            raise CatalogFetchError(f"detail fetch for {content_id} failed: {e}") from e
+            raise CatalogFetchError(
+                f"detail fetch for {content_id} failed: {e}",
+                kind=f"http_{e.response.status_code}",
+            ) from e
         try:
             parsed = await _bounded_json(resp)
         except CatalogFetchError:
             raise
         except Exception as e:  # JSONDecodeError, etc.
-            raise CatalogFetchError(f"malformed detail for {content_id}: {e}") from e
+            raise CatalogFetchError(
+                f"malformed detail for {content_id}: {e}", kind="malformed_response"
+            ) from e
         if not isinstance(parsed, dict):
-            raise CatalogFetchError(f"detail for {content_id} is not a JSON object")
+            raise CatalogFetchError(
+                f"detail for {content_id} is not a JSON object", kind="malformed_response"
+            )
         return parsed
 
     async def aclose(self) -> None:
