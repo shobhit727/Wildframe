@@ -131,9 +131,7 @@ async def _erase_own_data(db, request: ErasureRequest, now: datetime) -> None:
     if email:
         # Failed sign-ins are logged by address only.
         await db.execute(
-            update(LoginAudit)
-            .where(LoginAudit.email == email)
-            .values(email=None, user_agent=None)
+            update(LoginAudit).where(LoginAudit.email == email).values(email=None, user_agent=None)
         )
     summary = await erase(db, PRIVACY, request.user_id)
     # Not in the map: an export must not contain the previous export.

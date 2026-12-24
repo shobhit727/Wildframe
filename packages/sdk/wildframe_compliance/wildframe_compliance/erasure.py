@@ -200,7 +200,9 @@ def kafka_options(service: str) -> dict[str, Any]:
     ca = os.getenv("KAFKA_SSL_CA_LOCATION")
     if ca:
         options["ssl_context"] = ssl.create_default_context(cafile=ca)
-    elif protocol in ("SSL", "SASL_SSL") and os.getenv("KAFKA_SSL_INSECURE", "false").lower() not in (
+    elif protocol in ("SSL", "SASL_SSL") and os.getenv(
+        "KAFKA_SSL_INSECURE", "false"
+    ).lower() not in (
         "false",
         "0",
         "no",

@@ -251,3 +251,122 @@ def test_every_table_with_personal_data_is_in_the_map():
         if {"user_id", "email", "ip_address"} & set(table.columns.keys())
     }
     assert personal - handled == set()
+
+
+# -- the routes over HTTP, with the real database -------------------------------
+
+
+@pytest_asyncio.fixture
+async def api(sessions, monkeypatch):
+    from app.api.routes import account
+    from app.core.database import get_db
+    from app.main import app
+
+    async def database():
+        async with sessions() as db:
+            yield db
+
+    async def allowed(*_, **__):
+        return True
+
+    monkeypatch.setattr(account, "allow", allowed)
+    monkeypatch.setattr(account.PasswordManager, "verify_password", lambda p, _: p == "right")
+    app.dependency_overrides[get_db] = database
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://localhost"
+    ) as client:
+        client.app = app
+        yield client
+    app.dependency_overrides.clear()
+
+
+def sign_in(api, user_id):
+    from app.api.routes.auth import get_current_user
+
+    api.app.dependency_overrides[get_current_user] = lambda: user_id
+
+
+DELETION = "/api/v1/auth/account/deletion"
+EXPORT = "/api/v1/auth/account/export"
+RIGHT = {"password": "right"}
+
+
+# covers: auth-service | POST /api/v1/auth/account/deletion | authn
+# covers: auth-service | GET /api/v1/auth/account/deletion | authn
+# covers: auth-service | DELETE /api/v1/auth/account/deletion | authn
+# covers: auth-service | POST /api/v1/auth/account/export | authn
+# covers: auth-service | GET /api/v1/auth/account/export | authn
+async def test_every_account_route_needs_sign_in(api):
+    for verb, path in (
+        ("POST", DELETION),
+        ("GET", DELETION),
+        ("DELETE", DELETION),
+        ("POST", EXPORT),
+        ("GET", EXPORT),
+    ):
+        response = await api.request(verb, path, json=RIGHT)
+        assert response.status_code == 401, (verb, path)
+
+
+# covers: auth-service | POST /api/v1/auth/account/deletion | contract
+# covers: auth-service | GET /api/v1/auth/account/deletion | contract,authz,ratelimit
+# covers: auth-service | DELETE /api/v1/auth/account/deletion | contract,authz,ratelimit
+async def test_deletion_is_only_ever_the_callers_own(api, sessions):
+    mine = await make_user(sessions)
+    other = await make_user(sessions, "other@example.com")
+    sign_in(api, mine)
+    created = await api.post(DELETION, json=RIGHT)
+    assert created.status_code == 202
+    assert set(created.json()) == {"status", "requested_at", "execute_after"}
+    sign_in(api, other)
+    for verb in ("GET", "DELETE"):
+        response = await api.request(verb, DELETION)
+        assert response.status_code == 404 and "detail" in response.json()
+    sign_in(api, mine)
+    assert (await api.get(DELETION)).json()["status"] == "scheduled"
+    assert (await api.delete(DELETION)).status_code == 204
+    assert (await api.get(DELETION)).json()["status"] == "cancelled"
+
+
+# covers: auth-service | POST /api/v1/auth/account/export | contract
+# covers: auth-service | GET /api/v1/auth/account/export | contract,authz,ratelimit
+async def test_export_is_private_and_expires(api, sessions, monkeypatch):
+    monkeypatch.setattr(settings, "ERASURE_SERVICES", [])
+    mine = await make_user(sessions)
+    other = await make_user(sessions, "other@example.com")
+    sign_in(api, mine)
+    headers = {"Authorization": "Bearer t"}
+    created = await api.post(EXPORT, json=RIGHT, headers=headers)
+    assert created.status_code == 201 and created.json()["complete"] is True
+    body = (await api.get(EXPORT)).json()
+    assert body["services"]["auth-service"]["users"][0]["email"] == "gone@example.com"
+    sign_in(api, other)
+    assert (await api.get(EXPORT)).status_code == 404
+    sign_in(api, mine)
+    async with sessions() as db:
+        await db.execute(text("UPDATE data_exports SET expires_at = now() - interval '1 s'"))
+        await db.commit()
+    assert (await api.get(EXPORT)).status_code == 404
+
+
+# covers: auth-service | POST /api/v1/auth/account/deletion | fuzz,authz,ratelimit
+# covers: auth-service | POST /api/v1/auth/account/export | fuzz,authz,ratelimit
+async def test_password_routes_refuse_bad_input_and_too_many_tries(api, sessions, monkeypatch):
+    from app.api.routes import account
+
+    sign_in(api, await make_user(sessions))
+    headers = {"Authorization": "Bearer t"}
+    for path in (DELETION, EXPORT):
+        for body in (None, [], {"password": 5}, {"mfa_code": "1"}):
+            response = await api.post(path, json=body, headers=headers)
+            assert response.status_code == 422, (path, body)
+        wrong = await api.post(path, json={"password": "wrong"}, headers=headers)
+        assert wrong.status_code == 401
+
+    async def limited(*_, **__):
+        return False
+
+    monkeypatch.setattr(account, "allow", limited)
+    for path in (DELETION, EXPORT):
+        assert (await api.post(path, json=RIGHT, headers=headers)).status_code == 429
+    assert await count(sessions, ErasureRequest) == 0

@@ -118,8 +118,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     # An archive holding rows is kept: they are legal records.
-    op.execute(
-        """
+    op.execute("""
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM consent_records_archive) THEN
@@ -127,6 +126,5 @@ BEGIN
     END IF;
 END
 $$
-"""
-    )
+""")
     op.execute(f"ALTER TABLE consent_records DROP CONSTRAINT IF EXISTS {CONSTRAINT}")
