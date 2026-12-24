@@ -66,7 +66,7 @@ Last updated: 24 December 2026.
 - **Steps:** ask the developer who runs Kafka to check after rollout.
 - **Needed by:** #1289 (merged).
 
-## Before charging anyone
+## Before charging anyone (launch is paid only, so this comes before launch)
 
 ### 8. Get cancellation working first
 - **What:** merge #1373.

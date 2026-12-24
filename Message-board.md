@@ -11139,8 +11139,11 @@ Keep the docs current: a change updates the docs it makes wrong in the same PR, 
 - #1397 upload to playable title.
 - #1398 title licences by territory and date, enforcement off by default.
 - #1383 (draft, ADR-0002) then #1382 (draft, load balancer).
+- #1400 removes python-jose and ecdsa (#1303). #1401 account deletion and data export, part 1.
 - Issue #1395: search content sync stops for good on an unexpected error.
 - **Never merge #1357** (ADR-0003).
+
+**Owner decision (2026-12-24, ADR-0021; replaces the launch part of the free-plan rule above):** paid only for months 1 to 6, then the free plan with ads in steps in months 7 to 12. **The free-plan and ads code is kept and only switched off: do not delete it as unused code.** Decided, not built. Next free ADR: 0022; 0017 and 0018 are each used by two open PRs (#1392 and #1394; #1397 and #1401), so one of each must be renumbered before merging.
 
 **Notes**
 - `oner-task.md` was rewritten as a short owner list. Earlier technical notes are in its git history at `9c1e61ad`.

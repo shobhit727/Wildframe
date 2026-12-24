@@ -69,6 +69,7 @@ merged; completion reports and audit snapshots moved to `docs/archive/`)
 | [`docs/adr/0014-ads-personalised-only-for-consenting-adults.md`](docs/adr/0014-ads-personalised-only-for-consenting-adults.md) | **Accepted** ADR: Personalised ads only for consenting adults. |
 | [`docs/adr/0015-star-ratings-only.md`](docs/adr/0015-star-ratings-only.md) | **Accepted** ADR: Star ratings only at launch. |
 | [`docs/adr/0016-contracted-studios-and-creators-only.md`](docs/adr/0016-contracted-studios-and-creators-only.md) | **Accepted** ADR: Content only from contracted studios and creators. |
+| [`docs/adr/0021-paid-only-at-launch.md`](docs/adr/0021-paid-only-at-launch.md) | **Accepted** ADR: Paid plan only at launch, free plan with ads later. |
 
 ---
 
