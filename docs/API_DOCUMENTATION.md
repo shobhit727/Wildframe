@@ -293,10 +293,12 @@ Authorization: Bearer <access_token>
   "first_name": "John",
   "last_name": "Doe",
   "avatar_url": "https://cdn.wildframe.com/avatars/123e4567.jpg",
-  "subscription_plan": "premium",
   "created_at": "2026-05-28T10:30:00Z"
 }
 ```
+
+The plan is not part of the profile. It belongs to billing-service:
+`GET /api/v1/billing/subscription/{user_id}`.
 
 #### Update User Profile
 
@@ -513,6 +515,17 @@ Authorization: Bearer <access_token>
   "total": 156
 }
 ```
+
+#### Ratings (stars only)
+
+```http
+POST /content/{content_id}/ratings      {"rating": 8}      (Bearer token)
+GET  /content/{content_id}/ratings
+```
+
+`rating` is 0 to 10 (half stars out of five). Answers hold `id`, `rating` and
+`created_at`: no text and no author. Text sent with a rating is ignored; text
+stored before this stays in the database and is not returned.
 
 ---
 

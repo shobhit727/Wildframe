@@ -8,7 +8,7 @@
 
 ## Context
 
-The owner decided that logout must end access immediately. #1288 implements it.
+The owner decided that logout must end access immediately.
 
 ## Decision
 
