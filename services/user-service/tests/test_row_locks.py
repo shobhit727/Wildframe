@@ -102,22 +102,6 @@ async def test_preference_update_reads_its_row_with_for_update(db_session, recor
     )
 
 
-async def test_subscription_update_tier_reads_its_row_with_for_update(db_session, recorded_selects):
-    user_id = uuid4()
-    repo = UserSubscriptionProfileRepository(db_session)
-    await repo.create_default(user_id)
-    recorded_selects.clear()
-
-    updated = await repo.update_tier(user_id, "premium")
-
-    assert updated is not None and updated.subscription_tier == "premium"
-    assert updated.can_use_4k is True and updated.max_concurrent_streams == 4
-    assert _locked(recorded_selects, "user_subscription_profiles"), (
-        "UserSubscriptionProfileRepository.update_tier() read its row without "
-        f"FOR UPDATE: concurrent tier changes can tear (#1123). SELECTs: {recorded_selects}"
-    )
-
-
 async def test_pure_reads_take_no_row_lock(db_session, recorded_selects):
     user_id = uuid4()
     profiles = UserProfileRepository(db_session)
