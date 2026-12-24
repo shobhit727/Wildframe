@@ -68,6 +68,14 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed
     # (see wildframe_observability.client_ip). Empty trusts nobody.
     TRUSTED_PROXIES: str = ""
+    OUTBOX_BATCH_SIZE: int = 100
+    OUTBOX_POLL_INTERVAL_SECONDS: float = 5.0
+    # A drain's claim on a row expires after this long (crashed drain); each
+    # publish is bounded by half of it.
+    OUTBOX_CLAIM_TTL_SECONDS: int = 60
+    # Attempts before an unpublishable (invalid/oversized) event is marked
+    # ``failed``. Broker outages are retried without limit.
+    OUTBOX_MAX_ATTEMPTS: int = 5
 
     @model_validator(mode="before")
     @classmethod

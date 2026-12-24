@@ -19,6 +19,11 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0009](0009-server-request-ids-and-edge-trace-context.md) | The edge makes request IDs and ignores client trace context | Accepted |
 | [0010](0010-no-personal-data-in-traces.md) | No personal data in traces | Proposed |
 | [0011](0011-full-e2e-on-main-smoke-on-prs.md) | Full E2E on main and nightly, smoke on pull requests | Proposed |
+| [0012](0012-day-one-launch-regions.md) | Day-one launch regions | Accepted |
+| [0013](0013-adult-accounts-with-teen-profiles.md) | Adult account holders, with adult and teen profiles | Accepted |
+| [0014](0014-ads-personalised-only-for-consenting-adults.md) | Personalised ads only for consenting adults | Accepted |
+| [0015](0015-star-ratings-only.md) | Star ratings only at launch | Accepted |
+| [0016](0016-contracted-studios-and-creators-only.md) | Content only from contracted studios and creators | Accepted |
 | [0019](0019-country-gate-closed-by-default.md) | Country gate: closed by default, one list, checked at the edge | Accepted |
 
 ADR-0002 (post-quantum cryptography) is in #1383.
