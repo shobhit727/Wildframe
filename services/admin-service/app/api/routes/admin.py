@@ -1,12 +1,14 @@
 import asyncio
+import logging
 from datetime import UTC, datetime
+from functools import partial
 
 from typing import Annotated
 
 import redis.asyncio as redis
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
-from jose import JWTError
+from wildframe_auth import JWTError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -26,6 +28,8 @@ from app.schemas.admin import (
 from app.services.admin import AdminService
 from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 from wildframe_observability.client_ip import client_ip
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -306,6 +310,44 @@ async def list_moderated_users(
     return await service.list_moderated_users(status, limit, offset)
 
 
+async def _hide_content_in_catalog(
+    content_id: str, content_type: str, authorization: str | None
+) -> None:
+    """Make content-service stop serving removed content (owner decision 2026-12-09).
+
+    Titles (movie/show) are archived through content-service's publish path, which
+    emits ``content.unpublished`` so search de-indexes them. Episodes live in their
+    own table, so they are marked unavailable through the episode endpoint instead
+    (posting an episode id to ``/content/{id}/publish`` is a 404). Nothing is
+    deleted: the row and its stored media objects stay. Called before the
+    moderation row is written so a failed call never records a removal that did not
+    happen.
+    """
+    base = settings.CONTENT_SERVICE_URL
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            if content_type == "episode":
+                resp = await client.put(
+                    f"{base}/api/v1/episodes/{content_id}/availability",
+                    json={"is_available": False},
+                    headers={"Authorization": authorization or ""},
+                )
+            else:
+                resp = await client.post(
+                    f"{base}/api/v1/content/{content_id}/publish",
+                    json={"status": "archived"},
+                    headers={"Authorization": authorization or ""},
+                )
+    except httpx.HTTPError as exc:
+        logger.error("content-service unreachable while removing %s: %s", content_id, exc)
+        raise HTTPException(status_code=502, detail="Content service unavailable") from exc
+    if resp.status_code == 404:
+        raise HTTPException(status_code=404, detail="Content not found")
+    if resp.status_code >= 400:
+        logger.error("content-service returned %s removing %s", resp.status_code, content_id)
+        raise HTTPException(status_code=502, detail="Content service rejected the removal")
+
+
 # Content Moderation Endpoints
 @router.post("/content/flag", response_model=ContentModerationResponse)
 async def flag_content(
@@ -322,6 +364,12 @@ async def flag_content(
         # those transitions behind the same security gate as /content/resolve.
         admin_id = await verify_admin_reauth(admin_id, x_admin_reauth, authorization)
 
+    before_commit = None
+    if request.status == "removed":
+        before_commit = partial(
+            _hide_content_in_catalog, request.content_id, request.content_type, authorization
+        )
+
     service = AdminService(db)
     return await service.flag_content(
         request.content_id,
@@ -330,6 +378,7 @@ async def flag_content(
         admin_id,
         client_ip(request_meta, settings.TRUSTED_PROXIES),
         status=request.status,
+        before_commit=before_commit,
     )
 
 
@@ -340,11 +389,29 @@ async def resolve_content_flag(
     admin_id: Annotated[str, Depends(verify_admin_reauth)],
     request_meta: Request,
     status: Annotated[str, Query(pattern="^(active|removed)$")],
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ):
-    """Resolve flagged content (removed deletes it). Step-up reauth required."""
+    """Resolve flagged content. ``removed`` hides it from users (never deletes it).
+
+    Step-up reauth required.
+    """
     service = AdminService(db)
+    before_commit = None
+    if status == "removed":
+        known = await service.content_repo.get_by_content_id(content_id)
+        before_commit = partial(
+            _hide_content_in_catalog,
+            content_id,
+            known.content_type if known else "movie",
+            authorization,
+        )
     result = await service.resolve_content_flag(
-        content_id, status, admin_id, client_ip(request_meta, settings.TRUSTED_PROXIES)
+        content_id,
+        status,
+        admin_id,
+        client_ip(request_meta, settings.TRUSTED_PROXIES),
+        before_commit=before_commit,
+        create_if_unflagged=status == "removed",
     )
     if not result:
         raise HTTPException(status_code=404, detail="Not found")
