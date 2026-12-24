@@ -91,6 +91,10 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     LOGIN_RATE_LIMIT_ATTEMPTS: int = 5
     LOGIN_RATE_LIMIT_WINDOW: int = 900
+    # Attempts at one account from all addresses; past it, only an address the
+    # account has signed in from before is checked (docs/adr).
+    LOGIN_ACCOUNT_RATE_LIMIT_ATTEMPTS: int = 100
+    LOGIN_ACCOUNT_RATE_LIMIT_WINDOW: int = 3600
     REGISTRATION_RATE_LIMIT_ATTEMPTS: int = 3
     REGISTRATION_RATE_LIMIT_WINDOW: int = 3600
     MFA_SETUP_RATE_LIMIT_ATTEMPTS: int = 5

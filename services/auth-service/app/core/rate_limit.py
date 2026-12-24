@@ -143,6 +143,10 @@ class BucketKind(StrEnum):
     MFA_SETUP_USER = "mfa:setup:user"
     MFA_DISABLE_IP = "mfa:disable:ip"
     MFA_DISABLE_USER = "mfa:disable:user"
+    # Sign-in: attempts by one address at one account, and at one account from
+    # every address. Counted for any submitted address, registered or not.
+    LOGIN_PAIR = "login:pair"
+    LOGIN_ACCOUNT = "login:account"
     STEP_UP_IP = "stepup:ip"
     STEP_UP_USER = "stepup:user"
 
@@ -211,6 +215,12 @@ def _is_email(subject: str) -> bool:
     return _EMAIL_RE.fullmatch(subject) is not None
 
 
+def _is_ip_and_email(subject: str) -> bool:
+    """``"<ip>|<address>"``: each half must satisfy its own grammar."""
+    ip, separator, email = subject.partition("|")
+    return bool(separator) and _is_ip_subject(ip) and _is_email(email)
+
+
 _SUBJECT_VALIDATORS: dict[BucketKind, Callable[[str], bool]] = {
     BucketKind.RESEND_IP: _is_ip_subject,
     BucketKind.RESEND_EMAIL: _is_email,
@@ -221,6 +231,8 @@ _SUBJECT_VALIDATORS: dict[BucketKind, Callable[[str], bool]] = {
     BucketKind.MFA_SETUP_USER: _is_user_subject,
     BucketKind.MFA_DISABLE_IP: _is_ip_subject,
     BucketKind.MFA_DISABLE_USER: _is_user_subject,
+    BucketKind.LOGIN_PAIR: _is_ip_and_email,
+    BucketKind.LOGIN_ACCOUNT: _is_email,
     BucketKind.STEP_UP_IP: _is_ip_subject,
     BucketKind.STEP_UP_USER: _is_user_subject,
 }
@@ -328,6 +340,9 @@ def _canonical_subject(kind: BucketKind, subject: str) -> str:
     value must still hash to *something* rather than raise out of ``allow()``.
     """
     try:
+        if kind is BucketKind.LOGIN_PAIR:
+            ip, _, email = subject.partition("|")
+            return f"{limit_key(ip)}|{email}"
         if kind in _IP_BUCKETS:
             return limit_key(subject)
         if kind in _USER_BUCKETS:
@@ -411,3 +426,18 @@ async def allow(
             "rate limiter Redis error (%s); denying bucket %s", type(exc).__name__, kind.value
         )
         return False
+
+
+async def forget(key: str) -> None:
+    """Drop a bucket's count, e.g. after a correct sign-in.
+
+    Best effort: if it fails, the count expires with its window.
+    """
+    parsed = _parse_bucket(key)
+    client = _get_client()
+    if parsed is None or client is None or not _SUBJECT_VALIDATORS[parsed[0]](parsed[1]):
+        return
+    try:
+        await client.delete(f"rl:token:{_scope(*parsed)}")
+    except Exception as exc:  # noqa: BLE001 - the window still expires
+        logger.warning("rate limiter could not clear a bucket (%s)", type(exc).__name__)

@@ -188,7 +188,7 @@ Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (88 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -232,6 +232,8 @@ Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitiv
 | `RATE_LIMIT_ENABLED` | `bool` | `True` | no | - |
 | `LOGIN_RATE_LIMIT_ATTEMPTS` | `int` | `5` | no | - |
 | `LOGIN_RATE_LIMIT_WINDOW` | `int` | `900` | no | - |
+| `LOGIN_ACCOUNT_RATE_LIMIT_ATTEMPTS` | `int` | `100` | no | Attempts at one account from all addresses; past it, only an address the account has signed in from before is checked (docs/adr). |
+| `LOGIN_ACCOUNT_RATE_LIMIT_WINDOW` | `int` | `3600` | no | - |
 | `REGISTRATION_RATE_LIMIT_ATTEMPTS` | `int` | `3` | no | - |
 | `REGISTRATION_RATE_LIMIT_WINDOW` | `int` | `3600` | no | - |
 | `MFA_SETUP_RATE_LIMIT_ATTEMPTS` | `int` | `5` | no | - |
