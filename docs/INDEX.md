@@ -42,7 +42,7 @@ canonical source; link to it instead of repeating a number.
 - [`SERVICE_ARCHITECTURE_PATTERN.md`](SERVICE_ARCHITECTURE_PATTERN.md) — service structure.
 - [`DATABASE_SCHEMA.md`](DATABASE_SCHEMA.md) — database design.
 - [`API_DOCUMENTATION.md`](API_DOCUMENTATION.md) — API reference.
-- [`adr/`](adr/README.md) — architecture decision records (0001 and 0003 to 0011; status and state of each in the index).
+- [`adr/`](adr/README.md) — architecture decision records (0001 and 0003 to 0016; status and state of each in the index).
 
 ## Operations and deployment
 
