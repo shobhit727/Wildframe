@@ -508,6 +508,17 @@ jobs:
       - name: Detect frontend/backend route drift
         run: python -m pytest tests/contract -q
 
+      - name: Generate the production readiness matrix
+        run: python scripts/readiness/matrix.py
+
+      - name: Publish the production readiness matrix
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: production-readiness
+          path: |
+            docs/PRODUCTION_READINESS.md
+            docs/production_readiness.json
+
   compose-smoke:
     name: Compose Runtime Smoke (advisory)
     runs-on: ubuntu-latest
