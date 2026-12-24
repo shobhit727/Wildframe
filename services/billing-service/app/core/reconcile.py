@@ -110,12 +110,12 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
                     found = await asyncio.to_thread(StripeClient.invoice_customer, invoice_id)
                     if found:
                         customers.append(found)
-                        await repo.add_customer_id(user_id, found)
-                await session.commit()
             if not customers and not stored.get(user_id):
                 logger.warning("User %s has no Stripe record to check", user_id)
                 counts["unverifiable"] += 1
                 continue
+            # The user's lock before any insert, the order every writer keeps.
+            await repo.lock_user(user_id)
             for customer in customers[1:]:
                 await repo.add_customer_id(user_id, customer)
             result = await sync_access(repo, customers[0] if customers else None, user_id=user_id)

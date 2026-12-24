@@ -160,5 +160,5 @@ groups:
           severity: critical
         annotations:
           summary: "A user who cancelled may still be charged"
-          description: "A cancellation failed, or reconciliation found users still billed after cancelling or billed by two subscriptions."
+          description: "A cancellation failed, or reconciliation found users still billed after cancelling, billed by two subscriptions, or payers it cannot match to a user."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-billingcancellationnotstopped"

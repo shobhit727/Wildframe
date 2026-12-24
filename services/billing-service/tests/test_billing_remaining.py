@@ -134,6 +134,7 @@ def _sub(**overrides):
         "is_active": True,
         "cancel_at_period_end": False,
         "access_ends_at": None,
+        "legacy_cancel_suspect": False,
     }
     sub = SimpleNamespace(**defaults)
     for key, value in overrides.items():

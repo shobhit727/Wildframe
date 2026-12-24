@@ -428,12 +428,19 @@ annotation variable; the HTTP alerts derive the service from `$labels.service`.
 - **First steps:** search the billing logs for `ALERT cancellation failed` and
   `still bills`. A user charged after asking to cancel: cancel that subscription
   in the Stripe dashboard at period end and refund the later charges. Check the
-  user did ask before cancelling anything for `still_billing`.
+  user did ask before cancelling anything for `still_billing`: the mark also
+  covers some subscriptions that ended by a Stripe event and were bought again.
+  If the user did not ask, clear it:
+  `UPDATE subscriptions SET legacy_cancel_suspect = false WHERE user_id = '<id>';`
+- **`unmatched`:** Stripe charges a customer no user can be named for. Find the
+  person in the Stripe dashboard, then set `user_id` in the subscription's
+  metadata (the next run grants access) or cancel and refund.
 - **Duplicate** (`duplicate` state or `billing_duplicate_subscriptions_total`
   rising): cancel only **one** of the two and decide the refund by hand. The row
   moves to the one still charging, at once or at the next hourly run. Do not
   cancel the other one, even if it shows as `still_billing` until then.
-- `unverifiable` rows need a manual Stripe customer search by email.
+- `unverifiable` users (ids in the logs) need a manual Stripe customer search by
+  email.
 
 #### Alert: WildframeSLOAvailabilityFastBurn <a id="alert-wildframesloavailabilityfastburn"></a>
 

@@ -50,8 +50,10 @@ _MAX_DRAIN_SECONDS = 30
 
 
 async def _reconcile_forever(interval: int) -> None:
+    delay = min(interval, 60)  # soon after a deploy, then hourly
     while True:
-        await asyncio.sleep(interval)
+        await asyncio.sleep(delay)
+        delay = interval
         try:
             factory = DatabaseManager.session_factory
             assert factory is not None
