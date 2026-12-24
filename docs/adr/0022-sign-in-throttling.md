@@ -1,4 +1,4 @@
-# 0018. Sign-in attempts are throttled by address and account together
+# 0022. Sign-in attempts are throttled by address and account together
 
 Status: accepted
 
