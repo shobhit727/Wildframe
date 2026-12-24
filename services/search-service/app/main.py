@@ -39,7 +39,7 @@ async def lifespan(app: FastAPI):
 
     # Bounded retention on DLQ topics (#553) — best-effort, never blocks.
     # Incremental index sync: content.published/deleted/unpublished (#96).
-    from app.core.event_consumer import run_content_sync_consumer
+    from app.core.event_consumer import run_content_sync_consumer, run_parked_reconciler
     from app.api.search_routes import es_client
 
     if settings.EVENT_PUBLISHER == "kafka":
@@ -65,15 +65,18 @@ async def lifespan(app: FastAPI):
     await start_event_subscriber()
 
     consumer_task = asyncio.create_task(run_content_sync_consumer(es_client()))
+    # Separate from the consumer: parked titles are retried even if it stops.
+    reconciler_task = asyncio.create_task(run_parked_reconciler(es_client()))
 
     logger.info("All startup checks passed")
 
     try:
         yield
     finally:
-        consumer_task.cancel()
-        with suppress(asyncio.CancelledError):
-            await consumer_task
+        for task in (consumer_task, reconciler_task):
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
         logger.info(f"Shutting down {settings.SERVICE_NAME}")
         await stop_event_subscriber()
