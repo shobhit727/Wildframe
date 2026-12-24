@@ -25,5 +25,6 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0015](0015-star-ratings-only.md) | Star ratings only at launch | Accepted |
 | [0016](0016-contracted-studios-and-creators-only.md) | Content only from contracted studios and creators | Accepted |
 | [0018](0018-upload-to-ready.md) | How an upload becomes a playable title | Proposed |
+| [0020](0020-playback-entitlement.md) | Who may play a title, and how media is delivered | Proposed |
 
 ADR-0002 (post-quantum cryptography) is in #1383.

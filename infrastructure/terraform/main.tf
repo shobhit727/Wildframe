@@ -813,6 +813,24 @@ resource "aws_cloudfront_response_headers_policy" "security_headers" {
       override   = true
     }
   }
+
+  # The web player fetches segments from this distribution cross-origin.
+  dynamic "cors_config" {
+    for_each = length(var.playback_web_origins) > 0 ? [1] : []
+    content {
+      access_control_allow_credentials = false
+      origin_override                  = true
+      access_control_allow_headers {
+        items = ["Range"]
+      }
+      access_control_allow_methods {
+        items = ["GET", "HEAD"]
+      }
+      access_control_allow_origins {
+        items = var.playback_web_origins
+      }
+    }
+  }
 }
 
 # CloudFront Origin Access Control (modern replacement for legacy OAI, #331)
@@ -857,6 +875,9 @@ resource "aws_cloudfront_distribution" "videos" {
         forward = "none"
       }
     }
+
+    # With a playback public key set, only URLs signed by streaming-service work.
+    trusted_key_groups = aws_cloudfront_key_group.playback[*].id
 
     viewer_protocol_policy     = "redirect-to-https"
     response_headers_policy_id = aws_cloudfront_response_headers_policy.security_headers.id

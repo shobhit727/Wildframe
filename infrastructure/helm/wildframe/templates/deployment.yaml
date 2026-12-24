@@ -201,6 +201,26 @@ spec:
               key: {{ . }}
         {{- end }}
         {{- end }}
+        {{- if eq $name "billing-service" }}
+        {{- with trim (default "" $.Values.secrets.billingInternalTokenKey) }}
+        - name: INTERNAL_API_TOKEN
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- if eq $name "streaming-service" }}
+        {{- range $env, $key := dict "CONTENT_INTERNAL_TOKEN" $.Values.secrets.contentInternalTokenKey "BILLING_INTERNAL_TOKEN" $.Values.secrets.billingInternalTokenKey "CLOUDFRONT_PRIVATE_KEY" $.Values.secrets.playbackPrivateKeyKey }}
+        {{- with trim (default "" $key) }}
+        - name: {{ $env }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- end }}
         {{- with trim (default "" $.Values.secrets.metricsTokenKey) }}
         - name: METRICS_TOKEN
           valueFrom:

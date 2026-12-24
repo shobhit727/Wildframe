@@ -1742,3 +1742,12 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 - Create the media bucket, and give media-pipeline read access to the uploads bucket and write access to the media bucket.
 - Run `alembic upgrade head` for `content_db`, `uploads_db` and `streaming_db`.
 - Run a ClamAV daemon that media-pipeline can reach. With the ffmpeg adapters every job fails at `virus_scan` without one.
+
+### Before viewers can play (entitlement-at-playback PR)
+
+- Confirm the access rule in ADR-0020 (premium: plan or purchase; priced: purchase; otherwise free with an account). Mark titles premium or priced accordingly.
+- Generate an RSA-2048 key pair. Public half: Terraform `playback_public_key_pem`. Private half: `CLOUDFRONT_PRIVATE_KEY` in the `wildframe-runtime` Secret.
+- Add `BILLING_INTERNAL_TOKEN` (32+ characters) to the same Secret.
+- Set `playback_web_origins` in Terraform, and in Helm `MEDIA_BUCKET`, `CLOUDFRONT_MEDIA_DOMAIN` and `CLOUDFRONT_KEY_PAIR_ID` for streaming-service.
+- Give streaming-service read access to the media bucket (including its KMS key).
+- Decide on DRM (`docs/DRM_SCOPE.md`) before signing studio contracts.

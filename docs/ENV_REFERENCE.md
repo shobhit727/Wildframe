@@ -280,7 +280,7 @@ Source: `services/auth-service/app/core/settings.py` (85 settings, case-sensitiv
 
 ## billing-service
 
-Source: `services/billing-service/app/core/settings.py` (47 settings, case-insensitive).
+Source: `services/billing-service/app/core/settings.py` (48 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -304,6 +304,7 @@ Source: `services/billing-service/app/core/settings.py` (47 settings, case-insen
 | `CORS_ALLOW_CREDENTIALS` | `bool` | `True` | no | - |
 | `SERVER_HOST` | `str` | `'0.0.0.0'` | no | - |
 | `SERVER_PORT` | `int` | `8008` | no | - |
+| `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
 | `compliance_jurisdiction` | `Jurisdiction` | `Jurisdiction.GLOBAL` | no | - |
 | `compliance_additional_jurisdictions` | `list[Jurisdiction]` | `[Jurisdiction.EU, Jurisdiction.US, Jurisdiction.IN]` | no | - |
 | `compliance_dpo_email` | `str` | `'dpo@wildframe.com'` | no | - |
@@ -670,7 +671,7 @@ Source: `services/search-service/app/core/settings.py` (36 settings, case-insens
 
 ## streaming-service
 
-Source: `services/streaming-service/app/core/settings.py` (39 settings, case-sensitive).
+Source: `services/streaming-service/app/core/settings.py` (52 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -708,6 +709,19 @@ Source: `services/streaming-service/app/core/settings.py` (39 settings, case-sen
 | `PLAYBACK_URL_TTL_SECONDS` | `int` | `3600` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
 | `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
+| `BILLING_SERVICE_URL` | `str` | `'http://billing-service:8000'` | no | - |
+| `CONTENT_INTERNAL_TOKEN` | `str` | `''` | no | INTERNAL_API_TOKEN of content-service and of billing-service. Without them no title can be played. |
+| `BILLING_INTERNAL_TOKEN` | `str` | `''` | no | - |
+| `ENTITLEMENT_CACHE_SECONDS` | `int` | `60` | no | How long an allowed play is reused, and how long it is honoured when billing or content-service cannot be asked. |
+| `ENTITLEMENT_GRACE_SECONDS` | `int` | `600` | no | - |
+| `MEDIA_URL_SIGNER` | `str` | `''` | no | "cloudfront" in deployments, "s3" (presigned) for a local store. Empty: nothing can be delivered. |
+| `MEDIA_BUCKET` | `str` | `'wildframe-media'` | no | - |
+| `S3_REGION` | `str` | `'us-east-1'` | no | - |
+| `S3_ENDPOINT_URL` | `str` | `''` | no | - |
+| `CLOUDFRONT_MEDIA_DOMAIN` | `str` | `''` | no | - |
+| `CLOUDFRONT_KEY_PAIR_ID` | `str` | `''` | no | - |
+| `CLOUDFRONT_PRIVATE_KEY` | `str` | `''` | no | - |
+| `PLAYBACK_GRANT_TTL_SECONDS` | `int` | `21600` | no | Lifetime of the playlist and segment URLs of one playback. Has to outlast the longest film plus pauses. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
