@@ -1,0 +1,99 @@
+"""media-pipeline registers where each title's HLS lives."""
+
+from uuid import uuid4
+
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+from _pg_fixtures import postgres_url  # noqa: F401  - session-scoped container
+from app.core.database import db_manager
+from app.core.settings import settings
+from app.main import app
+from app.models import Base
+from app.repositories import MediaAssetRepository
+
+TOKEN = "streaming-internal-token-for-tests-012345"
+HEADERS = {"X-Internal-Token": TOKEN}
+
+
+@pytest_asyncio.fixture
+async def session(postgres_url):  # noqa: F811
+    engine = create_async_engine(make_url(postgres_url).set(drivername="postgresql+asyncpg"))
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    async with async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)() as s:
+        yield s
+    await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def client(session, monkeypatch):
+    async def current():
+        yield session
+
+    monkeypatch.setattr(settings, "INTERNAL_API_TOKEN", TOKEN)
+    app.dependency_overrides[db_manager.get_session] = current
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as http:
+        yield http
+    app.dependency_overrides.pop(db_manager.get_session, None)
+
+
+def _body(content_id, episode_id=None, job_id=None):
+    job_id = job_id or uuid4()
+    return {
+        "content_id": str(content_id),
+        "episode_id": str(episode_id) if episode_id else None,
+        "job_id": str(job_id),
+        "hls_master_key": f"media/{job_id}/hls/master.m3u8",
+    }
+
+
+async def test_registering_an_asset_is_idempotent_and_a_new_job_replaces_it(client, session):
+    content_id = uuid4()
+    first, second = _body(content_id), _body(content_id)
+    for body in (first, first, second):
+        response = await client.put(
+            f"/api/v1/internal/media-assets/{content_id}", json=body, headers=HEADERS
+        )
+        assert response.status_code == 200
+    asset = await MediaAssetRepository(session).get(content_id)
+    assert asset.hls_master_key == second["hls_master_key"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"hls_master_key": "uploads/abc/final"},
+        {"hls_master_key": "media/../secrets/master.m3u8"},
+        {"episode_id": str(uuid4())},
+    ],
+)
+async def test_an_inconsistent_registration_is_rejected(client, change):
+    content_id = uuid4()
+    response = await client.put(
+        f"/api/v1/internal/media-assets/{content_id}",
+        json={**_body(content_id), **change},
+        headers=HEADERS,
+    )
+    assert response.status_code == 422
+
+
+@pytest.mark.parametrize("headers", [{}, {"X-Internal-Token": "wrong"}])
+async def test_registration_needs_the_service_token(client, headers):
+    content_id = uuid4()
+    response = await client.put(
+        f"/api/v1/internal/media-assets/{content_id}", json=_body(content_id), headers=headers
+    )
+    assert response.status_code == 401
+
+
+async def test_registration_is_off_without_a_configured_token(client, monkeypatch):
+    monkeypatch.setattr(settings, "INTERNAL_API_TOKEN", "")
+    content_id = uuid4()
+    response = await client.put(
+        f"/api/v1/internal/media-assets/{content_id}", json=_body(content_id), headers=HEADERS
+    )
+    assert response.status_code == 503
