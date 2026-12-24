@@ -270,6 +270,8 @@ async def _handle_subscription_updated(
     if "cancel_at_period_end" in sub_obj:
         period["pending_cancel"] = (bool(sub_obj["cancel_at_period_end"]), period_end(sub_obj))
     tier, monthly_price = _subscription_tier_and_price(sub_obj)
+    sub_id = sub_obj.get("id")
+    seen = await service.read_stripe_access(user_id, sub_id) if sub_id else None
     await service.sync_subscription_from_stripe(
         user_id,
         stripe_status,
@@ -279,6 +281,8 @@ async def _handle_subscription_updated(
         stripe_subscription_id=sub_obj.get("id"),
         **period,
     )
+    if seen:
+        await service.apply_stripe_access(user_id, seen)
     if isinstance(sub_obj.get("customer"), str):
         await service.sub_repo.add_customer_id(user_id, sub_obj["customer"])
     logger.info("Subscription synced for user %s (stripe_status=%s)", user_id, stripe_status)
@@ -300,13 +304,13 @@ async def _handle_subscription_deleted(
             await service.record_subscription_ended(sub_obj["id"], event_created)
         return
     ended_id = sub_obj.get("id")
-    replacement = await service.find_replacement(user_id, ended_id) if ended_id else None
+    seen = await service.read_stripe_access(user_id, ended_id) if ended_id else None
     await service.sync_subscription_from_stripe(
         user_id, "canceled", event_created, stripe_subscription_id=ended_id
     )
-    if replacement:
-        await service.take_over(user_id, ended_id, replacement)
-    logger.info("Subscription cancelled for user %s (reverted to AVOD)", user_id)
+    if seen:
+        await service.apply_stripe_access(user_id, seen)
+    logger.info("Subscription %s of user %s ended", ended_id, user_id)
 
 
 def _invoice_amount_major_units(invoice_obj: dict[str, Any]) -> tuple[Decimal, str] | None:

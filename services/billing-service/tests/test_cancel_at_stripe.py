@@ -568,3 +568,89 @@ async def test_cancel_finds_the_customer_through_a_recorded_invoice(factory, fak
     fake.invoices[f"in_{user_id.hex}"] = f"cus_{user_id}"
     assert (await _post(factory, user_id, "cancel")).status_code == 200
     assert fake.subs["sub_old"]["cancel_at_period_end"] is True
+
+
+# Access follows all of the customer's subscriptions, whatever the order (#1373).
+
+STATUSES = [
+    "active",
+    "trialing",
+    "past_due",
+    "unpaid",
+    "canceled",
+    "incomplete",
+    "incomplete_expired",
+    "paused",
+]
+PAID = {"active", "trialing"}
+
+
+async def _event_for(factory, user_id, fake, sub_id, created):
+    remote = fake.subs[sub_id]
+    deleted = remote["status"] == "canceled"
+    handler = _handle_subscription_deleted if deleted else _handle_subscription_updated
+    kind = f"customer.subscription.{'deleted' if deleted else 'updated'}"
+    session, svc = await _handler_session(factory)
+    async with session:
+        await handler(_event(kind, dict(remote), created), svc)
+        await session.commit()
+
+
+async def _pair(factory, fake, name, a, b, status=ACTIVE):
+    """A user whose row is on subscription A, with A and B at Stripe in these states."""
+    ids = (f"sub_A_{name}", f"sub_B_{name}")
+    tier = RevenueTier.SVOD if status == ACTIVE else RevenueTier.AVOD
+    user_id = await _user(factory, sub_id=ids[0], tier=tier, status=status)
+    for sub_id, state in zip(ids, (a, b)):
+        fake.add(sub_id, status=state, user_id=user_id)
+    return user_id, ids
+
+
+async def _assert_access(factory, fake, user_id, expected, case):
+    row = await _committed(factory, user_id)
+    if not expected:
+        assert (row.status, row.tier, row.is_active) == (CANCELLED, RevenueTier.AVOD, False), case
+        return
+    assert (row.status, row.tier, row.is_active) == (ACTIVE, RevenueTier.SVOD, True), case
+    assert fake.subs[row.stripe_subscription_id]["status"] in PAID | {"past_due"}, case
+
+
+@pytest.mark.parametrize("b", STATUSES)
+@pytest.mark.parametrize("a", STATUSES)
+async def test_access_for_every_pair_of_statuses(factory, fake, a, b):
+    keeps = bool({a, b} & (PAID | {"past_due"}))
+    for order in ((0, 1), (1, 0)):
+        user_id, ids = await _pair(factory, fake, f"e{order[0]}", a, b)
+        for n, index in enumerate(order):
+            await _event_for(factory, user_id, fake, ids[index], 1000 + n)
+        await _assert_access(factory, fake, user_id, keeps, f"events {order}")
+
+    # No event arrived: the row still grants, or was wrongly revoked.
+    stale, _ = await _pair(factory, fake, "stale", a, b)
+    revoked, _ = await _pair(factory, fake, "revoked", a, b, status=CANCELLED)
+    await _reconcile(factory)
+    await _assert_access(factory, fake, stale, keeps, "stale grant")
+    # A renewing A may have been cancelled here only: reported, never re-granted.
+    await _assert_access(factory, fake, revoked, a not in PAID and b in PAID, "revoked")
+
+
+@pytest.mark.parametrize("b", STATUSES)
+@pytest.mark.parametrize("a", STATUSES)
+async def test_cancelled_user_ends_with_the_paid_period(factory, fake, a, b):
+    """Every subscription pending cancellation and the period over: no access."""
+    for status, name in ((ACTIVE, "on"), (CANCELLED, "off")):
+        user_id, ids = await _pair(factory, fake, name, a, b, status=status)
+        for sub_id in ids:
+            fake.subs[sub_id].update(cancel_at_period_end=True, current_period_end=1000)
+        await _event_for(factory, user_id, fake, ids[0], 1000)
+        await _event_for(factory, user_id, fake, ids[1], 1001)
+        await _reconcile(factory)
+        await _assert_access(factory, fake, user_id, False, name)
+
+
+async def test_cancel_after_a_duplicate_went_unpaid_stops_every_charge(factory, fake):
+    user_id, ids = await _pair(factory, fake, "x", "unpaid", "active")
+    await _event_for(factory, user_id, fake, ids[0], 1000)
+    assert (await _committed(factory, user_id)).stripe_subscription_id == ids[1]
+    assert (await _post(factory, user_id, "cancel")).status_code == 200
+    assert all(s["cancel_at_period_end"] for s in fake.subs.values())

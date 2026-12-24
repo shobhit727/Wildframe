@@ -18,11 +18,25 @@ delivery order, with duplicates and with `deleted` landing during a Stripe call)
 | Event | Effect |
 |---|---|
 | `checkout.session.completed` | ask Stripe (status, other subscriptions), then in one transaction: refuse if the id is recorded ended, else grant |
-| `customer.subscription.updated` | ignored if older than the last event of that subscription; a re-grant is confirmed with Stripe; copies the pending cancellation and period end |
-| `customer.subscription.deleted` | record the id in `stripe_subscription_states` (even with no row); if it is the current one, move the row to another charging subscription, else end access |
+| `customer.subscription.updated` | ignored if older than the last event of that subscription; a re-grant is confirmed with Stripe; copies the pending cancellation and period end; then access is derived (below) |
+| `customer.subscription.deleted` | record the id in `stripe_subscription_states` (even with no row); then access is derived (below) |
 | cancel request | set `cancel_at_period_end` at Stripe, then record it |
 | read of `GET /subscription` | `access_ends_at` in the past ends access, with or without `deleted` |
-| hourly reconciliation | ends access Stripe says is over; copies pending cancellation and period end; reports the rest |
+| hourly reconciliation | derives access (below); reports the rest |
+
+## Access
+
+One function, `apply_access`, serves the webhook and the reconciler. It reads
+every subscription of the user's Stripe customers, not only the one an event
+names, so a failing duplicate cannot take access from a paid one.
+
+- `active` and `trialing` give access. `past_due` only keeps access the user has.
+  Every other status, a recorded end, or a pending cancellation whose period is
+  over gives none.
+- The row stays on its subscription unless another is better: paid before past
+  due, then renewing before cancellation pending.
+- Access ends only when Stripe answered about the row's subscription and none
+  gives it.
 
 ## Order and locks
 
@@ -48,8 +62,8 @@ delivery order, with duplicates and with `deleted` landing during a Stripe call)
 
 ## Limits
 
-- Reconciliation grants access again only when the row's own subscription has
-  ended and another still charges. Other "cancelled here, billed there" rows are
-  alerted (`still_billing`) for a person to resolve.
+- Reconciliation does not grant access again while the row's own subscription
+  renews: it may have been cancelled here only. Such rows are alerted
+  (`still_billing`) for a person to resolve.
 - Reconciliation checks rows one at a time, in every replica.
 - Two live subscriptions for one user are alerted, never refunded automatically.

@@ -287,6 +287,11 @@ def _stripe_status(monkeypatch, status: str) -> list[str]:
         return {"id": sub_id, "status": status}
 
     monkeypatch.setattr(StripeClient, "retrieve_subscription", retrieve)
+    monkeypatch.setattr(
+        StripeClient,
+        "find_subscriptions",
+        lambda customers, ids: [{"id": i, "status": status} for i in ids],
+    )
     return asked
 
 

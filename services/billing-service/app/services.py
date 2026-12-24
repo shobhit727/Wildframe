@@ -39,7 +39,7 @@ from datetime import datetime, timezone
 from decimal import Decimal
 import httpx
 import stripe
-from typing import Mapping
+from typing import Mapping, NamedTuple
 from uuid import UUID
 
 from app.core.datetime_utils import naive_utc_now
@@ -191,24 +191,108 @@ def period_end(remote: Mapping) -> datetime | None:
 ENDED_STATUSES = {"canceled", "incomplete_expired"}
 
 
-def charging_others(subs: list[dict], ended_id: str) -> list[dict]:
-    """The other subscriptions still charging, the one to keep the user on first."""
-    others = [s for s in subs if s["id"] != ended_id and s.get("status") in CHARGING_STATUSES]
-    return sorted(
-        others,
-        key=lambda s: (not s.get("cancel_at_period_end"), period_end(s) or datetime.min),
-        reverse=True,
+# Stripe statuses that are paid up. ``past_due`` (Stripe is still retrying) only
+# keeps access the user already has.
+PAID_STATUSES = {"active", "trialing"}
+
+
+def entitling_subscription(
+    subs: list[dict], current_id: str | None, had_access: bool
+) -> dict | None:
+    """The subscription, of all the customer's, that gives access now; None if none does.
+
+    ``current_id`` is kept unless another is better: paid before past due, then
+    renewing before cancellation pending.
+    """
+    allowed = PAID_STATUSES | ({"past_due"} if had_access else set())
+    now = naive_utc_now()
+    usable = [
+        s
+        for s in subs
+        if s.get("status") in allowed
+        and not (s.get("cancel_at_period_end") and (period_end(s) or now) < now)
+    ]
+    return max(
+        usable,
+        key=lambda s: (
+            s["status"] in PAID_STATUSES,
+            not s.get("cancel_at_period_end"),
+            s["id"] == current_id,
+            period_end(s) or datetime.min,
+        ),
+        default=None,
     )
 
 
+def has_access(row: Subscription) -> bool:
+    return row.status == SubscriptionStatus.ACTIVE and row.tier != RevenueTier.AVOD
+
+
+def _access(row: Subscription) -> tuple:
+    return (
+        row.stripe_subscription_id,
+        row.status,
+        row.tier,
+        row.cancel_at_period_end,
+        row.access_ends_at,
+    )
+
+
+async def apply_access(
+    repo: SubscriptionRepository,
+    row: Subscription,
+    subs: list[dict],
+    *,
+    had_access: bool,
+    event_id: str | None = None,
+    regrant_own: bool = True,
+) -> bool:
+    """Set a locked row's access from all of the customer's subscriptions.
+
+    The webhook and the reconciler both use this. ``subs`` is Stripe's current
+    answer. Access ends only when Stripe answered about the row's own subscription
+    (or the event's, for a row without one) and none of them gives it.
+    ``regrant_own=False``: a row without access is not granted again while its own
+    subscription renews, as it may have been cancelled here only.
+    """
+    before = _access(row)
+    own = row.stripe_subscription_id
+    usable = []
+    for remote in subs:
+        state = await repo.get_stripe_state(remote["id"])
+        if state is None or state.ended_at is None:
+            usable.append(remote)
+    best = entitling_subscription(usable, own, had_access)
+    if best is not None:
+        renews = any(
+            s["id"] == own
+            and s.get("status") in PAID_STATUSES
+            and not s.get("cancel_at_period_end")
+            for s in usable
+        )
+        if regrant_own or has_access(row) or not renews:
+            move_row_to(row, best)
+    elif has_access(row) and any(s["id"] == (own or event_id) for s in subs):
+        row.status = SubscriptionStatus.CANCELLED
+        row.is_active = False
+        row.tier = RevenueTier.AVOD
+        row.monthly_price = Decimal("0.00")
+        row.cancelled_at = naive_utc_now()
+        row.cancel_at_period_end = False
+        row.access_ends_at = None
+    await repo.session.flush()
+    return _access(row) != before
+
+
 def move_row_to(row: Subscription, remote: Mapping) -> None:
-    """The row's subscription ended but ``remote`` still charges: paid means access."""
+    """Point a row at the subscription that gives it access."""
     pending = bool(remote.get("cancel_at_period_end"))
+    if not has_access(row):
+        row.tier = RevenueTier.SVOD
+        row.monthly_price = TIER_PRICES[RevenueTier.SVOD]
     row.stripe_subscription_id = remote["id"]
     row.status = SubscriptionStatus.ACTIVE
     row.is_active = True
-    row.tier = RevenueTier.SVOD
-    row.monthly_price = TIER_PRICES[RevenueTier.SVOD]
     row.cancelled_at = None
     row.cancel_at_period_end = pending
     row.access_ends_at = period_end(remote) if pending else None
@@ -233,6 +317,12 @@ def validate_transition(
 # ---------------------------------------------------------------------------
 # BillingService
 # ---------------------------------------------------------------------------
+
+
+class StripeAccess(NamedTuple):
+    subs: list[dict]
+    had_access: bool
+    event_id: str
 
 
 class BillingService:
@@ -466,30 +556,30 @@ class BillingService:
                 charging,
             )
 
-    async def find_replacement(self, user_id: UUID, ended_id: str) -> dict | None:
-        """Another subscription to move the row to when ``ended_id``, its own, ends.
-
-        Call before writing: it talks to Stripe. The one returned is locked and
-        not recorded ended.
-        """
-        sub = await self.sub_repo.get_by_user(user_id)
-        if not sub or sub.stripe_subscription_id != ended_id:
-            return None
+    async def read_stripe_access(self, user_id: UUID, event_sub_id: str) -> "StripeAccess":
+        """Everything Stripe says about this user. Call before writing: it commits."""
+        row = await self.sub_repo.get_by_user(user_id)
+        version = row.updated_at if row else None
+        had_access = bool(row and has_access(row))
+        stored_id = row.stripe_subscription_id if row else None
         customers = await self.sub_repo.get_customer_ids(user_id)
         await self.sub_repo.session.commit()
-        live = await self._live_subscriptions(customers, [ended_id])
-        for remote in charging_others(live, ended_id):
-            if not await self.subscription_has_ended(remote["id"]):
-                return remote
-        return None
-
-    async def take_over(self, user_id: UUID, ended_id: str, remote: dict) -> None:
+        ids = list(dict.fromkeys(i for i in (stored_id, event_sub_id) if i))
+        subs = await asyncio.to_thread(StripeClient.find_subscriptions, customers, ids)
+        # Another event may have changed the row meanwhile: redeliver then.
         row = await self.sub_repo.get_by_user_for_update(user_id)
-        if row and row.stripe_subscription_id == ended_id:
-            move_row_to(row, remote)
-            await self.sub_repo.session.flush()
-            self._logger.warning(
-                "User %s moved from ended subscription %s to %s", user_id, ended_id, remote["id"]
+        if (row.updated_at if row else None) != version:
+            raise StripeError(f"Subscription of user {user_id} changed while reading Stripe")
+        await self.sub_repo.session.commit()
+        return StripeAccess(subs, had_access, event_sub_id)
+
+    async def apply_stripe_access(self, user_id: UUID, seen: "StripeAccess") -> None:
+        row = await self.sub_repo.get_by_user_for_update(user_id)
+        if row and await apply_access(
+            self.sub_repo, row, seen.subs, had_access=seen.had_access, event_id=seen.event_id
+        ):
+            self._logger.info(
+                "Access of user %s now follows %s", user_id, row.stripe_subscription_id
             )
 
     async def resume_subscription(self, user_id: UUID) -> Subscription | None:
