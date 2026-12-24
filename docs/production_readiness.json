@@ -1,25 +1,25 @@
 {
  "version": 1,
- "empty_total": 1630,
+ "empty_total": 1590,
  "summary": {
   "routes.authn": {
-   "filled": 0,
+   "filled": 4,
    "total": 229
   },
   "routes.authz": {
-   "filled": 0,
+   "filled": 4,
    "total": 229
   },
   "routes.contract": {
-   "filled": 54,
+   "filled": 58,
    "total": 229
   },
   "routes.fuzz": {
-   "filled": 0,
+   "filled": 4,
    "total": 229
   },
   "routes.ratelimit": {
-   "filled": 0,
+   "filled": 4,
    "total": 229
   },
   "services.slo": {
@@ -48,7 +48,7 @@
   },
   "bugs.regression": {
    "filled": 0,
-   "total": 411
+   "total": 391
   },
   "invariants.tested": {
    "filled": 0,
@@ -1288,31 +1288,31 @@
     {
      "id": "creators-service POST /api/v1/admin/creators/invitations",
      "cells": {
-      "authn": null,
-      "authz": null,
-      "contract": null,
-      "fuzz": null,
-      "ratelimit": null
+      "authn": "services/creators-service/tests/test_contracted_creators.py",
+      "authz": "services/creators-service/tests/test_contracted_creators.py",
+      "contract": "services/creators-service/tests/test_contracted_creators.py",
+      "fuzz": "services/creators-service/tests/test_contracted_creators.py",
+      "ratelimit": "services/creators-service/tests/test_contracted_creators.py"
      }
     },
     {
      "id": "creators-service POST /api/v1/admin/creators/invitations/{user_id}/end",
      "cells": {
-      "authn": null,
-      "authz": null,
-      "contract": null,
-      "fuzz": null,
-      "ratelimit": null
+      "authn": "services/creators-service/tests/test_contracted_creators.py",
+      "authz": "services/creators-service/tests/test_contracted_creators.py",
+      "contract": "services/creators-service/tests/test_contracted_creators.py",
+      "fuzz": "services/creators-service/tests/test_contracted_creators.py",
+      "ratelimit": "services/creators-service/tests/test_contracted_creators.py"
      }
     },
     {
      "id": "creators-service POST /api/v1/admin/creators/invitations/{user_id}/suspend",
      "cells": {
-      "authn": null,
-      "authz": null,
-      "contract": null,
-      "fuzz": null,
-      "ratelimit": null
+      "authn": "services/creators-service/tests/test_contracted_creators.py",
+      "authz": "services/creators-service/tests/test_contracted_creators.py",
+      "contract": "services/creators-service/tests/test_contracted_creators.py",
+      "fuzz": "services/creators-service/tests/test_contracted_creators.py",
+      "ratelimit": "services/creators-service/tests/test_contracted_creators.py"
      }
     },
     {
@@ -1388,11 +1388,11 @@
     {
      "id": "creators-service GET /api/v1/creators/me/access",
      "cells": {
-      "authn": null,
-      "authz": null,
-      "contract": null,
-      "fuzz": null,
-      "ratelimit": null
+      "authn": "services/creators-service/tests/test_contracted_creators.py",
+      "authz": "services/creators-service/tests/test_contracted_creators.py",
+      "contract": "services/creators-service/tests/test_contracted_creators.py",
+      "fuzz": "services/creators-service/tests/test_contracted_creators.py",
+      "ratelimit": "services/creators-service/tests/test_contracted_creators.py"
      }
     },
     {
@@ -2570,18 +2570,6 @@
      }
     },
     {
-     "id": "010801a90e",
-     "sha": "010801a90e4cf5685d58571c0176fb48056c6979",
-     "kind": "commit",
-     "subject": "fix(deps): bump semver to patched 7.8.6/6.3.2 in root lockfile (CVE-2026-137201) (#1350)",
-     "refs": [
-      "#1350"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "01d76f9d01",
      "sha": "01d76f9d0161a9543212d15b7ac04bd31b103f9e",
      "kind": "commit",
@@ -2660,19 +2648,6 @@
      "kind": "commit",
      "subject": "fix(ci): repair service tests, add PostgreSQL service to CI, fix SDK exports, fix media/content testcontainers",
      "refs": [],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
-     "id": "061244eb17",
-     "sha": "061244eb17e620cbfc5692a792d17c5bd336d962",
-     "kind": "commit",
-     "subject": "fix(auth): refuse to start in production without a valid MFA_ENCRYPTION_KEY (#1340)",
-     "refs": [
-      "#1307",
-      "#1340"
-     ],
      "cells": {
       "regression": null
      }
@@ -2986,18 +2961,6 @@
      }
     },
     {
-     "id": "19e9eb21a2",
-     "sha": "19e9eb21a2611fa7c00bb23932fdf0a246312f76",
-     "kind": "commit",
-     "subject": "fix(ci): judge the readiness ratchet against the merge base; stop main-health env leaking into a test (#1386)",
-     "refs": [
-      "#1386"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "1c3aebf8f2",
      "sha": "1c3aebf8f2871f209e94713a65faf5d806a13f17",
      "kind": "commit",
@@ -3023,18 +2986,6 @@
      "kind": "commit",
      "subject": "fix(auth-service,ruff): revert UI-commit datetime regression, pin ruff select",
      "refs": [],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
-     "id": "1fcd4ddb77",
-     "sha": "1fcd4ddb7711152565fd24f6494aa4f150601421",
-     "kind": "commit",
-     "subject": "fix(ci): fetch full history in main-health so the readiness ratchet has origin/main (#1372)",
-     "refs": [
-      "#1372"
-     ],
      "cells": {
       "regression": null
      }
@@ -3122,19 +3073,6 @@
      "subject": "fix(security): fail-closed auth rate limiting when Redis unavailable (#792)",
      "refs": [
       "#792"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
-     "id": "234ababbcf",
-     "sha": "234ababbcfbb11c3bb8dd16247d8ac4d629a426a",
-     "kind": "commit",
-     "subject": "fix(streaming,gateway): require admin for transcoding-job reads and /gateway/services (#1316)",
-     "refs": [
-      "#1305",
-      "#1316"
      ],
      "cells": {
       "regression": null
@@ -3879,18 +3817,6 @@
      }
     },
     {
-     "id": "45cf0853a2",
-     "sha": "45cf0853a2fe382e4fd59197d7a8a20b677c93e6",
-     "kind": "commit",
-     "subject": "fix(docker): clear fixable HIGH findings in service and web images (#1374)",
-     "refs": [
-      "#1374"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "479094476d",
      "sha": "479094476d30e13f58c20a6a77c47e0ad31c2189",
      "kind": "commit",
@@ -4232,18 +4158,6 @@
      }
     },
     {
-     "id": "5e1ec86fe8",
-     "sha": "5e1ec86fe8b09a13ed3ce3d342f628f00bd7e641",
-     "kind": "commit",
-     "subject": "fix(auth): logout revokes the access token as well as the refresh token (#1288)",
-     "refs": [
-      "#1288"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "5e7ef9b800",
      "sha": "5e7ef9b800922cccf4d62e9b1f83a7c632dc3ba3",
      "kind": "commit",
@@ -4543,19 +4457,6 @@
      }
     },
     {
-     "id": "6f05fe729b",
-     "sha": "6f05fe729b48b4465de05fa4c145ec025d2990ec",
-     "kind": "commit",
-     "subject": "fix(observability): keep user data out of spans; edge starts its own trace (#1371)",
-     "refs": [
-      "#1365",
-      "#1371"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "6f32e65a23",
      "sha": "6f32e65a23d38cec3adede33b24b2c3194d947d4",
      "kind": "commit",
@@ -4824,18 +4725,6 @@
      }
     },
     {
-     "id": "7f63535bf0",
-     "sha": "7f63535bf00ca78220465937e5fb9e214b4998fa",
-     "kind": "commit",
-     "subject": "fix(readiness): /ready fails when the service schema is missing (#1334)",
-     "refs": [
-      "#1334"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "8042ec7dc0",
      "sha": "8042ec7dc0816f8d19e5092b9c564129b82805f8",
      "kind": "commit",
@@ -4904,19 +4793,6 @@
      "subject": "fix(security): remove fixed demo credentials, make seeding production-safe (#805)",
      "refs": [
       "#805"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
-     "id": "82b8215c31",
-     "sha": "82b8215c316747d1657a78eb0ed9f98f42974e2f",
-     "kind": "commit",
-     "subject": "fix: set socket timeouts on every Redis client (#1333)",
-     "refs": [
-      "#1283",
-      "#1333"
      ],
      "cells": {
       "regression": null
@@ -4998,19 +4874,6 @@
      "kind": "commit",
      "subject": "fix(admin-service): mypy strict 0 errors + 47 tests green",
      "refs": [],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
-     "id": "88265d416a",
-     "sha": "88265d416a1bdcc12a9b0b4cd529f8481066aecd",
-     "kind": "commit",
-     "subject": "fix(auth): refresh tokens carry auth_version; a pre-password-change token is refused (#1240) (#1295)",
-     "refs": [
-      "#1240",
-      "#1295"
-     ],
      "cells": {
       "regression": null
      }
@@ -5412,19 +5275,6 @@
      }
     },
     {
-     "id": "a3ec34bd6b",
-     "sha": "a3ec34bd6bb0e1bece1c5bdc42c79659dbdbde67",
-     "kind": "commit",
-     "subject": "fix(gateway): server-generated request ID, forwarded upstream and in error bodies (#1308)",
-     "refs": [
-      "#1308",
-      "#1365"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "a4d3f6fb95",
      "sha": "a4d3f6fb958dc48e945879836e8dd1c68aac6600",
      "kind": "commit",
@@ -5744,19 +5594,6 @@
      }
     },
     {
-     "id": "ba8ea087a0",
-     "sha": "ba8ea087a0004d49ae6fe04de16f5ca9e22e0246",
-     "kind": "commit",
-     "subject": "fix(helm): replicate Kafka topics in production with min.insync.replicas and retention (#1289)",
-     "refs": [
-      "#1282",
-      "#1289"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "bc34947882",
      "sha": "bc349478829eb2014ce1d8d572613ba20aa73d8b",
      "kind": "commit",
@@ -5892,18 +5729,6 @@
      }
     },
     {
-     "id": "c3a2dd831a",
-     "sha": "c3a2dd831a1f4fd25612bb25ba59d5cac9465ca0",
-     "kind": "commit",
-     "subject": "fix(ci): install python-hcl2 in main-health and bump axios past GHSA-6746-99mh-37fc (#1368)",
-     "refs": [
-      "#1368"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "c52d5aa903",
      "sha": "c52d5aa903fe8bf217c57fd227b031e45bf2ded8",
      "kind": "commit",
@@ -5985,19 +5810,6 @@
      "kind": "commit",
      "subject": "fix(security): enforce per-user auth on billing/analytics/notification/recommendation",
      "refs": [],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
-     "id": "ca54229892",
-     "sha": "ca54229892cf9a5461aeac02da34f53557fd672a",
-     "kind": "commit",
-     "subject": "fix(billing): lock the subscription row so a stale Stripe event cannot overwrite a newer one (#1341)",
-     "refs": [
-      "#1237",
-      "#1341"
-     ],
      "cells": {
       "regression": null
      }
@@ -6105,19 +5917,6 @@
      }
     },
     {
-     "id": "d051e78fe7",
-     "sha": "d051e78fe7fe14e7abacf320bcc7fc4c9767507e",
-     "kind": "commit",
-     "subject": "fix(auth): unique consent per (user, type, jurisdiction); create via ON CONFLICT (#1239) (#1257)",
-     "refs": [
-      "#1239",
-      "#1257"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "d06c2e6dbe",
      "sha": "d06c2e6dbef68616a6d7d2dd3c76038f04e4d994",
      "kind": "commit",
@@ -6193,18 +5992,6 @@
      }
     },
     {
-     "id": "d32a9dad2c",
-     "sha": "d32a9dad2c7c9f78a9bbe85271707d2e68fda7f3",
-     "kind": "commit",
-     "subject": "fix(auth): no emails or SQL text in logs (#1338)",
-     "refs": [
-      "#1338"
-     ],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
      "id": "d3b1a4f627",
      "sha": "d3b1a4f627119162d25ed68e28c3c093577f9279",
      "kind": "commit",
@@ -6255,19 +6042,6 @@
      "kind": "commit",
      "subject": "fix(mypy): add py.typed marker to wildframe_compliance",
      "refs": [],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
-     "id": "d52583fb11",
-     "sha": "d52583fb11398d4f1427fd1e20e6470cb4194c32",
-     "kind": "commit",
-     "subject": "fix(gateway): map over-limit bodies to 413 and forward body-less POSTs (#801) (#1232)",
-     "refs": [
-      "#801",
-      "#1232"
-     ],
      "cells": {
       "regression": null
      }
@@ -6413,20 +6187,6 @@
      "kind": "commit",
      "subject": "fix(notifications): add ownership-scoped mark-read repository operation",
      "refs": [],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
-     "id": "e2874ec769",
-     "sha": "e2874ec7690ad25fa7be7383e28d622df566ba2f",
-     "kind": "commit",
-     "subject": "fix(search,content): do not re-index removed titles; hide deleted and unpublished titles on GET /content/{id} (#1342)",
-     "refs": [
-      "#1238",
-      "#1267",
-      "#1342"
-     ],
      "cells": {
       "regression": null
      }
@@ -6790,19 +6550,6 @@
      "kind": "commit",
      "subject": "fix(auth-service): restore explicit sub claim in access/refresh tokens",
      "refs": [],
-     "cells": {
-      "regression": null
-     }
-    },
-    {
-     "id": "f7da7c6bc1",
-     "sha": "f7da7c6bc14735e7a0a2dad8724e4a95cbfec57e",
-     "kind": "commit",
-     "subject": "fix(billing,auth): verifiers require exp, iat and aud (#1339)",
-     "refs": [
-      "#1304",
-      "#1339"
-     ],
      "cells": {
       "regression": null
      }

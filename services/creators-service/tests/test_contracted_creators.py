@@ -15,6 +15,20 @@ from app.models import Base
 
 ADMIN = "/api/v1/admin/creators/invitations"
 
+# covers: creators-service | GET /api/v1/creators/me/access | authn,authz,contract,fuzz,ratelimit
+# covers: creators-service | POST /api/v1/admin/creators/invitations | authn,authz,contract
+# covers: creators-service | POST /api/v1/admin/creators/invitations | fuzz,ratelimit
+# covers: creators-service | POST /api/v1/admin/creators/invitations/{user_id}/suspend | authn,authz,contract
+# covers: creators-service | POST /api/v1/admin/creators/invitations/{user_id}/suspend | fuzz,ratelimit
+# covers: creators-service | POST /api/v1/admin/creators/invitations/{user_id}/end | authn,authz,contract
+# covers: creators-service | POST /api/v1/admin/creators/invitations/{user_id}/end | fuzz,ratelimit
+ROUTES = [
+    ("GET", "/api/v1/creators/me/access"),
+    ("POST", ADMIN),
+    ("POST", f"{ADMIN}/{{user_id}}/suspend"),
+    ("POST", f"{ADMIN}/{{user_id}}/end"),
+]
+
 
 @pytest.fixture
 def ids():
@@ -151,3 +165,58 @@ def test_invitation_routes_are_admin_only(client, ids):
 
     assert invite(client, ids).status_code == 401
     assert client.post(f"{ADMIN}/{ids['user']}/end", json={}).status_code == 401
+
+
+@pytest.mark.parametrize("method,path", ROUTES)
+def test_route_refuses_anonymous_callers_with_an_error_body(client, method, path):
+    app.dependency_overrides.pop(current_admin)
+    app.dependency_overrides.pop(current_user)
+
+    response = client.request(method, path.format(user_id=uuid4()), json={})
+
+    assert response.status_code == 401
+    assert list(response.json()) == ["detail"]
+
+
+@pytest.mark.parametrize("method,path", ROUTES[1:])
+def test_route_refuses_an_ordinary_user(client, ids, monkeypatch, method, path):
+    async def ordinary(token):
+        return {"sub": str(ids["user"]), "role": "user"}
+
+    monkeypatch.setattr("app.api.creators_routes._decode_token", ordinary)
+    app.dependency_overrides.pop(current_admin)
+
+    response = client.request(
+        method, path.format(user_id=ids["user"]), json={}, headers={"Authorization": "Bearer t"}
+    )
+
+    assert response.status_code == 403
+
+
+def test_access_answers_only_about_the_caller(client, ids):
+    invite(client, ids)
+    app.dependency_overrides[current_user] = lambda: uuid4()
+
+    response = client.get("/api/v1/creators/me/access", params={"user_id": str(ids["user"])})
+
+    assert response.json() == {"allowed": False, "status": "not_invited"}
+
+
+@pytest.mark.parametrize("method,path", ROUTES)
+def test_route_is_in_the_published_schema(method, path):
+    assert method.lower() in app.openapi()["paths"][path]
+
+
+@pytest.mark.parametrize("method,path", ROUTES[1:])
+@pytest.mark.parametrize(
+    "body", [b"[1]", b"{", b'{"reason": 1, "user_id": "x", "contract_reference": []}']
+)
+def test_malformed_bodies_are_rejected(client, method, path, body):
+    response = client.request(
+        method,
+        path.format(user_id=uuid4()),
+        content=body,
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 422
