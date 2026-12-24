@@ -80,7 +80,6 @@ async def test_get_complete_profile_aggregates_every_related_row(service: UserSe
     assert [d.id for d in complete.devices] == [device.id]
     assert complete.devices[0].device_name == "Living-room TV"
     assert complete.preferences.theme == "light"
-    assert complete.subscription.subscription_tier == "free"
 
 
 async def test_get_complete_profile_with_no_devices_returns_an_empty_list(

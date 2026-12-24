@@ -108,6 +108,7 @@ async def test_archiving_emits_unpublished_event(db_session, monkeypatch):
     await ContentService(db_session).publish_content(
         content.id, ContentPublishRequest(status="archived")
     )
+    await ContentService(db_session).drain_outbox()  # published by the outbox worker
     assert [str(e.topic) for e in published] == ["content.unpublished"]
     assert (await ContentRepository(db_session).get_by_id(content.id)) is not None
 

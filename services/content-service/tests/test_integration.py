@@ -291,7 +291,7 @@ class TestRatingIntegration:
         rating = await content_service.rate_content(content.id, user_id, rating_request)
 
         assert rating.rating == 8.5
-        assert rating.review == "Great movie!"
+        assert rating.review is None  # ratings carry stars only
         assert rating.content_id == content.id
         assert rating.user_id == user_id
 

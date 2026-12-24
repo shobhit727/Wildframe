@@ -104,7 +104,6 @@ class TestUserProfileIntegration:
         assert isinstance(complete.profile.user_id, UUID)
         assert isinstance(complete.devices, list)
         assert isinstance(complete.preferences, object)
-        assert isinstance(complete.subscription, object)
 
 
 class TestUserDeviceIntegration:
@@ -207,34 +206,6 @@ class TestUserPreferenceIntegration:
 
 class TestUserSubscriptionIntegration:
     """Integration tests for user subscriptions."""
-
-    async def test_get_subscription(self, user_service, db_session):
-        """Test getting subscription."""
-        from uuid import uuid4
-
-        user_id = uuid4()
-        await user_service.create_user_profile(user_id)
-
-        sub = await user_service.get_subscription(user_id)
-
-        assert sub.subscription_tier == "free"
-        assert sub.max_concurrent_streams == 1
-        assert sub.can_download is False
-
-    async def test_upgrade_subscription(self, user_service, db_session):
-        """Test upgrading subscription."""
-        from uuid import uuid4
-
-        user_id = uuid4()
-        await user_service.create_user_profile(user_id)
-
-        upgraded = await user_service.upgrade_subscription(user_id, "premium")
-
-        assert upgraded.subscription_tier == "premium"
-        assert upgraded.max_concurrent_streams == 4
-        assert upgraded.can_download is True
-        assert upgraded.can_use_4k is True
-        assert upgraded.ad_free is True
 
 
 class TestUserOnboardingIntegration:

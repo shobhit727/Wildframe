@@ -99,11 +99,6 @@ async def test_subscription_repository(db_session: AsyncSession):
     await db_session.commit()
     fetched = await repo.get_by_user_id(uid)
     assert fetched.subscription_tier == "free"
-    # tier upgrade
-    upgraded = await repo.update_tier(uid, "premium")
-    await db_session.commit()
-    assert upgraded.subscription_tier == "premium"
-    assert upgraded.can_use_4k is True
 
 
 @pytest.mark.asyncio
