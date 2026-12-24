@@ -529,7 +529,7 @@ class ContentService:
         """Rate content."""
         try:
             rating = await self.rating_repo.create(
-                content_id=content_id, user_id=user_id, rating=request.rating, review=request.review
+                content_id=content_id, user_id=user_id, rating=request.rating
             )
 
             # Update content average score
