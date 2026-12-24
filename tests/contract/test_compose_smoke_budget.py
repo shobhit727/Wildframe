@@ -42,6 +42,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 REPO = Path(__file__).resolve().parents[2]
@@ -164,8 +165,12 @@ def _run_verdict(tmp_path: Path, log_text: str) -> tuple[subprocess.CompletedPro
     env["RUNNER_TEMP"] = str(runner_temp)
     env["GITHUB_STEP_SUMMARY"] = str(summary)
 
+    # GitHub runs a `run:` block with no `shell:` as `bash -e {0}`. Without
+    # `-e` here, a command that ends the step in CI passes unnoticed in this test.
+    step_file = tmp_path / "step.sh"
+    step_file.write_text(script, encoding="utf-8")
     proc = subprocess.run(
-        ["bash", "-c", script],
+        ["bash", "-e", str(step_file)],
         env=env,
         capture_output=True,
         text=True,
@@ -173,6 +178,25 @@ def _run_verdict(tmp_path: Path, log_text: str) -> tuple[subprocess.CompletedPro
     )
     summary_text = summary.read_text(encoding="utf-8") if summary.exists() else ""
     return proc, summary_text
+
+
+@pytest.mark.parametrize(
+    ("result", "verdict", "status"),
+    [
+        ("PASS", "PASS", 0),
+        ("FAIL", "FAIL", 1),
+        ("UNHEALTHY", "UNHEALTHY", 1),
+        ("TIMEOUT", "TIMEOUT", 2),
+        (None, "TIMEOUT", 2),
+    ],
+)
+def test_verdict_exit_status_without_any_optional_marker(tmp_path, result, verdict, status):
+    """STAGE and UNHEALTHY_SERVICES are optional: a PASS never names an
+    unhealthy service. Their absence must not end the step before the verdict."""
+    marker = f"COMPOSE_SMOKE_RESULT={result}" if result else "no marker"
+    proc, summary = _run_verdict(tmp_path, f"[2026-10-20T12:44:51Z] {marker}\n")
+    assert proc.returncode == status, proc.stderr
+    assert f"Compose Runtime Smoke: {verdict}" in summary
 
 
 def test_verdict_reports_a_healthy_stack_as_a_pass(tmp_path):
