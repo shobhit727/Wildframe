@@ -27,6 +27,39 @@ infra:
   kafkaPort: 9092
   jaegerAgentHost: jaeger-agent
   jaegerAgentPort: 6831
+# Distributed tracing. Services export spans over OTLP/gRPC when enabled; the
+# JAEGER_ENABLED switch the SDK reads is set from `tracing.enabled`.
+# Off here (local/dev); values-staging.yaml and values-production.yaml turn it on.
+tracing:
+  enabled: false
+  # OTLP gRPC endpoint every service exports to (the in-chart backend's Service
+  # by default; point at an external collector when backend.enabled is false).
+  otlpEndpoint: "http://jaeger-collector:4317"
+  # Head sampling. parentbased_traceidratio keeps whole traces together; 1.0 samples all.
+  sampler: parentbased_traceidratio
+  samplerArg: "1.0"
+  # In-chart trace backend: Jaeger all-in-one (OTLP ingest, UI on 16686).
+  backend:
+    enabled: false
+    image: jaegertracing/all-in-one:1.62.0
+    # memory (lost on restart) or badger (kept on a PVC when persistence.enabled)
+    storage: memory
+    persistence:
+      enabled: false
+      size: 10Gi
+      storageClassName: ""
+    maxTraces: 50000
+    # URL a cluster Grafana uses to query traces (rendered into the
+    # grafana-datasource-jaeger ConfigMap). Compose provisioning uses http://jaeger:16686.
+    queryUrl: "http://jaeger-query:16686"
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        cpu: 500m
+        memory: 1Gi
+
 # Log shipping (#1118): a Promtail DaemonSet tails this namespace's container
 # logs and pushes them to Loki. Off by default (compose ships logs locally);
 # values-staging.yaml / values-production.yaml turn it on.
@@ -217,6 +250,10 @@ secrets:
   # auth-service only. Outside development its settings validator refuses to
   # start without it.
   jwtPrivateKeyKey: JWT_PRIVATE_KEY
+  # Encrypts TOTP seeds at rest, injected into auth-service only. Outside
+  # development it refuses to start without a value of 32+ characters that
+  # differs from the JWT secret.
+  mfaEncryptionKeyKey: MFA_ENCRYPTION_KEY
   # HMAC secret streaming-service signs playback URLs with, injected into
   # streaming-service only. Rejected outside development when left at the
   # shipped default.

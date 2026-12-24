@@ -84,6 +84,18 @@ def test_installs_every_dependency_the_ci_contract_job_installs() -> None:
     assert not missing, f"main-health.yml does not install {sorted(missing)}"
 
 
+def test_checkout_fetches_origin_main_for_the_readiness_ratchet() -> None:
+    # tests/contract/test_production_readiness.py fails in CI without origin/main,
+    # which a default (depth 1) checkout does not create.
+    checkout = [
+        s
+        for s in _wf()["jobs"]["main-health"]["steps"]
+        if s.get("uses", "").startswith("actions/checkout@")
+    ]
+    assert len(checkout) == 1
+    assert checkout[0].get("with", {}).get("fetch-depth") == 0
+
+
 def test_issue_step_is_conditional_and_labelled() -> None:
     steps = _wf()["jobs"]["main-health"]["steps"]
     red = [s for s in steps if "main_health_issue.py red" in s.get("run", "")]
@@ -186,7 +198,7 @@ def test_fast_check_runner_goes_red_on_unformatted_file_and_green_after(tmp_path
         subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)
 
     git("init", "-q")
-    env = {**os.environ, "FAST_CHECKS_LOG": str(tmp_path / "log")}
+    env = {**os.environ, "FAST_CHECKS_LOG": str(tmp_path / "log"), "WITH_MYPY": "0"}
 
     def run() -> subprocess.CompletedProcess:
         return subprocess.run(
@@ -204,3 +216,13 @@ def test_fast_check_runner_goes_red_on_unformatted_file_and_green_after(tmp_path
     assert (tmp_path / "log.failed").read_text().splitlines() == ["black --check ."]
     mod.write_text("x = 1\n")
     assert run().returncode == 0
+
+
+@pytest.mark.skipif(not shutil.which("black"), reason="black not installed")
+def test_fast_check_runner_test_ignores_the_workflow_environment(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """main-health exports WITH_MYPY=1; the scratch-repo run must not inherit it."""
+    monkeypatch.setenv("WITH_MYPY", "1")
+    monkeypatch.setenv("SERVICES", "no-such-service")
+    test_fast_check_runner_goes_red_on_unformatted_file_and_green_after(tmp_path)

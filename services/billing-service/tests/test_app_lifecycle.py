@@ -277,7 +277,7 @@ class TestReadyEndpoint:
         assert body["status"] == "ready"
         assert body["service"] == "billing"
         assert body["version"] == settings.SERVICE_VERSION
-        assert body["checks"] == {"database": "ok", "redis": "ok"}
+        assert body["checks"] == {"database": "ok", "schema": "ok", "redis": "ok"}
         client.ping.assert_awaited_once()
         client.close.assert_awaited_once()
 
@@ -311,7 +311,11 @@ class TestReadyEndpoint:
                 main_module.redis, "from_url", AsyncMock(return_value=client)
             ) as from_url:
                 await _get(app, "/ready")
-        from_url.assert_called_once_with(settings.REDIS_URL)
+        from_url.assert_called_once_with(
+            settings.REDIS_URL,
+            socket_timeout=settings.REDIS_SOCKET_TIMEOUT,
+            socket_connect_timeout=settings.REDIS_SOCKET_CONNECT_TIMEOUT,
+        )
 
     async def test_ready_survives_a_redis_factory_error(self):
         app = create_app()
@@ -655,3 +659,14 @@ class TestFallbackLock:
         assert resp.status_code == 200
         assert main_module._in_flight_requests == 0
         assert main_module._fallback_in_flight_lock is not None
+
+
+@pytest.fixture(autouse=True)
+def _schema_present(monkeypatch):
+    """/ready also checks the schema; these tests are about the other dependencies.
+
+    The schema check itself is covered by tests/test_ready_schema.py.
+    """
+    from unittest.mock import AsyncMock as _AsyncMock
+
+    monkeypatch.setattr("app.main.schema_ready", _AsyncMock(return_value=True))

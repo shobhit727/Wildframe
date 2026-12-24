@@ -124,7 +124,11 @@ async def test_client_is_created_lazily_from_the_configured_url(monkeypatch):
 
     assert client is not None
     assert created["url"] == "redis://cache.internal:6379/2"
-    assert created["kwargs"] == {"decode_responses": True}
+    assert created["kwargs"] == {
+        "decode_responses": True,
+        "socket_timeout": settings.REDIS_SOCKET_TIMEOUT,
+        "socket_connect_timeout": settings.REDIS_SOCKET_CONNECT_TIMEOUT,
+    }
     # Second call reuses the cached client.
     assert rate_limit._get_client() is client
     assert created["url"] == "redis://cache.internal:6379/2"
