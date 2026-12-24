@@ -307,7 +307,12 @@ async def consume(
 
 
 async def every(seconds: int, task: Callable[[], Awaitable[Any]]) -> None:
-    """Run ``task`` forever with ``seconds`` between runs; failures are logged."""
+    """Run ``task`` forever with ``seconds`` between runs; failures are logged.
+
+    The first run waits a little, so a process that stops straight after
+    starting is never cancelled in the middle of a database call.
+    """
+    await asyncio.sleep(min(seconds, 30))
     while True:
         try:
             await task()

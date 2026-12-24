@@ -76,6 +76,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     consumer_task.cancel()
     for task in erasure_tasks:
         task.cancel()
+    await asyncio.gather(*erasure_tasks, return_exceptions=True)
     logger.info(f"Shutting down {settings.SERVICE_NAME}")
 
     # Shutdown
