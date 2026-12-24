@@ -367,34 +367,6 @@ class TestPreferences:
         mock_repositories["preference_repo"].update.assert_called_once()
 
 
-class TestSubscription:
-    """Test subscription management."""
-
-    @pytest.mark.asyncio
-    async def test_get_subscription(self, user_service, user_id, mock_repositories):
-        """Test getting subscription."""
-        mock_sub = _mock_subscription(user_id)
-        mock_repositories["subscription_repo"].get_by_user_id.return_value = mock_sub
-
-        sub = await user_service.get_subscription(user_id)
-
-        assert sub.user_id == user_id
-        mock_repositories["subscription_repo"].get_by_user_id.assert_called_once_with(user_id)
-
-    @pytest.mark.asyncio
-    async def test_upgrade_subscription(self, user_service, user_id, mock_repositories):
-        """Test upgrading subscription."""
-        mock_sub = _mock_subscription(user_id)
-        mock_repositories["subscription_repo"].update_tier.return_value = mock_sub
-
-        sub = await user_service.upgrade_subscription(user_id, "premium")
-
-        assert sub.user_id == user_id
-        mock_repositories["subscription_repo"].update_tier.assert_called_once_with(
-            user_id, "premium"
-        )
-
-
 def _mock_profile(user_id):
     """Build a complete UserProfileResponse mock."""
     from datetime import UTC, datetime

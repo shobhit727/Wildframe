@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 2026-12-23 |
-| Implementation | **Open** (#1335). Until it merges, `main` uses `init_schemas.py` and hand-run SQL. |
+| Implementation | Merged (#1335). |
 
 ## Context
 
@@ -21,4 +21,4 @@ Every database-backed service (all but api-gateway) gets Alembic with a baseline
 
 ## Consequences
 
-Existing databases must be stamped before the first upgrade; follow the steps in #1335 and `oner-task.md`.
+A schema change is a new revision on the current head on `main`. Existing databases must be stamped before the first upgrade; follow `docs/runbooks/database-migrations.md` and `oner-task.md`.

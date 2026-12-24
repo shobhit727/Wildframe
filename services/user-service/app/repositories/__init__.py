@@ -371,51 +371,11 @@ class UserSubscriptionProfileRepository(BaseRepository):
             logger.info(f"Subscription already exists for user: {user_id}")
             return existing
 
-    async def _get_for_update(self, user_id: UUID) -> UserSubscriptionProfile | None:
-        """Get subscription by user ID with a row lock (SELECT ... FOR UPDATE).
-
-        Used only by read-modify-write methods: update_tier() is a
-        multi-field write whose fields must move together (#1123). Pure read
-        paths must use :meth:`get_by_user_id`, which takes no lock.
-        """
-        stmt = (
-            select(UserSubscriptionProfile)
-            .where(UserSubscriptionProfile.user_id == user_id)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-        result = await self.session.execute(stmt)
-        return result.scalar_one_or_none()
-
     async def get_by_user_id(self, user_id: UUID) -> UserSubscriptionProfile | None:
         """Get subscription by user ID (plain SELECT, no row lock)."""
         stmt = select(UserSubscriptionProfile).where(UserSubscriptionProfile.user_id == user_id)
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
-
-    async def update_tier(self, user_id: UUID, new_tier: str) -> UserSubscriptionProfile | None:
-        """Update subscription tier."""
-        try:
-            subscription = await self._get_for_update(user_id)
-            if not subscription:
-                return None
-
-            # Update tier and related limits
-            subscription.subscription_tier = new_tier
-            subscription.max_concurrent_streams = (
-                1 if new_tier == "free" else (2 if new_tier == "basic" else 4)
-            )
-            subscription.can_download = new_tier != "free"
-            subscription.can_use_4k = new_tier == "premium"
-            subscription.ad_free = new_tier != "free"
-
-            await self.flush()
-            logger.info(f"Updated subscription tier for user {user_id} to {new_tier}")
-            return subscription
-        except Exception as e:
-            await self.rollback()
-            logger.error(f"Error updating subscription tier: {e!s}")
-            raise
 
 
 from .dsar import DSARRepository as DSARRepository

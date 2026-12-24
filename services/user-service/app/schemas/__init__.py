@@ -195,32 +195,12 @@ class UserPreferenceResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class UserSubscriptionProfileResponse(BaseModel):
-    """User subscription profile response."""
-
-    id: UUID
-    user_id: UUID
-    subscription_tier: str
-    subscription_status: str
-    max_concurrent_streams: int
-    can_download: bool
-    can_use_4k: bool
-    ad_free: bool
-    current_period_start: datetime | None
-    current_period_end: datetime | None
-    created_at: datetime
-    updated_at: datetime
-
-    model_config = ConfigDict(from_attributes=True)
-
-
 class UserProfileCompleteResponse(BaseModel):
     """Complete user profile with all related data."""
 
     profile: UserProfileResponse
     devices: list[UserDeviceResponse]
     preferences: UserPreferenceResponse
-    subscription: UserSubscriptionProfileResponse
 
     model_config = ConfigDict(from_attributes=True)
 

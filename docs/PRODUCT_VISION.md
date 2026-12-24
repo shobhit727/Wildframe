@@ -9,13 +9,27 @@ animation economically sustainable, not just visible.
 This document is the source of truth for product scope and the architectural
 decisions that follow from it. Code that contradicts this document is wrong.
 
+## Launch scope (decided 2026-12-23, not built)
+
+"Global-first" is the direction, not the day-one reach.
+
+| Topic | Decided | Record |
+|---|---|---|
+| Regions | Day one: India, United States, Europe (EU and UK), Australia. Others later. | [ADR-0012](adr/0012-day-one-launch-regions.md) |
+| Accounts | Adult account holders (card check, no charge); adult profiles and teen profiles (13 to 17). Under-13s are not admitted. | [ADR-0013](adr/0013-adult-accounts-with-teen-profiles.md) |
+| Free plan | Without a card: titles up to 14+, non-personalised ads. A card check unlocks 16+, 18+ and teen profiles. | [ADR-0013](adr/0013-adult-accounts-with-teen-profiles.md) |
+| Ratings of titles | Nearly all 14+ or higher. No sexual content. | [ADR-0013](adr/0013-adult-accounts-with-teen-profiles.md) |
+| Ads | Personalised only if an adult turns it on (off by default); contextual only for minors. | [ADR-0014](adr/0014-ads-personalised-only-for-consenting-adults.md) |
+| Viewer feedback | Star ratings only, no text reviews. | [ADR-0015](adr/0015-star-ratings-only.md) |
+| Content supply | Shows, series and full-length films from contracted studios and professional creators. No public uploads. | [ADR-0016](adr/0016-contracted-studios-and-creators-only.md) |
+
 ---
 
 ## 1. The Core Loop
 
 ```
-creator uploads → user discovers → user watches → user pays
-      ↑ creator gets paid → creator uploads again ←
+contracted creator uploads → user discovers → user watches → user pays
+      ↑ creator gets paid → creator uploads again     ←
 ```
 
 Every feature must strengthen this loop. If a feature doesn't make the loop
