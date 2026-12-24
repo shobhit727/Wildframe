@@ -1567,6 +1567,9 @@ Frontend CI, Backend Lint, and every Backend Test job). #531 does not block PR
 
 ### `Security Scan` is red on every PR — the repository's code scanning is off
 
+**[RESOLVED 2026-12-23]** The repository is public, and `Security Scan` passed on `main`
+(`1fcd4ddb`). No action is needed to re-enable code scanning; the text below is history.
+
 Found while verifying PR #1032 (the dev-certificate SAN fix). The `Security
 Scan` job fails on every `pull_request` event, and **not** because of any
 pull request's code:
@@ -1577,8 +1580,8 @@ pull request's code:
 - The code-scanning API says the same thing about the repository itself:
   `gh api repos/shobhit727/Wildframe/code-scanning/alerts` →
   `403 Code scanning is not enabled for this repository.`
-  The repository is private, and GitHub's code-scanning feature is currently
-  **not enabled** for it. No workflow change can make the upload succeed.
+  At the time, GitHub's code-scanning feature was
+  **not enabled** for it. (The repository is public, not private as first written here.) No workflow change can make the upload succeed.
 
 It was working recently: PR #1022 (2026-10-18 05:30Z) and PR #938 (05:25Z)
 both had every step of `Security Scan` pass, and the alerts API was readable
@@ -1720,4 +1723,11 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 - **PR #1169 (#1145, uploads + moderation outbox):** on every populated `uploads_db` and `moderation_db`, first run `python scripts/init_schemas.py --allow-add outbox_events.claimed_by,outbox_events.claimed_at`. Without it, the outbox drain raises `UndefinedColumnError`.
 - **PR #1170 (#1143, analytics dedup):** on every existing `analytics_db`, run `services/analytics-service/sql/0001_client_event_key.sql` with `psql -v ON_ERROR_STOP=1 -f` **before** the new image takes traffic. `init_schemas` refuses this UNIQUE column, even with `--allow-add`. Without it, every query on `events` / `content_view_events` fails. The script can safely be re-run, and the old image keeps working after it, so apply the SQL first and deploy after.
 - **PR #1171 (#1133, Helm metrics token):** add a `METRICS_TOKEN` key to the `wildframe-runtime` Secret in every namespace before `helm upgrade`. Production renders `fail` without it. Store the token without a trailing newline (`--from-literal`), because a trailing newline makes every scrape return 401.
+- **PR #1351 (Terraform checkov/tflint, Redis AUTH + TLS):** add a `REDIS_URL` key to the production `wildframe-runtime` Secret before deploying. It must be a `rediss://:<auth-token>@<primary-endpoint>:6379/0` URL, with the token from the new `random_password.redis_auth`. Production pods read `REDIS_URL` from that Secret, so without it they cannot reach Redis once the cluster requires AUTH and TLS.
 - **Consent unique constraint (#1239, auth):** on every existing `auth_db`, run `alembic stamp 0001` (if not yet under Alembic) then `alembic upgrade head` in `services/auth-service` **before** the new image takes traffic. Revision `0002` moves duplicate `consent_records` rows to `consent_records_archive` (keeps the last changed per user, type, jurisdiction) and adds the unique constraint. Idempotent. Without it, `POST /privacy/consent` returns 500.
+
+
+### Owner steps recorded 2026-12-23 (not covered by another item or open PR)
+
+- **Legal review of the consent archive** (#1335): the archive table holds consent records with IP address and user agent, and its 7-year retention is only a default. Confirm the period and how a user erasure request treats it. #1335 adds the technical note; the review itself is yours.
+- **Deployment secrets:** items 25, 34 and 35, plus the ones added by #1340 (`MFA_ENCRYPTION_KEY`) and #1351 (`REDIS_URL`), must exist in every environment before the first deploy. No secret value goes in git.
