@@ -46,7 +46,7 @@ COPY services/auth-service /app
 COPY packages/sdk/wildframe_observability /app/wildframe_observability
 COPY packages/sdk/wildframe_events /app/wildframe_events
 COPY packages/sdk/wildframe_compliance/wildframe_compliance /app/wildframe_compliance
-COPY packages/sdk/wildframe_auth /app/wildframe_auth
+COPY packages/sdk/wildframe_auth/wildframe_auth /app/wildframe_auth
 
 # Create logs directory
 RUN mkdir -p logs
@@ -85,7 +85,7 @@ COPY services/auth-service /app
 COPY packages/sdk/wildframe_observability /app/wildframe_observability
 COPY packages/sdk/wildframe_events /app/wildframe_events
 COPY packages/sdk/wildframe_compliance/wildframe_compliance /app/wildframe_compliance
-COPY packages/sdk/wildframe_auth /app/wildframe_auth
+COPY packages/sdk/wildframe_auth/wildframe_auth /app/wildframe_auth
 
 # Create logs directory and set permissions
 RUN mkdir -p logs && chown -R appuser:appuser /app

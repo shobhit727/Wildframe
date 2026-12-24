@@ -278,10 +278,15 @@ The deployment contract is a Kubernetes Secret named `wildframe-runtime` contain
 
 ```text
 JWT_SECRET_KEY
+JWT_PRIVATE_KEY
+MFA_ENCRYPTION_KEY
+PLAYBACK_URL_SIGNING_SECRET
 POSTGRES_PASSWORD
 SEARCH_CURSOR_SECRET
 METRICS_TOKEN
-MFA_ENCRYPTION_KEY
+STRIPE_API_KEY
+STRIPE_WEBHOOK_SECRET
+REDIS_URL            (production only: rediss://:<token>@host:6379/0)
 ```
 
 (`JWT_SECRET_KEY` is a legacy value, kept only because services still validate
@@ -289,6 +294,40 @@ it at startup; token signing uses `JWT_PRIVATE_KEY`, see "Rotating JWT signing
 keys" below. Every setting is listed in [ENV_REFERENCE.md](ENV_REFERENCE.md).)
 
 The deployment workflow must create/update that secret from GitHub Environment secrets before running Helm.
+
+### Redis AUTH and TLS (production)
+
+ElastiCache runs with TLS required and an AUTH token. Terraform generates the token (`random_password.redis_auth`) and writes it, with the full URL, to the Secrets Manager secret named by the `redis_secret_name` output (JSON keys `REDIS_AUTH_TOKEN` and `REDIS_URL`; the URL has the form `rediss://:<token>@<primary endpoint>:6379/0`). The Helm chart reads `REDIS_URL` from the `wildframe-runtime` Secret (`secrets.redisUrlKey: REDIS_URL` in `values-production.yaml`), so the deployment Secret must contain a `REDIS_URL` key.
+
+Owner actions (BLOCKED: no AWS access yet): after the first `terraform apply`, copy the `REDIS_URL` value from that secret into `wildframe-runtime` (ExternalSecrets or the manual `kubectl create secret` step above), then deploy. Pods without the key fail to start (fail closed); there is no plaintext fallback in production. The token is in Terraform state (it is `sensitive` and never an output), so the state bucket's KMS encryption and access list are what protect it; this belongs in `docs/runbooks/terraform-state-migration.md` (PR #1312) when that lands: the per-env state move carries this secret with it.
+
+**Rotating the token, including after a leak.** `ROTATE` alone does not revoke
+anything: ElastiCache keeps accepting the previous token until a `SET`
+([AWS: Authenticating with the Redis AUTH command](https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/auth.html)).
+Do all three steps; after a leak, do them back to back.
+
+1. `terraform taint random_password.redis_auth`, then `terraform apply`. This
+   applies the new token with `ROTATE`: old and new both work.
+2. Copy the new `REDIS_URL` into `wildframe-runtime` (patch that key, see
+   "Rotating runtime secrets") and restart every Deployment that uses Redis.
+   Wait for the rollout to finish.
+3. Revoke the old token by setting the same new token with `SET`
+   (`REDIS_AUTH_TOKEN` in the Secrets Manager secret):
+
+   ```bash
+   aws elasticache modify-replication-group \
+     --replication-group-id wildframe-production \
+     --auth-token "$NEW_REDIS_AUTH_TOKEN" \
+     --auth-token-update-strategy SET --apply-immediately
+   ```
+
+**Adding AUTH to a group that has none.** Apply with `ROTATE` first (clients
+with and without the token are both accepted), move every client to the new
+`REDIS_URL`, then run the `SET` command above. Until `SET`, unauthenticated
+connections still work. A group with transit encryption off needs
+`transit_encryption_mode = "preferred"` first, and changing
+`transit_encryption_enabled` itself forces replacement (not an issue for a new
+stack).
 
 Do not commit real credentials to `values.yaml`, `values-staging.yaml`, `values-production.yaml`, or any Markdown file.
 
@@ -336,24 +375,29 @@ The chart never rotates secrets. Rotation is an out-of-band cluster operation
 against the live Secret; the key *names* stay stable, so no chart or values
 change is required.
 
+Change only the key you are rotating. Never rotate by re-running
+`kubectl create secret ... | kubectl apply`: that replaces the Secret with just
+the keys on the command line and drops the others (`JWT_PRIVATE_KEY`,
+`MFA_ENCRYPTION_KEY`, ...).
+
 ```bash
 # Generate a value that satisfies the service validator.
-openssl rand -base64 48
+NEW_CURSOR_SECRET="$(openssl rand -base64 48)"
 
-# Update the Secret in place, preserving the other keys.
-kubectl -n wildframe-production create secret generic wildframe-runtime \
-  --from-literal=JWT_SECRET_KEY="$WILDFRAME_JWT_SECRET" \
-  --from-literal=POSTGRES_PASSWORD="$WILDFRAME_POSTGRES_PASSWORD" \
-  --from-literal=SEARCH_CURSOR_SECRET="$NEW_CURSOR_SECRET" \
-  --from-literal=METRICS_TOKEN="$WILDFRAME_METRICS_TOKEN" \
-  --from-literal=MFA_ENCRYPTION_KEY="$WILDFRAME_MFA_ENCRYPTION_KEY" \
-  --dry-run=client -o yaml | kubectl apply -f -
+# Patch that one key; every other key stays as it is. The value goes through
+# stdin so it does not appear in the process list.
+printf '{"stringData":{"SEARCH_CURSOR_SECRET":"%s"}}' "$NEW_CURSOR_SECRET" |
+  kubectl -n wildframe-production patch secret wildframe-runtime \
+    --type merge --patch-file /dev/stdin
 
 # secretKeyRef values are read at container start, so pods must roll to pick
 # up the new value.
 kubectl -n wildframe-production rollout restart deployment/search-service
 kubectl -n wildframe-production rollout status deployment/search-service
 ```
+
+Creating the Secret for the first time needs every key listed under
+"Runtime secrets" (one `--from-literal`, or `--from-file` for the PEM key, each).
 
 What breaks while rotating `SEARCH_CURSOR_SECRET`:
 

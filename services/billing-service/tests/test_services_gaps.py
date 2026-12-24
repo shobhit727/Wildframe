@@ -33,6 +33,7 @@ from app.models import (
     SubscriptionStatus,
     TrancheStatus,
 )
+from app.core.stripe_client import StripeClient
 from app.services import (
     INVOICE_TRANSITIONS,
     PAYOUT_TRANSITIONS,
@@ -72,6 +73,7 @@ def _service(**overrides) -> BillingService:
     ``repo_name.attr`` to replace a single method on one.
     """
     repos = {name: AsyncMock() for name in _REPO_NAMES}
+    repos["sub_repo"].get_stripe_state.return_value = None
     service = BillingService(**repos)
     for key, value in overrides.items():
         target, _, attr = key.partition(".")
@@ -771,16 +773,23 @@ class TestSyncSubscriptionFromStripe:
         assert await svc.sync_subscription_from_stripe(uuid4(), "active", 100) is None
         svc.sub_repo.session.flush.assert_not_awaited()
 
-    async def test_active_status_activates_the_subscription(self):
+    async def test_active_status_activates_the_subscription(self, monkeypatch):
+        monkeypatch.setattr(
+            StripeClient, "retrieve_subscription", lambda sub_id: {"id": sub_id, "status": "active"}
+        )
         sub = _sub(status=SubscriptionStatus.CANCELLED, is_active=False, tier=RevenueTier.AVOD)
         svc = _service()
+        svc.sub_repo.get_by_user = AsyncMock(return_value=sub)
         svc.sub_repo.get_by_user_for_update = AsyncMock(return_value=sub)
-        result = await svc.sync_subscription_from_stripe(uuid4(), "active", 200)
+        result = await svc.sync_subscription_from_stripe(
+            uuid4(), "active", 200, stripe_subscription_id="sub_1"
+        )
         assert result is sub
         assert sub.status == SubscriptionStatus.ACTIVE
         assert sub.is_active is True
-        # Reactivation must not wipe the price or stamp a cancellation.
-        assert sub.tier == RevenueTier.AVOD
+        # Reactivation restores the paid tier (default SVOD) and clears the cancellation (#1343).
+        assert sub.tier == RevenueTier.SVOD
+        assert sub.monthly_price == Decimal("7.99")
         assert sub.cancelled_at is None
         assert sub.last_stripe_event_ts == 200
         svc.sub_repo.session.flush.assert_awaited_once()

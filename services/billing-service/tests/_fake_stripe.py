@@ -1,0 +1,79 @@
+"""A fake Stripe at the HTTP boundary: the real SDK runs, only the socket is replaced."""
+
+import json
+from urllib.parse import parse_qsl, urlsplit
+
+import stripe
+
+
+class FakeStripe(stripe.HTTPClient):
+    """In-memory subscriptions behind the SDK's transport.
+
+    ``subs`` maps id -> subscription dict. ``fail`` is ``None``, ``"timeout"`` or an
+    HTTP status applied to every request whose method is in ``fail_on``.
+    ``on_request`` runs inside each request (on the calling thread).
+    """
+
+    name = "fake"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.subs: dict[str, dict] = {}
+        self.calls: list[tuple[str, str, dict, dict]] = []
+        self.fail: str | int | None = None
+        self.fail_on: tuple[str, ...] = ("get", "post")
+        self.fail_ids: set[str] = set()
+        self.on_request = None
+
+    def add(self, sub_id: str, status: str = "active", user_id=None, **extra) -> dict:
+        self.subs[sub_id] = {
+            "id": sub_id,
+            "object": "subscription",
+            "status": status,
+            "cancel_at_period_end": False,
+            "current_period_end": 2_000_000_000,
+            "metadata": {"user_id": str(user_id)} if user_id else {},
+            **extra,
+        }
+        return self.subs[sub_id]
+
+    def request(self, method, url, headers, post_data=None):
+        parts = urlsplit(url)
+        params = dict(parse_qsl(parts.query)) | dict(parse_qsl(post_data or ""))
+        self.calls.append((method, parts.path, params, dict(headers)))
+        if self.on_request:
+            self.on_request(method, parts.path)
+        sub_id = parts.path.removeprefix("/v1/subscriptions/")
+        if self.fail and method in self.fail_on and (not self.fail_ids or sub_id in self.fail_ids):
+            if self.fail == "timeout":
+                raise stripe.error.APIConnectionError("timed out", should_retry=False)
+            return self._reply(self.fail, {"error": {"message": "boom", "type": "api_error"}})
+        if parts.path == "/v1/subscriptions/search":
+            user = params["query"].split("'")[-2]
+            data = [s for s in self.subs.values() if s["metadata"].get("user_id") == user]
+            return self._reply(200, {"object": "search_result", "data": data, "has_more": False})
+        if parts.path == "/v1/checkout/sessions":
+            return self._reply(200, {"object": "list", "data": [], "has_more": False})
+        if sub_id in self.subs:
+            sub = self.subs[sub_id]
+            if method == "post" and "cancel_at_period_end" in params:
+                sub["cancel_at_period_end"] = params["cancel_at_period_end"].lower() == "true"
+            return self._reply(200, sub)
+        return self._reply(
+            404, {"error": {"message": "No such subscription", "code": "resource_missing"}}
+        )
+
+    @staticmethod
+    def _reply(code, body):
+        return json.dumps(body), code, {}
+
+    def close(self):
+        pass
+
+
+def install(monkeypatch) -> FakeStripe:
+    fake = FakeStripe()
+    monkeypatch.setattr(stripe, "default_http_client", fake)
+    monkeypatch.setattr(stripe, "api_key", "sk_test_fake")
+    monkeypatch.setattr(stripe, "max_network_retries", 0)
+    return fake

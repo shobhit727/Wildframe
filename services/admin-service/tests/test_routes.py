@@ -13,11 +13,13 @@ every route handler (driven over HTTP with a real SQLite session) and the two
 authorisation helpers that deliberately 404 instead of 403.
 """
 
+from types import SimpleNamespace
 import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from unittest.mock import AsyncMock
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
 from cryptography.hazmat.primitives import serialization
@@ -98,6 +100,10 @@ def _clear_jti_store():
     _stepup_jti_seen.clear()
 
 
+# What the stubbed content-service saw / should answer (reset per test).
+CATALOG = SimpleNamespace(calls=[], status=200, error=None)
+
+
 @pytest.fixture(autouse=True)
 def _stub_jwks(monkeypatch):
     # Patch the *fetch* seam rather than the verifier, so the route keeps doing
@@ -131,6 +137,27 @@ def _stub_jwks(monkeypatch):
         async def get(self, *_args, **_kwargs):
             return AuthResponse()
 
+        async def post(self, url, json=None, headers=None, **_kwargs):
+            # content-service: record the call, answer with CATALOG.status.
+            return self._catalog("POST", url, json, headers)
+
+        async def put(self, url, json=None, headers=None, **_kwargs):
+            return self._catalog("PUT", url, json, headers)
+
+        @staticmethod
+        def _catalog(method, url, json, headers):
+            if CATALOG.error is not None:
+                raise CATALOG.error
+            CATALOG.calls.append({"method": method, "url": url, "json": json, "headers": headers})
+
+            class _Resp:
+                status_code = CATALOG.status
+
+            return _Resp()
+
+    CATALOG.calls.clear()
+    CATALOG.status = 200
+    CATALOG.error = None
     monkeypatch.setattr(admin_routes.httpx, "AsyncClient", AuthClient)
     yield
     clear_jwks_cache()
@@ -756,6 +783,116 @@ class TestContentModerationRoutes:
         assert resp.json()["status"] == "removed"
         assert resp.json()["resolved_at"] is not None
 
+    async def test_removed_status_archives_the_content_in_content_service(self, admin_client):
+        from tests.test_step_up import _mint_step_up
+
+        token = _mint()
+        resp = await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-hide", "content_type": "movie", "status": "removed"},
+            headers={**_bearer(token), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert resp.status_code == 200
+        assert len(CATALOG.calls) == 1
+        call = CATALOG.calls[0]
+        assert call["url"].endswith("/api/v1/content/c-hide/publish")
+        assert call["json"] == {"status": "archived"}
+        assert call["headers"]["Authorization"] == _bearer(token)["Authorization"]
+        # The moderation record and its audit row are still written.
+        listed = await admin_client.get("/api/v1/admin/content/flagged", headers=_bearer(_mint()))
+        assert resp.json()["status"] == "removed"
+        assert listed.status_code == 200
+
+    async def test_removed_episode_uses_the_episode_endpoint_not_publish(self, admin_client):
+        """Episode ids are not content ids: /content/{id}/publish 404s for them."""
+        from tests.test_step_up import _mint_step_up
+
+        resp = await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "ep-1", "content_type": "episode", "status": "removed"},
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert resp.status_code == 200
+        assert len(CATALOG.calls) == 1
+        call = CATALOG.calls[0]
+        assert call["method"] == "PUT"
+        assert call["url"].endswith("/api/v1/episodes/ep-1/availability")
+        assert call["json"] == {"is_available": False}
+        assert "/publish" not in call["url"]
+
+    async def test_resolve_removed_episode_uses_the_recorded_content_type(self, admin_client):
+        from tests.test_step_up import _mint_step_up
+
+        token = _mint()
+        flagged = await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "ep-2", "content_type": "episode", "status": "flagged"},
+            headers=_bearer(token),
+        )
+        assert flagged.status_code == 200
+        resp = await admin_client.post(
+            "/api/v1/admin/content/resolve",
+            params={"content_id": "ep-2", "status": "removed"},
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert resp.status_code == 200
+        assert [(c["method"], c["json"]) for c in CATALOG.calls] == [
+            ("PUT", {"is_available": False})
+        ]
+        assert CATALOG.calls[0]["url"].endswith("/api/v1/episodes/ep-2/availability")
+
+    async def test_resolve_removed_archives_the_content_in_content_service(self, admin_client):
+        from tests.test_step_up import _mint_step_up
+
+        resp = await admin_client.post(
+            "/api/v1/admin/content/resolve",
+            params={"content_id": "c-hide-2", "status": "removed"},
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert resp.status_code == 200
+        assert [c["json"] for c in CATALOG.calls] == [{"status": "archived"}]
+
+    async def test_flagged_and_active_statuses_do_not_touch_content_service(self, admin_client):
+        from tests.test_step_up import _mint_step_up
+
+        await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-keep", "content_type": "movie", "status": "flagged"},
+            headers=_bearer(_mint()),
+        )
+        await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-keep", "content_type": "movie", "status": "active"},
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert CATALOG.calls == []
+
+    @pytest.mark.parametrize(("catalog_status", "expected"), [(404, 404), (500, 502), (403, 502)])
+    async def test_failed_removal_is_not_recorded(self, admin_client, catalog_status, expected):
+        from tests.test_step_up import _mint_step_up
+
+        CATALOG.status = catalog_status
+        resp = await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-fail", "content_type": "movie", "status": "removed"},
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert resp.status_code == expected
+        flagged = await admin_client.get("/api/v1/admin/content/flagged", headers=_bearer(_mint()))
+        assert flagged.json() == []
+
+    async def test_unreachable_content_service_is_502_and_not_recorded(self, admin_client):
+        import httpx as real_httpx
+        from tests.test_step_up import _mint_step_up
+
+        CATALOG.error = real_httpx.ConnectError("down")
+        resp = await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-down", "content_type": "movie", "status": "removed"},
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+        assert resp.status_code == 502
+
     async def test_non_flagging_content_status_requires_step_up(self, admin_client):
         from sqlalchemy import func, select
 
@@ -1144,3 +1281,72 @@ class TestStatsRoute:
             stats = await service.get_system_stats()
         assert stats["suspended_users"] == 3
         assert stats["flagged_content"] == 4
+
+
+class TestRemovalIsOneOutcome:
+    """Removal through /content/resolve: catalog, record and audit move together."""
+
+    @staticmethod
+    def _catalog(monkeypatch, status_code=200):
+        from app.api.routes import admin as admin_routes
+
+        calls = AsyncMock()
+
+        async def hide(*args):
+            await calls(*args)
+            if status_code != 200:
+                raise HTTPException(status_code=502, detail="Content service unavailable")
+
+        monkeypatch.setattr(admin_routes, "_hide_content_in_catalog", hide)
+        return calls
+
+    @staticmethod
+    async def _resolve(client, content_id):
+        from tests.test_step_up import _mint_step_up
+
+        return await client.post(
+            f"/api/v1/admin/content/resolve?content_id={content_id}&status=removed",
+            headers={**_bearer(_mint()), "X-Admin-Reauth": _mint_step_up(ADMIN)},
+        )
+
+    @staticmethod
+    async def _state(client):
+        from sqlalchemy import select
+
+        from app.api.routes import admin as admin_routes
+        from app.models.admin import AdminAuditLog, ContentModeration
+
+        override = client._transport.app.dependency_overrides[admin_routes.get_db]
+        async for db in override():
+            rows = (await db.execute(select(ContentModeration.status))).scalars().all()
+            audits = (await db.execute(select(AdminAuditLog.action))).scalars().all()
+            return list(rows), list(audits)
+
+    async def test_unflagged_title_is_removed_with_a_record_and_audit(
+        self, admin_client, monkeypatch
+    ):
+        catalog = self._catalog(monkeypatch)
+        response = await self._resolve(admin_client, "never-flagged")
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "removed"
+        catalog.assert_awaited_once()
+        assert await self._state(admin_client) == (["removed"], ["content_resolved_removed"])
+
+    async def test_unflagged_removal_that_fails_in_the_catalog_records_nothing(
+        self, admin_client, monkeypatch
+    ):
+        self._catalog(monkeypatch, status_code=502)
+        assert (await self._resolve(admin_client, "never-flagged")).status_code == 502
+        assert await self._state(admin_client) == ([], [])
+
+    async def test_catalog_failure_leaves_the_flag_open_and_unaudited(
+        self, admin_client, monkeypatch
+    ):
+        await admin_client.post(
+            "/api/v1/admin/content/flag",
+            json={"content_id": "c-1", "content_type": "movie", "status": "flagged"},
+            headers=_bearer(_mint()),
+        )
+        self._catalog(monkeypatch, status_code=502)
+        assert (await self._resolve(admin_client, "c-1")).status_code == 502
+        assert await self._state(admin_client) == (["flagged"], ["content_flagged"])
