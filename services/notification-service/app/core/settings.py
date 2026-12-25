@@ -36,6 +36,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     SERVICE_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "development"
     DATABASE_URL: str | None = None
+    # Shared with the services allowed to call /api/v1/internal. Empty turns
+    # those routes off.
+    INTERNAL_API_TOKEN: str = ""
     JWT_SECRET_KEY: str | None = None
     JWT_ALGORITHM: str = "RS256"
     JWT_JWKS_URL: str = "http://auth-service:8000/.well-known/jwks.json"

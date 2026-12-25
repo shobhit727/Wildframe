@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from wildframe_observability.wire import wire_observability
 
+from app.api.internal_routes import router as internal_router
 from app.api.notification_routes import router as notification_router
 from app.core.database import DatabaseManager
 from app.core.settings import settings
@@ -209,6 +210,7 @@ def create_app() -> FastAPI:
         return payload
 
     app.include_router(notification_router)
+    app.include_router(internal_router)
 
     # Wire observability (structured JSON logs, correlation IDs, Prometheus metrics + /metrics).
     wire_observability(
