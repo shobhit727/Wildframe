@@ -90,7 +90,7 @@ export default function AdminFlagsPage() {
       header: 'Content',
       render: (f) => (
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 grid place-items-center rounded-lg bg-purple-500/15 text-xs font-bold uppercase text-purple-400">
+          <div className="h-9 w-9 grid place-items-center rounded-lg bg-dark-700 text-xs font-bold uppercase text-pale">
             {f.content_type.slice(0, 2)}
           </div>
           <div className="min-w-0">
@@ -154,8 +154,8 @@ export default function AdminFlagsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white sm:text-3xl">Content Flags</h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <h1 className="wf-display text-3xl text-white sm:text-4xl">Content flags</h1>
+        <p className="mt-2 text-base text-muted">
           Review flagged content and resolve or remove it.
         </p>
       </div>

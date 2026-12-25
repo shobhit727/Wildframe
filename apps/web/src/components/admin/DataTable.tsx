@@ -54,7 +54,7 @@ export function DataTable<T>({
                     key={col.key}
                     scope="col"
                     className={clsx(
-                      'px-4 text-left text-xs font-semibold uppercase tracking-wider text-zinc-400',
+                      'px-4 text-left text-xs font-semibold text-zinc-400',
                       padY,
                       col.className,
                       clickable && 'cursor-pointer select-none hover:text-white',
@@ -68,12 +68,12 @@ export function DataTable<T>({
                           <ChevronUpIcon
                             width={12}
                             height={12}
-                            className={clsx(active && sort?.dir === 'asc' && 'text-red-400')}
+                            className={clsx(active && sort?.dir === 'asc' && 'text-brand-400')}
                           />
                           <ChevronDownIcon
                             width={12}
                             height={12}
-                            className={clsx(active && sort?.dir === 'desc' && 'text-red-400')}
+                            className={clsx(active && sort?.dir === 'desc' && 'text-brand-400')}
                           />
                         </span>
                       )}
