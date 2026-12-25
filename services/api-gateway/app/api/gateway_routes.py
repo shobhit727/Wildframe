@@ -2,6 +2,7 @@
 
 import logging
 from typing import Annotated
+from urllib.parse import unquote
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -134,6 +135,13 @@ async def list_services(_admin: Annotated[dict, Depends(require_gateway_admin)])
     }
 
 
+def _fully_decoded(path: str) -> str:
+    """``path`` with every layer of percent-encoding removed, as a backend might."""
+    while (decoded := unquote(path)) != path:
+        path = decoded
+    return path
+
+
 @router.api_route("/{service:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
 async def proxy_request(
     request: Request,
@@ -152,7 +160,7 @@ async def proxy_request(
     if not url:
         raise _error_response(404, "Service not found", request)
     # Service-to-service routes are reached directly, never through the gateway.
-    if "internal" in path.lower().split("/"):
+    if "internal" in _fully_decoded(path).lower().replace("\\", "/").split("/"):
         raise _error_response(404, "Not found", request)
 
     # Enforce per-client rate limits (user id when authenticated, IP otherwise).
