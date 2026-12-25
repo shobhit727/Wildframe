@@ -771,6 +771,17 @@ resource "aws_kms_key" "s3" {
             "AWS:SourceArn" = aws_cloudfront_distribution.videos.arn
           }
         }
+      },
+      {
+        # Promotion copies an approved version into the videos bucket.
+        Sid       = "PromotionWrite"
+        Effect    = "Allow"
+        Principal = { AWS = aws_iam_role.media["promotion"].arn }
+        Action    = ["kms:GenerateDataKey", "kms:Decrypt"]
+        Resource  = "*"
+        Condition = {
+          StringEquals = { "kms:ViaService" = "s3.${var.aws_region}.amazonaws.com" }
+        }
       }
     ]
   })
@@ -998,31 +1009,51 @@ resource "aws_wafv2_web_acl" "videos" {
   }
 }
 
-# Bucket policy granting ONLY the distribution's OAC access (#334).
+# Bucket policy: CloudFront reads through OAC (#334); uploads that name another
+# encryption or key are refused. Uploads that name none get the default key.
 resource "aws_s3_bucket_policy" "videos" {
   bucket = aws_s3_bucket.videos.id
   policy = jsonencode({
     Version = "2012-10-17"
-    Statement = [
-      {
-        Sid       = "CloudFrontOACRead"
-        Effect    = "Allow"
-        Principal = { Service = "cloudfront.amazonaws.com" }
-        Action    = "s3:GetObject"
-        Resource  = "${aws_s3_bucket.videos.arn}/*"
-        Condition = {
-          StringEquals = {
-            "AWS:SourceArn" = aws_cloudfront_distribution.videos.arn
+    Statement = concat(
+      [
+        {
+          Sid       = "CloudFrontOACRead"
+          Effect    = "Allow"
+          Principal = { Service = "cloudfront.amazonaws.com" }
+          Action    = "s3:GetObject"
+          Resource  = "${aws_s3_bucket.videos.arn}/*"
+          Condition = {
+            StringEquals = {
+              "AWS:SourceArn" = aws_cloudfront_distribution.videos.arn
+            }
           }
         }
-      }
-    ]
+      ],
+      [
+        {
+          Sid       = "PromotionWrite"
+          Effect    = "Allow"
+          Principal = { AWS = aws_iam_role.media["promotion"].arn }
+          Action    = ["s3:PutObject", "s3:AbortMultipartUpload"]
+          Resource  = "${aws_s3_bucket.videos.arn}/*"
+        }
+      ],
+      jsondecode(module.output_policy.statements),
+    )
   })
 
   depends_on = [
     aws_s3_bucket_public_access_block.videos,
     aws_s3_bucket_ownership_controls.videos,
   ]
+}
+
+module "output_policy" {
+  source = "./modules/output_policy"
+
+  bucket_arn = aws_s3_bucket.videos.arn
+  key_arn    = aws_kms_key.s3.arn
 }
 
 # ACM certificate for API
