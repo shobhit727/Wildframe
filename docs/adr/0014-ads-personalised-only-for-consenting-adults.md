@@ -12,6 +12,8 @@ The free plan carries ads, and teenagers use the service through profiles in an 
 
 ## Decision
 
+Off until months 7 to 12: there are no ads at launch. These rules apply from the start of the free plan ([ADR-0021](0021-paid-only-at-launch.md)).
+
 The owner decided on personalised ads for adults who consent and none for minors. The engineering side added that this consent is a separate choice, off by default and not part of accepting the terms; the owner has been told and has not objected.
 
 Accounts without a card check get non-personalised ads only (ADR-0013).

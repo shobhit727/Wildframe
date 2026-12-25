@@ -18,7 +18,7 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.creators_routes import current_user
+from app.api.creators_routes import current_user, require_invitation
 from app.main import app
 from app.models import CreatorSuspendedError
 
@@ -59,6 +59,7 @@ def auth_user_id():
 def client(auth_user_id):
     app.dependency_overrides.clear()
     app.dependency_overrides[current_user] = lambda: auth_user_id
+    app.dependency_overrides[require_invitation] = lambda: None
     app.state.shutting_down = False
     # Initialize global locks for the test
     import app.main as main_module

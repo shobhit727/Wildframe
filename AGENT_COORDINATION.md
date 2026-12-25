@@ -239,7 +239,7 @@ consequence each one produced.
   and the whole app renders a blank body. See #981.
 - **Trusting `create_all` to keep the schema current.** It is `checkfirst`: it creates
   missing tables and never touches existing ones, so nine of twenty content tables had
-  never been created on a fresh volume. Use `scripts/init_schemas.py`.
+  never been created on a fresh volume. Write an Alembic revision.
 - **Hardcoding a machine-specific host in committed config.** A LAN IP on Caddy's
   cleartext port made the browser unable to reach the API at all, and it was
   overridden a correct `.env` value.
