@@ -22,7 +22,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi import HTTPException, Request
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 
 import app.api.routes as routes
 import app.main as main_module

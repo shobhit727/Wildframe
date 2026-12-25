@@ -646,6 +646,11 @@ export async function mockGateway(page: Page, options: GatewayOptions = {}): Pro
     }
 
     // ---- billing-service ----
+    // The specs exercise the page with the free plan offered; the paid-only
+    // default has its own case in billing.spec.ts.
+    if (path === '/billing/api/v1/billing/offer') {
+      return json_({ free_plan_enabled: true });
+    }
     if (path.startsWith('/billing/api/v1/billing/subscription/')) {
       return json_(PREMIUM_SUBSCRIPTION);
     }

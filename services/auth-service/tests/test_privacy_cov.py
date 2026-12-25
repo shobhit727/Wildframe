@@ -680,7 +680,7 @@ def _consent_payload(user_id, **overrides):
 
 
 def _user_id(token: str) -> UUID:
-    return UUID(__import__("jose").jwt.get_unverified_claims(token)["user_id"])
+    return UUID(__import__("jwt").decode(token, options={"verify_signature": False})["user_id"])
 
 
 class TestConsentRoutes:

@@ -1,5 +1,7 @@
 """Which titles have media a viewer can play."""
 
+from datetime import datetime
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy import select
@@ -45,9 +47,9 @@ async def check_upload_target(
     """Raise ``UploadRefused`` unless ``creator_id`` owns this title and the
     episode (required for a series, forbidden otherwise) belongs to it."""
     content = await session.get(Content, content_id)
-    if content is None or content.deleted_at is not None:
+    if content is None or cast("datetime | None", content.deleted_at) is not None:
         raise UploadRefused("Title not found")
-    if content.creator_id != creator_id:  # type: ignore[unreachable]
+    if content.creator_id != creator_id:
         raise UploadRefused("Title belongs to another creator")
     if content.content_type != ContentType.SERIES:
         if episode_id is not None:
@@ -87,14 +89,14 @@ async def access_terms(
         episode = await session.get(Episode, episode_id)
         if episode is None or content_id not in (None, episode.content_id):
             return None
-        content_id = episode.content_id
+        content_id = UUID(str(episode.content_id))
     content = await session.get(Content, content_id)
-    if content is None or content.deleted_at is not None:
+    if content is None or cast("datetime | None", content.deleted_at) is not None:
         return None
     if content.status != ContentStatus.PUBLISHED:
         return None
     return {
         "content_id": str(content.id),
         "is_premium": bool(content.is_premium),
-        "price_usd": content.price_usd,
+        "price_usd": cast("float | None", content.price_usd),
     }

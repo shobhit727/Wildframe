@@ -262,7 +262,7 @@ class TestVerifyDsarIdentity:
         "this token does not authenticate you" answer every other call site
         gives for a ``None`` payload, so it is a 401 here too.
         """
-        from jose import jwt
+        import jwt
 
         user_id = uuid.uuid4()
         now = datetime.now(UTC)
@@ -353,7 +353,7 @@ def _signing_pem() -> str:
 
 
 def _expired_access_token(user_id: uuid.UUID, email: str) -> str:
-    from jose import jwt
+    import jwt
 
     now = datetime.now(UTC)
     return jwt.encode(

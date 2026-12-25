@@ -17,7 +17,7 @@ import httpx
 import pytest
 from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
-from jose import jwt
+import jwt
 from sqlalchemy.exc import IntegrityError
 
 from tests._test_jwks import PRIVATE_PEM

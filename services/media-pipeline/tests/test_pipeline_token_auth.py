@@ -22,7 +22,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from jose import jwt as jose_jwt
+import jwt as pyjwt
 
 from app.api.media_pipeline_routes import get_current_user_id, get_pipeline_service
 from app.core.settings import settings
@@ -61,7 +61,7 @@ def mint_token(**claims) -> str:
         "exp": now + timedelta(minutes=5),
     }
     payload.update(claims)
-    return jose_jwt.encode(payload, PRIVATE_PEM, algorithm="RS256", headers={"kid": "k1"})
+    return pyjwt.encode(payload, PRIVATE_PEM, algorithm="RS256", headers={"kid": "k1"})
 
 
 @pytest.fixture

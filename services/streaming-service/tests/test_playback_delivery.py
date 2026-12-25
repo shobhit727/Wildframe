@@ -6,6 +6,7 @@ The object store is a local S3-compatible server (moto).
 # ruff: noqa: E501
 # covers: streaming-service | GET /api/v1/playback/{session_id}/{expires}/{signature}/{name} | authn,authz,contract,fuzz,ratelimit
 
+import base64
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 from uuid import uuid4
@@ -14,8 +15,8 @@ import boto3
 import httpx
 import pytest
 import pytest_asyncio
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from httpx import ASGITransport, AsyncClient
 from moto.server import ThreadedMotoServer
 
@@ -178,4 +179,15 @@ async def test_cloudfront_urls_are_signed_with_the_configured_key(monkeypatch):
     monkeypatch.setattr(settings, "CLOUDFRONT_PRIVATE_KEY", pem)
     url = delivery.sign_media_url("media/j/hls/seg_0_000.ts", 2_000_000_000)
     assert url.startswith("https://media.example.net/media/j/hls/seg_0_000.ts?")
-    assert "Expires=2000000000" in url and "Key-Pair-Id=K1" in url and "Signature=" in url
+    assert "Expires=2000000000" in url and "Key-Pair-Id=K1" in url
+    # The signature verifies with SHA-256 over the canned policy, as CloudFront will check it.
+    query = parse_qs(urlparse(url).query)
+    assert query["Hash-Algorithm"] == ["SHA256"]
+    policy = (
+        '{"Statement":[{"Resource":"https://media.example.net/media/j/hls/seg_0_000.ts",'
+        '"Condition":{"DateLessThan":{"AWS:EpochTime":2000000000}}}]}'
+    )
+    signature = query["Signature"][0].translate(str.maketrans("-_~", "+=/"))
+    key.public_key().verify(
+        base64.b64decode(signature), policy.encode(), padding.PKCS1v15(), hashes.SHA256()
+    )

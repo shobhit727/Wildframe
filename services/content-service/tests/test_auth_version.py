@@ -5,7 +5,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 
 from app.api.routes import _require_identity
 from app.core.settings import settings

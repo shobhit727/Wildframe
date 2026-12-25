@@ -83,14 +83,15 @@ def sign_media_url(key: str, expires: int) -> str:
 
         def rsa_sign(message: bytes) -> bytes:
             private = _private_key(settings.CLOUDFRONT_PRIVATE_KEY)
-            return bytes(private.sign(message, padding.PKCS1v15(), hashes.SHA1()))
+            return bytes(private.sign(message, padding.PKCS1v15(), hashes.SHA256()))
 
         signer = CloudFrontSigner(settings.CLOUDFRONT_KEY_PAIR_ID, rsa_sign)
         url = signer.generate_presigned_url(
             f"https://{settings.CLOUDFRONT_MEDIA_DOMAIN}/{key}",
             date_less_than=datetime.fromtimestamp(expires, UTC),
         )
-        return str(url)
+        # CloudFront assumes SHA-1 unless the URL says otherwise.
+        return f"{url}&Hash-Algorithm=SHA256"
     raise DeliveryNotConfigured
 
 

@@ -1,4 +1,4 @@
-# ADR-0021: Who may play a title, and how the media is delivered
+# ADR-0026: Who may play a title, and how the media is delivered
 
 | Field | Value |
 |---|---|

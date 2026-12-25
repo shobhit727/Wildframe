@@ -241,7 +241,7 @@ cd apps/web && npx playwright test
 # Integration tests need the compose stack running
 scripts/test-integration.sh
 
-# Lint (ruff 0.11.10, black 26.5.1). As CI runs it once #1227 lands; today CI checks services/ only
+# Lint (ruff 0.11.10, black 26.10.1). As CI runs it once #1227 lands; today CI checks services/ only
 ruff check . && black --check .
 ```
 

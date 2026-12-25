@@ -15,7 +15,7 @@ import pytest
 import pytest_asyncio
 import wildframe_auth
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.api.routes import get_current_user_id, get_user_service, require_self

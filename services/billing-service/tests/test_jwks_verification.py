@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from jose import jwt
+import jwt
 from wildframe_auth import JWTError
 
 from app.core.settings import settings

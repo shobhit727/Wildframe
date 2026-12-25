@@ -28,4 +28,4 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 
 ADR-0002 (post-quantum cryptography) is in #1383.
 | [0020](0020-title-licences-decide-where-a-title-shows.md) | Title licences decide where and when a title shows | Accepted |
-| [0021](0021-playback-entitlement.md) | Who may play a title, and how media is delivered | Proposed |
+| [0026](0026-playback-entitlement.md) | Who may play a title, and how media is delivered | Proposed |

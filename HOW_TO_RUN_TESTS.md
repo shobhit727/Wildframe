@@ -128,7 +128,7 @@ The `backend-lint` job pins its tools; use the same versions locally or the
 results will differ:
 
 ```bash
-python -m pip install "ruff==0.11.10" "black==26.5.1"
+python -m pip install "ruff==0.11.10" "black==26.10.1"
 ruff check services/
 black --check services/
 

@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from unittest.mock import patch
 
@@ -84,7 +84,7 @@ def actors(consent_client, monkeypatch):
         )
         assert response.status_code == 201, response.text
         token = response.json()["access_token"]
-        user_id = UUID(jwt.get_unverified_claims(token)["user_id"])
+        user_id = UUID(jwt.decode(token, options={"verify_signature": False})["user_id"])
         return Actor(user_id, {"Authorization": f"Bearer {token}"})
 
     return {

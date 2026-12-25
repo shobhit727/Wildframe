@@ -154,3 +154,22 @@ test.describe('/billing — plan changes', () => {
     ).toBeVisible();
   });
 });
+
+test.describe('/billing — paid plans only', () => {
+  test('offers no free plan', async ({ page }) => {
+    await signedIn(page);
+    // Registered after the catch-all so this override wins.
+    await page.route('https://localhost:8000/billing/api/v1/billing/offer', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ free_plan_enabled: false }),
+      })
+    );
+    await page.goto('/billing');
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Premium' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Free' })).toHaveCount(0);
+    await expect(page.getByText('Free plan is ad-supported', { exact: false })).toHaveCount(0);
+  });
+});

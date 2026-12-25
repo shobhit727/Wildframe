@@ -28,7 +28,7 @@ import pytest
 import wildframe_auth
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 from wildframe_auth import JWTError
 
 import app.api.recommendation_routes as routes

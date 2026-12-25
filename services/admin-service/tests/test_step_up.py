@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 
 from app.api.routes.admin import verify_admin_reauth, _stepup_jti_seen
 from app.core.settings import settings

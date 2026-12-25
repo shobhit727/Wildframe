@@ -21,7 +21,7 @@ import httpx
 import pytest
 import wildframe_auth
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 
 from app.api.routes import _enforce_auth_version
 from app.core.settings import settings

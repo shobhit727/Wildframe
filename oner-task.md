@@ -1745,7 +1745,7 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 
 ### Before viewers can play (entitlement-at-playback PR)
 
-- Paid plans only at launch (`freePlan.enabled: false`). Turn it on when the free plan starts; a title marked neither premium nor priced then plays without a plan (ADR-0021).
+- Paid plans only at launch (`freePlan.enabled: false`). Turn it on when the free plan starts; a title marked neither premium nor priced then plays without a plan (ADR-0026).
 - Generate an RSA-2048 key pair. Public half: Terraform `playback_public_key_pem`. Private half: `CLOUDFRONT_PRIVATE_KEY` in the `wildframe-runtime` Secret.
 - Add `BILLING_INTERNAL_TOKEN` (32+ characters) to the same Secret.
 - Set `playback_web_origins` in Terraform, and in Helm `MEDIA_BUCKET`, `CLOUDFRONT_MEDIA_DOMAIN` and `CLOUDFRONT_KEY_PAIR_ID` for streaming-service.
