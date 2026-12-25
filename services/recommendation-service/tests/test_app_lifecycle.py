@@ -21,7 +21,7 @@ import pytest
 import wildframe_auth
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from jose import jwt
+import jwt
 from sqlalchemy.exc import IntegrityError
 from starlette.requests import Request
 

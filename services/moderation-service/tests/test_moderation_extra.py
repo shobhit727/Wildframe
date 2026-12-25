@@ -21,7 +21,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 
 from tests._test_jwks import JWKS, PRIVATE_PEM
 from wildframe_auth.verifier import clear_jwks_cache

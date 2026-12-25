@@ -34,13 +34,13 @@ async def availability():
 
 
 def _headers(role=None):
-    from jose import jwt
+    import jwt
 
     from tests._test_jwks import PRIVATE_PEM
 
     token, _ = _token(arv=settings.ADMIN_ROLE_VERSION)
     if role:
-        claims = {**jwt.get_unverified_claims(token), "role": role}
+        claims = {**jwt.decode(token, options={"verify_signature": False}), "role": role}
         token = jwt.encode(claims, PRIVATE_PEM, algorithm="RS256", headers={"kid": "k1"})
     return {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
