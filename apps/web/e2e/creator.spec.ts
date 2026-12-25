@@ -26,18 +26,22 @@ test.describe('/creator — gate', () => {
 });
 
 test.describe('/creator — workspace', () => {
-  test('renders the studio header and roadmap sections', async ({ page }) => {
+  test('renders the published-titles page with its count line', async ({ page }) => {
     await signedIn(page);
     await page.goto('/creator');
 
-    await expect(page.getByText('Creator Studio')).toBeVisible();
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Your work, in one place.' })
+      page.getByRole('heading', { level: 1, name: 'Published titles' })
     ).toBeVisible();
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Content slate' })
+      page.getByText(
+        `${MOVIES.length} films and ${SHOWS.length} series`,
+        { exact: false }
+      )
     ).toBeVisible();
-    await expect(page.getByText('Read-only preview')).toBeVisible();
+    // Publishing is not part of the web client: nothing is promised.
+    await expect(page.getByText(/coming soon/i)).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /upload/i })).toHaveCount(0);
   });
 
   test('does not render creator content before the session is established', async ({ page }) => {
@@ -45,26 +49,12 @@ test.describe('/creator — workspace', () => {
     await page.goto('/creator');
 
     await expect(page).toHaveURL(/\/login$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Sign In' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
     // A protected route must redirect before its catalogue can reach the browser.
-    await expect(page.getByText('Creator Studio')).toHaveCount(0);
+    await expect(page.getByText('Published titles')).toHaveCount(0);
   });
 
-  test('counts the catalog by type', async ({ page }) => {
-    await signedIn(page);
-    await page.goto('/creator');
-
-    await expect(page.getByText('Published slate', { exact: true })).toBeVisible();
-    await expect(page.getByText('Movies', { exact: true })).toBeVisible();
-    await expect(page.getByText('Series', { exact: true })).toBeVisible();
-
-    const metrics = page.locator('article');
-    await expect(metrics.nth(0)).toContainText(String(CATALOG_TOTAL));
-    await expect(metrics.nth(1)).toContainText(String(MOVIES.length));
-    await expect(metrics.nth(2)).toContainText(String(SHOWS.length));
-  });
-
-  test('links every slate card to its watch route', async ({ page }) => {
+  test('links every catalogue card to its watch route', async ({ page }) => {
     await signedIn(page);
     await page.goto('/creator');
 
@@ -73,55 +63,41 @@ test.describe('/creator — workspace', () => {
       await expect(card).toHaveCount(1);
       await expect(card).toContainText(movie.title);
     }
+    expect(CATALOG_TOTAL).toBe(MOVIES.length + SHOWS.length);
+    await expect(page.locator('main a[href^="/watch/"]')).toHaveCount(CATALOG_TOTAL);
   });
 
-  test('personalises the greeting for a signed-in creator', async ({ page }) => {
+  test('asks the catalogue only for published titles', async ({ page }) => {
+    const queries: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/content/api/v1/content?')) queries.push(r.url());
+    });
     await signedIn(page);
     await page.goto('/creator');
+    await expect(page.locator('main a[href^="/watch/"]').first()).toBeVisible();
 
-    await expect(page.getByText('Welcome, Ada')).toBeVisible();
+    expect(queries.length).toBeGreaterThan(0);
+    for (const q of queries) expect(q).toContain('status=published');
   });
 
-  test('offers navigation to the platform and marks publishing as unavailable', async ({
-    page,
-  }) => {
-    await signedIn(page);
-    await page.goto('/creator');
-
-    await expect(page.getByRole('link', { name: 'View platform' })).toHaveAttribute(
-      'href',
-      '/browse'
-    );
-    const upload = page.getByRole('button', { name: 'Upload content — coming soon' });
-    await expect(upload).toBeDisabled();
-  });
-
-  test('reports a catalog outage instead of rendering an empty grid', async ({ page }) => {
+  test('reports a catalogue outage instead of rendering an empty grid', async ({ page }) => {
     await signedIn(page, { failAll: true });
     await page.goto('/creator');
 
     await expect(
-      page.getByText('The catalog could not be loaded. Check the API gateway and try again.')
-    ).toBeVisible();
+      page.getByRole('heading', { level: 3, name: 'The catalogue didn’t load' })
+    ).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.locator('main a[href^="/watch/"]')).toHaveCount(0);
   });
 
-  test('shows the empty-catalog message when the gateway returns nothing', async ({
+  test('shows the empty-catalogue message when the gateway returns nothing', async ({
     page,
   }) => {
     await signedIn(page, { content: [] });
     await page.goto('/creator');
 
-    await expect(
-      page.getByText('No published content is available yet.')
-    ).toBeVisible();
-  });
-
-  test('describes the three roadmap areas', async ({ page }) => {
-    await signedIn(page);
-    await page.goto('/creator');
-
-    await expect(page.getByRole('heading', { level: 3, name: 'Content' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name: 'Analytics' })).toBeVisible();
-    await expect(page.getByRole('heading', { level: 3, name: 'Publishing' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Nothing published yet' })).toBeVisible();
+    await expect(page.getByText('Titles appear here as soon as they go live.')).toBeVisible();
   });
 });

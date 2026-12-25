@@ -33,7 +33,7 @@ test.describe('/my-list — continue watching', () => {
     await page.goto('/my-list');
 
     await expect(page.getByRole('heading', { level: 1, name: 'My List' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Continue Watching/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Continue watching/ })).toBeVisible();
     await expect(page.getByRole('button', { name: /My List/ })).toBeVisible();
   });
 
@@ -54,9 +54,7 @@ test.describe('/my-list — continue watching', () => {
     await page.goto('/my-list');
 
     await expect(page.locator(`a[href="/watch/${MOVIE_ID}"]`)).toHaveCount(1);
-    await expect(
-      page.getByText('Resume playback and your position saves automatically.')
-    ).toBeVisible();
+    await expect(page.getByRole('button', { name: /Continue watching \(1\)/ })).toBeVisible();
     // The Meridian session in the fixture is `ended`, so the client filters it.
     await expect(page.locator(`a[href="/watch/${SHOW_ID}"]`)).toHaveCount(0);
     await expect(
@@ -75,7 +73,7 @@ test.describe('/my-list — watchlist tab', () => {
       page.getByRole('heading', { level: 3, name: 'Your list is empty' })
     ).toBeVisible();
     await expect(
-      page.getByText('Tap the My List button on any title to save it here.')
+      page.getByText('Choose “Add to My List” on any title to save it here.')
     ).toBeVisible();
   });
 
@@ -93,6 +91,7 @@ test.describe('/my-list — watchlist tab', () => {
 
     await expect(page.locator(`a[href="/watch/${MOVIE_ID}"]`)).toHaveCount(1);
     await expect(page.locator('a[href="/watch/wf-movie-lantern"]')).toHaveCount(1);
+    await expect(page.getByText('This list is saved in this browser only.')).toBeVisible();
     await expect(
       page.getByRole('heading', { level: 3, name: 'Your list is empty' })
     ).toHaveCount(0);
