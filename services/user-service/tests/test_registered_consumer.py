@@ -19,9 +19,13 @@ async def test_provision_profile_creates_via_service():
     session.__aexit__ = AsyncMock(return_value=False)
     factory = MagicMock(return_value=session)
 
-    with patch("app.services.UserService") as svc_cls:
+    with (
+        patch("app.services.UserService") as svc_cls,
+        patch("app.services.viewing.ensure_adult_profile") as ensure,
+    ):
         svc_cls.return_value.create_user_profile = AsyncMock()
         await _provision_profile(factory, "11111111-2222-3333-4444-555555555555")
+        ensure.assert_awaited_once()
 
         svc_cls.assert_called_once()
         svc_cls.return_value.create_user_profile.assert_awaited_once_with(

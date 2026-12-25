@@ -259,6 +259,7 @@ async def test_the_namespace_is_a_closed_set():
         "resend:ip",
         "resend:email",
         "registration:email",
+        "underage:email",
         "mfa:verify:ip",
         "mfa:verify:user",
         "mfa:setup:ip",

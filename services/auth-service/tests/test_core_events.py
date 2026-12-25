@@ -126,7 +126,12 @@ class TestUserRegisteredEvent:
         assert isinstance(event, DomainEvent)
         assert event.topic == Topic.USER_REGISTERED
         assert event.key == "registered:user-1"
-        assert event.payload == {"user_id": "user-1", "email": "user@example.com"}
+        assert event.payload == {
+            "user_id": "user-1",
+            "email": "user@example.com",
+            "adult_declared": True,
+            "country": None,
+        }
         assert event.producer == "auth-service"
 
     def test_idempotency_key_is_per_user(self):
