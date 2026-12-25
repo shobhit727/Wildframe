@@ -93,23 +93,25 @@ function WatchContent({ contentId }: { contentId: string }) {
   }, [isAuthenticated, router]);
 
   // Start a real playback session against streaming-service.
+  const userId = user?.id;
+  const episodeId = selectedEpisode?.id;
   useEffect(() => {
-    if (!isAuthenticated || !user || !contentId || !canPlay) return;
+    if (!isAuthenticated || !userId || !contentId || !canPlay) return;
 
     let cancelled = false;
 
     const startSession = async () => {
       try {
         const session = await apiClient.startPlaybackSession({
-          user_id: user.id,
+          user_id: userId,
           content_id: contentId,
-          episode_id: selectedEpisode?.id,
+          episode_id: episodeId,
           device_id: 'web-player',
         });
         if (cancelled) return;
 
-        if (selectedEpisode) {
-          const manifest = await apiClient.getManifestForEpisode(selectedEpisode.id);
+        if (episodeId) {
+          const manifest = await apiClient.getManifestForEpisode(episodeId);
           if (cancelled) return;
           setStreamUrl(manifest?.manifest_url || DEMO_HLS_URL);
         } else {
@@ -129,7 +131,7 @@ function WatchContent({ contentId }: { contentId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [contentId, selectedEpisode?.id, user?.id, isAuthenticated, router, sessionKey, canPlay]);
+  }, [contentId, episodeId, userId, isAuthenticated, router, sessionKey, canPlay]);
 
   // Titles that share a genre come first; the rest of the catalogue fills in.
   const similarContent: Content[] = useMemo(() => {
