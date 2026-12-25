@@ -16,6 +16,7 @@ Three groups:
 """
 
 from unittest.mock import AsyncMock, MagicMock
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from types import SimpleNamespace
@@ -43,7 +44,7 @@ from app.repositories import (
     GenreRepository,
     SeasonRepository,
 )
-from app.services.media import record_media
+from app.services.media import approve_version, record_version
 from app.schemas import (
     CastMemberCreateRequest,
     ContentCreateRequest,
@@ -67,9 +68,17 @@ pytestmark = pytest.mark.unit
 
 async def _attach_media(session, content_id):
     """Publishing needs ready media; attach a film's."""
-    await record_media(
-        session, content_id=content_id, episode_id=None, job_id=uuid4(), status="ready"
+    upload_id = uuid4()
+    await record_version(
+        session,
+        content_id=content_id,
+        episode_id=None,
+        upload_id=upload_id,
+        job_id=uuid4(),
+        sha256="a" * 64,
+        uploaded_at=datetime.now(UTC),
     )
+    await approve_version(session, upload_id, uuid4())
 
 
 class TestSlugValidation:

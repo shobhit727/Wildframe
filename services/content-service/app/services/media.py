@@ -1,11 +1,12 @@
-"""Which titles have media a viewer can play."""
+"""Uploaded versions of a title, and which one a viewer may play."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Content, ContentType, Episode, TitleMedia
+from app.models import Content, ContentType, Episode, TitleVersion
 
 
 class NotPlayable(Exception):
@@ -16,27 +17,54 @@ class UploadRefused(Exception):
     """This creator may not attach media to this title or episode."""
 
 
-async def require_playable(session: AsyncSession, content_id: UUID) -> None:
-    """Raise ``NotPlayable`` unless the title has ready media.
+class ApprovalRefused(Exception):
+    """This version cannot be made the live one."""
 
-    A series needs at least one ready episode, any other title its own media.
+
+PENDING, APPROVED = "pending", "approved"
+
+
+async def live_version(
+    session: AsyncSession, content_id: UUID, episode_id: UUID | None
+) -> TitleVersion | None:
+    """The version viewers get: the newest upload an admin has approved."""
+    return await session.scalar(
+        select(TitleVersion)
+        .where(
+            TitleVersion.content_id == content_id,
+            TitleVersion.episode_id == episode_id,
+            TitleVersion.status == APPROVED,
+        )
+        .order_by(TitleVersion.uploaded_at.desc())
+        .limit(1)
+    )
+
+
+async def require_playable(session: AsyncSession, content_id: UUID) -> None:
+    """Raise ``NotPlayable`` unless the title has an approved version.
+
+    A series needs at least one approved episode, any other title its own.
     A missing title is left to the caller's not-found handling.
     """
     content = await session.get(Content, content_id)
     if content is None:
         return
     episodic = content.content_type == ContentType.SERIES
-    ready = await session.scalar(
-        select(TitleMedia.asset_id)
+    approved = await session.scalar(
+        select(TitleVersion.upload_id)
         .where(
-            TitleMedia.content_id == content_id,
-            TitleMedia.status == "ready",
-            TitleMedia.episode_id.is_not(None) if episodic else TitleMedia.episode_id.is_(None),
+            TitleVersion.content_id == content_id,
+            TitleVersion.status == APPROVED,
+            (
+                TitleVersion.episode_id.is_not(None)
+                if episodic
+                else TitleVersion.episode_id.is_(None)
+            ),
         )
         .limit(1)
     )
-    if ready is None:
-        raise NotPlayable("Title has no playable media yet")
+    if approved is None:
+        raise NotPlayable("Title has no playable media: no version has been approved")
 
 
 async def check_upload_target(
@@ -58,22 +86,49 @@ async def check_upload_target(
         raise UploadRefused("A series upload needs one of its episodes")
 
 
-async def record_media(
+async def record_version(
     session: AsyncSession,
     *,
     content_id: UUID,
     episode_id: UUID | None,
+    upload_id: UUID,
     job_id: UUID,
-    status: str,
+    sha256: str,
+    uploaded_at: datetime,
 ) -> None:
-    """Upsert the asset's media state. A failed run never hides ready media."""
-    asset_id = episode_id or content_id
-    row = await session.get(TitleMedia, asset_id, with_for_update=True)
+    """Record one processed upload.
+
+    A new version waits for approval. A decided version is never changed.
+    """
+    if uploaded_at.tzinfo is not None:
+        uploaded_at = uploaded_at.astimezone(UTC).replace(tzinfo=None)
+    row = await session.get(TitleVersion, upload_id, with_for_update=True)
     if row is None:
-        row = TitleMedia(asset_id=asset_id, content_id=content_id, episode_id=episode_id)
+        row = TitleVersion(upload_id=upload_id, content_id=content_id, episode_id=episode_id)
         session.add(row)
-    elif row.status == "ready" and status != "ready":
+    elif (row.content_id, row.episode_id) != (content_id, episode_id):
+        raise UploadRefused("Upload belongs to another title")
+    elif row.status == APPROVED:
         return
-    row.status = status
     row.job_id = job_id
+    row.sha256 = sha256
+    row.uploaded_at = uploaded_at
+    row.status = PENDING
     await session.commit()
+
+
+async def approve_version(session: AsyncSession, upload_id: UUID, admin_id: UUID) -> TitleVersion:
+    """Make the named upload the live version of its film or episode."""
+    row = await session.get(TitleVersion, upload_id, with_for_update=True)
+    if row is None:
+        raise LookupError("No such version")
+    if row.status == APPROVED:
+        return row
+    live = await live_version(session, row.content_id, row.episode_id)
+    if live is not None and live.uploaded_at > row.uploaded_at:
+        raise ApprovalRefused("A newer upload is already live")
+    row.status = APPROVED
+    row.decided_by = admin_id
+    row.decided_at = datetime.now(UTC).replace(tzinfo=None)
+    await session.commit()
+    return row
