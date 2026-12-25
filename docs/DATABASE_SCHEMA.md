@@ -24,7 +24,7 @@ logic and Kafka events.
 |---|---|
 | Which databases exist | `infrastructure/database/init-databases.sql` — it creates databases, roles and grants. It contains **zero `CREATE TABLE` statements**. |
 | Which tables and columns exist | The SQLAlchemy models under `services/<svc>/app/models/` (a package) or `services/<svc>/app/models.py` (a module). |
-| What actually gets created | `scripts/init_schemas.py` → `scripts/schema_bootstrap.py`, which calls `create_all` and then reconciles missing columns. |
+| What actually gets created | In a deployment, the Alembic revisions in `services/<svc>/migrations/`. In dev and compose, `scripts/init_schemas.py` → `scripts/schema_bootstrap.py`, from the models. |
 | What exists in a running database | `\d <table>` against the live database. Models and database can drift; `init_schemas.py` reports what it repaired. |
 
 > **Schema changes are Alembic revisions** (`services/<svc>/migrations/`; see
@@ -110,10 +110,14 @@ places.
 **106 tables total.** Names below are exactly the `__tablename__` values the
 models declare.
 
-### `auth_db` — auth-service (8)
+### `auth_db` — auth-service (9)
 
 `users` · `refresh_tokens` · `token_blacklist` · `login_audit` ·
-`security_audits` · `age_verifications` · `consent_records` · `privacy_notices`
+`security_audits` · `age_verifications` · `consent_records` · `privacy_notices` ·
+`user_moderation_state`
+
+`user_moderation_state` (revision `0003`) keeps the newest moderation decision
+applied per user (#1108).
 
 `consent_records` is unique on `(user_id, consent_type, jurisdiction)`
 (`uq_consent_record_user_type_jurisdiction`, #1239). `init_schemas.py` creates it
@@ -134,13 +138,13 @@ traffic. It moves duplicate rows to `consent_records_archive`, keeping the last 
 > [`COMPLIANCE_MASTER_PLAN.md`](COMPLIANCE_MASTER_PLAN.md). A row in either
 > table is currently unreachable over HTTP.
 
-### `content_db` — content-service (20)
+### `content_db` — content-service (21)
 
 `content` · `content_series` · `season` · `episode` · `genre` · `content_genre` ·
 `cast_member` · `content_cast` · `content_creator` · `content_rating` ·
 `content_recommendation` · `reviews` · `ad_configs` · `rights_holders` ·
 `territorial_licenses` · `content_audits` · `content_dsar_records` ·
-`content_eu` · `content_india` · `content_transfers`
+`content_eu` · `content_india` · `content_transfers` · `outbox_events`
 
 There is no `movies`/`shows`/`seasons`/`episodes` split — a film and a series
 episode are both rows in `content`, distinguished by `content_type`, and a
@@ -157,7 +161,7 @@ series is a row in `content_series`.
 > split, and no row-per-segment table: video variants live as JSON on
 > `video_manifest.variants`.
 
-### `search_db` — search-service (2)
+### `search_db` — search-service (4)
 
 `content_event_attempts` · `parked_content_events` · `search_indexes` · `search_queries`
 
@@ -169,12 +173,15 @@ the service can answer "what did we index?" and rebuild.
 
 `recommendations` · `user_preferences`
 
-### `billing_db` — billing-service (14)
+### `billing_db` — billing-service (15)
 
 `subscriptions` · `subscription_tiers` · `purchases` · `invoices` · `refunds` ·
 `stripe_webhook_events` · `billing_audits` · `commerce_records` ·
 `region_floors` · `creator_pool_entries` · `creator_pool_distributions` ·
-`milestones` · `milestone_tranches` · `payout_ledger`
+`milestones` · `milestone_tranches` · `payout_ledger` · `stripe_subscription_states`
+
+`subscriptions.stripe_subscription_id` and `stripe_subscription_states` (revision
+`0002`) tie Stripe events to a subscription row (#1349).
 
 Money is stored as `numeric`, not minor units: `subscriptions.monthly_price`,
 `invoices.amount`, `purchases.price`, `refunds.amount`. The unique index on
@@ -248,13 +255,13 @@ different columns, not a shared table.
 
 `upload_sessions` · `upload_chunks` · `outbox_events`
 
-`outbox_events` appears in four services' databases (`admin_db`, `media_db`,
-`moderation_db`, and `uploads_db`). Each is its own table; the outbox pattern is
+`outbox_events` appears in five services' databases (`admin_db`, `content_db`,
+`media_db`, `moderation_db`, and `uploads_db`). Each is its own table; the outbox pattern is
 deliberately duplicated per service so no service reads another's database.
 
 ### Repeated table names
 
-`outbox_events` (admin, media, moderation, uploads), `payout_ledger` (billing,
+`outbox_events` (admin, content, media, moderation, uploads), `payout_ledger` (billing,
 creators), `milestones` + `milestone_tranches` (billing, creators),
 `video_manifest` + `streaming_quality_profile` + `transcoding_job(s)`
 (streaming, media). **These are not shared tables.** Each service owns its own
@@ -362,7 +369,8 @@ to need one, that is a design question, not a lookup.
 
 > **Event handlers must be idempotent.** Delivery is at-least-once, so the same
 > message can arrive twice. Services that publish from a transactional outbox
-> (`outbox_events` in `media_db`, `moderation_db`, `uploads_db`) are the ones
+> (`outbox_events` in `admin_db`, `content_db`, `media_db`, `moderation_db`,
+> `uploads_db`) are the ones
 > that can replay.
 
 ---
@@ -408,49 +416,14 @@ Transaction Logs (Continuous)
 
 ## Migration Strategy
 
-> **Migrations are Alembic.** The procedure below predates it; use
-> `alembic revision --autogenerate` as described in `docs/DEVELOPMENT.md`
-> ("Database migrations") and `docs/runbooks/database-migrations.md`. The
-> `init_schemas.py` steps remain valid for throwaway dev databases only.
+Schema changes are Alembic revisions, one history per service. Change the model,
+add a revision, check it with `alembic check`, and commit both. Steps and rules:
+`docs/DEVELOPMENT.md` ("Database migrations") and
+`docs/runbooks/database-migrations.md`.
 
-### Adding a column
-
-1. **Change the model.** Add the column to the SQLAlchemy class in
-   `services/<svc>/app/models/`.
-2. **Run the bootstrap** from the repo root:
-   ```bash
-   python scripts/init_schemas.py
-   ```
-   It calls `create_all` (which creates new *tables*) and then reconciles
-   columns: any column the model declares and the table lacks is added, and
-   each one is printed as `added column <table>.<column>`.
-3. **On a populated table an undeclared add is refused**, because the pass
-   cannot distinguish drift from a column a human deliberately dropped. Once
-   you have confirmed the table is stale rather than the column being
-   deliberately absent:
-   ```bash
-   python scripts/init_schemas.py --allow-add <table>.<column>
-   ```
-   The flag is deliberately not a committed allowlist — a drop belongs to a
-   database, not to the repo.
-4. **If the bootstrap exits 1 on a `NotNullViolationError`**, a `nullable=False`
-   column has no server default and existing rows violate it. That needs a human
-   `ALTER TABLE` (or a server default) — the reconcile pass will not invent
-   data.
-5. **Verify against the running stack**, not against the model:
-   ```bash
-   docker compose -f deployments/docker-compose.dev.yml exec postgres \
-     psql -U wildframe -d <db_name> -c "\d <table>"
-   ```
-6. **On a fresh volume** confirm the whole path: `docker compose ... down -v`
-   then `up -d` then `init_schemas.py`. A schema that only works on a populated
-   database is not verified.
-
-### Adding a table
-
-Same, minus the reconcile: `create_all` creates tables that do not exist.
-Nothing needs to change in `infrastructure/database/init-databases.sql` —
-that file creates *databases*, not tables, and contains zero `CREATE TABLE`.
+`scripts/init_schemas.py` is for dev and compose databases only. It creates
+missing tables and adds missing columns from the models; it does not remove or
+retype anything, and it is never run against production.
 
 ### Backward compatibility
 
