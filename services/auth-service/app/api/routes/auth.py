@@ -586,6 +586,7 @@ async def change_password(
         # Revoke all refresh tokens
         refresh_token_repo = RefreshTokenRepository(db)
         await refresh_token_repo.revoke_all_for_user(user_id)
+        await AuthSessionRepository(db).end_all_for_user(user_id)
 
         await db.commit()
         logger.info(f"Password changed for user: {user_id}")
