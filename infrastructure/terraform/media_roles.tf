@@ -213,8 +213,10 @@ resource "aws_iam_role_policy" "media_replication" {
 
 # --- Platform owner: key emergencies (docs/runbooks/key-emergency.md) --------
 # Exists only when owner_principal_arns is set. No waiting time and no second
-# approval; CloudTrail records every call. It can stop and replace keys and block
-# buckets. It holds no permission to read or decrypt a file.
+# approval. The owner's role can only call the key-emergency function
+# (media_emergency.tf), which stops and replaces keys and blocks buckets; it
+# cannot read, copy or delete files. Anything more takes an account
+# administrator.
 
 resource "aws_iam_role" "media_owner" {
   count    = length(var.owner_principal_arns) > 0 ? 1 : 0
@@ -237,73 +239,13 @@ resource "aws_iam_role_policy" "media_owner" {
   count    = length(var.owner_principal_arns) > 0 ? 1 : 0
   provider = aws.media
 
-  name = "key-emergency"
-  role = aws_iam_role.media_owner[0].id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [
-      {
-        Sid    = "StopAndReplaceKeys"
-        Effect = "Allow"
-        Action = [
-          "kms:DescribeKey", "kms:GetKeyPolicy", "kms:DisableKey", "kms:EnableKey",
-          "kms:EnableKeyRotation", "kms:PutKeyPolicy", "kms:TagResource", "kms:UpdateAlias",
-        ]
-        Resource = [
-          "arn:aws:kms:${var.aws_region}:${data.aws_caller_identity.media.account_id}:key/*",
-          "arn:aws:kms:${var.aws_region}:${data.aws_caller_identity.media.account_id}:alias/wildframe-${var.environment}-studio/*",
-        ]
-      },
-      {
-        # CreateKey and ListAliases take no resource restriction.
-        Sid      = "CreateKeys"
-        Effect   = "Allow"
-        Action   = ["kms:CreateKey", "kms:ListAliases"]
-        Resource = ["*"]
-      },
-      {
-        Sid      = "BlockBuckets"
-        Effect   = "Allow"
-        Action   = ["s3:GetBucketPolicy", "s3:PutBucketPolicy"]
-        Resource = [for name, arn in local.bucket_arn : arn]
-      },
-      {
-        # Object names and version ids for a manifest; no contents.
-        Sid      = "ListVersions"
-        Effect   = "Allow"
-        Action   = ["s3:ListBucketVersions"]
-        Resource = [for name, arn in local.bucket_arn : arn]
-      },
-      {
-        Sid      = "Manifests"
-        Effect   = "Allow"
-        Action   = ["s3:PutObject", "s3:GetObject"]
-        Resource = ["${aws_s3_bucket.media_logs.arn}/rekey/*"]
-      },
-      {
-        Sid      = "RevokeSessions"
-        Effect   = "Allow"
-        Action   = ["iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:GetRolePolicy"]
-        Resource = concat([for role in aws_iam_role.media : role.arn], [aws_iam_role.media_replication.arn])
-      },
-      {
-        Sid      = "RunReEncryption"
-        Effect   = "Allow"
-        Action   = ["iam:PassRole"]
-        Resource = [aws_iam_role.media_rekey[0].arn]
-      },
-      {
-        Sid      = "BatchJobs"
-        Effect   = "Allow"
-        Action   = ["s3:CreateJob", "s3:DescribeJob", "s3:ListJobs", "s3:UpdateJobStatus"]
-        Resource = ["*"]
-      },
-    ]
-  })
+  name   = "key-emergency"
+  role   = aws_iam_role.media_owner[0].id
+  policy = module.media_policies.identity_policies.owner
 }
 
-# Only S3 Batch Operations can assume this; it changes keys and locks, and has no
-# GetObject on any media bucket.
+# Only S3 Batch Operations can assume this. An administrator passes it to the
+# re-encryption jobs of the runbook; the owner role cannot.
 resource "aws_iam_role" "media_rekey" {
   count    = length(var.owner_principal_arns) > 0 ? 1 : 0
   provider = aws.media
@@ -324,32 +266,7 @@ resource "aws_iam_role_policy" "media_rekey" {
   count    = length(var.owner_principal_arns) > 0 ? 1 : 0
   provider = aws.media
 
-  name = "re-encrypt"
-  role = aws_iam_role.media_rekey[0].id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = concat(
-      [
-        {
-          Effect = "Allow"
-          Action = [
-            "s3:UpdateObjectEncryption", "s3:PutObjectLegalHold",
-            "s3:PutObjectRetention", "s3:BypassGovernanceRetention",
-          ]
-          Resource = [for name, arn in local.bucket_arn : "${arn}/*"]
-        },
-        {
-          # Manifests and completion reports.
-          Effect   = "Allow"
-          Action   = ["s3:GetObject", "s3:PutObject"]
-          Resource = ["${aws_s3_bucket.media_logs.arn}/rekey/*"]
-        },
-      ],
-      length(var.studio_ids) == 0 ? [] : [{
-        Effect   = "Allow"
-        Action   = ["kms:Encrypt", "kms:Decrypt", "kms:GenerateDataKey", "kms:ReEncrypt*"]
-        Resource = local.studio_key_arns
-      }],
-    )
-  })
+  name   = "re-encrypt"
+  role   = aws_iam_role.media_rekey[0].id
+  policy = module.media_policies.identity_policies.rekey
 }

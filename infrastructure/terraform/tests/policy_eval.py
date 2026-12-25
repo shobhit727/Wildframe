@@ -50,7 +50,10 @@ def denied_by(statements: list[dict], action: str, resource: str, context: dict)
     for statement in statements:
         if statement["Effect"] != "Deny":
             continue
-        if not any(fnmatchcase(action, a) for a in _list(statement["Action"])):
+        if "NotAction" in statement:
+            if any(fnmatchcase(action, a) for a in _list(statement["NotAction"])):
+                continue
+        elif not any(fnmatchcase(action, a) for a in _list(statement["Action"])):
             continue
         if "NotResource" in statement:
             if any(fnmatchcase(resource, r) for r in _list(statement["NotResource"])):

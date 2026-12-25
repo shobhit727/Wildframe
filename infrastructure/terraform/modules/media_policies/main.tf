@@ -157,7 +157,7 @@ locals {
         "s3:GetObjectVersionAttributes", "s3:GetObjectVersionForReplication",
       ]
       Resource  = "${var.bucket_arns[name]}/*"
-      Condition = { ArnNotLike = { (local.principal) = local.readers[name] } }
+      Condition = { ArnNotLike = { (local.principal) = concat(local.readers[name], var.rekey_role_arns) } }
     },
     {
       Sid       = "DenyWriteExceptWriters"
@@ -198,7 +198,7 @@ locals {
       Action    = ["s3:ListBucket", "s3:ListBucketVersions", "s3:ListBucketMultipartUploads"]
       Resource  = var.bucket_arns[name]
       Condition = merge(local.vpc_condition, {
-        ArnNotLike = { (local.principal) = concat(local.vpc_exempt, var.owner_role_arns) }
+        ArnNotLike = { (local.principal) = concat(local.vpc_exempt, var.list_admin_arns) }
       })
     },
   ] }
@@ -329,7 +329,7 @@ locals {
     }],
   )
 
-  # Only the account root and the platform owner's role may disable or delete a
+  # Only the account root and the key-emergency function may disable or delete a
   # key; other administrators may not.
   key_stop_rules = { for name, root in { media = local.media_root, backup = local.backup_root } : name => {
     Sid       = "DenyKeyStopExceptOwner"
@@ -337,7 +337,7 @@ locals {
     Principal = "*"
     Action    = ["kms:DisableKey", "kms:ScheduleKeyDeletion"]
     Resource  = "*"
-    Condition = { ArnNotLike = { (local.principal) = concat([root], var.owner_role_arns) } }
+    Condition = { ArnNotLike = { (local.principal) = concat([root], var.key_stop_role_arns) } }
   } }
 
   deletion_window_rule = {

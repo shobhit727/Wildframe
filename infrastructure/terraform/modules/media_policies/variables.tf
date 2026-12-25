@@ -56,8 +56,8 @@ variable "rekey_role_arns" {
   default     = []
 }
 
-variable "owner_role_arns" {
-  description = "The platform owner's emergency role; empty list when none is configured"
+variable "key_stop_role_arns" {
+  description = "Role of the key-emergency function; empty list when no owner is configured"
   type        = list(string)
   default     = []
 }
@@ -71,4 +71,20 @@ variable "lock_admin_arns" {
 variable "vpc_endpoint_id" {
   description = "S3 VPC endpoint the vault and review buckets are reached through"
   type        = string
+}
+
+variable "name_prefix" {
+  description = "Prefix of names, e.g. wildframe-production"
+  type        = string
+}
+
+variable "logs_bucket_arn" {
+  description = "Bucket that holds the manifests of the re-encryption batch job"
+  type        = string
+}
+
+variable "list_admin_arns" {
+  description = "Principals that may list object names and versions from outside the VPC"
+  type        = list(string)
+  default     = []
 }

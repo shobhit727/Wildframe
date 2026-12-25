@@ -40,3 +40,11 @@ output "closed_key_policies" {
     })
   }
 }
+
+output "identity_policies" {
+  description = "IAM policy JSON of the re-encryption role, the owner role and the key-emergency function"
+  value = {
+    for name, statements in local.identity_statements :
+    name => jsonencode({ Version = "2012-10-17", Statement = statements })
+  }
+}

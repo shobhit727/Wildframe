@@ -2,20 +2,30 @@
 
 from __future__ import annotations
 
+import json
+import sys
 from fnmatch import fnmatchcase
+from pathlib import Path
 
 import pytest
 from conftest import (
     BUCKETS,
     ENDPOINT,
     KEYS,
+    LOCK_ADMIN,
+    LOGS_BUCKET,
     OUTPUT_BUCKET,
     OUTPUT_KEY,
     OWNER,
     REKEY,
     ROLES,
+    STOPPER,
+    plan_media,
 )
 from policy_eval import denied_by
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
+import key_emergency  # noqa: E402
 
 SSE = "s3:x-amz-server-side-encryption"
 SSE_KEY = "s3:x-amz-server-side-encryption-aws-kms-key-id"
@@ -144,8 +154,8 @@ def test_vpc_only_with_replication_exempt(media, bucket):
     # Terraform, outside the VPC, must still manage the bucket itself.
     for action in ("s3:PutBucketPolicy", "s3:GetObjectLockConfiguration"):
         assert denied_by(statements, action, BUCKETS[bucket], ctx(ADMIN) | outside) == []
-    owner = ctx(OWNER) | outside
-    assert denied_by(statements, "s3:ListBucketVersions", BUCKETS[bucket], owner) == []
+    admin = ctx(LOCK_ADMIN) | outside
+    assert denied_by(statements, "s3:ListBucketVersions", BUCKETS[bucket], admin) == []
     if bucket == "vault":
         replication = ctx(ROLES["replication"]) | outside
         action = "s3:GetObjectVersionForReplication"
@@ -221,13 +231,14 @@ def test_studio_key_use_is_narrow(media):
             assert arn.endswith("/studio-a/*")
 
 
-def test_only_the_owner_stops_a_key_and_deletion_waits_30_days(media):
+def test_only_the_emergency_function_stops_a_key_and_deletion_waits_30_days(media):
     statements = media["studio_key_policies"]["studio-a"]
     for action in ("kms:DisableKey", "kms:ScheduleKeyDeletion"):
         for each in (statements, media["replica_key_policies"]["studio-a"]):
             assert "DenyKeyStopExceptOwner" in denied_by(each, action, "*", ctx(ADMIN))
-    assert denied_by(statements, "kms:DisableKey", "*", ctx(OWNER)) == []
-    short = ctx(OWNER) | {"kms:ScheduleKeyDeletionPendingWindowInDays": "7"}
+    assert denied_by(statements, "kms:DisableKey", "*", ctx(STOPPER)) == []
+    assert denied_by(statements, "kms:DisableKey", "*", ctx(OWNER))
+    short = ctx(STOPPER) | {"kms:ScheduleKeyDeletionPendingWindowInDays": "7"}
     assert denied_by(statements, "kms:ScheduleKeyDeletion", "*", short) == [
         "DenyShortDeletionWindow"
     ]
@@ -255,3 +266,168 @@ def test_output_bucket(output_statements, headers, sid):
     assert denied_by(output_statements, "s3:PutObject", resource, ok) == []
     assert denied_by(output_statements, "s3:PutObject", resource, ok | kms(OUTPUT_KEY)) == []
     assert sid in denied_by(output_statements, "s3:PutObject", resource, ok | headers)
+
+
+def granted(statements: list[dict], action: str, resource: str) -> bool:
+    """An identity policy grants the request: some Allow matches and no Deny does."""
+    allowed = any(
+        s["Effect"] == "Allow"
+        and any(fnmatchcase(action, a) for a in s["Action"])
+        and any(fnmatchcase(resource, r) for r in s["Resource"])
+        for s in statements
+    )
+    return allowed and not denied_by(statements, action, resource, {})
+
+
+class TestReEncryptionRole:
+    """Each batch job of the runbook, against the actions its AWS page lists."""
+
+    MANIFEST = f"{LOGS_BUCKET}/rekey/vault.csv"
+
+    @pytest.mark.parametrize(
+        ("job", "action", "resource"),
+        [
+            ("retention", "s3:GetBucketObjectLockConfiguration", BUCKETS["vault"]),
+            ("retention", "s3:PutObjectRetention", obj("vault")),
+            ("retention", "s3:BypassGovernanceRetention", obj("vault")),
+            ("legal hold", "s3:GetBucketObjectLockConfiguration", BUCKETS["vault"]),
+            ("legal hold", "s3:PutObjectLegalHold", obj("vault")),
+            *[
+                ("encryption", action, obj(bucket))
+                for bucket in ("intake", "vault", "review")
+                for action in ("s3:GetObject", "s3:GetObjectVersion", "s3:UpdateObjectEncryption")
+            ],
+            *[
+                ("encryption", action, KEYS["studio-a"])
+                for action in (
+                    "kms:Decrypt",
+                    "kms:Encrypt",
+                    "kms:GenerateDataKey",
+                    "kms:ReEncryptFrom",
+                )
+            ],
+            ("manifest", "s3:GetObject", MANIFEST),
+            ("manifest", "s3:GetObjectVersion", MANIFEST),
+            ("report", "s3:PutObject", f"{LOGS_BUCKET}/rekey/report.csv"),
+        ],
+    )
+    def test_job_has_its_actions(self, media, job, action, resource):
+        assert granted(media["identity_policies"]["rekey"], action, resource), job
+
+    def test_it_writes_no_media_and_deletes_nothing(self, media):
+        statements = media["identity_policies"]["rekey"]
+        for action in ("s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"):
+            assert not granted(statements, action, obj("vault"))
+
+    @pytest.mark.parametrize("bucket", ["intake", "vault", "review"])
+    def test_bucket_policy_lets_it_read(self, media, bucket):
+        statements = media["bucket_policies"][bucket]
+        assert denied_by(statements, "s3:GetObjectVersion", obj(bucket), ctx(REKEY)) == []
+
+
+FUNCTION_ARN = "arn:aws:lambda:us-east-1:222222222222:function:wildframe-test-key-emergency"
+
+# What a stolen session would want: to copy or destroy files or keys, or to
+# give itself or someone else the right to.
+FORBIDDEN = [
+    "s3:GetObject",
+    "s3:GetObjectVersion",
+    "s3:PutObject",
+    "s3:DeleteObject",
+    "s3:DeleteObjectVersion",
+    "s3:BypassGovernanceRetention",
+    "s3:PutBucketPolicy",
+    "s3:PutLifecycleConfiguration",
+    "s3:CreateJob",
+    "kms:Decrypt",
+    "kms:PutKeyPolicy",
+    "kms:CreateGrant",
+    "kms:CreateKey",
+    "kms:ScheduleKeyDeletion",
+    "iam:PassRole",
+    "iam:PutRolePolicy",
+    "sts:AssumeRole",
+    "lambda:UpdateFunctionCode",
+]
+
+
+@pytest.mark.parametrize("action", FORBIDDEN)
+def test_owner_role_is_explicitly_denied(media, action):
+    # An explicit deny wins over a bucket or key policy that names the role.
+    assert denied_by(media["identity_policies"]["owner"], action, "*", {})
+
+
+def test_owner_role_calls_the_emergency_function_only(media):
+    statements = media["identity_policies"]["owner"]
+    assert granted(statements, "lambda:InvokeFunction", FUNCTION_ARN)
+    assert denied_by(statements, "lambda:InvokeFunction", f"{FUNCTION_ARN}-other", {})
+    assert [s["Action"] for s in statements if s["Effect"] == "Allow"] == [
+        ["lambda:InvokeFunction"]
+    ]
+
+
+@pytest.mark.parametrize(
+    "action",
+    [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObjectVersion",
+        "s3:BypassGovernanceRetention",
+        "kms:Decrypt",
+        "kms:ScheduleKeyDeletion",
+        "kms:CreateGrant",
+    ],
+)
+def test_emergency_function_cannot_read_or_destroy(media, action):
+    assert denied_by(media["identity_policies"]["function"], action, obj("vault"), {})
+
+
+def policy_after_block(statements: list[dict], bucket: str) -> str:
+    """The document block-bucket would send for this policy."""
+    sent = []
+
+    class S3:
+        def get_bucket_policy(self, Bucket):
+            return {"Policy": json.dumps({"Version": "2012-10-17", "Statement": statements})}
+
+        def put_bucket_policy(self, Bucket, Policy):
+            sent.append(Policy)
+
+    key_emergency.set_block(S3(), "production", "222222222222", bucket, True)
+    return sent[0]
+
+
+def test_block_fits_at_the_largest_accepted_policy(tmp_path_factory):
+    """Terraform keeps room for the block, however many studios there are."""
+    ids = [f"{n:08d}-0000-4000-8000-000000000000" for n in range(40)]
+    names = {n: f"wildframe-{n}-production-222222222222" for n in BUCKETS}
+    planned = plan_media(
+        tmp_path_factory.mktemp("many"),
+        studio_ids=ids,
+        studio_key_arns={i: f"arn:aws:kms:us-east-1:222222222222:key/{i}" for i in ids},
+        bucket_arns={n: f"arn:aws:s3:::{name}" for n, name in names.items()},
+        name_prefix="wildframe-production",
+    )["bucket_policies"]["vault"]
+    limit = 20480 - 1024  # media_vault.tf
+
+    def size(statements):
+        document = {"Version": "2012-10-17", "Statement": statements}
+        return len(json.dumps(document, separators=(",", ":")))
+
+    def with_studios(count):
+        kept = set(ids[:count])
+        out = []
+        for statement in planned:
+            if statement["Sid"].startswith("DenyForeignKey"):
+                if statement["Resource"].split("/")[-2] not in kept:
+                    continue
+            if statement["Sid"] == "DenyUnknownPrefix":
+                prefixes = [r for r in statement["NotResource"] if r.split("/")[-2] in kept]
+                statement = statement | {"NotResource": prefixes}
+            out.append(statement)
+        return out
+
+    accepted = max(n for n in range(1, 41) if size(with_studios(n)) <= limit)
+    assert accepted < 40
+    blocked = policy_after_block(with_studios(accepted), names["vault"])
+    assert len(blocked) <= 20480

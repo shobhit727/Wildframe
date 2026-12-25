@@ -12,7 +12,9 @@ locals {
     var.environment == "production" ? "https://app.${var.domain_name}" : "https://${var.environment}.${var.domain_name}"
   )
 
-  media_policy_limit_bytes = 20480
+  # S3's limit is 20,480 bytes; 1 KB stays free for the statement that
+  # scripts/key_emergency.py adds to block a bucket.
+  media_policy_limit_bytes = 20480 - 1024
 }
 
 resource "aws_s3_bucket" "media" {
@@ -98,7 +100,7 @@ resource "aws_s3_bucket_policy" "media" {
   lifecycle {
     precondition {
       condition     = length(module.media_policies.bucket_policies[each.key]) <= local.media_policy_limit_bytes
-      error_message = "Bucket policy is over S3's 20 KB limit: too many studios for one bucket policy (docs/adr/0028)."
+      error_message = "Bucket policy leaves under 1 KB of S3's 20 KB limit: too many studios for one bucket policy (docs/adr/0028)."
     }
   }
 }

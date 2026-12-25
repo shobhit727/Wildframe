@@ -59,5 +59,6 @@ def test_every_checkov_skip_has_a_written_justification():
     assert skips  # the list is reviewed in the PR; a silent growth shows up here
     # 22 since the media storage (ADR-0028): four log or audit buckets that must not
     # log into a loop or be replicated, and two buckets whose replica would be a
-    # second copy of a copy.
-    assert len(skips) <= 22, f"{len(skips)} skips: justify and review before raising this cap"
+    # second copy of a copy. 26 with the key-emergency function (no VPC, queue,
+    # reserved concurrency or code signing).
+    assert len(skips) <= 26, f"{len(skips)} skips: justify and review before raising this cap"

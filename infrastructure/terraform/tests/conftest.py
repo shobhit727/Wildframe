@@ -23,6 +23,9 @@ ROLES = {
 }
 OWNER = f"arn:aws:iam::{MEDIA}:role/owner"
 REKEY = f"arn:aws:iam::{MEDIA}:role/rekey"
+STOPPER = f"arn:aws:iam::{MEDIA}:role/key-emergency-function"
+LOCK_ADMIN = f"arn:aws:iam::{MEDIA}:role/lock-admin"
+LOGS_BUCKET = "arn:aws:s3:::wf-logs"
 ENDPOINT = "vpce-0123456789"
 BUCKETS = {n: f"arn:aws:s3:::wf-{n}" for n in ("intake", "vault", "review", "replica")}
 OUTPUT_BUCKET = "arn:aws:s3:::wf-videos"
@@ -46,29 +49,37 @@ def plan_outputs(module: str, variables: dict, tmp: Path) -> dict:
     return {name: output["value"] for name, output in planned.items()}
 
 
-@pytest.fixture(scope="session")
-def media(tmp_path_factory):
-    out = plan_outputs(
-        "media_policies",
-        {
-            "region": "us-east-1",
-            "dr_region": "us-west-2",
-            "media_account_id": MEDIA,
-            "backup_account_id": BACKUP,
-            "bucket_arns": BUCKETS,
-            "studio_ids": STUDIOS,
-            "studio_key_arns": KEYS,
-            "role_arns": ROLES,
-            "rekey_role_arns": [REKEY],
-            "owner_role_arns": [OWNER],
-            "vpc_endpoint_id": ENDPOINT,
-        },
-        tmp_path_factory.mktemp("media"),
-    )
+def media_variables(**overrides) -> dict:
+    return {
+        "region": "us-east-1",
+        "dr_region": "us-west-2",
+        "media_account_id": MEDIA,
+        "backup_account_id": BACKUP,
+        "bucket_arns": BUCKETS,
+        "studio_ids": STUDIOS,
+        "studio_key_arns": KEYS,
+        "role_arns": ROLES,
+        "rekey_role_arns": [REKEY],
+        "key_stop_role_arns": [STOPPER],
+        "lock_admin_arns": [LOCK_ADMIN],
+        "list_admin_arns": [LOCK_ADMIN],
+        "vpc_endpoint_id": ENDPOINT,
+        "name_prefix": "wildframe-test",
+        "logs_bucket_arn": LOGS_BUCKET,
+    } | overrides
+
+
+def plan_media(tmp: Path, **overrides) -> dict:
+    out = plan_outputs("media_policies", media_variables(**overrides), tmp)
     return {
         kind: {name: json.loads(doc)["Statement"] for name, doc in docs.items()}
         for kind, docs in out.items()
     }
+
+
+@pytest.fixture(scope="session")
+def media(tmp_path_factory):
+    return plan_media(tmp_path_factory.mktemp("media"))
 
 
 @pytest.fixture(scope="session")

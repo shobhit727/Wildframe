@@ -80,9 +80,15 @@ module "media_policies" {
   }
 
   rekey_role_arns = aws_iam_role.media_rekey[*].arn
-  owner_role_arns = aws_iam_role.media_owner[*].arn
-  lock_admin_arns = var.vault_lock_admin_arns
-  vpc_endpoint_id = aws_vpc_endpoint.s3.id
+  name_prefix     = "wildframe-${var.environment}"
+  logs_bucket_arn = aws_s3_bucket.media_logs.arn
+
+  key_stop_role_arns = aws_iam_role.media_emergency[*].arn
+  lock_admin_arns    = var.vault_lock_admin_arns
+  vpc_endpoint_id    = aws_vpc_endpoint.s3.id
+
+  # An administrator makes the re-encryption manifests from a workstation.
+  list_admin_arns = concat(var.vault_lock_admin_arns, var.owner_principal_arns)
 }
 
 module "studio_key" {

@@ -242,7 +242,10 @@ resource "aws_kms_key" "audit" {
         Resource  = "*"
         Condition = {
           ArnLike = {
-            "kms:EncryptionContext:aws:logs:arn" = "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.media.account_id}:log-group:/wildframe/${var.environment}/media-trail"
+            "kms:EncryptionContext:aws:logs:arn" = [
+              for name in ["/wildframe/${var.environment}/media-trail", "/aws/lambda/wildframe-${var.environment}-key-emergency"] :
+              "arn:aws:logs:${var.aws_region}:${data.aws_caller_identity.media.account_id}:log-group:${name}"
+            ]
           }
         }
       },
@@ -475,6 +478,28 @@ resource "aws_cloudtrail" "media" {
         [for name, arn in local.bucket_arn : "${arn}/"],
         [for bucket in aws_s3_bucket.vault_replica : "${bucket.arn}/"],
       )
+    }
+  }
+
+  # Who called the key-emergency function.
+  dynamic "advanced_event_selector" {
+    for_each = aws_lambda_function.media_emergency
+
+    content {
+      name = "key emergency calls"
+
+      field_selector {
+        field  = "eventCategory"
+        equals = ["Data"]
+      }
+      field_selector {
+        field  = "resources.type"
+        equals = ["AWS::Lambda::Function"]
+      }
+      field_selector {
+        field  = "resources.ARN"
+        equals = [advanced_event_selector.value.arn]
+      }
     }
   }
 
