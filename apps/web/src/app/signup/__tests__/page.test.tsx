@@ -22,6 +22,7 @@ const VALID = {
   email: 'ada@wildframe.test',
   // 13 chars, mixed classes — satisfies both length and composition rules.
   password: 'Passw0rd!abc',
+  birthDate: '1990-01-31',
 };
 
 function fill(overrides: Partial<typeof VALID> & { confirmPassword?: string } = {}) {
@@ -32,6 +33,9 @@ function fill(overrides: Partial<typeof VALID> & { confirmPassword?: string } = 
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: values.password } });
   fireEvent.change(screen.getByLabelText('Confirm password'), {
     target: { value: values.confirmPassword ?? values.password },
+  });
+  fireEvent.change(screen.getByLabelText('Date of birth'), {
+    target: { value: values.birthDate },
   });
 }
 
@@ -138,10 +142,35 @@ describe('SignupPage (/signup)', () => {
         'Passw0rd!abc',
         'Ada',
         'Lovelace',
+        '1990-01-31',
       ),
     );
     // Registration is not a login: the backend has not issued a session yet.
     await waitFor(() => expect(push).toHaveBeenCalledWith('/login'));
+  });
+
+  it('asks for a date of birth without naming an age', () => {
+    render(<SignupPage />);
+    fill({ birthDate: '' });
+    submit();
+
+    expect(screen.getByText('Date of birth is required')).toBeInTheDocument();
+    expect(screen.queryByText(/18|adult/i)).toBeNull();
+    expect(register).not.toHaveBeenCalled();
+  });
+
+  it('explains a refusal for age on the date field', async () => {
+    register.mockRejectedValue({ response: { status: 403 } });
+    render(<SignupPage />);
+
+    fill();
+    submit();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('Date of birth')).toHaveAttribute('aria-invalid', 'true'),
+    );
+    expect(screen.getByText(/An account is for adults/)).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
   });
 
   it('explains a duplicate-email conflict and stays on the form', async () => {

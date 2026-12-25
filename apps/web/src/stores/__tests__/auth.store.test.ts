@@ -192,9 +192,9 @@ describe('register', () => {
     api.register.mockResolvedValue(TOKENS);
     api.getMe.mockResolvedValue(VIEWER);
 
-    await useAuthStore.getState().register('a@b.c', 'pw', 'Ada', 'Lovelace');
+    await useAuthStore.getState().register('a@b.c', 'pw', 'Ada', 'Lovelace', '1990-01-31');
 
-    expect(api.register).toHaveBeenCalledWith('a@b.c', 'pw', 'Ada', 'Lovelace');
+    expect(api.register).toHaveBeenCalledWith('a@b.c', 'pw', 'Ada', 'Lovelace', '1990-01-31');
     const s = useAuthStore.getState();
     expect(s.isAuthenticated).toBe(true);
     expect(s.token).toBe('access-1');
@@ -205,7 +205,7 @@ describe('register', () => {
     api.register.mockRejectedValue({ response: { data: { detail: 'Email already registered' } } });
 
     await expect(
-      useAuthStore.getState().register('a@b.c', 'pw', 'Ada', 'Lovelace')
+      useAuthStore.getState().register('a@b.c', 'pw', 'Ada', 'Lovelace', '1990-01-31')
     ).rejects.toBeDefined();
 
     const s = useAuthStore.getState();

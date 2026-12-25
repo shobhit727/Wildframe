@@ -16,6 +16,7 @@ export default function SignupPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [birthDate, setBirthDate] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { register, isLoading } = useAuth();
   const router = useRouter();
@@ -45,6 +46,7 @@ export default function SignupPage() {
     if (password !== confirmPassword) {
       newErrors.confirmPassword = 'Passwords do not match';
     }
+    if (!birthDate) newErrors.birthDate = 'Date of birth is required';
     setErrors(newErrors);
     focusError();
     return Object.keys(newErrors).length === 0;
@@ -55,18 +57,21 @@ export default function SignupPage() {
     if (!validate()) return;
 
     try {
-      await register(email, password, firstName, lastName);
+      await register(email, password, firstName, lastName, birthDate);
       toast.success(freePlanOffered()
           ? 'Account created. Sign in to start watching.'
           : 'Account created. Sign in to choose your plan.');
       router.push('/login');
     } catch (error) {
       const status = (error as { response?: { status?: number } })?.response?.status;
+      // A refusal for age belongs to the date field; the rest to the email field.
       const msg =
         status === 409
           ? 'An account with this email already exists. Try signing in.'
-          : getApiErrorMessage(error, 'Could not create the account. Please try again.');
-      setErrors({ email: msg });
+          : status === 403
+            ? 'An account is for adults. An adult can add a teen profile for you in theirs.'
+            : getApiErrorMessage(error, 'Could not create the account. Please try again.');
+      setErrors(status === 403 ? { birthDate: msg } : { email: msg });
       focusError();
       toast.error(msg);
     }
@@ -160,6 +165,21 @@ export default function SignupPage() {
             className="wf-input"
             aria-invalid={!!errors.confirmPassword}
             aria-describedby={errors.confirmPassword ? 'confirmPassword-error' : undefined}
+          />
+        </FormField>
+        <FormField id="birthDate" label="Date of birth" error={errors.birthDate}>
+          <input
+            id="birthDate"
+            type="date"
+            autoComplete="bday"
+            value={birthDate}
+            onChange={(e) => {
+              setBirthDate(e.target.value);
+              setErrors((p) => ({ ...p, birthDate: '' }));
+            }}
+            className="wf-input"
+            aria-invalid={!!errors.birthDate}
+            aria-describedby={errors.birthDate ? 'birthDate-error' : undefined}
           />
         </FormField>
         <button type="submit" disabled={isLoading} className="wf-btn wf-btn-primary w-full">

@@ -155,6 +155,7 @@ test.describe('Create account — /signup', () => {
       'Email',
       'Password',
       'Confirm password',
+      'Date of birth',
     ]) {
       // exact: true, otherwise "Password" also matches "Confirm password".
       await expect(page.getByLabel(label, { exact: true })).toBeVisible();
@@ -177,6 +178,7 @@ test.describe('Create account — /signup', () => {
     await page.getByLabel('Email', { exact: true }).fill('ada@wildframe.test');
     await page.getByLabel('Password', { exact: true }).fill('Short1!');
     await page.getByLabel('Confirm password', { exact: true }).fill('Short1!');
+    await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-31');
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
     await expect(page.locator('form').getByRole('alert')).toHaveText([
@@ -201,6 +203,7 @@ test.describe('Create account — /signup', () => {
     await page.getByLabel('Email', { exact: true }).fill('ada@wildframe.test');
     await page.getByLabel('Password', { exact: true }).fill('alllowercaseletters');
     await page.getByLabel('Confirm password', { exact: true }).fill('alllowercaseletters');
+    await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-31');
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
     await expect(page.locator('form').getByRole('alert')).toHaveText([
@@ -219,6 +222,7 @@ test.describe('Create account — /signup', () => {
     await page.getByLabel('Email', { exact: true }).fill('ada@wildframe.test');
     await page.getByLabel('Password', { exact: true }).fill('longenoughpass1!');
     await page.getByLabel('Confirm password', { exact: true }).fill('longenoughpass1!');
+    await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-31');
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
     await expect(page.getByText('Account created. Sign in to choose your plan.')).toBeVisible();
@@ -242,6 +246,7 @@ test.describe('Create account — /signup', () => {
     await page.getByLabel('Email', { exact: true }).fill('ada@wildframe.test');
     await page.getByLabel('Password', { exact: true }).fill('longenoughpass1!');
     await page.getByLabel('Confirm password', { exact: true }).fill('longenoughpass1!');
+    await page.getByLabel('Date of birth', { exact: true }).fill('1990-01-31');
     await page.getByRole('button', { name: 'Create account', exact: true }).click();
 
     await expect(page.locator('form').getByRole('alert')).toHaveText([

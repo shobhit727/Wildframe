@@ -300,12 +300,19 @@ class APIClient {
 
   // ---- Auth ----
 
-  async register(email: string, password: string, firstName: string, lastName: string) {
+  async register(
+    email: string,
+    password: string,
+    firstName: string,
+    lastName: string,
+    birthDate: string,
+  ) {
     const { data } = await this.client.post('/auth/api/v1/auth/register', {
       email,
       password,
       first_name: firstName,
       last_name: lastName,
+      birth_date: birthDate,
     });
     await setTokens(data as AuthTokens);
     return data as AuthTokens;

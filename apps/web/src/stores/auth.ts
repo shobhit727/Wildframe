@@ -13,7 +13,13 @@ export interface AuthStore {
 
   login: (email: string, password: string) => Promise<'mfa' | 'ok'>;
   verifyMfa: (code: string) => Promise<void>;
-  register: (email: string, password: string, firstName: string, lastName: string) => Promise<void>;
+  register: (
+    email: string,
+    password: string,
+    firstName: string,
+    lastName: string,
+    birthDate: string,
+  ) => Promise<void>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
   setToken: (token: string | null) => void;
@@ -73,10 +79,10 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     }
   },
 
-  register: async (email: string, password: string, firstName: string, lastName: string) => {
+  register: async (email, password, firstName, lastName, birthDate) => {
     set({ isLoading: true });
     try {
-      const tokens = await apiClient.register(email, password, firstName, lastName);
+      const tokens = await apiClient.register(email, password, firstName, lastName, birthDate);
       const user = await apiClient.getMe();
       set({
         token: tokens.access_token,

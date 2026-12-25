@@ -151,11 +151,17 @@ describe('auth endpoints', () => {
   it('sends snake_case register fields to the register route', async () => {
     install([on('POST', '/auth/register', { access_token: 'a', refresh_token: 'r' })]);
 
-    await apiClient.register('a@b.c', 'pw', 'Ada', 'Lovelace');
+    await apiClient.register('a@b.c', 'pw', 'Ada', 'Lovelace', '1990-01-31');
 
     const req = requests[0];
     expect(req.url).toBe('/auth/api/v1/auth/register');
-    expect(body(req)).toEqual({ email: 'a@b.c', password: 'pw', first_name: 'Ada', last_name: 'Lovelace' });
+    expect(body(req)).toEqual({
+      email: 'a@b.c',
+      password: 'pw',
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      birth_date: '1990-01-31',
+    });
   });
 
   it('publishes tokens on a plain login', async () => {
