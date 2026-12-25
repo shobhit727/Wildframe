@@ -23,7 +23,7 @@ would keep charging.
 | search | search history (the index holds catalog entries only) | |
 | notification | notifications and preferences | |
 | content | reviews and star ratings | studio titles and credits |
-| creators | | creator contract and payment records |
+| creators | | creator contract, invitation and payment records |
 | uploads | | upload records of studio content |
 | moderation | reporter id replaced by a random one | strikes |
 | admin | | moderation decisions |

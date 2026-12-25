@@ -3,8 +3,10 @@
 from wildframe_compliance.erasure import Keep, PrivacyMap
 
 from app.models import (
+    CreatorAccessEvent,
     CreatorAccount,
     CreatorCommerce,
+    CreatorInvitation,
     CreatorOnboarding,
     CreatorPayout,
     CreatorPoolBalance,
@@ -20,6 +22,8 @@ PRIVACY = PrivacyMap(
     rules=(
         Keep(CreatorAccount, reason=_CONTRACT),
         Keep(CreatorOnboarding, reason=_CONTRACT),
+        Keep(CreatorInvitation, reason=_CONTRACT),
+        Keep(CreatorAccessEvent, reason=_CONTRACT),
         *(
             Keep(model, reason=_CONTRACT, column="creator_id")
             for model in (
