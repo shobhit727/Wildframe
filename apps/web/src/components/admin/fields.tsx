@@ -16,11 +16,11 @@ import {
 
 const inputCls = clsx(
   'w-full rounded-lg border border-white/10 bg-zinc-900/70 px-3 py-2 text-sm text-white',
-  'placeholder:text-muted focus:border-red-500/50 focus:outline-none focus:ring-2 focus:ring-red-500/30',
+  'placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/40',
 );
 
 export const Label = ({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) => (
-  <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-medium uppercase tracking-wider text-zinc-400">
+  <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-medium text-zinc-400">
     {children}
   </label>
 );

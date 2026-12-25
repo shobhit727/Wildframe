@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { apiClient } from '@/api/client';
 
-import { PosterArt } from '@/components/common/PosterArt';
+import { TitleArt } from '@/components/cast/TitleArt';
 
 interface VideoPlayerProps {
   contentId: string;
@@ -11,6 +11,7 @@ interface VideoPlayerProps {
   src?: string;
   srcType?: 'hls' | 'dash' | 'mp4';
   onEnded?: () => void;
+  autoPlay?: boolean;
 }
 
 export function VideoPlayer({
@@ -19,6 +20,7 @@ export function VideoPlayer({
   src,
   srcType = 'hls',
   onEnded,
+  autoPlay = false,
   title = '',
 }: VideoPlayerProps & { title?: string }) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -268,7 +270,7 @@ export function VideoPlayer({
       {/* Generated key-art sits behind the stream so the surface is never
           dead black before playback or on load failure. */}
       <div className="absolute inset-0">
-        <PosterArt seed={`${contentId}:${title}`} title={title || contentId} variant="backdrop" />
+        <TitleArt seed={`${contentId}:${title}`} title={title || contentId} variant="backdrop" lettering={false} />
       </div>
       <video
         ref={videoRef}
@@ -276,6 +278,7 @@ export function VideoPlayer({
         onLoadedMetadata={() => videoRef.current && setDuration(videoRef.current.duration)}
         onTimeUpdate={handleTimeUpdate}
         onEnded={handleEnded}
+        autoPlay={autoPlay}
         onPlay={() => setIsPlaying(true)}
         onPause={() => setIsPlaying(false)}
         onError={() => {
@@ -292,17 +295,18 @@ export function VideoPlayer({
           <p className="text-white text-lg mb-4">Unable to play video</p>
           <button
             onClick={handleRetry}
-            className="px-6 py-3 bg-white text-black rounded font-medium hover:bg-gray-200 transition-colors focus:outline-none focus:ring-2 focus:ring-white"
+            className="wf-btn wf-btn-primary"
           >
             Retry
           </button>
         </div>
       )}
       {showControls && (
-        <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/90 to-transparent transition-opacity duration-300">
-          <div className="mb-2 h-1 bg-gray-700 rounded-full cursor-pointer relative" onClick={seek}>
+        <div className="absolute bottom-0 left-0 right-0 p-4 bg-gradient-to-t from-black/90 to-transparent pt-16 transition-opacity duration-300">
+          <div className="group/bar mb-1 cursor-pointer py-2" onClick={seek}>
+            <div className="h-1.5 overflow-hidden rounded-full bg-white/30">
             <div
-              className="h-full bg-white rounded-full"
+              className="h-full rounded-full bg-brand"
               style={{ width: `${progress}%` }}
               role="slider"
               aria-label="Playback progress"
@@ -310,12 +314,13 @@ export function VideoPlayer({
               aria-valuemax={100}
               aria-valuenow={Math.round(progress)}
             />
+            </div>
           </div>
           <div className="flex items-center justify-between gap-4">
             <div className="flex items-center gap-2">
               <button
                 onClick={togglePlay}
-                className="p-2 text-white hover:text-gray-300 transition-colors focus:outline-none focus:ring-2 focus:ring-white rounded"
+                className="p-2 text-white rounded-md transition-colors hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white"
                 aria-label={isPlaying ? 'Pause' : 'Play'}
               >
                 {isPlaying ? (
@@ -328,11 +333,11 @@ export function VideoPlayer({
                   </svg>
                 )}
               </button>
-              <span className="text-white text-sm font-mono">
+              <span className="whitespace-nowrap text-sm tabular-nums text-white">
                 {formatTime(currentTime)} / {formatTime(duration)}
               </span>
             </div>
-            <div className="flex items-center gap-2 ml-auto">
+            <div className="ml-auto flex items-center gap-1 sm:gap-2">
               <label htmlFor="volume" className="sr-only">Volume</label>
               <input
                 id="volume"
@@ -342,12 +347,12 @@ export function VideoPlayer({
                 step={0.1}
                 value={isMuted ? 0 : volume}
                 onChange={handleVolumeChange}
-                className="w-24 h-6 accent-white"
+                className="h-6 w-24 accent-brand max-sm:hidden"
                 aria-label="Volume"
               />
               <button
                 onClick={toggleMute}
-                className="p-2 text-white hover:text-gray-300 transition-colors focus:outline-none focus:ring-2 focus:ring-white rounded"
+                className="p-2 text-white rounded-md transition-colors hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white"
                 aria-label={isMuted ? 'Unmute' : 'Mute'}
               >
                 {isMuted || volume === 0 ? (
@@ -365,7 +370,7 @@ export function VideoPlayer({
                 id="quality"
                 value={quality}
                 onChange={handleQualityChange}
-                className="bg-gray-800 text-white px-3 py-1.5 rounded border border-gray-600 text-sm focus:outline-none focus:ring-2 focus:ring-white"
+                className="rounded-md border-0 bg-white/15 py-1.5 pl-3 pr-8 text-sm text-white focus:outline-none focus:ring-2 focus:ring-white [&>option]:bg-dark-900"
                 aria-label="Video quality"
               >
                 <option value="auto">Auto</option>
@@ -375,7 +380,7 @@ export function VideoPlayer({
               </select>
               <button
                 onClick={toggleFullscreen}
-                className="p-2 text-white hover:text-gray-300 transition-colors focus:outline-none focus:ring-2 focus:ring-white rounded"
+                className="p-2 text-white rounded-md transition-colors hover:bg-white/15 focus:outline-none focus:ring-2 focus:ring-white"
                 aria-label={isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'}
               >
                 {isFullscreen ? (

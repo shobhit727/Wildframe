@@ -438,7 +438,7 @@ describe('AdminAuditPage (/admin/audit)', () => {
       await waitFor(() => {
         // One row cannot reorder, so assert the control is now ascending.
         const header = screen.getByRole('columnheader', { name: /When/ });
-        expect(header.querySelector('.text-red-400')).not.toBeNull();
+        expect(header.querySelector('.text-brand-400')).not.toBeNull();
       });
     });
 
