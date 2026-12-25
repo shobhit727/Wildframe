@@ -93,18 +93,17 @@ def test_no_signature_verification_is_disabled_anywhere_in_app() -> None:
     "snippet",
     [
         pytest.param(
-            "from jose import jwt\n"
+            "import jwt\n"
             "jwt.decode(token, '', algorithms=['RS256'],"
             " options={'verify_signature': False})",
             id="options-dict-false",
         ),
         pytest.param(
-            "from jose import jwt\n" "jwt.decode(token, '', verify_signature=False)",
+            "import jwt\n" "jwt.decode(token, '', verify_signature=False)",
             id="keyword-false",
         ),
         pytest.param(
-            "from jose import jwt\n"
-            "jwt.decode(token, '', options={'verify_signature': some_flag})",
+            "import jwt\n" "jwt.decode(token, '', options={'verify_signature': some_flag})",
             id="options-dict-unproven",
         ),
         pytest.param(
@@ -131,15 +130,15 @@ def test_the_scanner_catches_reintroduced_unsafe_decodes(tmp_path: Path, snippet
     "snippet",
     [
         pytest.param(
-            "from jose import jwt\n" "jwt.decode(token, jwk, algorithms=['RS256'])",
+            "import jwt\n" "jwt.decode(token, jwk, algorithms=['RS256'])",
             id="no-flag",
         ),
         pytest.param(
-            "from jose import jwt\n" "jwt.decode(token, jwk, options={'verify_signature': True})",
+            "import jwt\n" "jwt.decode(token, jwk, options={'verify_signature': True})",
             id="explicitly-true",
         ),
         pytest.param(
-            "from jose import jwt\njwt.get_unverified_header(token)",
+            "import jwt\njwt.get_unverified_header(token)",
             id="unverified-header-is-allowed",
         ),
     ],

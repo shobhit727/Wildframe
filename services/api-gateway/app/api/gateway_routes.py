@@ -162,10 +162,12 @@ async def proxy_request(
     real_ip = request.scope.get("wildframe.client_ip", socket_ip)
     account_id = str(current_user.get("sub")) if current_user and current_user.get("sub") else None
     device_id = request.headers.get("x-device-id")
+    # Taking and releasing the lease must use the same key, or it is never freed.
+    client_key = limit_key(real_ip)
     concurrency_lease: str | None = None
     if rate_limiter:
         allowed, concurrency_lease = await rate_limiter.acquire_rate_limits(
-            limit_key(real_ip), service_name, path, account_id=account_id, device_id=device_id
+            client_key, service_name, path, account_id=account_id, device_id=device_id
         )
         if not allowed:
             raise _error_response(429, "Rate limit exceeded", request)
@@ -276,7 +278,7 @@ async def proxy_request(
         if rate_limiter and concurrency_lease:
             await rate_limiter.release_rate_limits(
                 concurrency_lease,
-                real_ip,
+                client_key,
                 service_name,
                 path,
                 account_id=account_id,

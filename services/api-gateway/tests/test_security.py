@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 from fastapi import HTTPException
 from fastapi.responses import Response
-from jose import jwk, jwt
+import jwt
 
 from wildframe_auth.verifier import verify_token as verify_shared_token
 
@@ -74,16 +74,8 @@ def auth(monkeypatch):
         serialization.PrivateFormat.TraditionalOpenSSL,
         serialization.NoEncryption(),
     ).decode()
-    public_pem = (
-        private_key.public_key()
-        .public_bytes(
-            serialization.Encoding.PEM,
-            serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
-        .decode()
-    )
 
-    test_jwk = jwk.construct(public_pem, algorithm="RS256").to_dict()
+    test_jwk = jwt.algorithms.RSAAlgorithm.to_jwk(private_key.public_key(), as_dict=True)
     test_jwk.update({"kid": "test-k1", "use": "sig", "alg": "RS256"})
     jwks = {"keys": [test_jwk]}
 
