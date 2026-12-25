@@ -186,7 +186,7 @@ Frontend scripts (`apps/web/package.json`, run from `apps/web`):
 
 ## 5b. Demo Data
 
-There is no migration framework — create tables and seed demo content with:
+For a local stack, create tables and seed demo content with (deployments use Alembic, see DEVELOPMENT.md):
 
 ```bash
 python scripts/init_schemas.py     # create_all per service, then add missing columns

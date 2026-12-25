@@ -7,8 +7,23 @@
 # External RDS/ElastiCache egress (issues #347/#348): when
 # external.postgres/redis.enabled with cidrs, ipBlock rules are added.
 # FQDNs require Cilium/Calico FQDN policy support (not in vanilla k8s).
-# Data export: auth-service asks each of these for the signed-in user's rows.
-{{- $exportTargets := list "user-service" "billing-service" "streaming-service" "analytics-service" "recommendation-service" "search-service" "notification-service" "content-service" "creators-service" "uploads-service" "moderation-service" "admin-service" }}
+# Service-to-service calls, caller to targets. Each entry opens the caller's
+# egress and the target's ingress.
+{{- $calls := dict
+  "admin-service" (list "auth-service")
+  "analytics-service" (list "auth-service" "content-service")
+  "auth-service" (list "user-service" "billing-service" "streaming-service" "analytics-service" "recommendation-service" "search-service" "notification-service" "content-service" "creators-service" "uploads-service" "moderation-service" "admin-service")
+  "billing-service" (list "auth-service" "content-service")
+  "content-service" (list "auth-service")
+  "creators-service" (list "auth-service")
+  "moderation-service" (list "auth-service" "content-service" "creators-service")
+  "notification-service" (list "auth-service")
+  "recommendation-service" (list "auth-service" "content-service")
+  "search-service" (list "auth-service" "content-service")
+  "streaming-service" (list "auth-service")
+  "uploads-service" (list "auth-service" "creators-service")
+  "user-service" (list "auth-service")
+}}
 {{- range $name, $svc := .Values.services }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -26,17 +41,6 @@ spec:
   - Ingress
   - Egress
   ingress:
-  {{- if eq $name "auth-service" }}
-  - from:
-    {{- range $exportTargets }}
-    - podSelector:
-        matchLabels:
-          app: {{ . }}
-    {{- end }}
-    ports:
-    - protocol: TCP
-      port: {{ $svc.containerPort }}
-  {{- end }}
   {{- if eq $name "api-gateway" }}
   - from:
     - namespaceSelector:
@@ -50,16 +54,11 @@ spec:
     - podSelector:
         matchLabels:
           app: api-gateway
-    {{- if has $name $exportTargets }}
+    {{- range $caller, $targets := $calls }}
+    {{- if has $name $targets }}
     - podSelector:
         matchLabels:
-          app: auth-service
-    {{- end }}
-    {{- if eq $name "content-service" }}
-    {{- range (list "analytics-service" "billing-service" "recommendation-service" "search-service") }}
-    - podSelector:
-        matchLabels:
-          app: {{ . }}
+          app: {{ $caller }}
     {{- end }}
     {{- end }}
     ports:
@@ -157,7 +156,7 @@ spec:
   {{- end }}
   # NetworkPolicy matches destination pod ports, not the Service's port.
   {{- range $target, $targetSvc := $.Values.services }}
-  {{- if or (eq $name "api-gateway") (and (eq $target "content-service") (has $name (list "analytics-service" "billing-service" "recommendation-service" "search-service"))) (and (eq $name "auth-service") (has $target $exportTargets)) (and (eq $target "auth-service") (has $name $exportTargets)) }}
+  {{- if or (eq $name "api-gateway") (has $target (get $calls $name | default list)) }}
   - to:
     - podSelector:
         matchLabels:
