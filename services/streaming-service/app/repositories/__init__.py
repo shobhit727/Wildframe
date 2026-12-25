@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, desc, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -438,24 +439,28 @@ WatchHistoryRepository = DownloadSessionRepository
 class MediaAssetRepository(BaseRepository):
     """Repository for registered media."""
 
-    async def get(self, asset_id: UUID) -> MediaAsset | None:
-        return await self.session.get(MediaAsset, asset_id)
+    async def get(self, job_id: UUID) -> MediaAsset | None:
+        return await self.session.get(MediaAsset, job_id)
 
-    async def upsert(
+    async def add(
         self,
         *,
-        asset_id: UUID,
         content_id: UUID,
         episode_id: UUID | None,
         job_id: UUID,
         hls_master_key: str,
-    ) -> None:
-        asset = await self.session.get(MediaAsset, asset_id, with_for_update=True)
-        if asset is None:
-            asset = MediaAsset(asset_id=asset_id)
-            self.session.add(asset)
-        asset.content_id = content_id
-        asset.episode_id = episode_id
-        asset.job_id = job_id
-        asset.hls_master_key = hls_master_key
+    ) -> bool:
+        """Store a job's media once. False if the job names another title."""
+        await self.session.execute(
+            insert(MediaAsset)
+            .values(
+                job_id=job_id,
+                content_id=content_id,
+                episode_id=episode_id,
+                hls_master_key=hls_master_key,
+            )
+            .on_conflict_do_nothing()
+        )
         await self.commit()
+        asset = await self.session.get(MediaAsset, job_id, populate_existing=True)
+        return (asset.content_id, asset.episode_id) == (content_id, episode_id)

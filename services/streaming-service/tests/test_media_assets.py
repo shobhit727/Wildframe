@@ -2,7 +2,7 @@
 
 # covers: streaming-service | PUT /api/v1/internal/media-assets/{asset_id} | authn,authz,contract,fuzz,ratelimit
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 import pytest_asyncio
@@ -53,16 +53,28 @@ def _body(content_id, episode_id=None, job_id=None):
     }
 
 
-async def test_registering_an_asset_is_idempotent_and_a_new_job_replaces_it(client, session):
+async def _put(client, body, asset_id=None):
+    url = f"/api/v1/internal/media-assets/{asset_id or body['job_id']}"
+    return await client.put(url, json=body, headers=HEADERS)
+
+
+async def test_a_later_job_never_replaces_the_media_of_an_earlier_one(client, session):
     content_id = uuid4()
     first, second = _body(content_id), _body(content_id)
     for body in (first, first, second):
-        response = await client.put(
-            f"/api/v1/internal/media-assets/{content_id}", json=body, headers=HEADERS
-        )
-        assert response.status_code == 200
-    asset = await MediaAssetRepository(session).get(content_id)
-    assert asset.hls_master_key == second["hls_master_key"]
+        assert (await _put(client, body)).status_code == 200
+    repo = MediaAssetRepository(session)
+    for body in (first, second):
+        asset = await repo.get(UUID(body["job_id"]))
+        assert asset.hls_master_key == body["hls_master_key"]
+
+
+async def test_a_registered_job_cannot_be_moved_to_another_title(client, session):
+    body = _body(uuid4())
+    await _put(client, body)
+    assert (await _put(client, {**body, "content_id": str(uuid4())})).status_code == 409
+    asset = await MediaAssetRepository(session).get(UUID(body["job_id"]))
+    assert str(asset.content_id) == body["content_id"]
 
 
 @pytest.mark.parametrize(
@@ -70,43 +82,31 @@ async def test_registering_an_asset_is_idempotent_and_a_new_job_replaces_it(clie
     [
         {"hls_master_key": "uploads/abc/final"},
         {"hls_master_key": "media/../secrets/master.m3u8"},
-        {"episode_id": str(uuid4())},
+        {"job_id": str(uuid4())},
     ],
 )
 async def test_an_inconsistent_registration_is_rejected(client, change):
-    content_id = uuid4()
-    response = await client.put(
-        f"/api/v1/internal/media-assets/{content_id}",
-        json={**_body(content_id), **change},
-        headers=HEADERS,
-    )
+    body = _body(uuid4())
+    response = await _put(client, {**body, **change}, asset_id=body["job_id"])
     assert response.status_code == 422
 
 
 @pytest.mark.parametrize("headers", [{}, {"X-Internal-Token": "wrong"}])
 async def test_registration_needs_the_service_token(client, headers):
-    content_id = uuid4()
+    body = _body(uuid4())
     response = await client.put(
-        f"/api/v1/internal/media-assets/{content_id}", json=_body(content_id), headers=headers
+        f"/api/v1/internal/media-assets/{body['job_id']}", json=body, headers=headers
     )
     assert response.status_code == 401
 
 
 async def test_registration_is_off_without_a_configured_token(client, monkeypatch):
     monkeypatch.setattr(settings, "INTERNAL_API_TOKEN", "")
-    content_id = uuid4()
-    response = await client.put(
-        f"/api/v1/internal/media-assets/{content_id}", json=_body(content_id), headers=HEADERS
-    )
+    response = await _put(client, _body(uuid4()))
     assert response.status_code == 503
 
 
 @pytest.mark.parametrize("junk", ["x", None, 7, {"a": 1}, "0" * 500])
 async def test_junk_input_gets_a_validation_error_not_a_crash(client, junk):
-    content_id = uuid4()
-    response = await client.put(
-        f"/api/v1/internal/media-assets/{content_id}",
-        json={**_body(content_id), "job_id": junk},
-        headers=HEADERS,
-    )
+    response = await _put(client, {**_body(uuid4()), "job_id": junk}, asset_id=uuid4())
     assert response.status_code == 422 and "detail" in response.json()

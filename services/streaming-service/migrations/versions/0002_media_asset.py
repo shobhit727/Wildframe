@@ -1,4 +1,4 @@
-"""media_asset: where each film or episode's packaged media is stored
+"""media_asset: where each processing job's packaged media is stored
 
 Revision ID: 0002
 Revises: 0001
@@ -18,13 +18,12 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     op.create_table(
         "media_asset",
-        sa.Column("asset_id", sa.UUID(), nullable=False),
         sa.Column("content_id", sa.UUID(), nullable=False),
         sa.Column("episode_id", sa.UUID(), nullable=True),
         sa.Column("job_id", sa.UUID(), nullable=False),
         sa.Column("hls_master_key", sa.String(length=512), nullable=False),
         sa.Column("updated_at", sa.DateTime(), nullable=False),
-        sa.PrimaryKeyConstraint("asset_id"),
+        sa.PrimaryKeyConstraint("job_id"),
     )
     op.create_index(op.f("ix_media_asset_content_id"), "media_asset", ["content_id"])
 
