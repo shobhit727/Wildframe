@@ -569,8 +569,8 @@ class S3StoragePort(StoragePort):
             # A named closure, not a lambda: run_in_executor needs a callable
             # whose return type is inferable, and a lambda with a default
             # argument erases it.
-            def _fetch_page() -> dict:
-                return dict(self._client.list_parts(**params))
+            def _fetch_page(request: dict = params) -> dict:
+                return dict(self._client.list_parts(**request))
 
             page = await asyncio.get_event_loop().run_in_executor(None, _fetch_page)
             parts.extend(page.get("Parts", []))

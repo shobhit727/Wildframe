@@ -2793,8 +2793,7 @@
  },
  "services/billing-service/tests/test_stripe_sync_load.py": {
   "B017": 1,
-  "B023": 2,
-  "COM812": 4,
+  "COM812": 3,
   "CPY001": 1,
   "EM101": 1,
   "FURB192": 1,
@@ -5229,7 +5228,6 @@
  },
  "services/uploads-service/app/core/storage.py": {
   "ARG002": 12,
-  "B023": 1,
   "COM812": 9,
   "CPY001": 1,
   "D102": 9,
