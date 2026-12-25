@@ -26,10 +26,10 @@ vi.mock('sonner', () => ({
 const NAV_LINKS = [
   { href: '/admin', name: 'Dashboard' },
   { href: '/admin/users', name: 'Users' },
-  { href: '/admin/flags', name: 'Content Flags' },
+  { href: '/admin/flags', name: 'Content flags' },
   { href: '/admin/alerts', name: 'Alerts' },
-  { href: '/admin/config', name: 'System Config' },
-  { href: '/admin/audit', name: 'Audit Log' },
+  { href: '/admin/config', name: 'System config' },
+  { href: '/admin/audit', name: 'Audit log' },
 ];
 
 function sidebar(): HTMLElement {
@@ -171,8 +171,9 @@ describe('AdminLayout (AdminGate)', () => {
       renderGate();
       await screen.findByRole('navigation');
 
-      expect(navLink('Content Flags')).toHaveClass('text-red-400');
+      expect(navLink('Content flags')).toHaveClass('bg-dark-800', 'text-white');
       expect(navLink('Users')).toHaveClass('text-zinc-400');
+      expect(navLink('Users')).not.toHaveClass('bg-dark-800');
     });
 
     it('does not mark Dashboard active on a nested route', async () => {
@@ -184,7 +185,7 @@ describe('AdminLayout (AdminGate)', () => {
       // The dashboard entry must only light up on the exact route, otherwise
       // two items read as current on every nested page.
       expect(navLink('Dashboard')).toHaveClass('text-zinc-400');
-      expect(navLink('Users')).toHaveClass('text-red-400');
+      expect(navLink('Users')).toHaveClass('bg-dark-800', 'text-white');
     });
 
     it('starts with the mobile drawer closed', async () => {

@@ -87,7 +87,7 @@ function playerRoot(): HTMLElement {
 
 /** The clickable track that wraps the `role="slider"` progress bar. */
 function progressTrack(): HTMLElement {
-  return screen.getByRole('slider', { name: 'Playback progress' }).parentElement as HTMLElement;
+  return screen.getByRole('slider', { name: 'Playback progress' }).parentElement?.parentElement as HTMLElement;
 }
 
 /** The media element. Queried structurally — the component exposes no test id. */
@@ -747,5 +747,17 @@ describe('resilience of the control handlers', () => {
     // The cancelled guard prevents a setState on an unmounted component, which
     // React logs as an error and which would resurface as an error boundary.
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('autoPlay prop', () => {
+  it('does not start by itself by default', () => {
+    renderPlayer();
+    expect(video().autoplay).toBe(false);
+  });
+
+  it('starts by itself when asked to, as when an episode follows another', () => {
+    renderPlayer({ autoPlay: true });
+    expect(video().autoplay).toBe(true);
   });
 });
