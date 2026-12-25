@@ -57,7 +57,7 @@ class EpisodeResponse(BaseModel):
     thumbnail_url: str | None = None
     release_date: datetime | None = None
     is_available: bool
-    audience_score: float
+    audience_score: float | None = None
 
     model_config = {"from_attributes": True}
 
@@ -116,7 +116,7 @@ class ContentResponse(BaseModel):
     backdrop_url: str | None = None
     trailer_url: str | None = None
     imdb_rating: float | None = None
-    audience_score: float
+    audience_score: float | None = None
     total_votes: int
     content_rating: str | None = None
     is_premium: bool
@@ -144,7 +144,7 @@ class ContentListResponse(BaseModel):
     content_type: str
     poster_url: str | None = None
     imdb_rating: float | None = None
-    audience_score: float
+    audience_score: float | None = None
     is_premium: bool
     genres: list[GenreResponse] = []
 
