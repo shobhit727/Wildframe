@@ -553,7 +553,7 @@ Async event publishing for:
 ### JWT Audience
 Auth-service tokens carry `aud: "wildframe-api"`. Every service verifying
 auth-issued tokens **must** decode with `audience=settings.JWT_AUDIENCE`
-(`"wildframe-api"`), or python-jose raises `JWTClaimsError: Invalid audience`.
+(`"wildframe-api"`), or verification fails with `JWTError`.
 The api-gateway is a **transparent proxy** — it rate-limits proxied requests
 (keyed by user `sub` or IP) but does not reject them; each backend service
 enforces auth at its own boundary.
@@ -565,7 +565,7 @@ enforces auth at its own boundary.
 ### JWT Authentication
 - Access Token: 15 min, stateless, `aud: "wildframe-api"`
 - Refresh Token: 7 days, HttpOnly cookie, rotated on use
-- `python-jose` library, RS256 signing
+- PyJWT, RS256 signing
 
 ### Token Verification — single scheme (JWKS/RS256)
 
@@ -777,8 +777,8 @@ Stateless token containing claims (user ID, email, roles), signed by server.
 **Refresh Token**: Long-lived (7 days), used to obtain new access token
 
 Access tokens carry `aud: "wildframe-api"`; every verifying service decodes
-with that audience (`settings.JWT_AUDIENCE`) or python-jose raises
-`JWTClaimsError: Invalid audience`. The api-gateway is a transparent proxy —
+with that audience (`settings.JWT_AUDIENCE`) or verification fails with
+`JWTError`. The api-gateway is a transparent proxy —
 it rate-limits proxied requests (keyed by user `sub` or IP) but does not
 reject them itself; each backend service enforces auth at its own boundary.
 
