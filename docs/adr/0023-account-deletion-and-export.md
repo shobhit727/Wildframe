@@ -40,3 +40,6 @@ spread over separate service databases, any of which can be down at the time.
   (`docs/runbooks/account-deletion.md`).
 - A failed message is not redelivered by Kafka; the coordinator's republish is
   the only retry.
+- `user.data_erased` is one reply topic with many writers. The broker does not
+  stop one service answering in another's name; the answer says which service it
+  is, and only services with a write grant can send one.

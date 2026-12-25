@@ -172,9 +172,12 @@ class TestTopicAcl:
             assert acl["produce"] == acl_table["produce"], role
             assert acl["consume"] == acl_table["consume"], role
 
-    def test_a_pure_producer_gets_no_dlq_produce_rights(self):
-        # uploads-service consumes nothing, so it has nothing to DLQ.
-        acl = topic_acl("uploads-service")
+    def test_a_pure_producer_gets_no_dlq_produce_rights(self, monkeypatch):
+        # A role that consumes nothing has nothing to DLQ. Every real service now
+        # consumes something, so the role is made up here.
+        table = {"produce": [Topic.CONTENT_UPLOAD_ABORTED], "consume": []}
+        monkeypatch.setitem(_SERVICE_ACL, "producer-only", table)
+        acl = topic_acl("producer-only")
         assert acl["consume"] == []
         assert not any(t.endswith(Topic.DLQ_SUFFIX) for t in acl["produce"])
 
@@ -422,7 +425,14 @@ class TestCrossTableConsistency:
         """
         for role, table in _SERVICE_ACL.items():
             for topic in table["produce"]:
-                assert TOPIC_METADATA[topic]["producer"] == role, f"{role} produces {topic}"
+                meta = TOPIC_METADATA[topic]
+                declared = [meta["producer"], *meta.get("co_producers", [])]
+                assert role in declared, f"{role} produces {topic}"
+
+    def test_every_declared_co_producer_has_the_right(self):
+        for topic, meta in TOPIC_METADATA.items():
+            for role in meta.get("co_producers", []):
+                assert topic in _SERVICE_ACL[role]["produce"], f"{role} cannot write {topic}"
 
     def test_no_declared_producer_is_missing_acl_rights(self):
         """Was KNOWN DRIFT (#893): auth-service and admin-service were named as

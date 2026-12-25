@@ -390,6 +390,20 @@ TOPIC_METADATA = {
     },
     Topic.USER_DATA_ERASED: {
         "producer": "user-service",
+        # A shared reply topic: every other service answers on it too.
+        "co_producers": [
+            "billing-service",
+            "streaming-service",
+            "analytics-service",
+            "recommendation-service",
+            "search-service",
+            "notification-service",
+            "content-service",
+            "creators-service",
+            "uploads-service",
+            "moderation-service",
+            "admin-service",
+        ],
         "consumers": ["auth-service"],
         "idempotency_key_pattern": "erased:{request_id}:{service}",
         "retry_strategy": "exponential_backoff(max_attempts=12), one answer per deletion event",
