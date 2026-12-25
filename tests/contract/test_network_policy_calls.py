@@ -158,6 +158,37 @@ def test_every_network_library_is_classified(service):
     assert _needs(service)[1] == set()
 
 
+INTERNAL = re.compile(r"http://([a-z-]+?)(?:\.wildframe[a-z-]*)?(?::(\d+))?(?:/|$)")
+
+
+def _values_urls(path):
+    """(caller, variable, target, port) for each internal URL set in a values file."""
+    services = yaml.safe_load(path.read_text(encoding="utf-8")).get("services", {})
+    for caller, spec in services.items():
+        for name, value in (spec.get("env") or {}).items():
+            for host, port in INTERNAL.findall(str(value)):
+                if host in SERVICES:
+                    yield caller, name, host, int(port or 80)
+
+
+VALUES_URLS = sorted(
+    {url for path in CHART.parent.rglob("values*.yaml") for url in _values_urls(path)}
+)
+
+
+def test_values_set_internal_urls():
+    assert ("moderation-service", "CREATORS_SERVICE_URL", "creators-service", 8000) in VALUES_URLS
+
+
+@pytest.mark.parametrize("caller,name,target,port", VALUES_URLS)
+def test_values_url_has_a_service_port_and_both_rules(policies, caller, name, target, port):
+    pod_port = VALUES["services"][target]["containerPort"]
+
+    assert port == VALUES["service"]["port"], f"{name}: nothing listens on {target}:{port}"
+    assert _allows(policies[caller]["egress"], "to", target, pod_port), "egress closed"
+    assert _allows(policies[target]["ingress"], "from", caller, pod_port), "ingress closed"
+
+
 @pytest.mark.parametrize(
     "service,need",
     [(s, n) for s in sorted(SERVICES) for n in sorted(_needs(s)[0], key=str) if isinstance(n, int)],

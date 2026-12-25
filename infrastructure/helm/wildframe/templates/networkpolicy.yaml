@@ -17,12 +17,12 @@
   "content-service" (list "auth-service")
   "creators-service" (list "auth-service")
   "media-pipeline" (list "auth-service")
-  "moderation-service" (list "auth-service" "content-service")
+  "moderation-service" (list "auth-service" "content-service" "creators-service")
   "notification-service" (list "auth-service")
   "recommendation-service" (list "auth-service" "content-service")
   "search-service" (list "auth-service" "content-service")
   "streaming-service" (list "auth-service" "content-service")
-  "uploads-service" (list "auth-service")
+  "uploads-service" (list "auth-service" "creators-service")
   "user-service" (list "auth-service")
 }}
 # Outside calls. Data stores are opened by VPC range and port; the internet only

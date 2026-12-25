@@ -532,7 +532,7 @@ If GHCR packages are made public later, the pull secret can remain; it is harmle
 
 ## Health and rollout verification
 
-Every backend deployment uses `/health` for startup/liveness and `/ready` for readiness. Readiness endpoints return a non-2xx response when a required dependency is unavailable, so Kubernetes stops routing traffic to that pod without restarting it for a transient dependency outage.
+Every backend deployment uses `/health` for startup/liveness and `/ready` for readiness. Readiness endpoints return a non-2xx response when a required dependency is unavailable, so Kubernetes stops routing traffic to that pod without restarting it for a transient dependency outage. In billing, analytics, creators, media-pipeline, notification, recommendation, uploads and admin, `/ready` also fails when the service's tables are missing.
 
 After Helm succeeds, CI waits for all 15 backend deployments:
 
