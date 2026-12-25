@@ -80,7 +80,7 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
             raise HTTPException(status_code=401, detail="Invalid token")
 
 
-async def _decode_token(token: str) -> dict:
+async def _decode_token(token: str, expected_type: str = "access") -> dict:
     """Verify an access token against auth-service's published JWKS.
 
     This used to hand-roll its own shared-secret HMAC decode, which made the
@@ -106,7 +106,7 @@ async def _decode_token(token: str) -> dict:
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
             url=settings.JWT_JWKS_URL,
-            expected_type="access",
+            expected_type=expected_type,
         )
     except JWKSUnavailableError as exc:
         raise HTTPException(status_code=503, detail="Token verification is unavailable") from exc

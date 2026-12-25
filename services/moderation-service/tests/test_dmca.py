@@ -1,92 +1,64 @@
-"""Tests for the DMCA request schemas (``app/schemas/dmca.py``).
+"""Request bodies for notices, counter-notices and orders (``app/schemas/dmca.py``).
 
-The previous version of this file asserted ``data.reason == "copy"`` on a
-schema it had just constructed from that same literal, and
-``rec.status == "pending"`` on a model instance it had just assigned. Neither
-runs a validator, so the file could not fail for any change to the schemas.
-
-What follows pins the boundary the schemas actually draw. Note the router is
-not mounted in production -- see ``test_unmounted_routers.py`` and the owner
-decision in ``oner-task.md`` -- so this is the contract that *would* apply if
-it were.
+Behaviour end to end is in ``test_copyright_notices.py``.
 """
 
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 
 from app.schemas.dmca import CounterNoticeCreate, TakedownCreate
 
+NOTICE = {
+    "content_id": str(uuid4()),
+    "claimant_name": "Rita Holder",
+    "reporter_email": "rita@example.com",
+    "claimant_address": "1 Film Street",
+    "country": "US",
+    "work_description": "My film",
+    "reason": "A copy of my film",
+    "good_faith": True,
+    "accurate_and_authorised": True,
+    "signature": "Rita Holder",
+}
+COUNTER = {
+    "name": "Carl",
+    "address": "2 Studio Road",
+    "counter_reason": "I made it",
+    "removed_by_mistake": True,
+    "consent_to_jurisdiction": True,
+    "signature": "Carl",
+}
 
-class TestTakedownCreate:
-    def test_accepts_a_well_formed_body(self):
-        content_id = uuid4()
-        payload = TakedownCreate(
-            content_id=str(content_id), reporter_email="reporter@example.com", reason="piracy"
-        )
 
-        # The UUID field is parsed, not passed through as a string.
-        assert payload.content_id == content_id
-        assert isinstance(payload.content_id, UUID)
-        assert payload.reporter_email == "reporter@example.com"
-        assert payload.reason == "piracy"
-
-    @pytest.mark.parametrize("missing", ["content_id", "reporter_email", "reason"])
-    def test_rejects_a_body_missing_a_required_field(self, missing):
-        body = {
-            "content_id": str(uuid4()),
-            "reporter_email": "reporter@example.com",
-            "reason": "piracy",
-        }
-        del body[missing]
-
-        with pytest.raises(ValidationError) as excinfo:
-            TakedownCreate(**body)
-
-        assert missing in str(excinfo.value)
-
-    def test_rejects_a_non_uuid_content_id(self):
-        # The route turns this into a 422. Before the UUID was typed the field
-        # would have accepted any string and written it to a UUID column.
+@pytest.mark.parametrize(
+    ("schema", "body"), [(TakedownCreate, NOTICE), (CounterNoticeCreate, COUNTER)]
+)
+def test_every_field_is_required(schema, body):
+    schema(**body)
+    for missing in body:
         with pytest.raises(ValidationError):
-            TakedownCreate(content_id="c-1", reporter_email="reporter@example.com", reason="piracy")
-
-    def test_reporter_email_is_not_validated_as_an_address(self):
-        """KNOWN GAP: the reporter address is a bare ``str``.
-
-        ``reporter_email`` is typed ``str``, so an address that no mail system
-        could deliver to is accepted and (if the router were mounted) written to
-        a ``String(255)`` column. Pinned here so the gap is visible rather than
-        assumed: today it is harmless only because ``POST /dmca/takedown`` is
-        not served. Deciding whether to add ``EmailStr`` belongs with the
-        mount-or-delete decision in ``oner-task.md``.
-        """
-        payload = TakedownCreate(content_id=uuid4(), reporter_email="not-an-email", reason="piracy")
-        assert payload.reporter_email == "not-an-email"
-
-    def test_reporter_email_is_not_length_bounded_in_the_schema(self):
-        # The 255 limit lives on the column, not here, so SQLite and a
-        # mis-configured deployment differ. Documented rather than asserted as
-        # a guarantee the schema does not make.
-        payload = TakedownCreate(content_id=uuid4(), reporter_email="a" * 5000, reason="x" * 5000)
-        assert len(payload.reporter_email) == 5000
+            schema(**{k: v for k, v in body.items() if k != missing})
 
 
-class TestCounterNoticeCreate:
-    def test_accepts_a_well_formed_body(self):
-        takedown_id = uuid4()
-        payload = CounterNoticeCreate(takedown_id=str(takedown_id), counter_reason="fair use")
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"content_id": "c-1"},
+        {"reporter_email": "not-an-email"},
+        {"reporter_email": "a@b.co\nBcc: c@d.co"},
+        {"country": "usa"},
+        {"signature": "x" * 201},
+        {"good_faith": False},
+        {"status": "accepted"},
+    ],
+)
+def test_bad_notice_values_are_refused(change):
+    with pytest.raises(ValidationError):
+        TakedownCreate(**NOTICE | change)
 
-        assert payload.takedown_id == takedown_id
-        assert payload.counter_reason == "fair use"
 
-    def test_rejects_a_non_uuid_takedown_id(self):
-        with pytest.raises(ValidationError):
-            CounterNoticeCreate(takedown_id="x", counter_reason="fair use")
-
-    def test_rejects_a_body_missing_the_counter_reason(self):
-        with pytest.raises(ValidationError) as excinfo:
-            CounterNoticeCreate(takedown_id=str(uuid4()))
-
-        assert "counter_reason" in str(excinfo.value)
+def test_control_characters_are_removed_and_text_is_otherwise_kept():
+    body = TakedownCreate(**NOTICE | {"reason": "a\r\nb\x00 <i>c</i>"})
+    assert body.reason == "a\nb <i>c</i>"

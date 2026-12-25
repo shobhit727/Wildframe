@@ -107,8 +107,8 @@ class TestLifespanStartup:
         monkeypatch.setattr(asyncio, "create_task", spy_create_task)
         async with lifespan(create_app()):
             pass
-        # Only the outbox worker task; no DLQ retention task in memory mode.
-        assert [c.__qualname__ for c in scheduled] == ["_drain_outbox_worker"]
+        # Only the two background workers; no DLQ retention task in memory mode.
+        assert [c.__qualname__ for c in scheduled] == ["_drain_outbox_worker", "_notice_worker"]
 
     async def test_dlq_retention_is_scheduled_with_the_kafka_publisher(self, stub_db, monkeypatch):
         import sys
@@ -345,25 +345,29 @@ class TestCreateApp:
     def test_each_call_returns_a_distinct_app(self):
         assert create_app() is not create_app()
 
-    def test_the_dmca_router_is_not_mounted(self):
-        """KNOWN GAP (owner decision pending) - the DMCA surface is unreachable.
-
-        ``app/api/routes/dmca.py`` implements ``POST /dmca/takedown`` and
-        ``POST /dmca/counter``, and ``app/main.py`` includes only the
-        moderation router. An entire copyright-compliance surface is dark.
-
-        This test *records* the gap; it does not endorse it. The previous
-        wording here ("the dmca router is not mounted", with a comment pointing
-        at another test) read as documentation of a deliberate decision, which
-        is what made the gap invisible in review. Whether to mount it, delete
-        it, or leave it dark is recorded as an owner decision in
-        ``oner-task.md`` -- see also ``test_unmounted_routers.py``.
-
-        If the router is ever mounted, this test turns red, which is the point:
-        a silent mount would also be a silent contract change.
-        """
-        paths = set(create_app().openapi()["paths"])
-        assert not [p for p in paths if p.startswith("/dmca")]
+    def test_the_app_serves_exactly_these_paths(self):
+        """A new or removed public path has to be a reviewed change."""
+        assert set(create_app().openapi()["paths"]) == {
+            "/api/v1/moderation/decisions",
+            "/api/v1/moderation/flags",
+            "/api/v1/moderation/health",
+            "/api/v1/moderation/notices",
+            "/api/v1/moderation/notices/mine",
+            "/api/v1/moderation/notices/receipt/{receipt}",
+            "/api/v1/moderation/notices/{notice_id}",
+            "/api/v1/moderation/notices/{notice_id}/counter",
+            "/api/v1/moderation/notices/{notice_id}/court-case",
+            "/api/v1/moderation/notices/{notice_id}/decision",
+            "/api/v1/moderation/notices/{notice_id}/restore",
+            "/api/v1/moderation/orders",
+            "/api/v1/moderation/orders/{order_id}/complete",
+            "/api/v1/moderation/orders/{order_id}/restore",
+            "/api/v1/moderation/queue",
+            "/api/v1/moderation/strikes/{creator_id}",
+            "/health",
+            "/metrics",
+            "/ready",
+        }
 
 
 class TestHealthEndpoint:

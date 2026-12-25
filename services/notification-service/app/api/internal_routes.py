@@ -13,7 +13,7 @@ from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, Field, model_validator
 
 from app.api.notification_routes import get_notif_service
-from app.channels import ChannelUnavailable, DeliveryError, EmailChannel, deliver_with_retry
+from app.channels import ChannelUnavailable, DeliveryError, EmailChannel
 from app.core.settings import settings
 from app.models import Notification
 from app.services import NotificationService
@@ -46,7 +46,7 @@ class InternalMessage(BaseModel):
     email_address: str | None = Field(None, max_length=254, pattern=r"^[^@\s,;<>]+@[^@\s,;<>]+$")
     user_id: UUID | None = None
     title: str = Field(..., min_length=1, max_length=200)
-    message: str = Field(..., min_length=1, max_length=8000)
+    message: str = Field(..., min_length=1, max_length=20000)
     event_id: UUID
 
     @model_validator(mode="after")
@@ -63,15 +63,20 @@ async def send_message(
     body: InternalMessage,
     service: Annotated[NotificationService, Depends(get_notif_service)],
 ) -> dict:
+    """One attempt: the caller keeps the message and retries.
+
+    These are notices a person must get, so preferences do not apply.
+    """
     if body.channel == "in-app":
         assert body.user_id is not None
-        return await service.send_notification(
-            body.user_id, body.title, body.message, "in-app", event_id=body.event_id
+        return await service.send_required_in_app(
+            body.user_id, body.title, body.message, body.event_id
         )
+    if not service.reserve_email():
+        raise HTTPException(status_code=503, detail="E-mail quota is used up")
     note = Notification(id=uuid4(), title=body.title, message=body.message, channel="email")
     try:
-        await deliver_with_retry(EmailChannel(), note, recipient=body.email_address)
+        await EmailChannel().deliver(note, recipient=body.email_address)
     except (ChannelUnavailable, DeliveryError) as exc:
-        # The caller keeps the message and tries again later.
         raise HTTPException(status_code=503, detail="E-mail cannot be sent now") from exc
     return {"status": "sent"}

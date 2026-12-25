@@ -98,6 +98,27 @@ class NotificationService:
 
         return {"status": notif.delivery_status}
 
+    async def send_required_in_app(
+        self, user_id: UUID, title: str, message: str, event_id: UUID
+    ) -> dict:
+        """An in-app note that preferences cannot switch off (legal notices)."""
+        notif, created = await self.notif_repo.create(
+            user_id,
+            sanitize_text(title, max_length=TITLE_MAX_LENGTH),
+            sanitize_text(message, max_length=MESSAGE_MAX_LENGTH),
+            "in-app",
+            event_id,
+        )
+        if created:
+            self._record_outcomes(notif, {"in-app": "sent"})
+            await self.notif_repo.session.commit()
+        return {"status": notif.delivery_status}
+
+    def reserve_email(self) -> bool:
+        """Count one e-mail against the daily quota; False when it is used up."""
+        allowed, _, _ = self._quota_tracker.check_and_increment("smtp")
+        return allowed
+
     async def retry_delivery(self, notification_id: UUID, user_id: UUID) -> dict | None:
         """Re-dispatch only the channels that previously failed.
 

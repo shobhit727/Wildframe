@@ -1,27 +1,20 @@
 """Request bodies for copyright notices and official orders.
 
-Free text is stored as plain text: tags and control characters are removed, so
-no admin screen or e-mail can be handed markup.
+Free text is kept word for word (these are signed statements) minus control
+characters. Responses are JSON and screens render it as text, never as HTML.
 """
 
 import re
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
-_TAGS = re.compile(r"<[a-zA-Z!/?][^<>]*>?")
 
 
 def _plain(value: str) -> str:
-    value = _CONTROL_CHARS.sub("", value.replace("\r\n", "\n"))
-    while True:
-        cleaned = _TAGS.sub("", value)
-        if cleaned == value:
-            break
-        value = cleaned
-    value = value.strip()
+    value = _CONTROL_CHARS.sub("", value.replace("\r\n", "\n")).strip()
     if not value:
         raise ValueError("must contain text")
     return value
@@ -78,6 +71,12 @@ class OrderCreate(_Body):
     instructions: Text
     received_at: AwareDatetime
     deadline_at: AwareDatetime
+
+    @model_validator(mode="after")
+    def _deadline_follows_receipt(self) -> "OrderCreate":
+        if self.deadline_at <= self.received_at:
+            raise ValueError("deadline_at must be after received_at")
+        return self
 
 
 class OrderComplete(_Body):

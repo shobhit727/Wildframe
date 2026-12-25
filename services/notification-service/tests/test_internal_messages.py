@@ -1,6 +1,6 @@
 """Service-to-service messages: token required, outside e-mail is not stored."""
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -10,6 +10,7 @@ from app.api.notification_routes import get_notif_service
 from app.channels import ChannelUnavailable
 from app.core.settings import settings
 from app.main import app
+from app.services import NotificationService
 
 TOKEN = "internal-token-for-tests-only-0123456789"
 EMAIL = {
@@ -21,9 +22,10 @@ EMAIL = {
 }
 
 
-async def _post(body, token=TOKEN):
+async def _post(body, token=TOKEN, quota=True):
     service = AsyncMock()
-    service.send_notification.return_value = {"status": "sent"}
+    service.reserve_email = MagicMock(return_value=quota)
+    service.send_required_in_app.return_value = {"status": "sent"}
     app.dependency_overrides[get_notif_service] = lambda: service
     try:
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as http:
@@ -52,7 +54,7 @@ async def test_email_goes_out_and_is_not_stored(monkeypatch):
         response, service = await _post(EMAIL)
     assert response.status_code == 200
     assert deliver.call_args.kwargs["recipient"] == "reporter@example.com"
-    service.send_notification.assert_not_called()
+    service.send_required_in_app.assert_not_called()
 
 
 async def test_email_that_cannot_be_sent_is_an_error(monkeypatch):
@@ -62,3 +64,19 @@ async def test_email_that_cannot_be_sent_is_an_error(monkeypatch):
     ):
         response, _ = await _post(EMAIL)
     assert response.status_code == 503
+
+
+async def test_email_respects_the_quota(monkeypatch):
+    monkeypatch.setattr(settings, "INTERNAL_API_TOKEN", TOKEN)
+    with patch("app.api.internal_routes.EmailChannel.deliver") as deliver:
+        response, _ = await _post(EMAIL, quota=False)
+    assert response.status_code == 503
+    deliver.assert_not_called()
+
+
+async def test_in_app_notice_ignores_preferences():
+    repo = AsyncMock()
+    repo.create.return_value = (MagicMock(), True)
+    await NotificationService(repo).send_required_in_app(uuid4(), "t", "m", uuid4())
+    repo.create.assert_awaited_once()
+    repo.get_preference.assert_not_called()

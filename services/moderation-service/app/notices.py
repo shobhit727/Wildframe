@@ -6,6 +6,7 @@ fails, nothing is recorded and the request is made again.
 """
 
 import logging
+from collections.abc import Callable
 from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -26,7 +27,7 @@ from app.models.dmca import (
     NoticeStatus,
     OfficialOrder,
 )
-from app.repositories import CreatorStrikeRepository
+from app.repositories import ContentFlagRepository, CreatorStrikeRepository
 from app.schemas.dmca import CounterNoticeCreate, OrderCreate, TakedownCreate
 
 logger = logging.getLogger(__name__)
@@ -34,9 +35,8 @@ logger = logging.getLogger(__name__)
 ORDERS_OVERDUE = Gauge(
     "moderation_official_orders_overdue", "Open official orders past their deadline"
 )
-ORDER_NEXT_DEADLINE = Gauge(
-    "moderation_official_order_next_deadline_seconds",
-    "Seconds until the earliest open official order is due (0 when none is open)",
+ORDERS_DUE_SOON = Gauge(
+    "moderation_official_orders_due_within_hour", "Open official orders due in the next hour"
 )
 RESTORES_OVERDUE = Gauge(
     "moderation_counter_notice_restores_overdue",
@@ -50,10 +50,6 @@ class NotFoundError(Exception):
 
 
 class ConflictError(Exception):
-    pass
-
-
-class TooManyError(Exception):
     pass
 
 
@@ -73,7 +69,11 @@ def waiting_days(country: str | None) -> int:
 
 
 def _audit(
-    db: AsyncSession, subject_id: UUID, action: str, actor_id: UUID | None, detail: str | None = None
+    db: AsyncSession,
+    subject_id: UUID,
+    action: str,
+    actor_id: UUID | None,
+    detail: str | None = None,
 ) -> None:
     db.add(NoticeEvent(subject_id=subject_id, action=action, actor_id=actor_id, detail=detail))
 
@@ -89,9 +89,7 @@ def _tell_creator(db: AsyncSession, notice: DMCATakedown, title: str, message: s
 
 async def _locked(db: AsyncSession, notice_id: UUID) -> DMCATakedown:
     notice = (
-        await db.execute(
-            select(DMCATakedown).where(DMCATakedown.id == notice_id).with_for_update()
-        )
+        await db.execute(select(DMCATakedown).where(DMCATakedown.id == notice_id).with_for_update())
     ).scalar_one_or_none()
     if notice is None:
         raise NotFoundError("Notice not found")
@@ -110,18 +108,21 @@ async def file_notice(
 ) -> DMCATakedown:
     """Record a notice and queue the confirmation.
 
-    The same sender and title while one is still pending is the same notice, so
-    a resent form neither duplicates it nor sends a second e-mail.
+    Only an identical resend of a pending notice is the same notice. The sender's
+    address is unproven, so anything else is recorded: a forged notice must not
+    swallow or block a real one. What is capped is e-mail to one address.
     """
     email = body.reporter_email.lower()
     await _lock_key(db, f"notice:{email}")
+    fields = body.model_dump(exclude={"good_faith", "accurate_and_authorised"})
     existing = (
         await db.execute(
-            select(DMCATakedown).where(
-                func.lower(DMCATakedown.reporter_email) == email,
-                DMCATakedown.content_id == body.content_id,
+            select(DMCATakedown)
+            .where(
                 DMCATakedown.status == NoticeStatus.PENDING.value,
+                *(getattr(DMCATakedown, name) == value for name, value in fields.items()),
             )
+            .limit(1)
         )
     ).scalar_one_or_none()
     if existing is not None:
@@ -135,25 +136,20 @@ async def file_notice(
             DMCATakedown.created_at > datetime.now(UTC) - timedelta(days=1),
         )
     )
-    if (recent or 0) >= settings.NOTICES_PER_EMAIL_PER_DAY:
-        await db.rollback()
-        raise TooManyError("Too many notices from this address today")
-    notice = DMCATakedown(
-        **body.model_dump(exclude={"good_faith", "accurate_and_authorised"}),
-        creator_id=creator_id,
-    )
+    notice = DMCATakedown(**fields, creator_id=creator_id)
     db.add(notice)
     await db.flush()
     _audit(db, notice.id, "filed", None)
-    # Nothing the sender typed goes into this message: the address is unproven.
-    _mail(
-        db,
-        body.reporter_email,
-        f"Copyright notice received: {notice.receipt}",
-        f"We received a copyright notice about title {notice.content_id}. "
-        f"Your receipt number is {notice.receipt}. Our staff will review it and tell you "
-        "the outcome. If you did not send this, you can ignore this message.",
-    )
+    if (recent or 0) < settings.NOTICES_PER_EMAIL_PER_DAY:
+        # Nothing the sender typed goes into this message.
+        _mail(
+            db,
+            body.reporter_email,
+            f"Copyright notice received: {notice.receipt}",
+            f"We received a copyright notice about title {notice.content_id}. "
+            f"Your receipt number is {notice.receipt}. Our staff will review it and tell "
+            "you the outcome. If you did not send this, you can ignore this message.",
+        )
     await db.commit()
     return notice
 
@@ -186,6 +182,12 @@ async def decide(
     notice.decision_reason = reason
     _audit(db, notice.id, wanted.value, admin_id, reason)
     if not accept:
+        # An accept that stopped half way may have left the title hidden.
+        try:
+            await set_hold(notice.content_id, notice.id, False)
+        except EnforcementError:
+            await db.rollback()
+            raise
         _mail(
             db,
             notice.reporter_email,
@@ -195,15 +197,18 @@ async def decide(
         await db.commit()
         return notice
 
+    # Database work first, then the calls that reach other services.
+    strikes = await _strike(db, notice)
     try:
         await set_hold(notice.content_id, notice.id, True)
-        await _strike(db, notice, enforcer)
+        if strikes >= settings.STRIKES_BEFORE_SUSPENSION:
+            await _suspend(db, notice, strikes, enforcer)
     except EnforcementError:
-        content_id, hold_id = notice.content_id, notice.id
-        await db.rollback()
-        # Nothing is recorded, so the title must not stay hidden either.
+        # Nothing is recorded, so the title must not stay hidden either. Release
+        # while the notice is still locked, so a parallel accept cannot slip in.
         with suppress(EnforcementError):
-            await set_hold(content_id, hold_id, False)
+            await set_hold(notice.content_id, notice.id, False)
+        await db.rollback()
         raise
     _mail(
         db,
@@ -211,23 +216,24 @@ async def decide(
         f"Copyright notice {notice.receipt}: accepted",
         "The title is no longer shown to users.",
     )
+    # The link comes first: in-app messages are cut off at 1000 characters.
     _tell_creator(
         db,
         notice,
         "A title of yours was removed after a copyright notice",
-        f"Title {notice.content_id} is hidden (notice {notice.receipt}). Reason: {reason}. "
-        "Nothing was deleted. If this is a mistake or misidentification, you can appeal with "
-        f"a counter-notice: {settings.WEB_BASE_URL}/notices/counter/{notice.id}",
+        f"Appeal (counter-notice): {settings.WEB_BASE_URL}/notices/counter/{notice.id}\n"
+        f"Title {notice.content_id} is hidden under notice {notice.receipt}. Nothing was "
+        f"deleted. Reason: {reason}",
     )
     await db.commit()
     return notice
 
 
-async def _strike(db: AsyncSession, notice: DMCATakedown, enforcer: HttpEnforcer) -> None:
-    """A copyright strike on the existing ladder; at the limit, suspend."""
+async def _strike(db: AsyncSession, notice: DMCATakedown) -> int:
+    """A copyright strike on the existing ladder; returns the active strikes."""
     if notice.creator_id is None:
         logger.warning("notice %s: the title records no creator, no strike", notice.id)
-        return
+        return 0
     strikes = CreatorStrikeRepository(db)
     await strikes.lock_creator(notice.creator_id)
     await strikes.create(
@@ -241,9 +247,29 @@ async def _strike(db: AsyncSession, notice: DMCATakedown, enforcer: HttpEnforcer
     )
     active = await strikes.count_active_for_update(notice.creator_id)
     notice.repeat_infringer_count = active
-    if active >= settings.STRIKES_BEFORE_SUSPENSION:
-        await enforcer.suspend_creator(notice.creator_id, f"copyright strikes, notice {notice.id}")
+    return active
+
+
+async def _suspend(
+    db: AsyncSession, notice: DMCATakedown, active: int, enforcer: HttpEnforcer
+) -> None:
+    assert notice.creator_id is not None
+    applied = await enforcer.suspend_creator(
+        notice.creator_id, f"copyright strikes, notice {notice.id}"
+    )
+    if applied:
         _audit(db, notice.id, "creator_suspended", notice.decided_by, f"{active} strikes")
+    if active == settings.STRIKES_BEFORE_SUSPENSION:
+        await ContentFlagRepository(db).enqueue_event(
+            topic="creator.suspended",
+            event_key=f"{notice.creator_id}:suspended",
+            payload={
+                "creator_id": str(notice.creator_id),
+                "active_strikes": active,
+                "reason": f"auto-suspended after {active} strikes",
+                "triggering_notice_id": str(notice.id),
+            },
+        )
 
 
 # -- counter-notice, court case, restore ---------------------------------------
@@ -278,8 +304,11 @@ async def counter(
         f"Copyright notice {notice.receipt}: counter-notice received",
         "The creator of the title says it was removed by mistake or misidentification, and "
         "consents to the jurisdiction of the competent court.\n\n"
-        f"Name: {body.name}\nAddress: {body.address}\nStatement: {body.counter_reason}\n\n"
-        f"The title will be shown again after {days} business days unless you tell us that "
+        # E-mail drops anything shaped like a tag, so keep their brackets visible.
+        f"Name: {body.name}\nAddress: {body.address}\nStatement: {body.counter_reason}\n\n".translate(
+            str.maketrans("<>", "()")
+        )
+        + f"The title will be shown again after {days} business days unless you tell us that "
         "you have started a court case.",
     )
     await db.commit()
@@ -495,8 +524,12 @@ async def update_gauges(db: AsyncSession) -> None:
         .where(open_orders, OfficialOrder.deadline_at < now)
     )
     ORDERS_OVERDUE.set(overdue or 0)
-    earliest = await db.scalar(select(func.min(OfficialOrder.deadline_at)).where(open_orders))
-    ORDER_NEXT_DEADLINE.set((earliest - now).total_seconds() if earliest else 0)
+    soon = await db.scalar(
+        select(func.count())
+        .select_from(OfficialOrder)
+        .where(open_orders, OfficialOrder.deadline_at.between(now, now + timedelta(hours=1)))
+    )
+    ORDERS_DUE_SOON.set(soon or 0)
     late = await db.scalar(
         select(func.count())
         .select_from(DMCATakedown)
@@ -515,9 +548,11 @@ async def update_gauges(db: AsyncSession) -> None:
     await db.rollback()
 
 
-async def run_once(db: AsyncSession) -> None:
-    await restore_due(db)
-    await send_pending(db)
-    await update_gauges(db)
-
-
+async def run_once(sessions: Callable[[], AsyncSession]) -> None:
+    """One pass. Each step has its own session, so one failing spares the others."""
+    for step in (restore_due, send_pending, update_gauges):
+        try:
+            async with sessions() as db:
+                await step(db)
+        except Exception:  # noqa: BLE001 - the job must survive
+            logger.exception("notice job step failed: %s", step.__name__)

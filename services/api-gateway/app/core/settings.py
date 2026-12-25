@@ -98,6 +98,7 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     RATE_LIMIT_UPLOAD_CREATE: int = 100
     RATE_LIMIT_UPLOAD_FINALIZE: int = 60
     RATE_LIMIT_REINDEX: int = 20
+    RATE_LIMIT_NOTICES: int = 5
     RATE_LIMIT_DEFAULT: int = 1000
     RATE_LIMIT_BURST_WINDOW: int = 10
     # DEPRECATED: this no longer means a concurrency window. Leases are now

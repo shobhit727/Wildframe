@@ -253,6 +253,7 @@ class RateLimiter:
             "search": settings.RATE_LIMIT_SEARCH,
             "uploads": settings.RATE_LIMIT_UPLOAD_CREATE,
             "reindex": settings.RATE_LIMIT_REINDEX,
+            "notices": settings.RATE_LIMIT_NOTICES,
             "default": settings.RATE_LIMIT_DEFAULT,
         }
         self._upload_finalize_limit = settings.RATE_LIMIT_UPLOAD_FINALIZE

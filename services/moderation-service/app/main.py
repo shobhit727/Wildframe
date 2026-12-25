@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 from wildframe_observability.wire import wire_observability
 
 from app.api.moderation_routes import router as moderation_router
+from app.api.routes.dmca import router as copyright_router
 from app.core.content_client import close_content_client
 from app.core.database import DatabaseManager
 from app.core.settings import settings
@@ -38,6 +39,16 @@ async def _drain_outbox_worker() -> None:
         await asyncio.sleep(settings.OUTBOX_POLL_INTERVAL_SECONDS)
 
 
+async def _notice_worker() -> None:
+    """Counter-notice restores, outgoing notice messages and deadline metrics."""
+    from app.notices import run_once
+
+    while True:
+        if DatabaseManager.session_factory is not None:
+            await run_once(DatabaseManager.session_factory)
+        await asyncio.sleep(settings.NOTICE_JOB_INTERVAL_SECONDS)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage FastAPI application lifespan."""
@@ -63,15 +74,16 @@ async def lifespan(app: FastAPI):
 
     logger.info("All startup checks passed")
 
-    workers_task = asyncio.create_task(_drain_outbox_worker())
+    workers = [
+        asyncio.create_task(_drain_outbox_worker()),
+        asyncio.create_task(_notice_worker()),
+    ]
     yield
 
     # Shutdown
-    workers_task.cancel()
-    try:
-        await workers_task
-    except asyncio.CancelledError:
-        pass
+    for task in workers:
+        task.cancel()
+    await asyncio.gather(*workers, return_exceptions=True)
     logger.info(f"Shutting down {settings.SERVICE_NAME}")
     await DatabaseManager.close()
     await close_content_client()
@@ -112,6 +124,7 @@ def create_app() -> FastAPI:
         return {"status": "ready"}
 
     app.include_router(moderation_router)
+    app.include_router(copyright_router)
 
     # Wire observability (structured JSON logs, correlation IDs, Prometheus metrics + /metrics).
 
