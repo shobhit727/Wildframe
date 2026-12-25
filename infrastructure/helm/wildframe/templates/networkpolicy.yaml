@@ -7,6 +7,24 @@
 # External RDS/ElastiCache egress (issues #347/#348): when
 # external.postgres/redis.enabled with cidrs, ipBlock rules are added.
 # FQDNs require Cilium/Calico FQDN policy support (not in vanilla k8s).
+# Service-to-service calls, caller to targets. Each entry opens the caller's
+# egress and the target's ingress (the gateway reaches every service).
+# tests/contract/test_network_policy_calls.py compares this with the code.
+{{- $calls := dict
+  "admin-service" (list "auth-service" "content-service")
+  "analytics-service" (list "auth-service" "content-service")
+  "billing-service" (list "auth-service" "content-service" "creators-service")
+  "content-service" (list "auth-service")
+  "creators-service" (list "auth-service")
+  "media-pipeline" (list "auth-service")
+  "moderation-service" (list "auth-service" "content-service")
+  "notification-service" (list "auth-service")
+  "recommendation-service" (list "auth-service" "content-service")
+  "search-service" (list "auth-service" "content-service")
+  "streaming-service" (list "auth-service" "content-service")
+  "uploads-service" (list "auth-service")
+  "user-service" (list "auth-service")
+}}
 {{- range $name, $svc := .Values.services }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -37,11 +55,11 @@ spec:
     - podSelector:
         matchLabels:
           app: api-gateway
-    {{- if eq $name "content-service" }}
-    {{- range (list "analytics-service" "billing-service" "recommendation-service" "search-service") }}
+    {{- range $caller, $targets := $calls }}
+    {{- if has $name $targets }}
     - podSelector:
         matchLabels:
-          app: {{ . }}
+          app: {{ $caller }}
     {{- end }}
     {{- end }}
     ports:
@@ -139,7 +157,7 @@ spec:
   {{- end }}
   # NetworkPolicy matches destination pod ports, not the Service's port.
   {{- range $target, $targetSvc := $.Values.services }}
-  {{- if or (eq $name "api-gateway") (and (eq $target "content-service") (has $name (list "analytics-service" "billing-service" "recommendation-service" "search-service"))) }}
+  {{- if or (eq $name "api-gateway") (has $target (get $calls $name | default list)) }}
   - to:
     - podSelector:
         matchLabels:

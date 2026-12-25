@@ -202,6 +202,8 @@ services:
     eventPublisher: kafka
     replicas: 1
     db: moderation_db
+    env:
+      CONTENT_SERVICE_URL: http://content-service:8000
   uploads-service:
     containerPort: 8014
     eventPublisher: kafka
@@ -214,7 +216,8 @@ services:
     db: admin_db
 service:
   type: ClusterIP
-  port: 80
+  # Every internal URL (http://<service>:8000) uses this port.
+  port: 8000
 ingress:
   enabled: false
   className: nginx

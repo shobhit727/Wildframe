@@ -1350,7 +1350,7 @@ jobs:
         run: |
           # /health and /ready are not exposed by the ingress (it routes /api
           # only), so reach the gateway Service through a port-forward.
-          kubectl -n "$NAMESPACE" port-forward svc/api-gateway 18080:80 >/dev/null 2>&1 &
+          kubectl -n "$NAMESPACE" port-forward svc/api-gateway 18080:8000 >/dev/null 2>&1 &
           pf=$!
           trap 'kill "$pf" 2>/dev/null || true' EXIT
           sleep 5
@@ -1515,7 +1515,7 @@ jobs:
         run: |
           # /health and /ready are not exposed by the ingress (it routes /api
           # only), so reach the gateway Service through a port-forward.
-          kubectl -n "$NAMESPACE" port-forward svc/api-gateway 18080:80 >/dev/null 2>&1 &
+          kubectl -n "$NAMESPACE" port-forward svc/api-gateway 18080:8000 >/dev/null 2>&1 &
           pf=$!
           trap 'kill "$pf" 2>/dev/null || true' EXIT
           sleep 5
