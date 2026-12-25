@@ -161,8 +161,8 @@ Prometheus or a ServiceMonitor, so configure whichever scraper you run.
           key: METRICS_TOKEN
   ```
 
-The chart's NetworkPolicies do not currently admit traffic from a monitoring
-namespace, so the scraper also needs an ingress rule to reach the pods.
+The chart's NetworkPolicies admit the scraper from one namespace,
+`monitoringNamespace` (default `monitoring`).
 
 Rotation: update the Secret, run `kubectl rollout restart` on every service
 Deployment, and update the Prometheus credential at the same time. Until both
