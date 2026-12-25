@@ -14,10 +14,10 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-red-600 text-white hover:bg-red-500',
+  primary: 'bg-brand text-ink font-semibold hover:bg-brand-600',
   secondary: 'border border-white/15 bg-white/5 text-zinc-100 hover:bg-white/10',
   ghost: 'text-zinc-300 hover:bg-white/5 hover:text-white',
-  danger: 'bg-red-600/90 text-white hover:bg-red-500',
+  danger: 'bg-red-600 text-white hover:bg-red-700',
 };
 
 const SIZES: Record<Size, string> = {
@@ -33,7 +33,7 @@ export const AdminButton = forwardRef<HTMLButtonElement, Props>(
     <button
       ref={ref}
       className={clsx(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition hover:scale-105 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:scale-100',
+        'inline-flex items-center justify-center gap-2 rounded-lg font-medium transition disabled:cursor-not-allowed disabled:opacity-50',
         VARIANTS[variant],
         SIZES[size],
         className,

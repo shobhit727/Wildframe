@@ -230,7 +230,7 @@ export interface UserPreferences {
 export interface Subscription {
   id: string;
   tier: 'avod' | 'svod' | 'tvod';
-  subscription_status: string;
+  is_active: boolean;
   monthly_price?: string;
   max_concurrent_streams?: number;
   can_download?: boolean;
@@ -238,6 +238,23 @@ export interface Subscription {
   ad_free?: boolean;
   current_period_start?: string;
   current_period_end?: string;
+  /** Absent from billing-service versions that cancel immediately. */
+  cancel_at_period_end?: boolean;
+  access_ends_at?: string | null;
+}
+
+export interface SubscriptionChange {
+  status:
+    | 'subscribed'
+    | 'checkout_required'
+    | 'resumed'
+    | 'cancellation_pending'
+    | 'not_subscribed'
+    | 'cancelled';
+  tier: string;
+  checkout_url?: string;
+  cancel_at_period_end?: boolean;
+  access_ends_at?: string | null;
 }
 
 export interface StreamingSession {

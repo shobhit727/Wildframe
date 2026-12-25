@@ -233,6 +233,6 @@ describe('LoginPage (/login)', () => {
     render(<LoginPage />);
 
     expect(screen.getByText(/new to wildframe/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Sign up now' })).toHaveAttribute('href', '/signup');
+    expect(screen.getByRole('link', { name: 'Create an account' })).toHaveAttribute('href', '/signup');
   });
 });
