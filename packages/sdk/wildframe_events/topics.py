@@ -386,13 +386,13 @@ TOPIC_METADATA = {
             "admin-service",
         ],
         "idempotency_key_pattern": "deletion:{request_id}",
-        "retry_strategy": "republished by the coordinator until every service answers",
+        "retry_strategy": "exponential_backoff(max_attempts=12) by the coordinator, then alert",
     },
     Topic.USER_DATA_ERASED: {
         "producer": "user-service",
         "consumers": ["auth-service"],
         "idempotency_key_pattern": "erased:{request_id}:{service}",
-        "retry_strategy": "answered again when the deletion event is republished",
+        "retry_strategy": "exponential_backoff(max_attempts=12), one answer per deletion event",
     },
 }
 

@@ -51,7 +51,7 @@ async def replay_ledger(session_factory, entries: list[dict]) -> int:
             row.execute_after = now
             row.completed_at = None
             row.answers = {}
-            row.attempts = row.attempts or 0
+            row.attempts = 0
         await db.commit()
     return len(entries)
 

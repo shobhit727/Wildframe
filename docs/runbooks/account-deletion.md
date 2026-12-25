@@ -53,7 +53,9 @@ Once the account is deleted, sign-in fails and the address can be used again.
 1. `scheduled` until `execute_after` (`ERASURE_GRACE_DAYS`, default 14).
 2. auth-service removes its own rows in one transaction; status `running`.
 3. After `ERASURE_PROPAGATION_DELAY_MINUTES` it publishes
-   `user.deletion_requested`, and again every `ERASURE_RETRY_SECONDS`.
+   `user.deletion_requested`, and again while an answer is missing: after
+   `ERASURE_RETRY_SECONDS` (default 300), then twice as long each time, at most a
+   day. After `ERASURE_MAX_ATTEMPTS` (default 12) it stops and only alerts.
 4. Each answer is stored in `erasure_requests.answers` with its row counts.
    All of `ERASURE_SERVICES` answered: `completed`.
 
@@ -63,7 +65,10 @@ Once the account is deleted, sign-in fails and the address can be used again.
 longer than `ERASURE_DEADLINE_HOURS`. The auth-service log line
 `erasure <id> overdue; no answer from [...]` names the service. Check that it
 runs, that its consumer is connected and its Kafka ACLs, and its log for
-`user.deletion_requested failed`. Nothing needs to be re-sent by hand.
+`user.deletion_requested failed`. Nothing needs to be re-sent by hand while attempts remain. After the last one,
+fix the service, then queue the account again with
+`python -m app.erasure_ledger replay` (below); the file may list just that
+account.
 
 ## After restoring a database from a backup
 

@@ -27,7 +27,7 @@ alembic = "^1.12.0"
 asyncpg = "^0.30.0"
 aiokafka = "^0.14.0"
 redis = "^5.0.0"
-python-jose = {extras = ["cryptography"], version = "^3.3.0"}
+cryptography = ">=49.0.0,<51.0.0"
 pyjwt = {extras = ["crypto"], version = ">=2.14.0,<3.0.0"}
 httpx = "^0.25.0"
 wildframe-observability = {path = "../../packages/sdk/wildframe_observability", develop = true}
@@ -42,7 +42,6 @@ pytest-asyncio = "^0.21.0"
 pytest-cov = "^4.1.0"
 black = ">=23.11,<27.0"
 mypy = "^1.7.0"
-types-python-jose = "^3.3.4"
 
 [tool.mypy]
 # Type policy for this service (issue #970).
@@ -78,11 +77,6 @@ strict_optional = true
 [[tool.mypy.overrides]]
 module = ["deprecated.*"]
 follow_imports = "skip"
-ignore_errors = true
-
-[[tool.mypy.overrides]]
-module = "jose.*"
-ignore_missing_imports = true
 ignore_errors = true
 
 [[tool.mypy.overrides]]
