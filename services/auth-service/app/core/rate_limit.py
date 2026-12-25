@@ -147,6 +147,8 @@ class BucketKind(StrEnum):
     # every address. Counted for any submitted address, registered or not.
     LOGIN_PAIR = "login:pair"
     LOGIN_ACCOUNT = "login:account"
+    # The few tries a network keeps at an account that is past its ceiling.
+    LOGIN_NEW = "login:new"
     STEP_UP_IP = "stepup:ip"
     STEP_UP_USER = "stepup:user"
 
@@ -233,6 +235,7 @@ _SUBJECT_VALIDATORS: dict[BucketKind, Callable[[str], bool]] = {
     BucketKind.MFA_DISABLE_USER: _is_user_subject,
     BucketKind.LOGIN_PAIR: _is_ip_and_email,
     BucketKind.LOGIN_ACCOUNT: _is_email,
+    BucketKind.LOGIN_NEW: _is_ip_and_email,
     BucketKind.STEP_UP_IP: _is_ip_subject,
     BucketKind.STEP_UP_USER: _is_user_subject,
 }
@@ -332,6 +335,14 @@ def _scope(kind: BucketKind, subject: str) -> str:
     return hashlib.blake2s(material, digest_size=20).hexdigest()
 
 
+def _network(address: str) -> str:
+    """An IPv6 address's /48, which one party gets for free; else ``limit_key``."""
+    key = limit_key(address)
+    if ":" not in key:
+        return key
+    return str(ipaddress.ip_network(f"{key}/48", strict=False))
+
+
 def _canonical_subject(kind: BucketKind, subject: str) -> str:
     """Return the canonical spelling of an already-validated subject.
 
@@ -343,6 +354,9 @@ def _canonical_subject(kind: BucketKind, subject: str) -> str:
         if kind is BucketKind.LOGIN_PAIR:
             ip, _, email = subject.partition("|")
             return f"{limit_key(ip)}|{email}"
+        if kind is BucketKind.LOGIN_NEW:
+            ip, _, email = subject.partition("|")
+            return f"{_network(ip)}|{email}"
         if kind in _IP_BUCKETS:
             return limit_key(subject)
         if kind in _USER_BUCKETS:

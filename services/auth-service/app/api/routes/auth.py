@@ -164,6 +164,7 @@ async def get_current_user(
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     request: UserRegisterRequest,
+    http_request: Request,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
@@ -227,6 +228,12 @@ async def register(
         expires_at = datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_EXPIRATION_DAYS)
         token_repo = RefreshTokenRepository(db)
         await token_repo.create(user_id=user_id, token_hash=refresh_hash, expires_at=expires_at)
+        # Registering counts as signing in from this address (ADR-0022).
+        await LoginAuditRepository(db).create(
+            user_id=user_id,
+            status="success",
+            ip_address=client_ip(http_request, settings.TRUSTED_PROXIES),
+        )
         await db.commit()
 
         return TokenResponse(
@@ -293,6 +300,13 @@ async def login(
                 f"login:account:{email}",
                 max_requests=settings.LOGIN_ACCOUNT_RATE_LIMIT_ATTEMPTS,
                 window_seconds=settings.LOGIN_ACCOUNT_RATE_LIMIT_WINDOW,
+            )
+            # Past the ceiling others' attempts must still not shut the owner
+            # out: a new network keeps a few tries, a known address all of its.
+            and not await allow(
+                f"login:new:{ip_address}|{email}",
+                max_requests=settings.LOGIN_ABOVE_CEILING_ATTEMPTS,
+                window_seconds=settings.LOGIN_RATE_LIMIT_WINDOW,
             )
             and not await auth_service.signed_in_before(email, ip_address)
         ):

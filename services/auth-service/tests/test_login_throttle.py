@@ -87,11 +87,36 @@ def test_a_correct_sign_in_clears_the_count(app):
         assert _call(app, "login", OWNER, email, PASSWORD) == 200
 
 
-def test_many_addresses_hit_a_ceiling_that_known_addresses_pass(app, monkeypatch):
+def _past_the_ceiling(app, monkeypatch, email):
+    """Guesses from many free IPv6 /64s of one /48, until the account ceiling."""
     monkeypatch.setattr(settings, "LOGIN_ACCOUNT_RATE_LIMIT_ATTEMPTS", 6)
+    return [_guess(app, f"2001:db8:bad:{n}::1", email, 1)[0] for n in range(1, 13)]
+
+
+def test_one_network_gets_few_tries_past_the_ceiling(app, monkeypatch):
     email = _account(app)
+    assert _past_the_ceiling(app, monkeypatch, email) == [401] * 8 + [429] * 4
+
+
+def test_an_owner_who_only_registered_passes_the_ceiling(app, monkeypatch):
+    email = _account(app)
+    _past_the_ceiling(app, monkeypatch, email)
+    # Their address is known from registering, even after a few typing mistakes.
+    assert _guess(app, OWNER, email, 4) == [401] * 4
     assert _call(app, "login", OWNER, email, PASSWORD) == 200
-    guesses = [_guess(app, f"198.51.100.{n}", email, 1)[0] for n in range(1, 10)]
-    assert guesses == [401] * 5 + [429] * 4
-    assert _call(app, "login", "192.0.2.99", email, PASSWORD) == 429
-    assert _call(app, "login", OWNER, email, PASSWORD) == 200
+
+
+def test_an_owner_on_a_new_network_is_not_locked_out(app, monkeypatch):
+    email = _account(app)
+    _past_the_ceiling(app, monkeypatch, email)
+    assert _guess(app, "192.0.2.99", email, 1) == [401]
+    assert _call(app, "login", "192.0.2.99", email, PASSWORD) == 200
+
+
+def test_past_the_ceiling_the_answers_still_hide_whether_an_account_exists(app, monkeypatch):
+    email = _account(app)
+    unknown = f"{uuid.uuid4().hex}@example.com"
+    assert _past_the_ceiling(app, monkeypatch, email) == _past_the_ceiling(
+        app, monkeypatch, unknown
+    )
+    assert _guess(app, "192.0.2.50", email, 4) == _guess(app, "192.0.2.50", unknown, 4)
