@@ -9,10 +9,12 @@ import asyncio
 import logging
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 import httpx
 from prometheus_client import Gauge
 from sqlalchemy import delete, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_compliance.erasure import (
     DELETION_TOPIC,
@@ -126,7 +128,7 @@ async def cancel(db: AsyncSession, user_id: uuid.UUID, now: datetime | None = No
         )
         .values(status="cancelled")
     )
-    return bool(result.rowcount > 0)
+    return bool(cast(CursorResult[Any], result).rowcount > 0)
 
 
 async def _erase_own_data(db, request: ErasureRequest, now: datetime) -> None:
