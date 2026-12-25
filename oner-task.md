@@ -1,119 +1,60 @@
 # Owner tasks
 
-Things only the repository owner (or someone they appoint) can do. Each says what,
-why, the steps and which change needs it. Remove an item when it is done. Older,
-longer notes are in this file's git history. What was put off for later is in
+Things only the repository owner (or someone they appoint) can do, one line each.
+Remove an item when it is done. Longer notes are in this file's git history. What was put off for later is in
 [`POSTPONED.md`](POSTPONED.md).
 
-Last updated: 24 December 2026.
+Last updated: 25 December 2026.
 
 ## Before anything can go live
 
 ### 1. Open an AWS account
-- **What:** an AWS account the project can use.
-- **Why:** nothing can be deployed without it. The other steps in this section depend on it.
-- **Steps:** create the account, turn on billing, then ask a developer to follow `docs/GO_LIVE.md`.
-- **Needed by:** every deployment; #1382.
+- Create an AWS account with billing on, then have a developer follow `docs/GO_LIVE.md` (needed by every deployment).
 
 ### 2. Set up the two deployment environments on GitHub
-- **What:** environments named `staging` and `production`.
-- **Why:** deployments are skipped until they exist. The reviewer on `production` is the manual approval.
-- **Steps:**
-  1. Repository Settings, Environments: create both.
-  2. On `production`, add required reviewers (at least two people if you can).
-  3. In each: add the secret `AWS_DEPLOY_ROLE_ARN` and the variables `EKS_CLUSTER_NAME` and `SMOKE_BASE_URL` (`AWS_REGION` is optional). A developer gets the values from AWS.
-  4. In `production` also add the variable `PROMETHEUS_URL`.
-- **Needed by:** #1311 (merged).
+- Create the GitHub environments `staging` and `production`, add reviewers on `production`, and set the values listed in `docs/DEPLOYMENT_GUIDE.md`, "Pipeline".
 
 ### 3. Store the production passwords and keys
-- **What:** one secret named `wildframe-runtime` in each environment.
-- **Why:** services refuse to start when a value is missing.
-- **Steps:** have a developer create it with these entries. Never put a value in git or chat.
-  - `JWT_SECRET_KEY`, `JWT_PRIVATE_KEY`, `POSTGRES_PASSWORD`, `SEARCH_CURSOR_SECRET`, `METRICS_TOKEN`, `PLAYBACK_URL_SIGNING_SECRET`
-  - `STRIPE_API_KEY` (live key) and `STRIPE_WEBHOOK_SECRET`
-  - `MFA_ENCRYPTION_KEY`: a new random value of 32 characters or more, different from `JWT_SECRET_KEY`. Keep a copy somewhere safe; if it is lost, two-step sign-in stops working for users who set it up.
-  - `REDIS_URL` (production): the address with its password, copied from the secret that the infrastructure setup creates in AWS.
-  - A second secret, `wildframe-kafka-sasl`, and a real message-server address in place of the placeholder `kafka-prod:9092`.
-- **Details:** `docs/DEPLOYMENT_GUIDE.md`, "Runtime secrets".
-- **Needed by:** #1340 (two-step sign-in key), #1351 (`REDIS_URL`), #1286 (all merged).
+- Store the `wildframe-runtime` secret (and `wildframe-kafka-sasl`, plus a real Kafka address) as in `docs/DEPLOYMENT_GUIDE.md`, "Runtime secrets"; never in git or chat.
 
 ### 4. Prepare the databases
-- **What:** only if a database from before already holds data you want to keep. A new, empty one needs nothing.
-- **Why:** older databases lack changes the new code expects.
-- **Steps:** give `docs/runbooks/database-migrations.md` to whoever runs the database. Extra one-off steps for old data:
-  - analytics: run `services/analytics-service/sql/0001_client_event_key.sql`;
-  - billing: the `payout_ledger` cleanup in `docs/DATABASE_SCHEMA.md`;
-  - uploads and moderation: `python scripts/init_schemas.py --allow-add outbox_events.claimed_by,outbox_events.claimed_at`.
-- **Needed by:** #1335, #1169, #1170, #1230 (merged).
+- Only for a database with old data: follow `docs/runbooks/database-migrations.md`, the analytics SQL and `payout_ledger` cleanup, and `python scripts/init_schemas.py --allow-add outbox_events.claimed_by,outbox_events.claimed_at` for uploads and moderation.
 
 ### 5. Move the infrastructure records to one per environment
-- **What:** a one-time move of the Terraform state.
-- **Why:** staging must not read or change production.
-- **Steps:** a developer follows `docs/runbooks/terraform-state-migration.md`; you run or approve each command.
-- **Needed by:** #1312 (merged).
+- Run or approve the one-time Terraform state move in `docs/runbooks/terraform-state-migration.md`.
 
 ### 6. Set up recovery from a regional failure
-- **What:** backups and a standby database in a second region, and a list of who to call.
-- **Why:** without it an AWS region outage can lose data or stop the service.
-- **Steps:**
-  1. Accept the extra monthly cost, then have a developer apply the Terraform.
-  2. Fill in "Who to call" in `docs/runbooks/disaster-recovery.md`.
-  3. Choose where alerts are sent (an e-mail address or a chat channel) and tell a developer. Alert rules exist, but nothing receives them yet.
-  4. Book the first restore practice.
-- **Needed by:** #1309 (merged).
+- Approve the second-region cost, fill in "Who to call", choose where alerts go and book a restore practice (`docs/runbooks/disaster-recovery.md`).
 
 ### 7. Keep message copies when the message server is set up
-- **What:** check that existing message topics have the planned number of copies.
-- **Why:** changing the setting does not always change topics that already exist.
-- **Steps:** ask the developer who runs Kafka to check after rollout.
-- **Needed by:** #1289 (merged).
+- After the Kafka rollout, have a developer check that existing topics have the planned number of copies.
 
 ### Check the trusted proxies on the real cluster
-- **What:** staging and production trust `10.0.0.0/16` and expect an AWS load balancer directly in front of the gateway.
-- **Why:** with another range or set-up all users share one rate limit (#130).
-- **Steps:** have a developer compare both with the settings listed under `TRUSTED_PROXY_HOPS` in `docs/ENV_REFERENCE.md`.
+- Have a developer compare the trusted proxies of the real cluster with `TRUSTED_PROXY_HOPS` in `docs/ENV_REFERENCE.md` (#130).
 
 ## Before charging anyone (launch is paid only, so this comes before launch)
 
-### 8. Get cancellation working first
-- **What:** merge #1373.
-- **Why:** today, cancelling in the app does not cancel at Stripe, so the card keeps being charged (#1370).
-- **Steps:** do not open paid plans until it is merged.
+### 8. Turn on the Stripe events that end access
+- On the Stripe webhook endpoint also enable `charge.dispute.closed`, `charge.refunded` and `refund.created`, besides the checkout and subscription events (`docs/billing-state.md`).
 
 ## GitHub settings
 
 ### 9. Require checks before merging
-- **What:** choose which checks must pass before anything reaches `main`.
-- **Why:** the `prod` rule currently requires none.
-- **Steps:**
-  1. Settings, Rules, `prod`: under required status checks add Backend Lint, the Backend Test jobs, Frontend CI and Security Scan.
-  2. The same rule also requires a `production` deployment before merging. Turn that off until item 2 works.
+- In Settings, Rules, `prod`, require Backend Lint, Backend Test, Frontend CI and Security Scan; turn off the required `production` deployment until item 2 works.
 
 ### 10. Tidy up old branches
-- **What:** delete merged branches.
-- **Why:** more than 100 branches make it hard to see current work.
-- **Steps:** Settings, General: turn on "Automatically delete head branches". Delete old merged ones from the Branches page.
-
-### 11. Do not merge #1357
-- **Why:** outside contributions are not accepted (`docs/adr/0003-no-outside-contributions.md`). Close it.
+- Turn on "Automatically delete head branches" and delete old merged branches.
 
 ## Decisions
 
 ### 12. Approve or reject the proposed decisions
-- **What:** records marked Proposed in `docs/adr/`: 0001, 0008, 0010, 0011, and 0002 in #1383.
-- **Why:** they stay proposals until you say yes. 0002 also asks whether to wait with the new kind of sign-in token.
-- **Steps:** read the "Decision" part of each and answer yes or no.
+- Say yes or no to the Proposed records in `docs/adr/`: 0001, 0008, 0010, 0011, and 0002 (#1383).
 
 ### 13. Old consent records
-- **What:** decide how long old consent records are kept and how deleting a user treats them.
-- **Why:** the current period, 7 years, is a default.
-- **Needed by:** #1335 (merged).
+- Decide how long old consent records are kept and what deleting a user does to them (default: 7 years).
 
 ### 14. Creator payouts
-- **What:** decide how creator payouts handle tax and reconciliation.
-- **Steps:** a developer or adviser gives you the options; choose one.
+- Choose how creator payouts handle tax and reconciliation, and set the guaranteed minimum pay before the first payout.
 
 ### 15. Old test key and password in git history
-- **What:** confirm that the development certificate key and the development password that appear in old commits are not used anywhere real.
-- **Why:** anything committed to a public repository must be treated as known (#788).
-- **Steps:** change any that is in real use. Rewriting history is your call and is not automated.
+- Check that the old development certificate key and password in git history are used nowhere real (#788).

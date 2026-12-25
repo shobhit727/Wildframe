@@ -65,10 +65,8 @@ a blank page, account creation was broken, and five services could not start. Th
 Playwright suite passed because **every spec mocks the API**. The Docker jobs
 build images and never run one.
 
-The workflow defines **18 jobs** (`.github/workflows/ci-cd.yml`, re-counted
-2026-10-14 — it changed while this page was being corrected, which is the point:
-a job count quoted in prose is stale the moment someone adds a gate). A green
-run means seventeen gates passed, not that the product works.
+The workflow is `.github/workflows/ci-cd.yml`; `AGENTS.md` section 18 lists its checks.
+A green run means those checks passed, not that the product works.
 
 So:
 

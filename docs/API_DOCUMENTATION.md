@@ -1,56 +1,21 @@
 # 📋 API Documentation
 
-**Version**: 0.9 — **inaccurate, see below**  
-**Last Updated**: August 9, 2026 (content); banner added 2026-10-14  
-**Stability**: **not** production-ready as a reference
+**Last Updated**: December 25, 2026
 
-> ## ⚠️ This file previously claimed to be a complete API reference. It is not.
->
-> The earlier header said *"Complete API reference for all Wildframe
-> microservices… documents every endpoint"* and was marked
-> **Production-Ready**. Both were false, and the errors are the kind that cost
-> an integrator a day:
->
-> - **14 of the 19 endpoints it documents return 404.** Verified 2026-10-14 by
->   generating `openapi.json` from all 15 services and resolving every
->   documented method+path against it.
-> - **It covers 4 of 15 services.** Nothing for search, admin,
->   recommendation, billing, analytics, notification, media-pipeline, creators,
->   moderation or uploads.
-> - **It omits every state-changing route** — `POST
->   /api/v1/playback-sessions`, `POST /api/v1/purchases`, the moderation
->   decisions, the creator onboarding, the admin actions.
-> - **Its pagination envelope is invented.** `has_next` / `has_prev` appear in
->   no schema in any service. No service returns that shape.
-> - **Its `/search` and `/movies` paths belong to no service.** `search-service`
->   serves `/api/v1/genres`, `/api/v1/content` and `/api/v1/reindex`;
->   `content-service` serves `/api/v1/content` and `/api/v1/content/{id}`.
->   Search is Elasticsearch, reached through `content-service`.
->
-> ### The only trustworthy inventory is generated, not written
+> Only the auth section and the notes here are written by hand. The route tables
+> list what each service registers on `main` (25 December 2026). Request and
+> response shapes are in each service's `openapi.json`:
 >
 > ```bash
-> curl -sk https://localhost:8001/openapi.json   # auth-service
-> curl -sk https://localhost:8002/openapi.json   # user-service
-> curl -sk https://localhost:8003/openapi.json   # content-service
-> # 8000 is the api-gateway proxy: it exposes /health, /ready, /metrics,
-> # /gateway/health, /gateway/ready, /gateway/services, and a catch-all
-> # /{service}/... that forwards. It owns no business route.
+> curl -sk https://localhost:8001/openapi.json   # auth-service; host ports are in infrastructure/caddy/Caddyfile
 > ```
 >
-> Host port per service is in `infrastructure/caddy/Caddyfile`. The
-> authoritative list is what those documents contain; this file is a
-> hand-written sketch of 4 of them.
->
-> **The sections below that carry `❌ 404` markers are wrong and are kept
-> only so the diff against the old file is reviewable. Do not code against
-> them.** The auth-service section is correct.
+> Port 8000 is the api-gateway: `/{service}/...` is forwarded to the service.
 
 ## Overview
 
-A hand-written sketch of the auth, user, content and streaming APIs. It is
-**not** a reference. Read it for the auth flow and the JWT claims; get
-everything else from `openapi.json`.
+Read this for the auth flow and the JWT claims; get request and response shapes
+from `openapi.json`.
 
 
 ## Quick Links
@@ -109,7 +74,7 @@ Token lifetime (auth-service defaults):
 > Note: auth-issued access tokens carry the audience claim
 > `aud: "wildframe-api"`. Every backend service that verifies them decodes
 > with `audience="wildframe-api"` (from `settings.JWT_AUDIENCE`); a decode
-> that omits the audience raises `JWTClaimsError: Invalid audience`. The
+> that omits the audience fails with an invalid audience error. The
 > api-gateway is a transparent proxy — it rate-limits proxied requests but
 > does not reject them itself; each service enforces its own auth boundary.
 
@@ -119,7 +84,7 @@ Token lifetime (auth-service defaults):
 
 The api-gateway enforces per-client rate limits on proxied requests:
 
-- **Key**: authenticated user `sub` (JWT) when present, otherwise the client IP.
+- **Key**: client address (IPv6 by /64), account (`sub`) and `X-Device-Id`.
 - **Behavior**: when the limit is exceeded the gateway returns:
 
 ```http
@@ -251,7 +216,7 @@ Content-Type: application/json
 ```json
 {
   "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "expires_in": 3600
+  "expires_in": 900
 }
 ```
 
@@ -266,8 +231,7 @@ Authorization: Bearer <access_token>
 ```
 
 A JSON body with `refresh_token` may be sent too; every credential supplied is
-revoked and repeating the call succeeds. Services that only check the token's
-signature locally can still accept the access token until it expires (#1346).
+revoked and repeating the call succeeds. See also #1346.
 
 **Response** (204 No Content):
 ```
@@ -276,245 +240,60 @@ signature locally can still accept the access token until it expires (#1346).
 
 ---
 
-### 2. User Service (Host port 8002)
+### user-service
 
-#### Get Current User Profile
+| Method | Path |
+|---|---|
+| POST | `/api/v1/profiles` |
+| GET | `/api/v1/profiles/{user_id}` |
+| PATCH | `/api/v1/profiles/{user_id}` |
+| GET | `/api/v1/profiles/{user_id}/complete` |
+| POST | `/api/v1/profiles/{user_id}/onboarding/complete` |
+| POST | `/api/v1/devices` |
+| GET | `/api/v1/devices/{user_id}` |
+| PATCH | `/api/v1/devices/{device_id}` |
+| DELETE | `/api/v1/devices/{device_id}` |
+| POST | `/api/v1/devices/{device_id}/deactivate` |
+| GET | `/api/v1/preferences/{user_id}` |
+| PATCH | `/api/v1/preferences/{user_id}` |
 
-```http
-GET /users/me
-Authorization: Bearer <access_token>
-```
+### content-service
 
-**Response** (200 OK):
-```json
-{
-  "id": "123e4567-e89b-12d3-a456-426614174000",
-  "email": "user@example.com",
-  "first_name": "John",
-  "last_name": "Doe",
-  "avatar_url": "https://cdn.wildframe.com/avatars/123e4567.jpg",
-  "created_at": "2026-05-28T10:30:00Z"
-}
-```
+| Method | Path |
+|---|---|
+| POST | `/api/v1/genres` |
+| GET | `/api/v1/genres` |
+| GET | `/api/v1/genres/{genre_id}` |
+| PUT | `/api/v1/genres/{genre_id}` |
+| DELETE | `/api/v1/genres/{genre_id}` |
+| POST | `/api/v1/content` |
+| GET | `/api/v1/content` |
+| GET | `/api/v1/content/trending` |
+| GET | `/api/v1/content/{content_id}` |
+| PUT | `/api/v1/content/{content_id}` |
+| DELETE | `/api/v1/content/{content_id}` |
+| POST | `/api/v1/content/{content_id}/publish` |
+| POST | `/api/v1/content/{content_id}/seasons` |
+| GET | `/api/v1/content/{content_id}/seasons` |
+| GET | `/api/v1/content/{content_id}/seasons/{season_id}` |
+| PUT | `/api/v1/content/{content_id}/seasons/{season_id}` |
+| DELETE | `/api/v1/content/{content_id}/seasons/{season_id}` |
+| POST | `/api/v1/content/{content_id}/seasons/{season_id}/episodes` |
+| GET | `/api/v1/content/{content_id}/seasons/{season_id}/episodes` |
+| GET | `/api/v1/content/{content_id}/seasons/{season_id}/episodes/{episode_id}` |
+| PUT | `/api/v1/content/{content_id}/seasons/{season_id}/episodes/{episode_id}` |
+| DELETE | `/api/v1/content/{content_id}/seasons/{season_id}/episodes/{episode_id}` |
+| PUT | `/api/v1/episodes/{episode_id}/availability` |
+| GET | `/api/v1/episodes/{episode_id}/playable` |
+| POST | `/api/v1/content/{content_id}/ratings` |
+| GET | `/api/v1/content/{content_id}/ratings` |
+| POST | `/api/v1/content/{content_id}/recommendations` |
+| GET | `/api/v1/content/{content_id}/recommendations` |
+| POST | `/api/v1/content/{content_id}/cast` |
+| GET | `/api/v1/content/{content_id}/cast` |
+| POST | `/api/v1/reindex` |
 
-The plan is not part of the profile. It belongs to billing-service:
-`GET /api/v1/billing/subscription/{user_id}`.
-
-#### Update User Profile
-
-```http
-PUT /users/me
-Authorization: Bearer <access_token>
-Content-Type: application/json
-
-{
-  "first_name": "Jonathan",
-  "avatar_url": "https://cdn.wildframe.com/avatars/new.jpg"
-}
-```
-
-**Response** (200 OK):
-```json
-{
-  "id": "123e4567-e89b-12d3-a456-426614174000",
-  "email": "user@example.com",
-  "first_name": "Jonathan",
-  "last_name": "Doe",
-  "updated_at": "2026-05-28T12:00:00Z"
-}
-```
-
-#### List User Devices
-
-```http
-GET /users/devices
-Authorization: Bearer <access_token>
-```
-
-**Response** (200 OK):
-```json
-{
-  "devices": [
-    {
-      "id": "d1a2b3c4-5678-90ab-cdef-1234567890ab",
-      "name": "iPhone 14",
-      "type": "mobile",
-      "os": "iOS 17",
-      "is_active": true,
-      "last_used": "2026-05-28T15:30:00Z"
-    },
-    {
-      "id": "d2a2b3c4-5678-90ab-cdef-1234567890ab",
-      "name": "Samsung TV",
-      "type": "tv",
-      "os": "Tizen 7.0",
-      "is_active": false,
-      "last_used": "2026-05-27T20:00:00Z"
-    }
-  ]
-}
-```
-
-#### Remove Device
-
-```http
-DELETE /users/devices/{device_id}
-Authorization: Bearer <access_token>
-```
-
-**Response** (204 No Content):
-```
-(empty body)
-```
-
-#### Get Watch History
-
-```http
-GET /users/watch-history?limit=10&offset=0
-Authorization: Bearer <access_token>
-```
-
-**Response** (200 OK):
-```json
-{
-  "items": [
-    {
-      "content_id": "c1a2b3c4-5678-90ab-cdef-1234567890ab",
-      "content_title": "Stranger Things",
-      "content_type": "show",
-      "watch_duration_seconds": 2400,
-      "total_duration_seconds": 2700,
-      "watched_at": "2026-05-28T20:00:00Z"
-    }
-  ],
-  "total": 156,
-  "limit": 10,
-  "offset": 0
-}
-```
-
-#### Update User Preferences
-
-```http
-PUT /users/preferences
-Authorization: Bearer <access_token>
-Content-Type: application/json
-
-{
-  "auto_play_next": true,
-  "preferred_language": "en",
-  "preferred_subtitle": "en",
-  "video_quality": "1080p"
-}
-```
-
-**Response** (200 OK):
-```json
-{
-  "auto_play_next": true,
-  "preferred_language": "en",
-  "preferred_subtitle": "en",
-  "video_quality": "1080p",
-  "updated_at": "2026-05-28T15:00:00Z"
-}
-```
-
----
-
-### 3. Content Service (Host port 8003)
-
-> Note: creating a genre that already exists returns `409 Conflict`
-> (not a 500).
-
-#### List Movies
-
-```http
-GET /movies?genre=action&limit=20&offset=0&sort=-release_date
-Authorization: Bearer <access_token>
-```
-
-**Query Parameters**:
-- `genre`: Filter by genre (optional)
-- `sort`: Sort field, prefix with `-` for descending (optional, default: `-created_at`)
-- `limit`: Results per page (optional, default: 20, max: 100)
-- `offset`: Pagination offset (optional, default: 0)
-
-**Response** (200 OK):
-```json
-{
-  "items": [
-    {
-      "id": "m1a2b3c4-5678-90ab-cdef-1234567890ab",
-      "title": "The Matrix",
-      "description": "A computer programmer discovers...",
-      "release_date": "1999-03-31",
-      "duration_minutes": 136,
-      "rating": 8.7,
-      "genres": ["action", "sci-fi"],
-      "thumbnail_url": "https://cdn.wildframe.com/thumbnails/matrix.jpg"
-    }
-  ],
-  "total": 1250,
-  "limit": 20,
-  "offset": 0
-}
-```
-
-#### Get Movie Details
-
-```http
-GET /movies/{movie_id}
-Authorization: Bearer <access_token>
-```
-
-**Response** (200 OK):
-```json
-{
-  "id": "m1a2b3c4-5678-90ab-cdef-1234567890ab",
-  "title": "The Matrix",
-  "description": "A computer programmer discovers...",
-  "release_date": "1999-03-31",
-  "duration_minutes": 136,
-  "rating": 8.7,
-  "vote_count": 5000,
-  "genres": ["action", "sci-fi"],
-  "cast": ["Keanu Reeves", "Laurence Fishburne"],
-  "director": "Lana Wachowski, Lilly Wachowski",
-  "poster_url": "https://cdn.wildframe.com/posters/matrix.jpg",
-  "backdrop_url": "https://cdn.wildframe.com/backdrops/matrix.jpg",
-  "thumbnail_url": "https://cdn.wildframe.com/thumbnails/matrix.jpg"
-}
-```
-
-#### Search Content
-
-```http
-GET /search?q=batman&content_type=movie&limit=10
-Authorization: Bearer <access_token>
-```
-
-**Response** (200 OK):
-```json
-{
-  "results": [
-    {
-      "id": "c1a2b3c4-5678-90ab-cdef-1234567890ab",
-      "title": "The Dark Knight",
-      "type": "movie",
-      "rating": 9.0,
-      "thumbnail_url": "https://cdn.wildframe.com/thumbnails/darkknight.jpg"
-    },
-    {
-      "id": "c2a2b3c4-5678-90ab-cdef-1234567890ab",
-      "title": "Batman Begins",
-      "type": "movie",
-      "rating": 8.3,
-      "thumbnail_url": "https://cdn.wildframe.com/thumbnails/batmanbegins.jpg"
-    }
-  ],
-  "total": 156
-}
-```
+> Creating a genre that already exists returns `409`.
 
 #### Removed content
 
@@ -533,9 +312,33 @@ GET  /content/{content_id}/ratings
 `created_at`: no text and no author. Text sent with a rating is ignored; text
 stored before this stays in the database and is not returned.
 
----
+### streaming-service
 
-### 4. Streaming Service (Host port 8004)
+| Method | Path |
+|---|---|
+| POST | `/api/v1/playback-sessions` |
+| GET | `/api/v1/playback-sessions/{session_id}` |
+| PATCH | `/api/v1/playback-sessions/{session_id}` |
+| GET | `/api/v1/users/{user_id}/playback-sessions` |
+| POST | `/api/v1/playback-sessions/{session_id}/end` |
+| POST | `/api/v1/manifests` |
+| GET | `/api/v1/manifests/{manifest_id}` |
+| GET | `/api/v1/episodes/{episode_id}/manifest` |
+| POST | `/api/v1/transcoding-jobs` |
+| GET | `/api/v1/transcoding-jobs/pending` |
+| GET | `/api/v1/transcoding-jobs/{job_id}` |
+| PATCH | `/api/v1/transcoding-jobs/{job_id}/progress` |
+| POST | `/api/v1/quality-profiles` |
+| GET | `/api/v1/quality-profiles` |
+| GET | `/api/v1/quality-profiles/{profile_id}` |
+| POST | `/api/v1/cdn-regions` |
+| GET | `/api/v1/cdn-regions` |
+| GET | `/api/v1/cdn-regions/{region_id}` |
+| POST | `/api/v1/download-sessions` |
+| GET | `/api/v1/download-sessions/{download_id}` |
+| GET | `/api/v1/users/{user_id}/downloads` |
+| PATCH | `/api/v1/download-sessions/{download_id}/progress` |
+| POST | `/api/v1/playback-sessions/signed-url` |
 
 > 🔒 **Auth (Aug 9, 2026)**: every streaming endpoint requires a Bearer token —
 > playback sessions, manifests, transcoding jobs, quality profiles, CDN
@@ -545,84 +348,136 @@ stored before this stays in the database and is not returned.
 > ignored — the JWT claim always wins. `POST /playback-sessions/{id}/end`
 > returns `403` to non-owners without touching the session.
 
-#### Start Streaming Session
+### search-service
 
-```http
-POST /streaming/sessions
-Authorization: Bearer <access_token>
-Content-Type: application/json
+| Method | Path |
+|---|---|
+| GET | `/api/v1/search/query` |
+| GET | `/api/v1/search/trending` |
+| POST | `/api/v1/search/reindex` |
+| DELETE | `/api/v1/search/content/{content_id}` |
+| DELETE | `/api/v1/search/index/{index_name}` |
 
-{
-  "content_id": "m1a2b3c4-5678-90ab-cdef-1234567890ab",
-  "device_id": "d1a2b3c4-5678-90ab-cdef-1234567890ab",
-  "resume_position_seconds": 0
-}
-```
+### recommendation-service
 
-**Response** (201 Created):
-```json
-{
-  "session_id": "s1a2b3c4-5678-90ab-cdef-1234567890ab",
-  "manifest_url": "https://cdn.wildframe.com/manifests/m1a2b3c4.m3u8",
-  "bitrate_options": [480, 720, 1080, 2160],
-  "resume_position_seconds": 0,
-  "duration_seconds": 8160
-}
-```
+| Method | Path |
+|---|---|
+| GET | `/api/v1/recommendations/for-user/{user_id}` |
+| PUT | `/api/v1/recommendations/preferences/{user_id}` |
 
-#### Get Manifest (HLS/DASH)
+### billing-service
 
-```http
-GET /streaming/manifests/{content_id}?bitrate=1080
-Authorization: Bearer <access_token>
-```
+| Method | Path |
+|---|---|
+| GET | `/api/v1/billing/subscription/{user_id}` |
+| POST | `/api/v1/billing/subscribe/{user_id}` |
+| POST | `/api/v1/billing/cancel/{user_id}` |
+| POST | `/api/v1/billing/purchase` |
+| GET | `/api/v1/billing/floor/{region_code}` |
+| GET | `/api/v1/billing/floors` |
+| GET | `/api/v1/billing/pool` |
+| POST | `/api/v1/billing/milestones` |
+| POST | `/api/v1/billing/milestones/{milestone_id}/release` |
+| POST | `/api/v1/billing/milestones/{milestone_id}/kill` |
+| GET | `/api/v1/billing/payouts/{creator_id}` |
+| GET | `/api/v1/billing/creator-share` |
 
-**Response** (200 OK):
-```
-#EXTM3U
-#EXT-X-VERSION:3
-#EXT-X-TARGETDURATION:10
-#EXTINF:10.0,
-segment-0000.ts
-#EXTINF:10.0,
-segment-0001.ts
-...
-#EXT-X-ENDLIST
-```
+Stripe calls `POST /api/v1/billing/webhooks/stripe` (not listed in the schema).
 
-#### Update Watch Position
+### analytics-service
 
-```http
-PUT /streaming/sessions/{session_id}
-Authorization: Bearer <access_token>
-Content-Type: application/json
+| Method | Path |
+|---|---|
+| POST | `/api/v1/analytics/events` |
+| GET | `/api/v1/analytics/user-events/{user_id}` |
+| POST | `/api/v1/analytics/view-events` |
+| GET | `/api/v1/analytics/creators/{creator_id}` |
+| GET | `/api/v1/analytics/content/{content_id}` |
 
-{
-  "position_seconds": 1200,
-  "bitrate_used": 1080
-}
-```
+### notification-service
 
-**Response** (200 OK):
-```json
-{
-  "session_id": "s1a2b3c4-5678-90ab-cdef-1234567890ab",
-  "position_seconds": 1200,
-  "updated_at": "2026-05-28T15:30:00Z"
-}
-```
+| Method | Path |
+|---|---|
+| POST | `/api/v1/notifications/send` |
+| GET | `/api/v1/notifications/unread/{user_id}` |
+| GET | `/api/v1/notifications/unread-count/{user_id}` |
+| GET | `/api/v1/notifications/preferences` |
+| PUT | `/api/v1/notifications/preferences` |
+| POST | `/api/v1/notifications/{notification_id}/read` |
+| POST | `/api/v1/notifications/{notification_id}/retry` |
+| DELETE | `/api/v1/notifications/{notification_id}` |
 
-#### End Streaming Session
+### admin-service
 
-```http
-DELETE /streaming/sessions/{session_id}
-Authorization: Bearer <access_token>
-```
+| Method | Path |
+|---|---|
+| POST | `/api/v1/admin/users/moderate` |
+| GET | `/api/v1/admin/users/moderation/{user_id}` |
+| GET | `/api/v1/admin/users/moderated` |
+| POST | `/api/v1/admin/content/flag` |
+| POST | `/api/v1/admin/content/resolve` |
+| GET | `/api/v1/admin/content/flagged` |
+| POST | `/api/v1/admin/alerts` |
+| GET | `/api/v1/admin/alerts` |
+| GET | `/api/v1/admin/alerts/critical` |
+| POST | `/api/v1/admin/alerts/{alert_id}/acknowledge` |
+| POST | `/api/v1/admin/config` |
+| GET | `/api/v1/admin/config` |
+| GET | `/api/v1/admin/config/{key}` |
+| GET | `/api/v1/admin/audit` |
+| GET | `/api/v1/admin/audit/admin/{admin_id}` |
+| GET | `/api/v1/admin/audit/resource/{resource_type}/{resource_id}` |
+| GET | `/api/v1/admin/stats` |
 
-**Response** (204 No Content):
-```
-(empty body)
-```
+### media-pipeline
+
+| Method | Path |
+|---|---|
+| POST | `/api/v1/pipeline/jobs/{upload_session_id}/start` |
+| GET | `/api/v1/pipeline/jobs/{job_id}` |
+| POST | `/media/transcode` |
+| GET | `/media/job-status/{content_id}` |
+
+### creators-service
+
+| Method | Path |
+|---|---|
+| POST | `/api/v1/creators/onboard` |
+| GET | `/api/v1/creators/me/access` |
+| GET | `/api/v1/creators/me` |
+| PUT | `/api/v1/creators/me` |
+| GET | `/api/v1/creators/me/floor` |
+| GET | `/api/v1/creators/me/balance` |
+| GET | `/api/v1/creators/me/ledger` |
+| POST | `/api/v1/admin/creators/{creator_id}/payouts` |
+| POST | `/api/v1/admin/creators/{creator_id}/milestones` |
+| POST | `/api/v1/admin/creators/{creator_id}/milestones/{mid}/tranches` |
+| POST | `/api/v1/admin/creators/{creator_id}/milestones/{mid}/release` |
+| POST | `/api/v1/admin/creators/{creator_id}/milestones/{mid}/kill` |
+| POST | `/api/v1/admin/creators/invitations` |
+| POST | `/api/v1/admin/creators/invitations/{user_id}/suspend` |
+| POST | `/api/v1/admin/creators/invitations/{user_id}/end` |
+| GET | `/api/v1/admin/creators/uninvited` |
+
+### moderation-service
+
+| Method | Path |
+|---|---|
+| POST | `/api/v1/moderation/flags` |
+| GET | `/api/v1/moderation/queue` |
+| POST | `/api/v1/moderation/decisions` |
+| GET | `/api/v1/moderation/strikes/{creator_id}` |
+| GET | `/api/v1/moderation/health` |
+
+### uploads-service
+
+| Method | Path |
+|---|---|
+| POST | `/api/v1/uploads/sessions` |
+| GET | `/api/v1/uploads/sessions/{session_id}` |
+| POST | `/api/v1/uploads/sessions/{session_id}/chunks` |
+| POST | `/api/v1/uploads/sessions/{session_id}/complete` |
+| POST | `/api/v1/uploads/sessions/{session_id}/abort` |
 
 ---
 
@@ -646,6 +501,18 @@ ending needs a step-up token (`X-Admin-Reauth`, from `POST /auth/step-up`).
 | moderation | `POST /api/v1/moderation/decisions` | `reject` archives the title and, at the strike threshold, suspends the creator; `502` if either fails, and nothing is recorded |
 
 Suspending or ending never changes published titles.
+
+---
+
+## Billing: subscription and cancellation
+
+The caller may only use their own `user_id`. Rules: [billing-state.md](billing-state.md).
+
+| Route | Answer |
+|---|---|
+| `GET /api/v1/billing/subscription/{user_id}` | `tier`, `monthly_price`, `is_active`, `cancel_at_period_end`, `access_ends_at`, `billed_after_cancel`; `404` if none |
+| `POST /api/v1/billing/subscribe/{user_id}` | `status`: `checkout_required` (with `checkout_url`), `resumed` or `subscribed`; `409` if already subscribed |
+| `POST /api/v1/billing/cancel/{user_id}` | `status`: `cancellation_pending`, `cancelled` or `not_subscribed`; `502` means it was not cancelled |
 
 ---
 
@@ -683,67 +550,6 @@ All error responses follow this format:
 
 ---
 
-## Rate Limiting
-
-The api-gateway enforces rate limits per client (authenticated user `sub` or IP):
-
-| Endpoint | Limit | Window |
-|----------|-------|--------|
-| `/api/v1/auth/login` | 5 attempts | 5 minutes |
-| `/api/v1/auth/register` | 3 registrations | 1 hour |
-| **⚠️ `/search` — no such route.** The search limit below belonged to a path that does not exist | 100 requests | 1 minute |
-| Most other endpoints | 1000 requests | 1 minute |
-
-(Configured per service in `app/core/settings.py` — auth-service and
-api-gateway ship concrete limiters; other services use gateway defaults.)
-
-When rate limited (429):
-
-```json
-{"detail": "Rate limit exceeded"}
-```
-
-with a `Retry-After` header.
-
----
-
-## Pagination
-
-> ❌ **This section is wrong.** The envelope below does not exist. `has_next`
-> and `has_prev` appear in no Pydantic schema in any of the 15 services —
-> verified by grepping `services/**/app/schemas` and `apps/web/src/types` on
-> 2026-10-14. The example path `/movies` is also not a real route.
->
-> No service currently exposes a list endpoint with a documented pagination
-> contract. Treat list handling as per-endpoint and read the endpoint's own
-> `response_model` in `openapi.json`.
-
-The shape that was documented here, for the record:
-
-```http
-GET /movies?limit=20&offset=40
-```
-
-Response includes:
-
-```json
-{
-  "items": [...],
-  "total": 1250,
-  "limit": 20,
-  "offset": 40,
-  "has_next": true,
-  "has_prev": true
-}
-```
-
-Calculate pages:
-- **Next offset**: `offset + limit`
-- **Previous offset**: `max(0, offset - limit)`
-- **Total pages**: `ceil(total / limit)`
-
----
-
 ## Webhooks (Future)
 
 Wildframe will support webhooks for:
@@ -758,6 +564,6 @@ Wildframe will support webhooks for:
 
 ## See Also
 
-- [Streaming Guide](DEVELOPMENT.md)
+- [Development](DEVELOPMENT.md)
 - [Running the tests](../HOW_TO_RUN_TESTS.md)
-- [Status Page](https://status.wildframe.com)
+
