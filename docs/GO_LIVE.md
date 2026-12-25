@@ -75,6 +75,37 @@ Both deploy jobs unblock the moment `AWS_DEPLOY_ROLE_ARN` exists.
 - Stripe test webhook → 200 in billing logs
 - Grafana: dashboards populated; alert route fires to your email/Slack
 
+## Network policy (check on the first staging deployment)
+
+The chart denies all traffic except what `templates/networkpolicy.yaml` opens.
+The rules were tried on a single-node k3s cluster (its built-in kube-router
+enforcer, stand-in pods, production values). They have not run on EKS.
+
+Before deploying:
+
+1. Turn enforcement on: the VPC CNI add-on needs `enableNetworkPolicy: "true"`.
+   Without it EKS ignores every policy. Terraform does not set this.
+2. Set `external.postgres.cidrs` and `external.redis.cidrs` to the VPC range
+   (likewise `external.kafka` / `external.elasticsearch` if those are managed).
+3. Give media-pipeline and uploads-service an EKS Pod Identity association
+   (ADR-0001). The instance metadata address is closed to pods.
+4. Prometheus must run in the `monitoring` namespace (`monitoringNamespace`).
+
+After deploying to staging (`NS=wildframe-staging`; `wget` or a Python one-liner
+from inside the named pod):
+
+| From | To | Expected |
+|---|---|---|
+| all deployments | `kubectl rollout status` | ready (probes pass) |
+| streaming-service | `http://content-service:8000/health` | answers |
+| auth-service | `http://content-service:8000/health` | times out |
+| billing-service | `https://api.stripe.com` | answers |
+| content-service | `https://api.stripe.com` | times out |
+| billing-service | `http://169.254.169.254/` | times out |
+| notification-service | the SMTP host and port | connects |
+| Prometheus | targets page | all services up |
+| outside | the public `/api/v1/content` | answers |
+
 ## 7. Before announcing (P1)
 
 - CloudTrail + GuardDuty verified (#415/#410), ECR scan-on-push (#412)

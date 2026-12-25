@@ -33,21 +33,43 @@ def _calls():
     return sorted(calls)
 
 
-@pytest.fixture(scope="module")
-def policies():
+def _render(*args):
     helm = shutil.which("helm")
     if helm is None:
         if os.environ.get("CI"):
             pytest.fail("helm is required to check the network policy")
         pytest.skip("helm is not installed")
     rendered = subprocess.run(
-        [helm, "template", "wildframe", str(CHART)], capture_output=True, text=True, check=True
+        [helm, "template", "wildframe", str(CHART), *args],
+        capture_output=True,
+        text=True,
+        check=True,
     ).stdout
     return {
         doc["spec"]["podSelector"]["matchLabels"]["app"]: doc["spec"]
         for doc in yaml.safe_load_all(rendered)
         if doc and doc["kind"] == "NetworkPolicy" and doc["spec"]["podSelector"]
     }
+
+
+@pytest.fixture(scope="module")
+def policies():
+    return _render()
+
+
+@pytest.fixture(scope="module")
+def production():
+    """Production values, with every data store managed outside the cluster."""
+    return _render(
+        "-f",
+        str(CHART.parent / "values-production.yaml"),
+        "--namespace",
+        "wildframe-production",
+        "--set",
+        "external.kafka.enabled=true,external.kafka.cidrs={10.0.0.0/16}",
+        "--set",
+        "external.elasticsearch.enabled=true,external.elasticsearch.cidrs={10.0.0.0/16}",
+    )
 
 
 def _allows(rules, side, app, port):
@@ -86,17 +108,22 @@ OUTSIDE = {
     "stripe": 443,
     "boto3": 443,
     "smtplib": 587,
+    # SDK packages that connect for the service: the token revocation list and
+    # trace export.
+    "wildframe_auth": "redis",
+    "wildframe_observability": "otlp",
 }
 # No outside connection of their own (httpx calls are the URLs checked above;
 # clamd and socket are used locally).
 LOCAL = set(
-    "app bcrypt clamd cryptography fastapi httpx jwt prometheus_client pydantic pydantic_settings "
-    "pyotp pythonjsonlogger socket starlette uvicorn wildframe_auth wildframe_compliance "
-    "wildframe_observability".split()
+    "app bcrypt clamd cryptography fastapi httpx jwt opentelemetry prometheus_client pydantic "
+    "pydantic_settings pytest pyotp pythonjsonlogger socket starlette uvicorn "
+    "wildframe_compliance".split()
 )
 NETWORK_STDLIB = {"ftplib", "http.client", "smtplib", "socket", "urllib.request"}
-STORE_PORTS = {"kafka": 9092, "redis": 6379, "postgres": 5432, "elasticsearch": 9200}
-HOSTED = re.compile(r"""["']https://([a-z0-9.-]+\.(?:com|io|net|org))[/"']""")
+STORE_PORTS = {"kafka": 9092, "redis": 6379, "postgres": 5432, "elasticsearch": 9200, "otlp": 4317}
+AWS_AGENT = "169.254.170.23/32"
+HOSTED = re.compile(r"""["']https://([a-z0-9.-]+\.[a-z]{2,})[/:"']""")
 OWN_HOSTS = ("wildframe.com", "example.com")
 
 
@@ -133,18 +160,77 @@ def test_every_network_library_is_classified(service):
 
 @pytest.mark.parametrize(
     "service,need",
-    [(s, n) for s in sorted(SERVICES) for n in sorted(_needs(s)[0], key=str)],
+    [(s, n) for s in sorted(SERVICES) for n in sorted(_needs(s)[0], key=str) if isinstance(n, int)],
 )
-def test_policy_allows_the_outside_call(policies, service, need):
-    egress = policies[service]["egress"]
-    if isinstance(need, int):
-        assert any(_is_internet(rule) and need in _ports(rule) for rule in egress)
-    else:
-        assert any(
-            STORE_PORTS[need] in _ports(rule)
-            and any(p.get("podSelector", {}).get("matchLabels") == {"app": need} for p in rule["to"])
-            for rule in egress
-        )
+def test_policy_allows_the_third_party_call(policies, service, need):
+    assert any(_is_internet(r) and need in _ports(r) for r in policies[service]["egress"])
+
+
+def _stores(service):
+    needs = {n for n in _needs(service)[0] if isinstance(n, str)}
+    if not VALUES["services"][service].get("db"):
+        needs.discard("postgres")
+    return needs
+
+
+def _opened(spec, match):
+    """Data stores a policy opens through destinations accepted by ``match``."""
+    return {
+        store
+        for store, port in STORE_PORTS.items()
+        for rule in spec["egress"]
+        if port in _ports(rule) and any(match(store, to) for to in rule.get("to", []))
+    }
+
+
+@pytest.mark.parametrize("service", sorted(SERVICES))
+def test_in_cluster_stores_are_exactly_those_needed(policies, service):
+    opened = _opened(
+        policies[service],
+        lambda store, to: to.get("podSelector", {}).get("matchLabels") == {"app": store},
+    )
+
+    # Trace export is only opened when tracing is on; see the production test.
+    assert opened == _stores(service) - {"otlp"}
+
+
+@pytest.mark.parametrize("service", sorted(SERVICES))
+def test_production_stores_are_exactly_those_needed(production, service):
+    def reaches(store, to):
+        if store == "otlp":
+            return to.get("podSelector", {}).get("matchLabels") == {"app": "jaeger"}
+        return to.get("ipBlock", {}).get("cidr") == "10.0.0.0/16"
+
+    assert _opened(production[service], reaches) == _stores(service)
+
+
+@pytest.mark.parametrize("service", sorted(SERVICES))
+def test_only_aws_clients_reach_the_credential_agent(production, service):
+    reaches = any(
+        to.get("ipBlock", {}).get("cidr") == AWS_AGENT
+        for rule in production[service]["egress"]
+        for to in rule["to"]
+    )
+    source = "".join(
+        p.read_text(encoding="utf-8") for p in (REPO / "services" / service / "app").rglob("*.py")
+    )
+
+    assert reaches == ("import boto3" in source)
+
+
+def test_shared_packages_import_nothing_unclassified():
+    unknown = set()
+    for path in (REPO / "packages" / "sdk").rglob("*.py"):
+        if "tests" in path.parts:
+            continue
+        for name in _imports(path.read_text(encoding="utf-8")):
+            top = name if name in NETWORK_STDLIB else name.split(".")[0]
+            if top in OUTSIDE or top in LOCAL:
+                continue
+            if top in NETWORK_STDLIB or top.split(".")[0] not in sys.stdlib_module_names:
+                unknown.add(top)
+
+    assert unknown == set()
 
 
 def _ports(rule):

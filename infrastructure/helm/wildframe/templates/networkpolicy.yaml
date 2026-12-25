@@ -201,6 +201,15 @@ spec:
       port: {{ $.Values.external.elasticsearch.port }}
   {{- end }}
   {{- end }}
+  {{- if has $name (list "media-pipeline" "uploads-service") }}
+  # EKS Pod Identity agent: AWS credentials for the S3 and CloudFront clients.
+  - to:
+    - ipBlock:
+        cidr: 169.254.170.23/32
+    ports:
+    - protocol: TCP
+      port: 80
+  {{- end }}
   {{- with get $internet $name }}
   # Third-party APIs
   - to:
