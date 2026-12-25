@@ -17,9 +17,13 @@ Checked against `main` on 25 December 2026. "#123" is an issue or pull request o
 | Test payments with real Stripe test keys | Tests so far stand in for Stripe | Owner provides test keys | #1252, #1373 | Stripe integration |
 | Accept or reject the load balancer and post-quantum record | Waiting for the owner's answer | Before the load balancer is deployed | ADR-0002 (#1383), #1382 | In open pull requests only |
 | Account deletion and data export, second part | Split into two parts | After #1401 | #1199, #1401 | First part is in #1401 |
-| Operator guides, alerts and load tests | Product work came first | Before real users | #1264, #1262, `STATUS.md` | Some runbooks and alert rules |
+| Operator guides and load tests | Product work came first | Before real users | #1264, #1262, `STATUS.md` | Some runbooks |
 | Server and network settings still to finalise | Needs the real accounts | With the AWS set-up | #1109, #1111, `STATUS.md` | Partly, in `infrastructure/` |
-| Two items marked critical | Not started | Before launch | #1023, #1026 | See the issues |
+| Rupee prices for India | Left for a later change | Before launch: India is a day-one country | #1373 | Not built |
+| Rules for renewing Indian card payments | Left for a later change | Before launch | #1373 | Not built |
+| Choose where alerts are sent (e-mail or chat channel) | No receiver chosen | Before real users | `docs/runbooks/disaster-recovery.md` | Alert rules in `infrastructure/prometheus/rules/` |
+| Finish the age check on restricted pages | Sign-ins carry no age yet, so these pages refuse everyone | Before launch, with profiles | #1023 | The check is connected in the API gateway |
+| Decide how copyright owners send takedown requests | Waiting for the owner's decision | Before launch | #1026 | Request pages are written, not connected |
 
 ## Due by 13 May 2027
 
@@ -49,7 +53,7 @@ delete it. The switch, `FREE_PLAN_ENABLED`, is not built yet.
 | More countries | Day one is India, US, UK, Australia and the EU | Owner opens a country | ADR-0012, #1399 | Country setting in #1399 |
 | Small territories such as Puerto Rico and Jersey | Not part of day one | With more countries | ADR-0012, #1399 | Nothing specific |
 | Settle the list of countries that are blocked completely | Not settled | With the country setting | #1399 | In #1399 |
-| Indian payments: UPI, rupee prices, renewal rules | Card payments first | Owner decides, then a later change | #1373 | Nothing for UPI |
+| UPI payments in India | Card payments first | Owner decides, then a later change | #1373 | Nothing |
 | Switch on title licence enforcement | No real licences entered yet | After real licences are entered and the country setting is live | #1398 | Licence tables; the check is in #1398 |
 | Text reviews | Star ratings only at launch | Owner decides to add them | ADR-0015 | Review table; old text is kept but not shown |
 | Content protection (DRM) | Needs vendor agreements and certificates | Vendor chosen | `docs/DRM_SCOPE.md` | DRM setting records only; no protection |

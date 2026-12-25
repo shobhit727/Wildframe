@@ -57,8 +57,9 @@ Last updated: 24 December 2026.
 - **Why:** without it an AWS region outage can lose data or stop the service.
 - **Steps:**
   1. Accept the extra monthly cost, then have a developer apply the Terraform.
-  2. Fill in "Who to call" in `docs/runbooks/disaster-recovery.md`, and choose where alerts are sent.
-  3. Book the first restore practice.
+  2. Fill in "Who to call" in `docs/runbooks/disaster-recovery.md`.
+  3. Choose where alerts are sent (an e-mail address or a chat channel) and tell a developer. Alert rules exist, but nothing receives them yet.
+  4. Book the first restore practice.
 - **Needed by:** #1309 (merged).
 
 ### 7. Keep message copies when the message server is set up
