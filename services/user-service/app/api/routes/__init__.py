@@ -351,3 +351,8 @@ async def update_preferences(
 ) -> UserPreferenceResponse:
     """Update user preferences."""
     return await user_service.update_preferences(user_id, request)
+
+
+from app.api.routes.viewing_profiles import router as viewing_profiles_router  # noqa: E402
+
+router.include_router(viewing_profiles_router)

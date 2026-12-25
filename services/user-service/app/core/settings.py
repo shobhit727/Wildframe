@@ -45,6 +45,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     KAFKA_BOOTSTRAP_SERVERS: str | None = None
     KAFKA_CONSUMER_GROUP: str = "user-service"
     AUTH_SERVICE_URL: str = "http://auth-service:8000"
+    BILLING_SERVICE_URL: str = "http://billing-service:8000"
+    # Local development and tests only: the country when no edge names one.
+    DEV_VIEWER_COUNTRY: str = ""
     JWT_SECRET_KEY: str | None = None
     JWT_ALGORITHM: str = "RS256"
     JWT_JWKS_URL: str = "http://auth-service:8000/.well-known/jwks.json"

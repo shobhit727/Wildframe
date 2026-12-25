@@ -206,3 +206,7 @@ class UserSubscriptionProfile(Base):
 
 from .child_account import ChildAccount as ChildAccount
 from .dsar import DSARRequest as DSARRequest
+from .viewing import AccountPin as AccountPin
+from .viewing import AdultEvidence as AdultEvidence
+from .viewing import GuardianDeclaration as GuardianDeclaration
+from .viewing import ViewingProfile as ViewingProfile
