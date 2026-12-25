@@ -79,6 +79,45 @@ Both deploy jobs unblock the moment `AWS_DEPLOY_ROLE_ARN` exists.
 - Stripe test webhook → 200 in billing logs
 - Grafana: dashboards populated; alert route fires to your email/Slack
 
+## Network policy (check on the first staging deployment)
+
+The chart denies all traffic except what `templates/networkpolicy.yaml` opens.
+The rules were tried on a single-node k3s cluster (its built-in kube-router
+enforcer, stand-in pods, production values). They have not run on EKS.
+
+Before deploying:
+
+1. Turn enforcement on: the VPC CNI add-on needs `enableNetworkPolicy: "true"`.
+   Without it EKS ignores every policy. Terraform does not set this.
+2. Staging and production values set `networkPolicy.enforced`: PostgreSQL and
+   Redis must then be outside the cluster, with `external.postgres.enabled` and
+   `external.redis.enabled` true and their `cidrs` set to the VPC range
+   (likewise `external.kafka` / `external.elasticsearch` if those are managed).
+   Point `infra.postgresHost` and `infra.redisHost` at them. `helm template`
+   fails if a range is missing.
+3. Kafka or Elasticsearch run inside the namespace need their own ingress and
+   egress policies: the default deny covers their pods too.
+4. `ingress.loadBalancerCidrs` must be the subnets of the load balancer in front
+   of the gateway.
+5. Give media-pipeline and uploads-service an EKS Pod Identity association
+   (ADR-0001). The instance metadata address is closed to pods.
+6. Prometheus must run in the `monitoring` namespace (`monitoringNamespace`).
+
+After deploying to staging (`NS=wildframe-staging`; `wget` or a Python one-liner
+from inside the named pod):
+
+| From | To | Expected |
+|---|---|---|
+| all deployments | `kubectl rollout status` | ready (probes pass) |
+| streaming-service | `http://content-service:8000/health` | answers |
+| auth-service | `http://content-service:8000/health` | times out |
+| billing-service | `https://api.stripe.com` | answers |
+| content-service | `https://api.stripe.com` | times out |
+| billing-service | `http://169.254.169.254/` | times out |
+| notification-service | the SMTP host and port | connects |
+| Prometheus | targets page | all services up |
+| outside | the public `/api/v1/content` | answers |
+
 ## 7. Before announcing (P1)
 
 - CloudTrail + GuardDuty verified (#415/#410), ECR scan-on-push (#412)

@@ -12,6 +12,17 @@ infra:
   redisHost: "redis-master-staging"
   kafkaBootstrap: "kafka-staging:9092"
 
+# Data stores are outside the cluster: the namespace denies traffic to any pod
+# without its own rule, so a PostgreSQL or Redis pod in it would be cut off.
+external:
+  postgres:
+    enabled: true
+    cidrs: ["10.0.0.0/16"]
+    fqdns: []
+  redis:
+    enabled: true
+    cidrs: ["10.0.0.0/16"]
+    fqdns: []
 
 # Tracing is on outside local dev; spans go to the in-chart Jaeger backend.
 # Production keeps traces on a PVC and samples a fraction of requests.
@@ -28,6 +39,11 @@ logging:
 ingress:
   enabled: true
   host: staging.wildframe.com
+  # The public subnets, where the load balancer lives (Terraform public_subnet_cidrs).
+  loadBalancerCidrs: ["10.0.101.0/24", "10.0.102.0/24", "10.0.103.0/24"]
+
+networkPolicy:
+  enforced: true
 
 resources:
   requests:
