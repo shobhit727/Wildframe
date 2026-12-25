@@ -15,17 +15,18 @@ function renderError(overrides: Partial<ErrorPageProps> = {}) {
 }
 
 describe('error boundary page', () => {
-  it('surfaces the underlying error message to the user', () => {
+  it('gives fixed advice and never shows the raw developer error message', () => {
     renderError();
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Oops' })).toBeInTheDocument();
-    expect(screen.getByText('Failed to load catalogue')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'This page stopped working' })).toBeInTheDocument();
+    expect(screen.getByText(/Trying again often fixes it/)).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to load catalogue/)).toBeNull();
   });
 
-  it('falls back to generic copy when the error carries no message', () => {
+  it('shows the same advice when the error carries no message', () => {
     renderError({ error: new Error('') as ErrorPageProps['error'] });
 
-    expect(screen.getByText('Something went wrong')).toBeInTheDocument();
+    expect(screen.getByText(/Trying again often fixes it/)).toBeInTheDocument();
   });
 
   it('shows the digest only when the server supplied one', () => {

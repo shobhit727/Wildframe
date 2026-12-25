@@ -21,6 +21,7 @@ import {
 } from '@/components/admin';
 import type { AdminUser, UserStatus } from '@/types/admin';
 import { useUsers, useModerateUser, useRequestStepUp, adminErrorMessage } from '@/hooks/admin';
+import { accountLabel } from '@/utils/adminIdentity';
 
 const STATUS_FILTERS: { label: string; value: string }[] = [
   { label: 'All', value: '' },
@@ -120,15 +121,15 @@ export default function AdminUsersPage() {
       sortable: true,
       render: (u) => (
         <div className="flex items-center gap-3">
-          <div className="h-9 w-9 grid place-items-center rounded-full bg-red-600/15 text-xs font-bold uppercase text-red-400">
-            {(u.first_name?.[0] ?? 'U').toUpperCase()}
+          <div className="h-9 w-9 grid place-items-center rounded-full bg-dark-700 text-xs font-bold uppercase text-pale">
+            {(u.first_name?.[0] ?? accountLabel(u)[0]).toUpperCase()}
             {(u.last_name?.[0] ?? '').toUpperCase()}
           </div>
           <div className="min-w-0">
-            <p className="truncate font-medium text-white">
-              {u.first_name} {u.last_name}
-            </p>
-            <p className="truncate text-xs text-muted">{u.email}</p>
+            <p className="truncate font-medium text-white">{accountLabel(u)}</p>
+            {u.email && accountLabel(u) !== u.email && (
+              <p className="truncate text-xs text-muted">{u.email}</p>
+            )}
           </div>
         </div>
       ),
@@ -214,9 +215,9 @@ export default function AdminUsersPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white sm:text-3xl">Users</h1>
-        <p className="mt-1 text-sm text-zinc-400">
-          Manage platform users and moderation status.
+        <h1 className="wf-display text-3xl text-white sm:text-4xl">Users</h1>
+        <p className="mt-2 text-base text-muted">
+          Accounts that have a moderation record. Accounts that were never moderated are not listed.
         </p>
       </div>
 
@@ -226,7 +227,7 @@ export default function AdminUsersPage() {
           setSearch(v);
           setPage(0);
         }}
-        placeholder="Search by name, email, or ID…"
+        placeholder="Search by account ID…"
         left={
           <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-zinc-900/60 p-1">
             {STATUS_FILTERS.map((f) => (
@@ -239,7 +240,7 @@ export default function AdminUsersPage() {
                 className={clsx(
                   'min-h-8 rounded-md px-3 py-1.5 text-xs font-medium transition',
                   status === f.value
-                    ? 'bg-red-600/20 text-red-300'
+                    ? 'bg-brand text-ink'
                     : 'text-zinc-400 hover:bg-white/5 hover:text-white',
                 )}
               >
@@ -266,7 +267,7 @@ export default function AdminUsersPage() {
           empty={
             <EmptyState
               icon={<Icons.UsersIcon />}
-              title="No users found"
+              title="No moderated accounts found"
               description="Try adjusting your search or filters."
             />
           }
@@ -276,7 +277,7 @@ export default function AdminUsersPage() {
       {/* Pagination */}
       <div className="flex items-center justify-between text-sm text-zinc-400">
         <p>
-          {filtered.length} user{filtered.length === 1 ? '' : 's'}
+          {filtered.length} moderated account{filtered.length === 1 ? '' : 's'}
         </p>
         <div className="flex items-center gap-2">
           <AdminButton
@@ -308,18 +309,20 @@ export default function AdminUsersPage() {
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
         title="User details"
-        description={selected?.email}
+        description={selected ? accountLabel(selected) : undefined}
         size="md"
       >
         {selected && (
           <div className="space-y-4 text-sm">
             <div className="grid grid-cols-2 gap-4">
-              <div>
-                <p className="text-xs text-muted">Name</p>
-                <p className="text-white">
-                  {selected.first_name} {selected.last_name}
-                </p>
-              </div>
+              {(selected.first_name || selected.last_name) && (
+                <div>
+                  <p className="text-xs text-muted">Name</p>
+                  <p className="text-white">
+                    {selected.first_name} {selected.last_name}
+                  </p>
+                </div>
+              )}
               <div>
                 <p className="text-xs text-muted">Status</p>
                 <StatusBadge status={selected.status} />
@@ -328,10 +331,12 @@ export default function AdminUsersPage() {
                 <p className="text-xs text-muted">User ID</p>
                 <p className="font-mono text-zinc-300">{selected.user_id}</p>
               </div>
-              <div className="col-span-2">
-                <p className="text-xs text-muted">Email</p>
-                <p className="text-zinc-300">{selected.email}</p>
-              </div>
+              {selected.email && (
+                <div className="col-span-2">
+                  <p className="text-xs text-muted">Email</p>
+                  <p className="text-zinc-300">{selected.email}</p>
+                </div>
+              )}
               <div className="col-span-2">
                 <p className="text-xs text-muted">Last moderation reason</p>
                 <p className="text-zinc-300">{selected.reason ?? '—'}</p>
@@ -351,7 +356,7 @@ export default function AdminUsersPage() {
         title={action ? `${action.type === 'active' ? 'Activate' : action.type === 'suspended' ? 'Suspend' : 'Ban'} user` : 'Confirm'}
         description={
           selected
-            ? `You are about to set ${selected.first_name} ${selected.last_name} (${selected.email}) to "${action?.type}". This will take effect immediately.`
+            ? `You are about to set ${accountLabel(selected)}${selected.email && accountLabel(selected) !== selected.email ? ` (${selected.email})` : ''} to "${action?.type}". This will take effect immediately.`
             : undefined
         }
         confirmLabel={action ? (action.type === 'active' ? 'Activate' : action.type === 'suspended' ? 'Suspend' : 'Ban') : 'Confirm'}

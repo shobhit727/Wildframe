@@ -84,9 +84,9 @@ async function waitForRow(title: string): Promise<void> {
   await waitFor(() => expect(headings(2)).toContain(title));
 }
 
-/** Resolve once an h2 with the given text is on screen. */
+/** Resolve once an h1 with the given text is on screen. */
 async function waitForHeading(text: string): Promise<void> {
-  await waitFor(() => expect(headings(2)).toContain(text));
+  await waitFor(() => expect(headings(1)).toContain(text));
 }
 
 function watchHrefsIn(title: string): string[] {
@@ -162,34 +162,36 @@ describe('BrowsePage (/browse)', () => {
       renderWithQuery(<BrowsePage />);
 
       await screen.findByText('Loading...');
-      expect(railTitles()).not.toContain('Popular Movies');
+      expect(railTitles()).not.toContain('Films');
     });
   });
 
   describe('catalogue rows', () => {
-    it('requests movies and series separately, capped at 30 each', async () => {
+    it('requests only published movies and series, separately, capped at 30 each', async () => {
       renderWithQuery(<BrowsePage />);
 
       await waitFor(() => expect(apiClient.getContentList).toHaveBeenCalled());
       expect(apiClient.getContentList).toHaveBeenCalledWith({
         content_type: 'movie',
         page_size: 30,
+        status: 'published',
       });
       expect(apiClient.getContentList).toHaveBeenCalledWith({
         content_type: 'series',
         page_size: 30,
+        status: 'published',
       });
     });
 
     it('renders a row per catalogue section with links to the watch page', async () => {
       renderWithQuery(<BrowsePage />);
 
-      await waitForRow('Popular Movies');
-      expect(railTitles()).toContain('TV Shows');
-      expect(railTitles()).toContain('Trending Now');
+      await waitForRow('Films');
+      expect(railTitles()).toContain('Series');
+      expect(railTitles()).toContain('Trending');
 
-      expect(watchHrefsIn('Popular Movies')).toEqual(['/watch/m-1', '/watch/m-2']);
-      expect(watchHrefsIn('TV Shows')).toEqual(['/watch/s-1']);
+      expect(watchHrefsIn('Films')).toEqual(['/watch/m-1', '/watch/m-2']);
+      expect(watchHrefsIn('Series')).toEqual(['/watch/s-1']);
     });
 
     it('features the first trending title in the billboard hero', async () => {
@@ -201,10 +203,10 @@ describe('BrowsePage (/browse)', () => {
     it('omits the recommendations row when the service returns nothing', async () => {
       renderWithQuery(<BrowsePage />);
 
-      await waitForRow('Popular Movies');
+      await waitForRow('Films');
       // An empty "Recommended For You" rail would render as a stranded heading
       // with nothing under it.
-      expect(railTitles()).not.toContain('Recommended For You');
+      expect(railTitles()).not.toContain('Recommended for you');
     });
 
     it('renders the recommendations row when personalised titles exist', async () => {
@@ -214,7 +216,7 @@ describe('BrowsePage (/browse)', () => {
 
       renderWithQuery(<BrowsePage />);
 
-      await waitForRow('Recommended For You');
+      await waitForRow('Recommended for you');
       expect(apiClient.getRecommendations).toHaveBeenCalledWith('u-1', 20);
     });
 
@@ -223,7 +225,7 @@ describe('BrowsePage (/browse)', () => {
       // dead space that duplicates the Popular Movies / TV Shows rows.
       renderWithQuery(<BrowsePage />);
 
-      await waitForRow('Popular Movies');
+      await waitForRow('Films');
 
       expect(railTitles()).not.toContain('sci-fi');
       expect(railTitles()).not.toContain('drama');
@@ -256,18 +258,18 @@ describe('BrowsePage (/browse)', () => {
   describe('search', () => {
     it('ignores a single character query and keeps the browse view', async () => {
       renderWithQuery(<BrowsePage />);
-      await waitForRow('Popular Movies');
+      await waitForRow('Films');
 
       search('m');
 
       expect(headings(2).some((t) => /results for/i.test(t))).toBe(false);
-      expect(railTitles()).toContain('Popular Movies');
+      expect(railTitles()).toContain('Films');
       expect(apiClient.searchContent).not.toHaveBeenCalled();
     });
 
     it('switches to a results view and queries the search service', async () => {
       renderWithQuery(<BrowsePage />);
-      await waitForRow('Popular Movies');
+      await waitForRow('Films');
 
       search('neo');
 
@@ -277,56 +279,91 @@ describe('BrowsePage (/browse)', () => {
 
     it('replaces the browse rails with the result grid', async () => {
       renderWithQuery(<BrowsePage />);
-      await waitForRow('Popular Movies');
+      await waitForRow('Films');
 
       search('neo');
 
       // The "Results for" heading renders before the request settles, so wait
       // for the cards themselves rather than the heading.
       await waitFor(() => expect(watchHrefs()).toContain('/watch/m-1'));
-      expect(railTitles()).not.toContain('Popular Movies');
-      expect(railTitles()).not.toContain('Trending Now');
-      expect(railTitles()).not.toContain('TV Shows');
+      expect(railTitles()).not.toContain('Films');
+      expect(railTitles()).not.toContain('Trending');
+      expect(railTitles()).not.toContain('Series');
     });
 
     it('shows an explicit empty state when nothing matches', async () => {
       apiClient.searchContent.mockResolvedValue([]);
 
       renderWithQuery(<BrowsePage />);
-      await waitForRow('Popular Movies');
+      await waitForRow('Films');
 
       search('zzzz');
 
-      expect(await screen.findByText('No results found')).toBeInTheDocument();
-      expect(screen.getByText('Try searching for a different title.')).toBeInTheDocument();
+      expect(await screen.findByText('No titles match')).toBeInTheDocument();
+      expect(screen.getByText(/Check the spelling/)).toBeInTheDocument();
     });
   });
 
   describe('failure paths', () => {
-    it('renders no rails rather than crashing when the catalogue request fails', async () => {
+    it('shows an error state, not a blank page, when the catalogue cannot be loaded', async () => {
       apiClient.getContentList.mockRejectedValue(new Error('gateway 502'));
       apiClient.getTrending.mockRejectedValue(new Error('gateway 502'));
 
       renderWithQuery(<BrowsePage />);
 
-      // Row and HeroBanner both bail on an empty item list, so a failed fetch
-      // must degrade to a blank shell rather than an unhandled rejection.
-      await waitFor(() => expect(apiClient.getContentList).toHaveBeenCalled());
-      expect(railTitles()).not.toContain('Popular Movies');
-      expect(headings(1)).toEqual([]);
-      expect(document.querySelector('a[href="/my-list"]')).not.toBeNull();
+      expect(await screen.findByText('The catalogue didn’t load')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(railTitles()).not.toContain('Films');
+      expect(screen.queryByText('Nothing to watch yet')).toBeNull();
+    });
+
+    it('retries both catalogue requests and shows the rows once they succeed', async () => {
+      apiClient.getContentList.mockRejectedValue(new Error('gateway 502'));
+
+      renderWithQuery(<BrowsePage />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+      const before = apiClient.getContentList.mock.calls.length;
+
+      apiClient.getContentList.mockImplementation(
+        async ({ content_type }: { content_type?: string } = {}) =>
+          content_type === 'movie' ? [MOVIE, MOVIE_2] : [SHOW],
+      );
+      fireEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+
+      await waitForRow('Films');
+      expect(apiClient.getContentList.mock.calls.length).toBeGreaterThan(before);
+      expect(screen.queryByText('The catalogue didn’t load')).toBeNull();
+    });
+
+    it('says there is nothing to watch when the catalogue is empty', async () => {
+      apiClient.getContentList.mockResolvedValue([]);
+      apiClient.getTrending.mockResolvedValue([]);
+
+      renderWithQuery(<BrowsePage />);
+
+      expect(await screen.findByText('Nothing to watch yet')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    });
+
+    it('shows a "Browse" heading when nothing is trending', async () => {
+      apiClient.getTrending.mockResolvedValue([]);
+
+      renderWithQuery(<BrowsePage />);
+
+      await waitForRow('Films');
+      expect(headings(1)).toEqual(['Browse']);
     });
 
     it('keeps the results view usable when the search request fails', async () => {
       apiClient.searchContent.mockRejectedValue(new Error('search 500'));
 
       renderWithQuery(<BrowsePage />);
-      await waitForRow('Popular Movies');
+      await waitForRow('Films');
 
       search('neo');
 
       await waitForHeading('Results for “neo”');
-      expect(await screen.findByText('No results found')).toBeInTheDocument();
+      expect(await screen.findByText('No titles match')).toBeInTheDocument();
     });
   });
 });
