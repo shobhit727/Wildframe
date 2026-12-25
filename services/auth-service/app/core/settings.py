@@ -147,7 +147,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     ERASURE_SERVICES: list[str] = ["user-service"]  # each must answer
     ERASURE_PROPAGATION_DELAY_MINUTES: int = 16  # longer than an access token lives
     ERASURE_POLL_SECONDS: int = 30
-    ERASURE_RETRY_SECONDS: int = 300
+    ERASURE_RETRY_SECONDS: int = 300  # first wait; doubles each time, at most a day
+    ERASURE_MAX_ATTEMPTS: int = 12  # then only the overdue alert until replayed
     ERASURE_DEADLINE_HOURS: int = 24  # alert when an answer is still missing
     EXPORT_TTL_HOURS: int = 24
 

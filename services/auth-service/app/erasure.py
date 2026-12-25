@@ -12,7 +12,8 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 from prometheus_client import Gauge
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_compliance.erasure import (
     DELETION_TOPIC,
     ERASED_TOPIC,
@@ -92,7 +93,7 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-async def schedule(db, user_id: uuid.UUID, now: datetime | None = None) -> ErasureRequest:
+async def schedule(db: AsyncSession, user_id: uuid.UUID, now: datetime | None = None) -> ErasureRequest:
     """Start the grace period, or return the request already under way."""
     now = now or utcnow()
     row = (
@@ -112,7 +113,7 @@ async def schedule(db, user_id: uuid.UUID, now: datetime | None = None) -> Erasu
     return row
 
 
-async def cancel(db, user_id: uuid.UUID, now: datetime | None = None) -> bool:
+async def cancel(db: AsyncSession, user_id: uuid.UUID, now: datetime | None = None) -> bool:
     """Undo a request while its grace period lasts."""
     result = await db.execute(
         update(ErasureRequest)
@@ -123,7 +124,7 @@ async def cancel(db, user_id: uuid.UUID, now: datetime | None = None) -> bool:
         )
         .values(status="cancelled")
     )
-    return result.rowcount > 0
+    return bool(result.rowcount > 0)
 
 
 async def _erase_own_data(db, request: ErasureRequest, now: datetime) -> None:
@@ -186,7 +187,6 @@ async def _start_due(session_factory, now: datetime) -> None:
 
 
 async def _publish_pending(session_factory, now: datetime, publish) -> None:
-    retry_before = now - timedelta(seconds=settings.ERASURE_RETRY_SECONDS)
     async with session_factory() as db:
         requests = (
             (
@@ -195,10 +195,7 @@ async def _publish_pending(session_factory, now: datetime, publish) -> None:
                     .where(
                         ErasureRequest.status == "running",
                         ErasureRequest.publish_after <= now,
-                        or_(
-                            ErasureRequest.last_published_at.is_(None),
-                            ErasureRequest.last_published_at <= retry_before,
-                        ),
+                        ErasureRequest.attempts < settings.ERASURE_MAX_ATTEMPTS,
                     )
                     .limit(100)
                     .with_for_update(skip_locked=True)
@@ -223,6 +220,8 @@ async def _publish_pending(session_factory, now: datetime, publish) -> None:
                 continue
             request.last_published_at = now
             request.attempts += 1
+            wait = settings.ERASURE_RETRY_SECONDS * 2 ** min(request.attempts - 1, 20)
+            request.publish_after = now + timedelta(seconds=min(wait, 86400))
         await db.commit()
 
 

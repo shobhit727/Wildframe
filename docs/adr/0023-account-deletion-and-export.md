@@ -11,7 +11,8 @@ spread over separate service databases, any of which can be down at the time.
 
 - auth-service coordinates. Its request row is the outbox: a step is committed,
   then published from the committed state, and published again until every
-  service in `ERASURE_SERVICES` has answered.
+  service in `ERASURE_SERVICES` has answered, with a doubling wait and at most
+  `ERASURE_MAX_ATTEMPTS` times; then it alerts.
 - Services learn of a deletion from `user.deletion_requested` and answer on
   `user.data_erased` with row counts, after their own commit.
 - Each service states its personal data once, in a `PrivacyMap`

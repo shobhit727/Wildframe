@@ -176,6 +176,27 @@ async def test_unpublished_and_unanswered_requests_are_sent_again(sessions):
     assert (await get(sessions, ErasureRequest, request.id)).status == "running"
 
 
+async def test_republishing_backs_off_stops_and_can_be_queued_again(sessions, monkeypatch):
+    monkeypatch.setattr(erasure.settings, "ERASURE_MAX_ATTEMPTS", 3)
+    user_id = await make_user(sessions)
+    request = await ask(sessions, user_id)
+    bus = Bus()
+    await erasure.run_once(sessions, AFTER_GRACE, bus)
+    await erasure.run_once(sessions, SENDABLE, bus)
+    wait = timedelta(seconds=erasure.settings.ERASURE_RETRY_SECONDS)
+    second = SENDABLE + wait
+    await erasure.run_once(sessions, second, bus)
+    await erasure.run_once(sessions, second + wait, bus)  # the wait has doubled
+    assert len(bus.sent) == 2
+    for day in range(1, 6):
+        await erasure.run_once(sessions, SENDABLE + timedelta(days=day), bus)
+    assert len(bus.sent) == 3
+    assert erasure.OVERDUE._value.get() == 1
+    entries = await export_ledger(sessions)
+    await replay_ledger(sessions, entries)
+    assert (await get(sessions, ErasureRequest, request.id)).attempts == 0
+
+
 async def test_completion_needs_every_service_and_tolerates_duplicates(sessions):
     user_id = await make_user(sessions)
     request = await ask(sessions, user_id)
