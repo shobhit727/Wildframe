@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta, timezone
 
-from jose import jwt as jose_jwt
+import jwt as pyjwt
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -138,7 +138,7 @@ class TestPipelineAuth:
         app.dependency_overrides.pop(get_current_user_id, None)
         app.dependency_overrides.pop(require_admin, None)
         now = datetime.now(timezone.utc)
-        token = jose_jwt.encode(
+        token = pyjwt.encode(
             {
                 "sub": str(uuid4()),
                 "type": "access",

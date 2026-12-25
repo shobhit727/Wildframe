@@ -23,7 +23,7 @@ python = ">=3.11,<3.16"
 # already required >=2.14.0, but poetry only locks what pyproject declares, so the
 # lock kept 2.13.0 and Trivy scanned that. Declared here so the lock cannot drift
 # back to the vulnerable line again.
-pyjwt = ">=2.14.0,<3.0.0"
+pyjwt = {extras = ["crypto"], version = ">=2.14.0,<3.0.0"}
 boto3 = "^1.29.0"
 clamd = "^1.0.2"
 wildframe-auth = {path = "../../packages/sdk/wildframe_auth", develop = true}
@@ -35,7 +35,7 @@ sqlalchemy = { version = "^2.0.0", extras = ["asyncio"] }
 alembic = "^1.12.0"
 asyncpg = "^0.30.0"
 redis = "^5.0.0"
-python-jose = {extras = ["cryptography"], version = "^3.3.0"}
+cryptography = ">=49.0.0,<51.0.0"
 httpx = "^0.25.0"
 prometheus-client = "^0.18.0"
 aiokafka = "^0.10.0"
@@ -44,7 +44,6 @@ wildframe-observability = {path = "../../packages/sdk/wildframe_observability", 
 
 [tool.poetry.group.dev.dependencies]
 boto3-stubs = {extras = ["s3"], version = ">=1.29,<2"}
-types-python-jose = "^3.3.4"
 aiosqlite = "^0.19.0"
 pytest = ">=7.4,<10.0"
 pytest-asyncio = "^0.21.0"
@@ -90,11 +89,6 @@ strict_optional = true
 [[tool.mypy.overrides]]
 module = ["deprecated.*"]
 follow_imports = "skip"
-ignore_errors = true
-
-[[tool.mypy.overrides]]
-module = "jose.*"
-ignore_missing_imports = true
 ignore_errors = true
 
 [[tool.mypy.overrides]]

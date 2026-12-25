@@ -149,7 +149,7 @@ class TestTokenManager:
         }
 
         from app.security.jwks import get_private_key_pem
-        from jose import jwt as _jwt
+        import jwt as _jwt
 
         expired_token = _jwt.encode(
             payload,
@@ -173,7 +173,7 @@ class TestTokenManager:
 
     def test_minted_tokens_carry_kid_header(self):
         """#138: minted tokens advertise the active key id via kid."""
-        from jose import jwt as _jwt
+        import jwt as _jwt
 
         from app.core.settings import settings
 
@@ -219,7 +219,7 @@ class TestTokenManager:
             "iss": settings.JWT_ISSUER,
             "aud": settings.JWT_AUDIENCE,
         }
-        from jose import jwt as _jwt
+        import jwt as _jwt
 
         old_token = _jwt.encode(payload, prev_pem, algorithm="RS256", headers={"kid": "k0"})
         assert TokenManager.verify_token(old_token) is None

@@ -138,7 +138,7 @@ def _register(client, email="gaps@example.com", password=GOOD_PASSWORD):
 
 def _token_for(email, **claims):
     """Mint an access token with arbitrary extra claims."""
-    from jose import jwt
+    import jwt
 
     from app.core.settings import settings
     from app.security.jwks import get_private_key_pem
@@ -435,7 +435,7 @@ class TestGetCurrentUser:
     async def test_expired_token_is_401(self, test_session):
         from fastapi import HTTPException
 
-        from jose import jwt
+        import jwt
 
         from app.core.settings import settings
         from app.security.jwks import get_private_key_pem
@@ -764,7 +764,7 @@ class TestLogoutFailurePaths:
         assert response.json()["detail"] == "Invalid or expired token"
 
     def test_expired_bearer_token_is_401(self, client):
-        from jose import jwt
+        import jwt
 
         from app.core.settings import settings
         from app.security.jwks import get_private_key_pem
@@ -1160,9 +1160,9 @@ def _mfa_ready_account(client, email: str) -> dict:
 
 
 def _user_id_from(account) -> uuid.UUID:
-    from jose import jwt
+    import jwt
 
-    payload = jwt.get_unverified_claims(account["access_token"])
+    payload = jwt.decode(account["access_token"], options={"verify_signature": False})
     return uuid.UUID(payload["user_id"])
 
 
