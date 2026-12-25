@@ -75,6 +75,7 @@ delete it. The switch, `FREE_PLAN_ENABLED`, is not built yet.
 | Text reviews | Star ratings only at launch | Owner decides to add them | ADR-0015 | Review table; old text is kept but not shown |
 | Post-quantum cryptography, later phases | Some wait on suppliers or a trigger | After ADR-0002 is accepted | #1375 to #1380 | Nothing from these phases |
 | Full end-to-end test work | Still being finished | #1233, then #1250 | ADR-0011 | In those pull requests |
+| Make the repository private | Owner keeps it public for now | Owner decides | `Message-board.md`, 23 December | Not applicable |
 | Family, privacy and age screens that exist but are not connected | Waiting on profile work | With profiles | #1251, #1259 | Code exists, not switched on |
 | Gateway `AuthenticationMiddleware` | Left in place on purpose, unused | Decide when the gateway is next changed | `services/api-gateway/app/middleware.py` | Written and tested, not used |
 | Streaming maturity routes | Left in place on purpose, not connected | With age checks at playback | `services/streaming-service/app/api/routes/maturity.py` | Written and tested, not connected |
