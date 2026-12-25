@@ -564,6 +564,14 @@ describe('getWatchHistory', () => {
     expect(await apiClient.getWatchHistory('u1')).toEqual([]);
   });
 
+  it('fails when no title could be loaded, rather than reporting an empty history', async () => {
+    install([
+      on('GET', '/users/u1/playback-sessions', [{ id: 's1', content_id: 'c1', status: 'active' }]),
+      on('GET', '/content/api/v1/content/c1', httpError(500)),
+    ]);
+    await expect(apiClient.getWatchHistory('u1')).rejects.toMatchObject({ response: { status: 500 } });
+  });
+
   it('propagates a failure to list sessions', async () => {
     install([on('GET', '/users/u1/playback-sessions', httpError(500))]);
     await expect(apiClient.getWatchHistory('u1')).rejects.toMatchObject({ response: { status: 500 } });
@@ -584,7 +592,28 @@ describe('content list defaults', () => {
   });
 });
 
+describe('content list status filter', () => {
+  it('passes status through so callers can ask for published titles only', async () => {
+    install([on('GET', '/content/api/v1/content', [])]);
+    await apiClient.getContentList({ page_size: 30, status: 'published' });
+    expect(requests[0].params).toEqual({ page: 1, page_size: 30, status: 'published' });
+  });
+});
+
 describe('device and preference routes', () => {
+  it('removes a device with DELETE on its record id', async () => {
+    install([on('DELETE', '/users/api/v1/devices/rec-7', {})]);
+    await apiClient.removeDevice('rec-7');
+    expect(requests).toHaveLength(1);
+    expect(requests[0].method).toBe('DELETE');
+    expect(requests[0].url).toContain('/users/api/v1/devices/rec-7');
+  });
+
+  it('propagates a failed device removal', async () => {
+    install([on('DELETE', '/users/api/v1/devices/rec-7', httpError(500))]);
+    await expect(apiClient.removeDevice('rec-7')).rejects.toMatchObject({ response: { status: 500 } });
+  });
+
   it('lists the devices registered for a user', async () => {
     install([on('GET', '/devices/u1', [{ device_id: 'd1' }])]);
 
@@ -664,6 +693,16 @@ describe('billing', () => {
   it('reads the subscription for a user', async () => {
     install([on('GET', '/billing/subscription/u1', { tier: 'svod' })]);
     expect(await apiClient.getSubscription('u1')).toEqual({ tier: 'svod' });
+  });
+
+  it('puts a viewer with no subscription record on the free plan', async () => {
+    install([on('GET', '/billing/subscription/u1', httpError(404))]);
+    expect(await apiClient.getSubscription('u1')).toMatchObject({ tier: 'avod', is_active: true });
+  });
+
+  it('reports any other failure to read the subscription', async () => {
+    install([on('GET', '/billing/subscription/u1', httpError(500))]);
+    await expect(apiClient.getSubscription('u1')).rejects.toMatchObject({ response: { status: 500 } });
   });
 
   it('posts the requested tier when subscribing', async () => {

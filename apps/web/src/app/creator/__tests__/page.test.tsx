@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 
 import CreatorDashboardPage from '@/app/creator/page';
 import { useAuthStore } from '@/stores/auth';
@@ -23,11 +23,6 @@ vi.mock('next/navigation', () => ({
 vi.mock('sonner', () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
-
-/** Metric card <article> for a given label, so the value can be read in place. */
-function metric(label: string): HTMLElement {
-  return screen.getByText(label).closest('article') as HTMLElement;
-}
 
 /** Structural query: see the note in the browse page test. */
 function slateLinks(): string[] {
@@ -55,95 +50,79 @@ beforeEach(() => {
 });
 
 describe('CreatorDashboardPage (/creator)', () => {
-  it('greets the signed-in creator by first name', async () => {
+  it('requests thirty published catalogue entries', async () => {
     renderWithQuery(<CreatorDashboardPage />);
 
-    expect(await screen.findByText(/Welcome, Ada/)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(apiClient.getContentList).toHaveBeenCalledWith({ page_size: 30, status: 'published' }),
+    );
   });
 
-  it('greets without a name when the user object is unknown', async () => {
+  it('works for a signed-out visitor too', async () => {
     useAuthStore.setState({ user: null, token: null, isAuthenticated: false });
 
     renderWithQuery(<CreatorDashboardPage />);
 
-    // The dashboard is not auth-gated, so a signed-out visitor still gets a
-    // coherent page rather than a broken greeting.
-    expect(await screen.findByText(/^Welcome\./)).toBeInTheDocument();
-    expect(screen.queryByText(/Welcome,/)).toBeNull();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Published titles' })).toBeInTheDocument();
+    await waitFor(() => expect(slateLinks()).toEqual(['/watch/m-1', '/watch/s-1']));
   });
 
-  it('requests thirty catalogue entries for the slate', async () => {
-    renderWithQuery(<CreatorDashboardPage />);
+  describe('summary', () => {
+    it('counts films and series separately', async () => {
+      renderWithQuery(<CreatorDashboardPage />);
 
-    await waitFor(() =>
-      expect(apiClient.getContentList).toHaveBeenCalledWith({ page_size: 30 }),
-    );
-  });
+      expect(await screen.findByText(/1 film and 1 series/)).toBeInTheDocument();
+    });
 
-  describe('metrics', () => {
-    it('shows a placeholder for every metric while the slate is loading', () => {
-      apiClient.getContentList.mockReturnValue(new Promise(() => {}));
+    it('pluralises counts', async () => {
+      apiClient.getContentList.mockResolvedValue([
+        MOVIE,
+        makeBackendContent({ id: 'm-2', content_type: 'movie' }),
+        SHOW,
+      ]);
 
       renderWithQuery(<CreatorDashboardPage />);
 
-      // A dash rather than a zero: reporting "0 published" before the request
-      // settles would be a false statement about the catalogue.
-      expect(metric('Published slate')).toHaveTextContent('—');
-      expect(metric('Movies')).toHaveTextContent('—');
-      expect(metric('Series')).toHaveTextContent('—');
+      expect(await screen.findByText(/2 films and 1 series/)).toBeInTheDocument();
     });
 
-    it('counts movies and series separately from the total', async () => {
-      renderWithQuery(<CreatorDashboardPage />);
-
-      await waitFor(() => expect(metric('Published slate')).toHaveTextContent('2'));
-      expect(metric('Movies')).toHaveTextContent('1');
-      expect(metric('Series')).toHaveTextContent('1');
-    });
-
-    it('reports zero for every bucket when the catalogue is empty', async () => {
-      apiClient.getContentList.mockResolvedValue([]);
-
-      renderWithQuery(<CreatorDashboardPage />);
-
-      await waitFor(() => expect(metric('Published slate')).toHaveTextContent('0'));
-      expect(metric('Movies')).toHaveTextContent('0');
-      expect(metric('Series')).toHaveTextContent('0');
-    });
-
-    it('normalises an unexpected content_type as a movie', async () => {
-      // normalizeContent maps anything that is not series/show to "movie", so
-      // the Movies counter must not silently drop these.
+    it('counts an unexpected content_type as a film', async () => {
       apiClient.getContentList.mockResolvedValue([
         makeBackendContent({ id: 'x-1', content_type: 'episode' }),
       ]);
 
       renderWithQuery(<CreatorDashboardPage />);
 
-      await waitFor(() => expect(metric('Movies')).toHaveTextContent('1'));
+      expect(await screen.findByText(/1 film and 0 series/)).toBeInTheDocument();
+    });
+
+    it('shows no summary while loading', () => {
+      apiClient.getContentList.mockReturnValue(new Promise(() => {}));
+
+      renderWithQuery(<CreatorDashboardPage />);
+
+      expect(screen.queryByText(/newest titles/i)).toBeNull();
     });
   });
 
-  describe('content slate', () => {
-    it('links each slate entry to its watch page', async () => {
+  describe('content grid', () => {
+    it('links each entry to its watch page', async () => {
       renderWithQuery(<CreatorDashboardPage />);
 
       await waitFor(() => expect(slateLinks()).toEqual(['/watch/m-1', '/watch/s-1']));
     });
 
-    it('labels each entry with its title and type', async () => {
+    it('labels each entry with its title and kind', async () => {
       renderWithQuery(<CreatorDashboardPage />);
 
-      await waitFor(() => expect(slateLinks()).toEqual(['/watch/m-1', '/watch/s-1']));
-
-      // Located structurally: the slate renders ten poster tiles, and matching
-      // one by accessible name means building the a11y tree for all of them.
+      await waitFor(() => expect(slateLinks()).toHaveLength(2));
       const tile = document.querySelector('a[href="/watch/m-1"]');
       expect(tile?.textContent).toContain('Neon Drift');
-      expect(tile?.textContent).toContain('movie');
+      expect(tile?.textContent).toContain('Film');
+      expect(document.querySelector('a[href="/watch/s-1"]')?.textContent).toContain('Series');
     });
 
-    it('caps the preview at ten entries', async () => {
+    it('shows every title that was returned, not a preview', async () => {
       apiClient.getContentList.mockResolvedValue(
         Array.from({ length: 14 }, (_, i) =>
           makeBackendContent({ id: `c-${i}`, title: `Title ${i}` }),
@@ -152,83 +131,39 @@ describe('CreatorDashboardPage (/creator)', () => {
 
       renderWithQuery(<CreatorDashboardPage />);
 
-      await waitFor(() => expect(metric('Published slate')).toHaveTextContent('14'));
-      // The counter reports everything; the preview grid stays short.
-      expect(slateLinks()).toHaveLength(10);
+      await waitFor(() => expect(slateLinks()).toHaveLength(14));
     });
 
-    it('says so plainly when the catalogue is empty', async () => {
+    it('says so plainly when nothing is published', async () => {
       apiClient.getContentList.mockResolvedValue([]);
 
       renderWithQuery(<CreatorDashboardPage />);
 
-      expect(
-        await screen.findByText('No published content is available yet.'),
-      ).toBeInTheDocument();
+      expect(await screen.findByText('Nothing published yet')).toBeInTheDocument();
+      expect(screen.queryByText('The catalogue didn’t load')).toBeNull();
     });
 
-    it('explains a failed catalogue load instead of showing an empty slate', async () => {
+    it('explains a failed load instead of showing an empty page, and retries', async () => {
       apiClient.getContentList.mockRejectedValue(new Error('gateway 502'));
 
       renderWithQuery(<CreatorDashboardPage />);
 
-      // A silent blank grid would read as "you have no content" rather than
-      // "the request failed", which is a very different message for a creator.
-      expect(
-        await screen.findByText('The catalog could not be loaded. Check the API gateway and try again.'),
-      ).toBeInTheDocument();
-      expect(
-        screen.queryByText('No published content is available yet.'),
-      ).toBeNull();
-    });
+      expect(await screen.findByText('The catalogue didn’t load')).toBeInTheDocument();
+      expect(screen.queryByText('Nothing published yet')).toBeNull();
 
-    it('keeps the metric counters at zero on a failed load', async () => {
-      apiClient.getContentList.mockRejectedValue(new Error('gateway 502'));
+      apiClient.getContentList.mockResolvedValue([MOVIE]);
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
-      renderWithQuery(<CreatorDashboardPage />);
-
-      await waitFor(() => expect(metric('Published slate')).toHaveTextContent('0'));
-    });
-
-    it('is labelled a read-only preview', async () => {
-      renderWithQuery(<CreatorDashboardPage />);
-
-      expect(await screen.findByText('Read-only preview')).toBeInTheDocument();
+      await waitFor(() => expect(slateLinks()).toEqual(['/watch/m-1']));
+      expect(screen.queryByText('The catalogue didn’t load')).toBeNull();
     });
   });
 
-  describe('actions', () => {
-    it('offers a route into the platform viewer', async () => {
-      renderWithQuery(<CreatorDashboardPage />);
+  it('does not promise features that do not exist', async () => {
+    renderWithQuery(<CreatorDashboardPage />);
 
-      expect(await screen.findByRole('link', { name: 'View platform' })).toHaveAttribute(
-        'href',
-        '/browse',
-      );
-    });
-
-    it('disables the upload affordance until the publishing API exists', async () => {
-      renderWithQuery(<CreatorDashboardPage />);
-
-      const upload = await screen.findByRole('button', {
-        name: 'Upload content — coming soon',
-      });
-      // A live-looking upload button that silently does nothing is worse than
-      // an explicitly disabled one.
-      expect(upload).toBeDisabled();
-      expect(upload).toHaveAttribute(
-        'title',
-        'Creator publishing API is not connected yet',
-      );
-    });
-
-    it('describes the three upcoming workspace areas', async () => {
-      renderWithQuery(<CreatorDashboardPage />);
-
-      expect(await screen.findByRole('heading', { name: 'Content' })).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'Analytics' })).toBeInTheDocument();
-      expect(screen.getByRole('heading', { name: 'Publishing' })).toBeInTheDocument();
-      expect(screen.getByText(/will connect here/i)).toBeInTheDocument();
-    });
+    await waitFor(() => expect(slateLinks()).toHaveLength(2));
+    expect(screen.queryByText(/coming soon/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: /upload/i })).toBeNull();
   });
 });

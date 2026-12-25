@@ -30,11 +30,10 @@ test.describe('/account — profile tab', () => {
 
   test('shows the signed-in identity and the four tab triggers', async ({ page }) => {
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Profile Information' })
+      page.getByRole('heading', { level: 2, name: 'Ada Lovelace' })
     ).toBeVisible();
-    await expect(page.getByText('Ada Lovelace', { exact: true })).toBeVisible();
     await expect(page.getByText(VIEWER.email)).toBeVisible();
-    await expect(page.getByText('✓ verified')).toBeVisible();
+    await expect(page.getByText('Email verified')).toBeVisible();
 
     for (const tab of ['Profile', 'Subscription', 'Preferences', 'Devices']) {
       await expect(page.getByRole('tab', { name: tab })).toBeVisible();
@@ -46,8 +45,8 @@ test.describe('/account — profile tab', () => {
     await expect(page.getByText('New Zealand', { exact: true })).toBeVisible();
     await expect(page.getByText('Language', { exact: true })).toBeVisible();
     await expect(page.getByText('Member since', { exact: true })).toBeVisible();
-    await expect(page.getByText('Profile completion', { exact: true })).toBeVisible();
-    await expect(page.getByText('72%', { exact: true })).toBeVisible();
+    await expect(page.getByText('Phone number', { exact: true })).toBeVisible();
+    await expect(page.getByText('Bio', { exact: true })).toBeVisible();
   });
 
   test('switches into edit mode and saves the profile', async ({ page }) => {
@@ -76,15 +75,10 @@ test.describe('/account — subscription tab', () => {
   });
 
   test('shows the active tier, price and plan benefits', async ({ page }) => {
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'Subscription' })
-    ).toBeVisible();
-    // `tier` is uppercased with CSS, so the DOM text stays lowercase.
-    await expect(page.getByText('svod', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Premium' })).toBeVisible();
     await expect(page.getByText('active', { exact: true })).toBeVisible();
     await expect(page.getByText('$7.99', { exact: false })).toBeVisible();
-    await expect(page.getByText('Ad-free streaming', { exact: true })).toBeVisible();
-    await expect(page.getByText('Download offline', { exact: true })).toBeVisible();
+    await expect(page.getByText(/Watch without ads/)).toBeVisible();
   });
 
   test('links onward to the billing plan picker', async ({ page }) => {
@@ -94,28 +88,22 @@ test.describe('/account — subscription tab', () => {
 });
 
 test.describe('/account — preferences tab', () => {
-  test('lists the five toggles and flips one through the API', async ({ page }) => {
+  test('lists the one setting something acts on and flips it through the API', async ({ page }) => {
     await signedIn(page);
     await page.goto('/account');
     await page.getByRole('tab', { name: 'Preferences' }).click();
 
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'Preferences' })
-    ).toBeVisible();
-    for (const label of [
-      'Autoplay next episode',
-      'Auto-advance',
-      'Show subtitles',
-      'Allow mature content',
-      'Email notifications',
-    ]) {
-      await expect(page.getByText(label, { exact: true })).toBeVisible();
-      await expect(page.getByRole('button', { name: `Toggle ${label}` })).toBeVisible();
+    await expect(page.getByText('Autoplay next episode', { exact: true })).toBeVisible();
+    await expect(page.getByRole('switch')).toHaveCount(1);
+    for (const gone of ['Auto-advance', 'Show subtitles', 'Allow mature content', 'Email notifications']) {
+      await expect(page.getByText(gone, { exact: true })).toHaveCount(0);
     }
 
     // `autoplay_next_episode` is false in the fixture, so one click enables it.
-    await page.getByRole('button', { name: 'Toggle Auto-advance' }).click();
-    await expect(page.getByText('Auto-advance enabled')).toBeVisible();
+    const toggle = page.getByRole('switch', { name: 'Toggle Autoplay next episode' });
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await toggle.click();
+    await expect(page.getByText('Autoplay next episode turned on')).toBeVisible();
   });
 });
 
@@ -125,13 +113,25 @@ test.describe('/account — devices tab', () => {
     await page.goto('/account');
     await page.getByRole('tab', { name: 'Devices' }).click();
 
-    await expect(page.getByRole('heading', { level: 2, name: 'Devices' })).toBeVisible();
-    // The device name shares a <p> with the Active/Trusted badges.
-    await expect(page.getByText('Living Room TV')).toBeVisible();
+    await expect(page.getByText('Living Room TV', { exact: true })).toBeVisible();
     await expect(page.getByText('Active', { exact: true })).toBeVisible();
     await expect(page.getByText('Trusted', { exact: true })).toBeVisible();
-    // Active devices are not removable.
-    await expect(page.getByRole('button', { name: 'Remove' })).toHaveCount(0);
+  });
+
+  test('removes a device by really calling DELETE on it', async ({ page }) => {
+    await signedIn(page);
+    const deletes: string[] = [];
+    page.on('request', (r) => {
+      if (r.method() === 'DELETE' && r.url().includes('/users/api/v1/devices/')) deletes.push(r.url());
+    });
+    await page.goto('/account');
+    await page.getByRole('tab', { name: 'Devices' }).click();
+
+    await page.getByRole('button', { name: 'Remove Living Room TV' }).click();
+
+    await expect(page.getByText('Device removed')).toBeVisible();
+    expect(deletes).toHaveLength(1);
+    expect(deletes[0]).toMatch(/\/users\/api\/v1\/devices\/e2e-device-0001$/);
   });
 
   test('shows the empty-state copy when no devices are registered', async ({ page }) => {
@@ -146,7 +146,7 @@ test.describe('/account — devices tab', () => {
     await page.getByRole('tab', { name: 'Devices' }).click();
 
     await expect(
-      page.getByText('No devices registered yet. Devices are added when you stream.')
+      page.getByText('No devices are registered to this account.')
     ).toBeVisible();
   });
 });
