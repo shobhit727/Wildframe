@@ -30,7 +30,7 @@ import wildframe_auth
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from fastapi import HTTPException, Request
-from jose import jwt
+import jwt
 
 from app.api import analytics_routes as routes_module
 from app.api.analytics_routes import get_current_user_claims, require_content_access

@@ -514,27 +514,12 @@ Services communicate via:
 
 ### Schema Evolution
 
-> ⚠️ Historical note: the services do **not** use Alembic despite the
-> instructions below. There is no migration framework. `scripts/init_schemas.py`
-> is the schema authority: it runs `create_all` per service and then
-> reconciles any column the models declare that the live table lacks, so a
-> model that gains a column no longer needs a hand-written `ALTER TABLE`
-> against every existing database (that drift is what broke every
-> content-service listing in #980). Keep model columns in sync with the
-> running stack.
-
-Use Alembic for database migrations:
-
-```bash
-# Create migration
-alembic revision --autogenerate -m "description"
-
-# Apply migration
-alembic upgrade head
-
-# Rollback
-alembic downgrade -1
-```
+Each database-backed service has its own Alembic history in
+`services/<svc>/migrations/`; a schema change is a new revision (see
+[DEVELOPMENT.md](DEVELOPMENT.md) "Database migrations" and the
+[migration runbook](runbooks/database-migrations.md)). Services do not create or
+change tables when they start. `scripts/init_schemas.py` only builds dev and
+compose databases from the models.
 
 ---
 
@@ -553,7 +538,7 @@ Async event publishing for:
 ### JWT Audience
 Auth-service tokens carry `aud: "wildframe-api"`. Every service verifying
 auth-issued tokens **must** decode with `audience=settings.JWT_AUDIENCE`
-(`"wildframe-api"`), or python-jose raises `JWTClaimsError: Invalid audience`.
+(`"wildframe-api"`), or verification fails with `JWTError`.
 The api-gateway is a **transparent proxy** — it rate-limits proxied requests
 (keyed by user `sub` or IP) but does not reject them; each backend service
 enforces auth at its own boundary.
@@ -565,15 +550,9 @@ enforces auth at its own boundary.
 ### JWT Authentication
 - Access Token: 15 min, stateless, `aud: "wildframe-api"`
 - Refresh Token: 7 days, HttpOnly cookie, rotated on use
-- `python-jose` library, RS256 signing
+- PyJWT, RS256 signing and verification (errors are imported from `wildframe_auth`)
 
 ### Token Verification — single scheme (JWKS/RS256)
-
-> **Historical.** An earlier revision of this section described a split scheme
-> in which eight services still verified HS256 tokens against the shared
-> `JWT_SECRET_KEY`, and called it an open release blocker tracked as **#941**.
-> **That is no longer true.** The migration completed; do not reintroduce the
-> warning without re-verifying it against the source first.
 
 auth-service signs RS256 and publishes JWKS at `/.well-known/jwks.json`. Every
 service now verifies against that JWKS — there is one scheme, not two. The
@@ -585,22 +564,17 @@ service now verifies against that JWKS — there is one scheme, not two. The
 | `services/billing-service/app/core/jwt_verifier.py` | `ALLOWED_ALG = {"RS256"}` |
 | `services/auth-service/app/security/__init__.py` (issuer) | `[settings.JWT_ALGORITHM]`, default `RS256` |
 
-There are exactly three `jwt.decode` call sites outside tests, and all three
-pass a **JWK resolved from the JWKS by `kid`**, never a shared secret. The
+Verification uses a **JWK resolved from the JWKS by `kid`**, never a shared secret. The
 header `alg` is checked against the allowed set before the signature is
 verified, so an `alg: none` or HS256 substitution fails.
 
 `tests/contract/test_no_shared_secret_jwt_verification.py` is the regression
-test that pins this — it shells out and probes every service. **17 tests, all
-passing.**
+test that pins this — it shells out and probes every service.
 
 `JWT_SECRET_KEY` still appears in `deployments/docker-compose.dev.yml`
 (`dev-secret-key`) and is still validated: every service's `settings.py`
 carries a `KNOWN_INSECURE_JWT_SECRETS` denylist containing that literal and
-raises unless `ENVIRONMENT` is a development environment. It is no longer used
-for *verification*, which is why its presence in the compose file is a
-configuration smell rather than the authentication bypass the old section
-claimed.
+raises unless `ENVIRONMENT` is a development environment. It signs and verifies no token.
 
 `admin-service` and `streaming-service` cache JWKS per-URL with single-flight
 fetching and a negative-cache window, so an unknown-`kid` token cannot force
@@ -777,8 +751,8 @@ Stateless token containing claims (user ID, email, roles), signed by server.
 **Refresh Token**: Long-lived (7 days), used to obtain new access token
 
 Access tokens carry `aud: "wildframe-api"`; every verifying service decodes
-with that audience (`settings.JWT_AUDIENCE`) or python-jose raises
-`JWTClaimsError: Invalid audience`. The api-gateway is a transparent proxy —
+with that audience (`settings.JWT_AUDIENCE`) or verification fails with
+`JWTError`. The api-gateway is a transparent proxy —
 it rate-limits proxied requests (keyed by user `sub` or IP) but does not
 reject them itself; each backend service enforces auth at its own boundary.
 
@@ -862,7 +836,8 @@ it explicitly against a live stack.
 | `apps/web/playwright.config.ts` | E2E test config |
 | `tests/contract/test_route_drift.py` | Frontend-backend route contract |
 | `tests/integration/conftest.py` | Integration test fixtures |
-| `scripts/init_schemas.py` | Create all tables + reconcile missing columns |
+| `scripts/init_schemas.py` | Dev/compose database bootstrap (production uses Alembic) |
+| `services/<svc>/migrations/` | Alembic revisions |
 | `scripts/seed_demo.py` | Demo data |
 
 ---

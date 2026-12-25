@@ -265,6 +265,10 @@ POST /auth/logout
 Authorization: Bearer <access_token>
 ```
 
+A JSON body with `refresh_token` may be sent too; every credential supplied is
+revoked and repeating the call succeeds. Services that only check the token's
+signature locally can still accept the access token until it expires (#1346).
+
 **Response** (204 No Content):
 ```
 (empty body)
@@ -515,6 +519,12 @@ Authorization: Bearer <access_token>
   "total": 156
 }
 ```
+
+#### Removed content
+
+When an admin marks content `removed` (`POST /content/flag` or `/content/resolve`
+on admin-service), the title is archived: users can no longer list, search or play
+it. Database rows and stored files are kept.
 
 #### Ratings (stars only)
 
