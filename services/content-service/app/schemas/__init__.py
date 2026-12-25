@@ -257,6 +257,8 @@ class ContentCreateRequest(BaseModel):
     can_stream: bool = True
     price_usd: float | None = Field(None, ge=0, description="TVOD price in USD (for pay-per-view)")
     genre_ids: list[UUID] = []
+    # The creator (their user id) the title belongs to; strikes follow it.
+    creator_id: UUID | None = None
 
     @field_validator("slug")
     @classmethod

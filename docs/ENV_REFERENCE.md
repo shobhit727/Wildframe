@@ -383,7 +383,7 @@ Source: `services/content-service/app/core/settings.py` (38 settings, case-sensi
 
 ## creators-service
 
-Source: `services/creators-service/app/core/settings.py` (29 settings, case-insensitive).
+Source: `services/creators-service/app/core/settings.py` (31 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -400,6 +400,8 @@ Source: `services/creators-service/app/core/settings.py` (29 settings, case-inse
 | `DATABASE_POOL_SIZE` | `int` | `5` | no | - |
 | `DATABASE_MAX_OVERFLOW` | `int` | `5` | no | - |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
+| `AUTH_SERVICE_URL` | `str` | `'http://auth-service:8000'` | no | Admin actions on creator access are checked against auth-service. |
+| `ADMIN_ROLE_VERSION` | `int` | `0` | no | - |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
 | `REDIS_SOCKET_CONNECT_TIMEOUT` | `float` | `2.0` | no | - |
 | `LOG_LEVEL` | `str` | `'INFO'` | no | - |
@@ -480,7 +482,7 @@ Source: `services/media-pipeline/app/core/settings.py` (54 settings, case-insens
 
 ## moderation-service
 
-Source: `services/moderation-service/app/core/settings.py` (41 settings, case-insensitive).
+Source: `services/moderation-service/app/core/settings.py` (42 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -499,7 +501,8 @@ Source: `services/moderation-service/app/core/settings.py` (41 settings, case-in
 | `REDIS_URL` | `str \| None` | `None` | yes | Redis |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
 | `REDIS_SOCKET_CONNECT_TIMEOUT` | `float` | `2.0` | no | - |
-| `CONTENT_SERVICE_URL` | `str` | `'http://content-service:8003'` | no | content-service is the authority for who owns a piece of content. Strikes are issued against that resolved identity, never a request-body field. Set to http://content-service:8003 inside the docker network. |
+| `CREATORS_SERVICE_URL` | `str` | `'http://creators-service:8000'` | no | content-service is the authority for who owns a piece of content. Strikes are issued against that resolved identity, never a request-body field. Set to http://content-service:8003 inside the docker network. A removal hides the title and a suspension stops the creator through these. |
+| `CONTENT_SERVICE_URL` | `str` | `'http://content-service:8003'` | no | - |
 | `CONTENT_SERVICE_TIMEOUT_SECONDS` | `float` | `3.0` | no | - |
 | `CONTENT_SERVICE_MAX_CONNECTIONS` | `int` | `10` | no | - |
 | `LOG_LEVEL` | `str` | `'INFO'` | no | Logging |
@@ -710,7 +713,7 @@ Source: `services/streaming-service/app/core/settings.py` (38 settings, case-sen
 
 ## uploads-service
 
-Source: `services/uploads-service/app/core/settings.py` (52 settings, case-insensitive).
+Source: `services/uploads-service/app/core/settings.py` (54 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -740,6 +743,8 @@ Source: `services/uploads-service/app/core/settings.py` (52 settings, case-insen
 | `compliance_dpo_email` | `str` | `'dpo@wildframe.com'` | no | - |
 | `compliance_grievance_officer_email` | `str` | `'grievance@wildframe.com'` | no | - |
 | `compliance_allowed_data_regions` | `list[str]` | `['US', 'EU', 'IN', 'SG']` | no | - |
+| `CREATORS_SERVICE_URL` | `str` | `'http://creators-service:8000'` | no | Asked before every upload session: is the caller a contracted creator? |
+| `CREATORS_SERVICE_TIMEOUT_SECONDS` | `float` | `3.0` | no | - |
 | `DEFAULT_CHUNK_SIZE_BYTES` | `int` | `5 * 1024 * 1024` | no | - |
 | `MAX_CHUNKS_PER_SESSION` | `int` | `10000` | no | - |
 | `MAX_UPLOAD_SIZE_BYTES` | `int` | `10 * 1024 * 1024 * 1024` | no | - |
