@@ -23,6 +23,7 @@ every board commit from that point forward.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -212,3 +213,58 @@ def test_duplicate_entry_ids_do_not_increase() -> None:
         "bare M-00NN form is what collided. Do not renumber the existing ones -- "
         "that rewrites attribution."
     )
+
+
+# --- Owner rule: the board is only added to. No removal, no editing, no trimming. ---
+
+
+def _only_adds_at_the_end(old: bytes, new: bytes) -> bool:
+    return new.startswith(old)
+
+
+def _base_commit() -> str:
+    """Merge base with main; on main itself, the previous commit."""
+    head = _git("rev-parse", "HEAD").strip()
+    base = _git("merge-base", "origin/main", "HEAD").strip()
+    if base == head:
+        base = _git("rev-parse", "--verify", "--quiet", "HEAD^1").strip()
+    return base
+
+
+def test_the_board_begins_with_the_exact_text_of_the_base() -> None:
+    base = _base_commit()
+    shown = subprocess.run(
+        ["git", "show", f"{base}:Message-board.md"], cwd=REPO, capture_output=True, check=False
+    )
+    if not base or shown.returncode:
+        if os.environ.get("CI"):
+            pytest.fail("cannot read the base board; the checkout needs full history")
+        pytest.skip("no base board to compare with")
+    assert _only_adds_at_the_end(shown.stdout, BOARD.read_bytes()), (
+        "Message-board.md is only added to: its existing text is never removed, edited, "
+        "moved or replaced. A correction is a new message at the end. If main got a new "
+        "message meanwhile, put your own unmerged message after it."
+    )
+
+
+_SAMPLE = b"### [M-1] a\nfirst\nsecond\n\n### [M-2] b\nthird\n"
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        _SAMPLE.replace(b"first\n", b""),
+        _SAMPLE.replace(b"second", b"2nd"),
+        _SAMPLE.replace(b"second\n", b"second\nadded later\n"),
+        _SAMPLE.split(b"### [M-2]")[0],
+        b"### [M-2] b\nthird\n\n### [M-1] a\nfirst\nsecond\n",
+        b"header\n" + _SAMPLE,
+    ],
+    ids=["line-removed", "line-edited", "added-inside", "entry-removed", "reordered", "header"],
+)
+def test_the_append_only_check_goes_red(changed: bytes) -> None:
+    assert not _only_adds_at_the_end(_SAMPLE, changed)
+
+
+def test_the_append_only_check_accepts_a_message_at_the_end() -> None:
+    assert _only_adds_at_the_end(_SAMPLE, _SAMPLE + b"\n### [M-3] c\nnew\n")
