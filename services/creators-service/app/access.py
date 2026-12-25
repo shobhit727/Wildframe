@@ -65,8 +65,7 @@ async def invite(
 ) -> CreatorInvitation:
     """Invite an account, or restore it under a (new) contract. Idempotent."""
     invitation = await locked_invitation(db, user_id)
-    created = invitation is None
-    if created:
+    if invitation is None:
         invitation = CreatorInvitation(user_id=user_id, contract_reference=contract_reference)
         if not await _insert(db, invitation):
             return await invite(db, user_id, contract_reference, actor_id)
@@ -98,7 +97,7 @@ async def stop(
     """
     invitation = await locked_invitation(db, user_id)
     created = invitation is None
-    if created:
+    if invitation is None:
         if status is not InvitationStatus.SUSPENDED:
             return None
         invitation = CreatorInvitation(user_id=user_id, contract_reference="", status=status)

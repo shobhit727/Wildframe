@@ -172,10 +172,11 @@ async def verified_admin(
     For the routes that decide who may upload, the same check content-service
     makes: admin role version and auth version, not the role claim alone.
     """
-    payload = await _decode_token(_bearer_token(authorization))
+    token = _bearer_token(authorization)
+    payload = await _decode_token(token)
     if payload.get("role") != "admin" or payload.get("arv") != settings.ADMIN_ROLE_VERSION:
         raise HTTPException(status_code=403, detail="Admin privileges required")
-    if payload.get("av") != await _current_auth_version(authorization):
+    if payload.get("av") != await _current_auth_version(f"Bearer {token}"):
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     return _subject(payload)
 
