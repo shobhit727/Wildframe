@@ -559,9 +559,8 @@ async def test_reconciliation_applies_the_rule_when_the_event_was_lost(
     stopped = dispute == "lost" and old
     assert fake.subs["sub_A"]["cancel_at_period_end"] is stopped
     actions = await _audited(factory)
-    assert actions == (
-        [f"action={'ended' if ends else 'renewal_stopped'}"] if dispute == "lost" else []
-    )
+    expected = ["action=ended"] if ends else ["action=renewal_stopped"] if stopped else []
+    assert actions == expected
 
 
 @pytest.mark.parametrize("action", ["cancel", "resume"])
@@ -611,15 +610,72 @@ async def test_resume_after_a_lost_dispute_of_an_earlier_month_stands(factory, f
     assert await _audited(factory) == ["action=renewal_stopped"]
 
 
-@pytest.mark.parametrize("during,ends", [(True, True), (False, False)])
-async def test_a_lost_refund_event_is_judged_by_when_it_was_refunded(factory, fake, during, ends):
-    u = await _user(factory)
-    fake.add("sub_A", user_id=u)
-    await _event_for(factory, u, fake, "sub_A", 1)
-    _paid_charge(fake, "sub_A", refunded=True)
-    over = int(time.time()) - 60
-    fake.invoice_ends["in_1"] = over  # the period is over by the time of this run
+@pytest.mark.parametrize("during,stops", [(True, True), (False, False)])
+async def test_a_lost_refund_event_is_judged_by_when_it_was_refunded(factory, fake, during, stops):
+    u = await _older_month(factory, fake)
+    over = fake.invoice_ends["in_1"]  # the period is over by the time of this run
     refunded = over - 60 if during else over + 30
     fake.refunds = [{"id": "re_1", "charge": "ch_1", "created": refunded}]
     await _reconcile(factory)
-    assert (fake.subs["sub_A"]["status"] == "canceled") is ends
+    assert fake.subs["sub_A"]["status"] == "active"
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is stops
+    assert (await _committed(factory, u)).is_active
+
+
+async def _older_month(factory, fake, **extra):
+    u = await _user(factory)
+    fake.add("sub_A", user_id=u, **extra)
+    await _event_for(factory, u, fake, "sub_A", 1)
+    _paid_charge(fake, "sub_A", refunded=True)
+    fake.invoice_ends["in_1"] = int(time.time()) - 60
+    return u
+
+
+async def test_a_refund_seen_after_the_next_month_was_paid_keeps_it(factory, fake):
+    u = await _older_month(factory, fake)
+    refunded = fake.invoice_ends["in_1"] - 60
+    fake.refunds = [{"id": "re_1", "charge": "ch_1", "created": refunded}]
+    await _reconcile(factory)
+    row = await _committed(factory, u)
+    assert row.is_active and row.cancel_at_period_end
+    assert await _audited(factory) == ["action=renewal_stopped"]
+    await _post(factory, u, "subscribe", **SVOD)
+    for _ in range(2):
+        await _reconcile(factory)
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is False
+    assert await _audited(factory) == ["action=renewal_stopped"]
+
+
+async def test_resume_stands_after_a_dispute_that_found_it_cancelling(factory, fake):
+    u = await _older_month(factory, fake)
+    await _post(factory, u, "cancel")
+    fake.disputes = [{"id": "dp_1", "status": "lost", "charge": "ch_1"}]
+    await _deliver(factory, "charge.dispute.closed", {"status": "lost", "charge": "ch_1"})
+    assert await _audited(factory) == ["action=already_stopping"]
+    await _post(factory, u, "subscribe", **SVOD)
+    for _ in range(2):
+        await _reconcile(factory)
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is False
+
+
+async def test_a_failing_one_disputed_later_is_recorded_as_ended(factory, fake):
+    await _older_month(factory, fake, status="past_due")
+    await _deliver(factory, "charge.dispute.closed", {"status": "lost", "charge": "ch_1"})
+    assert fake.subs["sub_A"]["status"] == "canceled"
+    assert await _audited(factory) == ["action=ended"]
+
+
+@pytest.mark.parametrize("older", [True, False])
+async def test_two_deliveries_at_once_act_and_record_once(factory, fake, older):
+    await _older_month(factory, fake)
+    if not older:
+        del fake.invoice_ends["in_1"]
+    fake.on_request = lambda method, path: time.sleep(0.2)
+    start = len(fake.calls)
+    event = {"status": "lost", "charge": "ch_1"}
+    await asyncio.gather(*[_deliver(factory, "charge.dispute.closed", event) for _ in range(2)])
+    changes = [
+        c for c in fake.calls[start:] if c[0] != "get" and c[1].startswith("/v1/subscriptions/")
+    ]
+    assert len(changes) == 1
+    assert await _audited(factory) == [f"action={'renewal_stopped' if older else 'ended'}"]

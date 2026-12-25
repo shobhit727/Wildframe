@@ -18,6 +18,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 import asyncio
+import time
 from sqlalchemy import and_, func, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -91,7 +92,7 @@ async def _execute_with_deadlock_retry(
             raise
 
 
-DISPUTE_AUDIT = "lost_dispute"
+RETURN_AUDIT = "money_returned"
 
 
 class WebhookEventRepository:
@@ -308,20 +309,40 @@ class SubscriptionRepository:
         """A write of our own: what is being read right now is already old."""
         await self.claim_ticket(user_id, await self.take_ticket(user_id))
 
-    async def dispute_acted_on(self, charge_id: str) -> bool:
+    async def claim_return(self, charge_id: str) -> bool:
+        """False when the charge is recorded already or another delivery has it.
+
+        The claim is a ``stripe_subscription_states`` row keyed ``charge:<id>``; it
+        lapses after a minute if its process dies. Commit before asking Stripe.
+        """
+        key = f"charge:{charge_id}"
+        await self.lock_stripe_subscription(key)
+        # Claim first: once a release is visible, so is the record made with it.
+        state = await self.get_stripe_state(key)
+        if state and state.last_event_ts and state.last_event_ts > time.time() - 60:
+            return False
         stmt = select(BillingAudit.id).where(
-            BillingAudit.event_type == DISPUTE_AUDIT,
+            BillingAudit.event_type == RETURN_AUDIT,
             BillingAudit.details.startswith(f"charge={charge_id} ", autoescape=True),
         )
-        return (await self.session.execute(stmt.limit(1))).scalar_one_or_none() is not None
+        if (await self.session.execute(stmt.limit(1))).scalar_one_or_none() is not None:
+            return False
+        await self.save_stripe_state(key, int(time.time()), False)
+        return True
 
-    def record_dispute(
-        self, charge_id: str, subscription_id: str, user_id: UUID | None, *, ended: bool
+    async def release_return(self, charge_id: str) -> None:
+        await self.session.execute(
+            update(StripeSubscriptionState)
+            .where(StripeSubscriptionState.stripe_subscription_id == f"charge:{charge_id}")
+            .values(last_event_ts=None)
+        )
+
+    def record_return(
+        self, charge_id: str, subscription_id: str, user_id: UUID | None, action: str
     ) -> None:
-        action = "ended" if ended else "renewal_stopped"
         self.session.add(
             BillingAudit(
-                event_type=DISPUTE_AUDIT,
+                event_type=RETURN_AUDIT,
                 details=f"charge={charge_id} subscription={subscription_id} "
                 f"user={user_id} action={action}",
                 encrypted=False,
