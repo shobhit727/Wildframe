@@ -822,3 +822,19 @@ Source: `services/user-service/app/core/settings.py` (42 settings, case-sensitiv
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
 | `compliance_data_residency_required` | `bool` | `False` | no | Require data to stay within jurisdiction |
 | `compliance_transfer_mechanism` | `str` | `'scc'` | no | Transfer mechanism: scc, bcr, adequacy, consent |
+
+## Terraform: media storage
+
+Input variables of `infrastructure/terraform`, not environment variables
+([ADR-0028](adr/0028-media-storage-buckets-keys-and-policies.md)).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `media_account_enabled` | `false` | Intake, vault, review and their keys in a second account |
+| `media_account_role_arn` | `''` | Role Terraform assumes there; required when enabled |
+| `backup_account_role_arn` | `''` | Account of the vault replica; empty = main account |
+| `studio_ids` | `[]` | One key and one upload prefix per id |
+| `web_origin` | from `domain_name` | Only origin allowed to upload from a browser |
+| `media_pod_service_accounts` | `{}` | Service account per media role (EKS Pod Identity) |
+| `owner_principal_arns` | `[]` | Who may assume the key-emergency role, with MFA |
+| `vault_lock_admin_arns` | `[]` | Who may lift vault locks and delete versions; normally empty |

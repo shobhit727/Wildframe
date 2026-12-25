@@ -214,7 +214,7 @@ resource "aws_iam_role_policy" "media_replication" {
 # --- Platform owner: key emergencies (docs/runbooks/key-emergency.md) --------
 # Exists only when owner_principal_arns is set. No waiting time and no second
 # approval; CloudTrail records every call. It can stop and replace keys and block
-# buckets, but cannot read or decrypt any file.
+# buckets. It holds no permission to read or decrypt a file.
 
 resource "aws_iam_role" "media_owner" {
   count    = length(var.owner_principal_arns) > 0 ? 1 : 0
@@ -247,7 +247,7 @@ resource "aws_iam_role_policy" "media_owner" {
         Effect = "Allow"
         Action = [
           "kms:DescribeKey", "kms:GetKeyPolicy", "kms:DisableKey", "kms:EnableKey",
-          "kms:EnableKeyRotation", "kms:TagResource", "kms:UpdateAlias",
+          "kms:EnableKeyRotation", "kms:PutKeyPolicy", "kms:TagResource", "kms:UpdateAlias",
         ]
         Resource = [
           "arn:aws:kms:${var.aws_region}:${data.aws_caller_identity.media.account_id}:key/*",

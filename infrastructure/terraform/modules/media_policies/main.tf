@@ -87,13 +87,13 @@ locals {
 
   # Each studio writes only under its own prefix, and only with its own key.
   studio_rules = { for name, arn in var.bucket_arns : name => concat(
-    [for s in ["none"] : merge(
+    [merge(
       { Sid = "DenyUnknownPrefix", Effect = "Deny", Principal = "*", Action = "s3:PutObject" },
-      length(var.studio_ids) == 0 ? { Resource = "${arn}/*" } : {},
-      length(var.studio_ids) == 0 ? {} : { NotResource = [for id in var.studio_ids : "${arn}/${id}/*"] },
+      { for k, v in { Resource = "${arn}/*" } : k => v if length(var.studio_ids) == 0 },
+      { for k, v in { NotResource = [for id in var.studio_ids : "${arn}/${id}/*"] } : k => v if length(var.studio_ids) > 0 },
     )],
-    [for id in var.studio_ids : {
-      Sid       = "DenyForeignKey${replace(title(id), "-", "")}"
+    [for index, id in sort(tolist(var.studio_ids)) : {
+      Sid       = "DenyForeignKey${index}"
       Effect    = "Deny"
       Principal = "*"
       Action    = "s3:PutObject"

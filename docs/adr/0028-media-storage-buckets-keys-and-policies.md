@@ -1,0 +1,57 @@
+# ADR-0028: Storage for media files: buckets, keys and policies
+
+| Field | Value |
+|---|---|
+| Status | **Proposed** |
+| Date | 2026-12-25 |
+| Implementation | Terraform only (`infrastructure/terraform/media_*.tf`, `studio_keys.tf`, `modules/`). Never applied. No service uses these buckets yet. |
+
+## Context
+
+Contracted studios deliver large master files from a browser ([ADR-0016](0016-contracted-studios-and-creators-only.md)). They need storage of their own, apart from the released streaming files.
+
+## Decision
+
+| Bucket | Written by | Read by | Route | Default rules |
+|---|---|---|---|---|
+| intake | browser, through presigned part links of the signer role | check job | internet | emptied after 7 days, unfinished uploads aborted after 7 days |
+| vault | check job | check and encode jobs | S3 VPC endpoint | versioned, Object Lock (governance, 30 days, legal hold after approval), replicated to `dr_region` |
+| review | encode job | preview and promotion | S3 VPC endpoint | versioned, unfinished uploads aborted |
+| videos (existing) | pipeline and promotion | CloudFront | CDN | unchanged, plus deny rules |
+
+- **One KMS key per studio** (`studio_ids`), with a separate replica key. Objects live under `<studio id>/`, and only that studio's key is accepted there. Key policies allow the working roles only, through S3, for that prefix. Bucket keys are off so that the encryption context names the object.
+- **Accounts.** `media_account_enabled` puts intake, vault, review and their keys in a second AWS account; `backup_account_role_arn` puts the replica in a third. Both default to one account.
+- **Roles.** Pods take a main-account role through EKS Pod Identity and assume a media-account role. No static keys.
+- **Audit.** S3 server access logs and a CloudTrail trail (management events, and data events of the media buckets). The trail does not record the log buckets, so there is no loop.
+- **Node volumes.** EBS encryption by default is on.
+- **Owner emergency role** (`owner_principal_arns`, MFA required): disable or replace a studio key, block a bucket, revoke role sessions. No waiting time and no second approval. See [the runbook](../runbooks/key-emergency.md).
+
+## Multipart uploads and the deny rules
+
+A multipart upload names its key once: "you don't need to specify the encryption parameters in each UploadPart request" ([UploadPart](https://docs.aws.amazon.com/AmazonS3/latest/API/API_UploadPart.html)). A rule that requires the header would refuse every part. Both usual ways to write it do:
+
+- `"Null": {key: "true"}` matches a request without the header;
+- `StringNotLikeIfExists` in a Deny also matches it: "the request is still denied even if the condition key is not present" ([IfExists](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements_condition_operators.html)). A negated operator without `IfExists` matches a missing key too.
+
+So each rule denies only a header that is **present and wrong**: `"Null": {key: "false"}` together with `StringNotEquals`. A request with no header falls to the bucket's default encryption, and the default key of intake, vault, review and the replica is one that **no principal may use**. An upload created without a key therefore fails in KMS instead of landing under a shared key. The upload service must send `ServerSideEncryption=aws:kms` and the studio key ARN on `CreateMultipartUpload`, and the check job must reject an object whose key is not the studio's. Neither exists yet.
+
+The same approach elsewhere:
+
+- `s3:signatureAge` (15 minutes) applies to each presigned request's own signature ([SigV4 keys](https://docs.aws.amazon.com/AmazonS3/latest/developerguide/bucket-policy-s3-sigv4-conditions.html)), so parts are signed in batches as the upload goes.
+- Write-once on the vault uses `s3:ObjectCreationOperation`, which leaves `CreateMultipartUpload` and `UploadPart` ([conditional writes](https://docs.aws.amazon.com/AmazonS3/latest/userguide/conditional-writes-enforce.html)). `CopyObject` cannot write to the vault: use `UploadPartCopy` and a completion with `If-None-Match`.
+- The VPC-only rule exempts the replication role by ARN: replication uses a role and not the VPC endpoint ([replication troubleshooting](https://repost.aws/knowledge-center/s3-troubleshoot-batch-replication-fail)). It covers object actions only, so Terraform can still manage the buckets.
+- Object Lock needs `Content-MD5` or a checksum algorithm on uploads ([Object Lock](https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-managing.html)). The AWS SDKs send one by default. It is on the vault and replica only, so browsers are not affected.
+
+## Consequences
+
+- A bucket policy is limited to 20 KB, which is some tens of studios. A plan fails above the limit; the next step is S3 access points per studio.
+- Adding a studio is a Terraform change.
+- `UpdateObjectEncryption` is denied except to the emergency batch role.
+- The deletion window of a studio key must be 30 days (AWS allows 7 to 30).
+- Not proven without an AWS account: S3's handling of these conditions across a real multipart upload, the closed default key refusing a header-less upload, replication with the VPC rule, enforcement of a signed `Content-Length`, cross-account KMS and Pod Identity.
+
+## Rejected
+
+- One shared key with the studio in the encryption context: one studio could not be stopped on its own.
+- Compliance mode for Object Lock: an ordered deletion would be impossible.
+- A second bucket for released output: `videos` already serves CloudFront.

@@ -277,6 +277,19 @@ jobs:
         working-directory: infrastructure/terraform
         run: checkov -d . --framework terraform --compact --quiet
 
+      # Plan tests with mocked providers, then the policy rules and the emergency
+      # script against an emulator. No AWS credentials.
+      - name: terraform test
+        working-directory: infrastructure/terraform
+        run: terraform test
+
+      - name: Policy tests (emulated)
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/policy-tests"
+          "$RUNNER_TEMP/policy-tests/bin/pip" install pytest==8.4.2 "moto[s3,kms,iam]==5.1.14" boto3
+          "$RUNNER_TEMP/policy-tests/bin/pytest" -q -o addopts= infrastructure/terraform/tests
+
   helm-lint:
     name: Helm Lint
     runs-on: ubuntu-latest
