@@ -381,11 +381,24 @@ def test_no_call_is_built_out_of_sight(service):
 
 
 def test_shared_packages_call_no_service():
+    """The URL scan reads services only; the SDK must be handed its URLs.
+
+    Service names on their own are identifiers there (event producers), so only
+    URLs and raw connections count.
+    """
     found = [
         problem
         for path in (REPO / "packages" / "sdk").rglob("*.py")
         if "tests" not in path.parts and path.relative_to(REPO).as_posix() not in FORMATS_A_URL
         for problem in _hidden_calls(path, "", set())
+        if not problem.startswith("names ")
+    ]
+    found += [
+        f"{path.name}: {host}"
+        for path in (REPO / "packages" / "sdk").rglob("*.py")
+        if "tests" not in path.parts
+        for _, host, _ in URL.findall(path.read_text(encoding="utf-8"))
+        if host in SERVICES
     ]
 
     assert found == []
@@ -396,7 +409,7 @@ def test_shared_packages_call_no_service():
     [
         'url = f"http://{host}:8000/x"',
         'url = "http://%s:8000" % "billing-service"',
-        'asyncio.open_connection(host, 80)',
+        "asyncio.open_connection(host, 80)",
     ],
 )
 def test_the_scan_notices_hidden_calls(tmp_path, hidden):
@@ -421,7 +434,8 @@ STAGING = ["-f", str(CHART.parent / "values-staging.yaml"), "--namespace", "wild
 def test_enforced_environments_reach_their_stores_by_range(values):
     rendered = _render(*values)
 
-    for service, spec in rendered.items():
+    for service in SERVICES:
+        spec = rendered[service]
         opened = _opened(spec, lambda store, to: to.get("ipBlock", {}).get("cidr") == "10.0.0.0/16")
         assert {"redis"} | ({"postgres"} & _stores(service)) <= opened, service
 
@@ -444,6 +458,6 @@ def test_render_fails_when_a_store_would_be_cut_off(setting):
 
 
 def test_load_balancer_subnets_reach_only_the_gateway(production):
-    for service, spec in production.items():
-        ranges = [p for r in spec["ingress"] for p in r["from"] if "ipBlock" in p]
+    for service in SERVICES:
+        ranges = [p for r in production[service]["ingress"] for p in r["from"] if "ipBlock" in p]
         assert bool(ranges) == (service == "api-gateway"), service
