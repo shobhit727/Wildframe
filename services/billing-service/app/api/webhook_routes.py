@@ -46,7 +46,7 @@ from app.repositories import (
     SubscriptionRepository,
     WebhookEventRepository,
 )
-from app.services import BillingError, BillingService, sync_access
+from app.services import BillingError, BillingService, end_for_charge, sync_access
 
 logger = logging.getLogger(__name__)
 
@@ -581,22 +581,12 @@ async def _handle_refund(
                 )
 
 
-async def _end_if_returned_in_full(event: dict[str, Any], service: BillingService) -> None:
-    """A full refund ends the subscription it paid for; a part refund does not."""
-    obj = event["data"]["object"]
-    charge_id = obj.get("id") if event.get("type") == "charge.refunded" else obj.get("charge")
-    if not charge_id:
-        return
-    # Read back: the event's shape follows the endpoint's API version, this the SDK's.
-    await service.commit()
-    charge = await asyncio.to_thread(StripeClient.retrieve_charge, str(charge_id))
-    if charge.get("refunded"):
-        await service.end_for_charge(charge)
-
-
 async def _handle_refund_event(event: dict[str, Any], service: BillingService) -> None:
     await _handle_refund(event, service)
-    await _end_if_returned_in_full(event, service)
+    obj = event["data"]["object"]
+    charge_id = obj.get("id") if event.get("type") == "charge.refunded" else obj.get("charge")
+    if charge_id:
+        await end_for_charge(service.sub_repo, str(charge_id))
 
 
 async def _handle_dispute_closed(event: dict[str, Any], service: BillingService) -> None:
@@ -604,9 +594,7 @@ async def _handle_dispute_closed(event: dict[str, Any], service: BillingService)
     dispute = event["data"]["object"]
     if dispute.get("status") != "lost" or not dispute.get("charge"):
         return
-    await service.commit()
-    charge = await asyncio.to_thread(StripeClient.retrieve_charge, str(dispute["charge"]))
-    await service.end_for_charge(charge)
+    await end_for_charge(service.sub_repo, str(dispute["charge"]), lost=True)
 
 
 # ---------------------------------------------------------------------------

@@ -2,6 +2,7 @@
 """Slow or failing Stripe, and what cancel, refunds and disputes must do (#1373)."""
 
 import asyncio
+import copy
 import time
 from datetime import datetime
 from decimal import Decimal
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.api.webhook_routes import _EVENT_HANDLERS, _handle_subscription_deleted
 from app.core import reconcile
+from app.core.stripe_client import StripeClient
 from app.core.metrics import CANCEL_DRIFT, RECONCILE_LAST_SUCCESS
 from app.models import RevenueTier, SubscriptionStatus
 from app.repositories import InvoiceRepository, SubscriptionRepository
@@ -37,6 +39,7 @@ from tests.test_stripe_sync_ordering import (  # noqa: F401 - fixtures
 
 ACTIVE, CANCELLED = SubscriptionStatus.ACTIVE, SubscriptionStatus.CANCELLED
 CT = "customer.subscription."
+SVOD = {"json": {"tier": "svod"}}
 SCHEMA = {}
 
 
@@ -508,3 +511,70 @@ async def test_cancel_retried_after_stripe_already_ended_it(factory, fake):
     resp = await _post(factory, u, "cancel")
     assert resp.status_code == 200
     assert not (await _committed(factory, u)).is_active
+
+
+@pytest.mark.parametrize("kind,obj", [("charge.refunded", {"id": "ch_1"}), ("dispute", None)])
+async def test_money_back_for_an_earlier_month_keeps_access(factory, fake, kind, obj):
+    u = await _user(factory)
+    fake.add("sub_A", user_id=u)
+    _paid_charge(fake, "sub_A", refunded=True)
+    fake.invoice_ends["in_1"] = int(time.time()) - 60
+    if kind == "dispute":
+        kind, obj = "charge.dispute.closed", {"status": "lost", "charge": "ch_1"}
+    await _deliver(factory, kind, obj | {"refunds": {"data": []}})
+    assert fake.subs["sub_A"]["status"] == "active"
+
+
+@pytest.mark.parametrize(
+    "refunded,dispute,old,ends",
+    [
+        (True, None, False, True),
+        (True, None, True, False),
+        (False, None, False, False),
+        (False, "lost", False, True),
+        (False, "won", False, False),
+    ],
+)
+async def test_reconciliation_applies_the_rule_when_the_event_was_lost(
+    factory, fake, refunded, dispute, old, ends
+):
+    u = await _user(factory)
+    fake.add("sub_A", user_id=u)
+    await _event_for(factory, u, fake, "sub_A", 1)
+    _paid_charge(fake, "sub_A", refunded=refunded)
+    if old:
+        fake.invoice_ends["in_1"] = int(time.time()) - 60
+    if dispute:
+        fake.disputes = [{"id": "dp_1", "status": dispute, "charge": "ch_1"}]
+    else:
+        fake.refunds = [{"id": "re_1", "charge": "ch_1"}]
+    for _ in range(2):  # a second run finds it done
+        counts = await _reconcile(factory)
+        assert counts["check_failed"] == 0
+        assert (await _committed(factory, u)).is_active is not ends
+    assert (fake.subs["sub_A"]["status"] == "canceled") is ends
+
+
+@pytest.mark.parametrize("action", ["cancel", "resume"])
+async def test_a_read_older_than_our_own_write_is_not_written(factory, fake, monkeypatch, action):
+    u = await _user(factory)
+    fake.add("sub_A", user_id=u)
+    if action == "resume":
+        await _post(factory, u, "cancel")
+    loop = asyncio.get_running_loop()
+    real = StripeClient.find_subscriptions
+    calls = []
+
+    def find(customers, ids):
+        answer = copy.deepcopy(real(customers, ids))
+        calls.append(1)
+        if len(calls) == 1:  # the sync holds its answer while the user acts
+            path, body = ("cancel", {}) if action == "cancel" else ("subscribe", SVOD)
+            done = asyncio.run_coroutine_threadsafe(_post(factory, u, path, **body), loop)
+            assert done.result(timeout=15).status_code == 200
+        return answer
+
+    monkeypatch.setattr(StripeClient, "find_subscriptions", staticmethod(find))
+    await _event_for(factory, u, fake, "sub_A", 1)
+    row = await _committed(factory, u)
+    assert row.cancel_at_period_end is (action == "cancel")

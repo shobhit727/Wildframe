@@ -443,6 +443,37 @@ def validate_transition(
 # ---------------------------------------------------------------------------
 
 
+async def end_for_charge(
+    repo: SubscriptionRepository, charge_id: str, *, lost: bool = False
+) -> bool:
+    """The one rule for money given back, used by webhooks and reconciliation.
+
+    A charge refunded in full, or lost in a dispute, ends its subscription only
+    if it paid for a period that is still running. True when it was ended now.
+    """
+    await repo.session.commit()  # nothing stays open while Stripe is asked
+    # Read back: an event's shape follows the endpoint's API version, this the SDK's.
+    charge = await asyncio.to_thread(StripeClient.retrieve_charge, charge_id)
+    if not (lost or charge.get("refunded")) or not charge.get("invoice"):
+        return False
+    sub_id, paid_until = await asyncio.to_thread(
+        StripeClient.invoice_subscription, str(charge["invoice"])
+    )
+    if not sub_id or paid_until <= time.time():
+        return False  # an earlier period: today's access was paid by another charge
+    remote = await asyncio.to_thread(StripeClient.retrieve_subscription, sub_id)
+    ending = remote.get("status") not in ENDED_STATUSES
+    if ending:
+        remote = await asyncio.to_thread(StripeClient.end_subscription, sub_id)
+    raw = (remote.get("metadata") or {}).get("user_id")
+    try:
+        user_id = UUID(str(raw)) if raw else None
+    except ValueError:
+        user_id = None
+    await sync_access(repo, remote.get("customer"), user_id=user_id, subscription_id=sub_id)
+    return ending
+
+
 class BillingService:
     """Orchestrates all billing-domain operations.
 
@@ -726,27 +757,6 @@ class BillingService:
         await self.sub_repo.invalidate_reads(user_id)
         await self.sub_repo.session.flush()
         return sub
-
-    async def end_for_charge(self, charge: Mapping) -> None:
-        """A subscription payment was returned in full or lost: end that subscription."""
-        invoice_id = charge.get("invoice")
-        if not invoice_id:
-            self._logger.warning("Charge %s has no invoice; nothing to end", charge.get("id"))
-            return
-        await self.commit()
-        sub_id = await asyncio.to_thread(StripeClient.invoice_subscription, str(invoice_id))
-        if not sub_id:
-            return
-        remote = await asyncio.to_thread(StripeClient.retrieve_subscription, sub_id)
-        if remote.get("status") not in ENDED_STATUSES:
-            remote = await asyncio.to_thread(StripeClient.end_subscription, sub_id)
-        customer = remote.get("customer")
-        raw = (remote.get("metadata") or {}).get("user_id")
-        try:
-            user_id = UUID(str(raw)) if raw else None
-        except ValueError:
-            user_id = None
-        await sync_access(self.sub_repo, customer, user_id=user_id, subscription_id=sub_id)
 
     def _cancellation_failed(self, user_id: UUID, reason: str, detail: str) -> CancellationFailed:
         CANCELLATION_FAILURES.labels(reason=reason).inc()
