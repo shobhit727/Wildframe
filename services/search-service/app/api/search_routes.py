@@ -140,7 +140,7 @@ async def reindex(
             raise _error(502, f"Content service unavailable: {e}") from e
         except IndexingError as e:
             raise _error(502, f"Bulk indexing failed: {e}") from e
-        except Exception as e:  # noqa: BLE001 - unexpected internal errors
+        except Exception as e:
             logger = __import__("logging").getLogger(__name__)
             logger.exception("Reindex failed unexpectedly")
             raise _error(500, "Reindex failed") from e

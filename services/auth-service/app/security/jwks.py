@@ -1,11 +1,14 @@
 import base64
 import json
+import logging
 from typing import cast
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives import serialization
 
 from app.core.settings import settings
+
+logger = logging.getLogger(__name__)
 
 _cached_private_pem: str | None = None
 _cached_public_pem: str | None = None

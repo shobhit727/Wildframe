@@ -89,13 +89,17 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
                 headers={"Authorization": authorization},
             )
     except Exception:  # noqa: BLE001 - any failure means unauthorized
-        raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid or expired token") from None
+        raise HTTPException(
+            status_code=http_status.UNAUTHORIZED, detail="Invalid or expired token"
+        ) from None
     if resp.status_code != 200:
         raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid or expired token")
     try:
         data = resp.json()
     except Exception:  # noqa: BLE001 - any failure means unauthorized
-        raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token payload") from None
+        raise HTTPException(
+            status_code=http_status.UNAUTHORIZED, detail="Invalid token payload"
+        ) from None
     current_av = None
     if isinstance(data, dict):
         current_av = data.get("auth_version")
@@ -151,7 +155,9 @@ async def require_admin(
     try:
         return UUID(sub)
     except ValueError:
-        raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token subject") from None
+        raise HTTPException(
+            status_code=http_status.UNAUTHORIZED, detail="Invalid token subject"
+        ) from None
 
 
 async def get_current_user_id(
@@ -174,7 +180,9 @@ async def get_current_user_id(
     try:
         return UUID(str(sub))
     except ValueError:
-        raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token subject") from None
+        raise HTTPException(
+            status_code=http_status.UNAUTHORIZED, detail="Invalid token subject"
+        ) from None
 
 
 async def require_self(
@@ -525,7 +533,9 @@ async def create_milestone(
     try:
         current_user = UUID(sub)
     except ValueError:
-        raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token subject") from None
+        raise HTTPException(
+            status_code=http_status.UNAUTHORIZED, detail="Invalid token subject"
+        ) from None
     is_admin = payload.get("role") == "admin"
     if request.creator_id != current_user and not is_admin:
         raise HTTPException(

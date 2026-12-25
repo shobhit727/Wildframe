@@ -414,13 +414,17 @@ class KafkaEventSubscriber(EventSubscriber):
                     await self._process_message(message)
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:  # noqa: BLE001 - loop must survive broker errors
+            except Exception as exc:
                 delay_ms = min(
                     MAX_RETRY_BACKOFF_MS,
                     self.retry_backoff_ms * (2 ** min(self._reconnect_attempt, 6)),
                 )
                 self._reconnect_attempt += 1
-                delay_s = delay_ms / 1000.0 * random.uniform(0.5, 1.0)  # noqa: S311 - jitter, not security
+                delay_s = (
+                    delay_ms
+                    / 1000.0
+                    * random.uniform(0.5, 1.0)  # noqa: S311 - jitter, not security
+                )
                 logger.exception(
                     "consumer loop error (%s) — reconnecting in %.1fs",
                     exc,
@@ -431,7 +435,7 @@ class KafkaEventSubscriber(EventSubscriber):
                     await self._reconnect()
                 except asyncio.CancelledError:
                     raise
-                except Exception as reconnect_exc:  # noqa: BLE001 - keep the poll loop alive
+                except Exception as reconnect_exc:
                     logger.exception("consumer reconnect failed: %s", reconnect_exc)
 
     async def _reconnect(self) -> None:
@@ -442,8 +446,8 @@ class KafkaEventSubscriber(EventSubscriber):
         if old is not None:
             try:
                 await old.stop()
-            except Exception:  # noqa: BLE001 - best-effort teardown
-                logger.debug("Error ignored during shutdown", exc_info=True)
+            except Exception:
+                logger.debug("Error stopping the replaced consumer", exc_info=True)
         self._consumer = AIOKafkaConsumer(
             *list(self._handlers.keys()),
             **self._consumer_kwargs(),
@@ -545,9 +549,7 @@ class KafkaEventSubscriber(EventSubscriber):
                     )
                     await self._send_to_dlq(event, exc, attempt, "permanent_failure")
                     break
-                except (
-                    Exception  # noqa: BLE001 - must never be fatal
-                ) as exc:  # noqa: BLE001 - handler errors are quarantined, never fatal
+                except Exception as exc:  # noqa: BLE001 - must never be fatal
                     if attempt >= self.max_retries:
                         await self._send_to_dlq(event, exc, attempt, "retries_exhausted")
                         break
@@ -555,7 +557,11 @@ class KafkaEventSubscriber(EventSubscriber):
                         MAX_RETRY_BACKOFF_MS,
                         self.retry_backoff_ms * (2 ** (attempt - 1)),
                     )
-                    delay_s = delay_ms / 1000.0 * random.uniform(0.5, 1.0)  # noqa: S311 - jitter, not security
+                    delay_s = (
+                        delay_ms
+                        / 1000.0
+                        * random.uniform(0.5, 1.0)  # noqa: S311 - jitter, not security
+                    )
                     logger.warning(
                         "handler failed (attempt %d/%d) topic=%s event_id=%s: %s "
                         "— retrying in %.0fms",
@@ -689,13 +695,15 @@ class KafkaEventSubscriber(EventSubscriber):
             self._task.cancel()
             try:
                 await self._task
-            except (asyncio.CancelledError, Exception):
-                logger.debug("Error ignored during shutdown", exc_info=True)
+            except asyncio.CancelledError:
+                pass
+            except Exception:
+                logger.warning("Consumer task had failed", exc_info=True)
             self._task = None
         if self._consumer is not None:
             try:
                 await self._consumer.stop()
-            except Exception:  # noqa: BLE001 - best-effort teardown
+            except Exception:
                 logger.debug("Error ignored during shutdown", exc_info=True)
             self._consumer = None
         if self._lazy_dlq_publisher is not None:
@@ -736,7 +744,9 @@ try:
         "Events fully processed",
         ["topic"],
     )
-except Exception:  # prometheus_client optional — degrade to no-op counters  # noqa: BLE001 - must never be fatal
+except (
+    Exception  # noqa: BLE001 - must never be fatal
+):  # prometheus_client optional — degrade to no-op counters
     _RETRIES_TOTAL = _CounterProxy()  # type: ignore[assignment]
     _DLQ_TOTAL = _CounterProxy()  # type: ignore[assignment]
     _DUPLICATES_TOTAL = _CounterProxy()  # type: ignore[assignment]

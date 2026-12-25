@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 # wire_observability() -> obs_setup_logging(), which replaces the root logger's
 # handlers. Doing that here rather than inside a test keeps pytest's caplog
 # handler (installed per test) from being torn out mid-test.
-from app.main import create_app, lifespan  # noqa: E402
+from app.main import create_app, lifespan
 
 
 async def _null_consumer(_session_factory):

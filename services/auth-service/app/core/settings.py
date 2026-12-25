@@ -82,7 +82,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     KAFKA_GROUP_ID: str = "auth-service"
     KAFKA_TOPIC_USER_CREATED: str = "user.registered"
     KAFKA_TOPIC_USER_LOGIN: str = "user.login"
-    KAFKA_TOPIC_TOKEN_REVOKED: str = "token.revoked"  # noqa: S105 - names a token kind or a dev default, not a secret
+    KAFKA_TOPIC_TOKEN_REVOKED: str = (
+        "token.revoked"  # noqa: S105 - names a token kind or a dev default, not a secret
+    )
     PASSWORD_MIN_LENGTH: int = 8
     PASSWORD_REQUIRE_UPPERCASE: bool = True
     PASSWORD_REQUIRE_DIGITS: bool = True

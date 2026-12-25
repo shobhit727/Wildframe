@@ -30,7 +30,7 @@ _REDACTED_VALUE = "[REDACTED]"
 _CONTROL_CHARS = (
     "".join(chr(c) for c in range(32) if c not in (9,)) + "\x7f"  # keep tab, drop the rest
 )
-_CONTROL_TRANSLATION = str.maketrans({c: "?" for c in _CONTROL_CHARS})
+_CONTROL_TRANSLATION = str.maketrans(dict.fromkeys(_CONTROL_CHARS, "?"))
 
 # Headers that must not be forwarded upstream (host is re-set by httpx/ASGI
 # servers; the client would otherwise get the gateway's own responses).

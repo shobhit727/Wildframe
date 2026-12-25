@@ -307,5 +307,5 @@ def decode_cursor(cursor: str, query: str, content_type: str | None, limit: int)
         if not isinstance(sort_values, list):
             raise ValueError("invalid cursor payload")
         return sort_values
-    except Exception as e:  # noqa: BLE001 - any failure means the cursor is unusable
+    except Exception as e:
         raise ValueError("invalid cursor") from e

@@ -112,10 +112,10 @@ async def run_user_registered_consumer(session_factory) -> None:
             # block (or before the next event) would advance the committed
             # offset past an unapplied registration and lose it for good.
             await consumer.commit()
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("user.registered consumer stopped")
     finally:
         try:
             await consumer.stop()
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("Error ignored during shutdown", exc_info=True)

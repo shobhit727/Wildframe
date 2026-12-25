@@ -80,10 +80,10 @@ def _locked_version(path: Path) -> str | None:
 def test_all_issue_manifests_use_one_otel_fastapi_constraint() -> None:
     """Prevent the three-way disjoint constraint drift from returning."""
     observed = {path.relative_to(REPO).as_posix(): _declared_constraint(path) for path in MANIFESTS}
-    assert observed == {path: EXPECTED_CONSTRAINT for path in observed}, observed
+    assert observed == dict.fromkeys(observed, EXPECTED_CONSTRAINT), observed
 
 
 def test_affected_locks_resolve_the_same_otel_fastapi_version() -> None:
     """Keep the lock snapshots on the resolved 0.49 prerelease line."""
     observed = {path.relative_to(REPO).as_posix(): _locked_version(path) for path in LOCKS}
-    assert observed == {path: EXPECTED_LOCK_VERSION for path in observed}, observed
+    assert observed == dict.fromkeys(observed, EXPECTED_LOCK_VERSION), observed

@@ -33,7 +33,7 @@ async def _drain_outbox_worker() -> None:
         try:
             async with db_manager.get_session_factory()() as session:
                 await ContentService(session).drain_outbox()
-        except Exception:  # noqa: BLE001 - worker must survive transient errors
+        except Exception:
             logger.exception("outbox drain iteration failed")
         await asyncio.sleep(settings.OUTBOX_POLL_INTERVAL_SECONDS)
 
@@ -56,7 +56,9 @@ async def lifespan(app: FastAPI):
         # unset broker list skips the task instead of raising here.
         bootstrap_servers = settings.KAFKA_BOOTSTRAP_SERVERS
         if bootstrap_servers:
-            app.state.dlq_task = asyncio.create_task(apply_dlq_retention(bootstrap_servers, settings.SERVICE_NAME))
+            app.state.dlq_task = asyncio.create_task(
+                apply_dlq_retention(bootstrap_servers, settings.SERVICE_NAME)
+            )
 
     # Database health check
     db_healthy = await db_manager.health_check()

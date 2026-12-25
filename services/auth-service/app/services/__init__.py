@@ -87,11 +87,11 @@ class AuthService:
 
             try:
                 await get_event_publisher().publish(user_registered_event(str(user.id), user.email))
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception("failed to publish user.registered for %s", user.id)
 
             return UserResponse.from_orm(user)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.error(f"Registration error: {e!s}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

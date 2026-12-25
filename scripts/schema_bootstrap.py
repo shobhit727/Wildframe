@@ -114,7 +114,9 @@ def reconcile_columns(sync_conn, bases, allow_add=()):
                 if row_count is None:
                     row_count = (
                         sync_conn.execute(
-                            text(f"SELECT count(*) FROM {quote(table.name)}")  # noqa: S608 - table name from our own metadata, quoted
+                            text(
+                                f"SELECT count(*) FROM {quote(table.name)}"  # noqa: S608 - table name from our own metadata, quoted
+                            )
                         ).scalar()
                         or 0
                     )

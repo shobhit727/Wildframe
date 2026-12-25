@@ -92,7 +92,7 @@ class NotificationService:
         outcomes = await self._dispatch(
             notif, enabled, email_address=email_address, template=template
         )
-        outcomes.update({name: "skipped: preference disabled" for name in skipped})
+        outcomes.update(dict.fromkeys(skipped, "skipped: preference disabled"))
         self._record_outcomes(notif, outcomes)
         await self.notif_repo.session.commit()
 

@@ -113,7 +113,7 @@ class FakeProducer:
 class NoRetriesProducer(FakeProducer):
     """Mimics real aiokafka 0.14.0: no ``retries`` kwarg on ``__init__``."""
 
-    def __init__(self, **kwargs: Any) -> None:  # noqa: D107
+    def __init__(self, **kwargs: Any) -> None:
         kwargs.pop("retries", None)
         kwargs.pop("retry_backoff_ms", None)
         super().__init__(**kwargs)

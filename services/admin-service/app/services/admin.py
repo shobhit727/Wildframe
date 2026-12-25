@@ -163,7 +163,7 @@ class AdminService:
             else:
                 try:
                     await asyncio.wait_for(get_event_publisher().publish(event), remaining)
-                except Exception as exc:  # noqa: BLE001 - keep row pending for retry
+                except Exception as exc:
                     logger.exception(
                         "outbox publish failed for event %s (topic=%s)", row_id, event.topic
                     )

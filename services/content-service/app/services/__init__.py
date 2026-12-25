@@ -117,7 +117,7 @@ class ContentService:
             if remaining > 0:
                 try:
                     await asyncio.wait_for(publisher.publish(event), remaining)
-                except Exception:  # noqa: BLE001 - keep the row pending for retry
+                except Exception:
                     logger.exception(
                         "outbox publish failed for %s (%s); will retry", row_id, event.topic
                     )

@@ -32,6 +32,12 @@ CONTENT = f"{GATEWAY}/content"
 BOLD, RED, GREEN, YELLOW, END = "\033[1m", "\033[31m", "\033[32m", "\033[33m", "\033[0m"
 
 
+def _verify_tls() -> bool:
+    """Skip certificate checks only for the local stack's self-signed certificate."""
+    hosts = {urlparse(url).hostname for url in (AUTH, CONTENT)}
+    return not hosts <= {"localhost", "127.0.0.1", "::1"}
+
+
 def get_demo_email() -> str:
     return os.getenv("WILDFRAME_DEMO_EMAIL") or os.getenv("DEMO_EMAIL") or "demo@wildframe.com"
 
@@ -207,7 +213,7 @@ def seed_subscription_and_moderation(user_id: str, token: str, password: str) ->
             f"{gw}/billing/api/v1/billing/subscribe/{user_id}",
             json={"tier": "svod"},
             headers=headers,
-            verify=False,
+            verify=_verify_tls(),
             timeout=15,
         )
         print("subscribe:", r.status_code)
@@ -218,7 +224,7 @@ def seed_subscription_and_moderation(user_id: str, token: str, password: str) ->
             f"{gw}/auth/api/v1/auth/step-up",
             json={"password": password},
             headers=headers,
-            verify=False,
+            verify=_verify_tls(),
             timeout=15,
         )
         if r.status_code != 200:
@@ -233,7 +239,7 @@ def seed_subscription_and_moderation(user_id: str, token: str, password: str) ->
             f"{gw}/admin/api/v1/admin/users/moderate",
             json={"user_id": user_id, "status": "active", "reason": "seed"},
             headers={**headers, "X-Admin-Reauth": reauth_token},
-            verify=False,
+            verify=_verify_tls(),
             timeout=15,
         )
         print("moderate:", r.status_code)
@@ -254,7 +260,7 @@ def main() -> None:
             f"  {YELLOW}using generated password (set WILDFRAME_DEMO_PASSWORD to make it stable){END}"
         )
 
-    with httpx.Client(timeout=30, verify=False) as client:
+    with httpx.Client(timeout=30, verify=_verify_tls()) as client:
         register_user(client, demo_email, demo_password)
         token = login(client, demo_email, demo_password)
         if not token:

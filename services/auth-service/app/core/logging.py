@@ -33,7 +33,7 @@ _REDACTED_VALUE = "[REDACTED]"
 _CONTROL_CHARS = (
     "".join(chr(c) for c in range(32) if c not in (9,)) + "\x7f"  # keep tab, drop the rest
 )
-_CONTROL_TRANSLATION = str.maketrans({c: "?" for c in _CONTROL_CHARS})
+_CONTROL_TRANSLATION = str.maketrans(dict.fromkeys(_CONTROL_CHARS, "?"))
 
 
 def _redact_headers(log_record: dict[str, Any]) -> None:
@@ -52,7 +52,7 @@ class HeaderRedactionFilter(logging.Filter):
     to the point of breaking downstream formatters.
     """
 
-    def filter(self, record: logging.LogRecord) -> bool:  # noqa: A003
+    def filter(self, record: logging.LogRecord) -> bool:
         # 1. Sanitize the rendered message for log-injection vectors.
         msg = record.getMessage()
         if msg:

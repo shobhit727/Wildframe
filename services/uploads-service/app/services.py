@@ -221,7 +221,7 @@ class UploadService:
             # Best-effort cleanup: never let a failed abort mask the real error.
             try:
                 await self.abort(session_id, reason="upload URL generation failed")
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception("failed to abort half-initialised session %s", session_id)
             raise
 
@@ -509,7 +509,7 @@ class UploadService:
                 final_key=final_key,
                 upload_id=session.multipart_upload_id,
             )
-        except Exception:  # noqa: BLE001 - reaper retries via storage_cleaned_at
+        except Exception:
             logger.exception("storage cleanup failed for session %s; will retry", session.id)
             return
         session.storage_cleaned_at = datetime.now(UTC)
@@ -570,7 +570,7 @@ class UploadService:
             else:
                 try:
                     await asyncio.wait_for(self.publisher.publish(event), remaining)
-                except Exception:  # noqa: BLE001 - keep row pending for retry
+                except Exception:
                     logger.exception(
                         "outbox publish failed for event %s (topic=%s); will retry",
                         row_id,

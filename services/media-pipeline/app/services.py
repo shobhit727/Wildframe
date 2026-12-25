@@ -1023,7 +1023,7 @@ class MediaPipelineService:
                         payload=row.payload,
                     )
                 )
-            except Exception:  # noqa: BLE001 - keep row pending for retry
+            except Exception:
                 logger.exception(
                     "outbox publish failed for event %s (topic=%s); will retry",
                     row.id,

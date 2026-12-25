@@ -34,7 +34,9 @@ async def verify_dsar_identity(
     # so an unhandled call turns a refresh/MFA/step-up token into a 500. Every
     # other call site wraps it; this one now does too.
     try:
-        payload = TokenManager.verify_token(token, token_type="access")  # noqa: S106 - token kind, not a secret
+        payload = TokenManager.verify_token(
+            token, token_type="access"  # noqa: S106 - token kind, not a secret
+        )
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"

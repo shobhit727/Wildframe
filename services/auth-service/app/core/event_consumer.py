@@ -240,12 +240,12 @@ async def run_user_moderation_consumer(session_factory) -> None:
                 )
                 raise
             await consumer.commit(position)
-    except Exception:  # noqa: BLE001 - observability must not crash the app
+    except Exception:
         logger.exception("user.moderated consumer stopped")
     finally:
         try:
             await consumer.stop()
-        except Exception:  # noqa: BLE001
+        except Exception:
             logger.debug("Error ignored during shutdown", exc_info=True)
 
 

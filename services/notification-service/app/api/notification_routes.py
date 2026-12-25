@@ -64,7 +64,7 @@ async def get_current_user_id(
 
 
 async def get_notif_service(
-    db: AsyncSession = Depends(get_db),  # noqa: B008
+    db: AsyncSession = Depends(get_db),
 ) -> NotificationService:
     return NotificationService(NotificationRepository(db))
 
@@ -87,7 +87,7 @@ async def send_notification(
     channels: list[str] | None = Body(default=None),
     email_address: str | None = Body(default=None),
     template: str = Body(default="generic"),
-    service: NotificationService = Depends(get_notif_service),  # noqa: B008
+    service: NotificationService = Depends(get_notif_service),
 ):
     """Send notification."""
     if user_id != current_user:
@@ -115,7 +115,7 @@ async def get_unread_notifications(
     user_id: UUID,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    service: NotificationService = Depends(get_notif_service),  # noqa: B008
+    service: NotificationService = Depends(get_notif_service),
 ):
     """Get unread notifications belonging to the authenticated user."""
     if user_id != current_user:
@@ -147,7 +147,7 @@ async def get_unread_notifications(
 async def get_unread_count(
     current_user: Annotated[UUID, Depends(get_current_user_id)],
     user_id: UUID,
-    service: NotificationService = Depends(get_notif_service),  # noqa: B008
+    service: NotificationService = Depends(get_notif_service),
 ):
     """Get the unread notification count for the authenticated user."""
     if user_id != current_user:
@@ -160,7 +160,7 @@ async def get_unread_count(
 @router.get("/preferences")
 async def get_preferences(
     current_user: Annotated[UUID, Depends(get_current_user_id)],
-    service: NotificationService = Depends(get_notif_service),  # noqa: B008
+    service: NotificationService = Depends(get_notif_service),
 ):
     """Get the authenticated user's channel delivery preferences."""
     return await service.get_preferences(current_user)
@@ -170,7 +170,7 @@ async def get_preferences(
 async def update_preferences(
     update: PreferenceUpdate,
     current_user: Annotated[UUID, Depends(get_current_user_id)],
-    service: NotificationService = Depends(get_notif_service),  # noqa: B008
+    service: NotificationService = Depends(get_notif_service),
 ):
     """Update the authenticated user's channel delivery preferences."""
     flags = update.model_dump(exclude_none=True)
@@ -186,7 +186,7 @@ async def update_preferences(
 async def mark_notification_as_read(
     notification_id: UUID,
     current_user: Annotated[UUID, Depends(get_current_user_id)],
-    service: NotificationService = Depends(get_notif_service),  # noqa: B008
+    service: NotificationService = Depends(get_notif_service),
 ):
     """Mark a notification read only when it belongs to the authenticated user."""
     updated = await service.mark_as_read(notification_id, current_user)
@@ -199,7 +199,7 @@ async def mark_notification_as_read(
 async def retry_notification_delivery(
     notification_id: UUID,
     current_user: Annotated[UUID, Depends(get_current_user_id)],
-    service: NotificationService = Depends(get_notif_service),  # noqa: B008
+    service: NotificationService = Depends(get_notif_service),
 ):
     """Re-dispatch previously failed channels without duplicating the notification."""
     result = await service.retry_delivery(notification_id, current_user)
@@ -212,7 +212,7 @@ async def retry_notification_delivery(
 async def delete_notification(
     notification_id: UUID,
     current_user: Annotated[UUID, Depends(get_current_user_id)],
-    service: NotificationService = Depends(get_notif_service),  # noqa: B008
+    service: NotificationService = Depends(get_notif_service),
 ):
     """Delete a notification only when it belongs to the authenticated user."""
     deleted = await service.delete_notification(notification_id, current_user)

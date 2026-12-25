@@ -117,7 +117,7 @@ def depends_of(block):
     """``depends_on:`` as ``{name: condition}`` for both compose forms."""
     raw = block.get("depends_on") or {}
     if isinstance(raw, list):
-        return {name: None for name in raw}
+        return dict.fromkeys(raw)
     return {name: (spec or {}).get("condition") for name, spec in raw.items()}
 
 

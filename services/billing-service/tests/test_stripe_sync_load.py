@@ -258,8 +258,16 @@ async def test_q11_parallel_syncs_with_changing_stripe(factory, fake):
 
         async def ev():
             await asyncio.sleep(rnd.random() / 50)
-            fake.subs[f"s{n}"]["status"] = rnd.choice(["active", "unpaid"])  # noqa: B023 - gathered in this iteration
-            await _event_for(factory, u, fake, f"s{n}", rnd.randint(1, 9))  # noqa: B023 - gathered in this iteration
+            fake.subs[f"s{n}"]["status"] = rnd.choice(  # noqa: B023 - gathered in this iteration
+                ["active", "unpaid"]
+            )
+            await _event_for(
+                factory,
+                u,
+                fake,
+                f"s{n}",
+                rnd.randint(1, 9),
+            )
 
         await asyncio.gather(*[ev() for _ in range(6)], _reconcile(factory))
         assert (await _committed(factory, u)).is_active == (

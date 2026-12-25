@@ -64,7 +64,8 @@ class CreatorService:
         # Invariant: floor is a minimum guarantee, never negative.
         # A negative floor would imply the platform owes the creator for NOT
         # publishing, which is nonsensical and would break the pool math.
-        assert per_minute_amount >= 0, "effective floor must be >= 0"
+        if per_minute_amount < 0:
+            raise ValueError("effective floor must be >= 0")
         return await self.floor_repo.set_floor(
             creator_id, Decimal(str(per_minute_amount)), currency, reason
         )
@@ -170,9 +171,8 @@ class CreatorService:
         # Contractual invariant: creator keeps >= 55% of net.
         # Why: the ≥55% creator share is a contractual floor, not a target
         # (PRODUCT_VISION §3). If this fails, the platform is mispricing fees.
-        assert (
-            net_cents <= 0 or share_cents >= 0.55 * net_cents
-        ), "creator share must be >= 55% of net (contractual floor)"
+        if net_cents > 0 and share_cents < 0.55 * net_cents:
+            raise RuntimeError("creator share must be >= 55% of net (contractual floor)")
 
         # Idempotency key: one ledger row per (creator, period). A retried
         # payout / retried webhook resolves to the same key and therefore the

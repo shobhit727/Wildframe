@@ -550,7 +550,7 @@ async def admin_release_tranche(
     mid: UUID,
     admin_id: Annotated[UUID, Depends(current_admin)],
     threshold: int = Body(...),
-    service: CreatorService = Depends(get_service),  # noqa: B008
+    service: CreatorService = Depends(get_service),
 ):
     ms = await service.milestone_repo.get(mid)
     if ms is None or ms.creator_id != creator_id:
@@ -570,7 +570,7 @@ async def admin_kill_milestone(
     mid: UUID,
     admin_id: Annotated[UUID, Depends(current_admin)],
     reason: str | None = Body(None),
-    service: CreatorService = Depends(get_service),  # noqa: B008
+    service: CreatorService = Depends(get_service),
 ):
     ms = await service.milestone_repo.get(mid)
     if ms is None or ms.creator_id != creator_id:

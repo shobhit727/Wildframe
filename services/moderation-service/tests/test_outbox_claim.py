@@ -344,7 +344,7 @@ class TestConcurrentDrainsOnPostgres:
 
         assert processed == 3
         assert sorted(e.key for e in gated.published) == sorted(keys)
-        assert await _statuses(pg["admin"]) == {key: "DISPATCHED" for key in keys}
+        assert await _statuses(pg["admin"]) == dict.fromkeys(keys, "DISPATCHED")
 
     async def test_concurrent_claims_skip_locked_rows_instead_of_sharing_them(self, pg):
         await _seed(pg["seed"], 4)
