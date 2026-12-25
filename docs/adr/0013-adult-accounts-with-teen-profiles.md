@@ -14,7 +14,9 @@ Teenagers are to be able to watch; under-13s are not admitted. Nearly all titles
 
 Account holders are adults, and a payment card check, without a charge, is the proof of that. An account has several profiles in a profile selector, adult and teen. Teen profiles are for ages 13 to 17 (owner, 2026-12-24), inside an adult's account.
 
-Free plan, "limited until card check" (owner, 2026-12-24): without a card, titles up to 14+ with non-personalised ads only. Adding a card, without being charged, unlocks 16+ and 18+ titles and the creation of teen profiles.
+At launch there is no free plan ([ADR-0021](0021-paid-only-at-launch.md)): teen profiles need a paid account held by an adult.
+
+Off until months 7 to 12. From the start of the free plan, "limited until card check" (owner, 2026-12-24): without a card, titles up to 14+ with non-personalised ads only. Adding a card, without being charged, unlocks 16+ and 18+ titles and the creation of teen profiles.
 
 ## Rejected
 
