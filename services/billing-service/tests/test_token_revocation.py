@@ -14,7 +14,7 @@ class FakeRedis:
     def __init__(self, broken=False):
         self.broken = broken
 
-    async def exists(self, key):
+    async def exists(self, *keys):
         if self.broken:
             raise ConnectionError("down")
         return 1

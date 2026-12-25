@@ -2,11 +2,13 @@
 
 # covers-invariant: logout-ends-access
 
+import asyncio
 import hashlib
 import sys
 import time
 from pathlib import Path
 
+import jwt as pyjwt
 import pytest
 
 _AUTH_ROOT = Path(__file__).resolve().parents[1] / "wildframe_auth"
@@ -25,8 +27,8 @@ class FakeRedis:
     async def set(self, key, value, ex):
         self.keys[key] = ex
 
-    async def exists(self, key):
-        return int(key in self.keys)
+    async def exists(self, *keys):
+        return sum(key in self.keys for key in keys)
 
 
 @pytest.fixture(autouse=True)
@@ -105,3 +107,41 @@ def test_every_service_shares_one_logical_database(monkeypatch):
 
     monkeypatch.setenv("REVOCATION_REDIS_URL", "redis://other:6379/2")
     assert revocation.revocation_url() == "redis://other:6379/2"
+
+
+async def test_a_revoked_session_rejects_every_token_that_carries_it(store):
+    token = pyjwt.encode({"sid": "abc"}, "k" * 32, algorithm="HS256")
+    other = pyjwt.encode({"sid": "xyz"}, "k" * 32, algorithm="HS256")
+
+    await revocation.revoke_entry(revocation.session_entry("abc"), time.time() + 900)
+
+    with pytest.raises(verifier.TokenRevokedError):
+        await verifier.ensure_not_revoked(token)
+    await verifier.ensure_not_revoked(other)
+
+
+async def test_a_dropped_connection_is_retried_once(monkeypatch):
+    """Redis closing its connections must not turn the next request into a 503."""
+    drop = []
+
+    async def serve(reader, writer):
+        while data := await reader.read(4096):
+            if b"EXISTS" not in data:
+                writer.write(b"+OK\r\n" * data.count(b"*"))
+            elif drop:
+                drop.pop()
+                writer.close()
+                return
+            else:
+                writer.write(b":0\r\n")
+
+    server = await asyncio.start_server(serve, "127.0.0.1", 0)
+    port = server.sockets[0].getsockname()[1]
+    monkeypatch.setenv("REDIS_URL", f"redis://127.0.0.1:{port}")
+    try:
+        assert await revocation.is_revoked("t") is False
+        drop.append(True)
+
+        assert await revocation.is_revoked("t") is False
+    finally:
+        server.close()

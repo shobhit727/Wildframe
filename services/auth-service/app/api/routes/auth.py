@@ -6,10 +6,10 @@ All endpoints implement proper error handling, logging, and validation.
 import logging
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import pyotp
-from wildframe_auth import JWTError, RevocationStoreError, revoke_token
+from wildframe_auth import JWTError, RevocationStoreError, revoke_entry, revoke_token, session_entry, token_entry
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -22,6 +22,7 @@ from app.core.settings import settings
 from app.repositories import (
     LoginAuditRepository,
     RefreshTokenRepository,
+    AuthSessionRepository,
     TokenBlacklistRepository,
     UserRepository,
 )
@@ -88,6 +89,7 @@ async def get_auth_service(db: Annotated[AsyncSession, Depends(get_db)]) -> Auth
         password_manager=PasswordManager(),
         token_manager=TokenManager(),
         blacklist_repo=TokenBlacklistRepository(db),
+        session_repo=AuthSessionRepository(db),
     )
 
 
@@ -156,6 +158,10 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has been revoked"
         )
+    if payload.get("sid") and await AuthSessionRepository(db).is_ended(payload["sid"]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Token has been revoked"
+        )
 
     return user_id
 
@@ -216,16 +222,20 @@ async def register(
         user_id = user.id
         email = user.email
         orm_user = await UserRepository(db).get_by_id(user_id)
+        session_id = uuid4().hex
         access_token = TokenManager.create_access_token(
-            user_id, email, orm_user.auth_version if orm_user else 0
+            user_id, email, orm_user.auth_version if orm_user else 0, session_id
         )
         refresh_token = TokenManager.create_refresh_token(
-            user_id, orm_user.auth_version if orm_user else 0
+            user_id, orm_user.auth_version if orm_user else 0, session_id
         )
         refresh_hash = TokenManager.hash_refresh_token(refresh_token)
         expires_at = datetime.now(UTC) + timedelta(days=settings.REFRESH_TOKEN_EXPIRATION_DAYS)
         token_repo = RefreshTokenRepository(db)
         await token_repo.create(user_id=user_id, token_hash=refresh_hash, expires_at=expires_at)
+        await AuthSessionRepository(db).start(
+            session_id, user_id, ["pwd"], http_request.headers.get("user-agent")
+        )
         await db.commit()
 
         return TokenResponse(
@@ -279,7 +289,9 @@ async def login(
         # Extract client info
         ip_address = http_request.client.host if http_request.client else "unknown"
 
-        token_response = await auth_service.login(request, ip_address=ip_address)
+        token_response = await auth_service.login(
+            request, ip_address=ip_address, device=http_request.headers.get("user-agent")
+        )
 
         await db.commit()
 
@@ -326,7 +338,10 @@ async def mfa_login_verify(
 
     try:
         token_response = await auth_service.complete_mfa_login(
-            request.mfa_challenge, request.code, ip_address=ip_address
+            request.mfa_challenge,
+            request.code,
+            ip_address=ip_address,
+            device=http_request.headers.get("user-agent"),
         )
         await db.commit()
         return token_response.model_dump()
@@ -415,46 +430,65 @@ async def logout(
                 detail="Missing or invalid authorization header",
             )
 
+        sessions: dict[str, UUID] = {}
         if refresh_token:
             await auth_service.logout(refresh_token)
-            await db.commit()
+            try:
+                claims = TokenManager.verify_token(refresh_token, token_type="refresh")
+            except JWTError:
+                claims = None
+            # Also when this token was already replaced: its successors belong
+            # to the same session.
+            if claims:
+                sessions[TokenManager.session_id(refresh_token)] = UUID(
+                    claims.get("user_id") or claims.get("sub")
+                )
 
+        payload = None
+        token = ""
         if authorization and has_bearer:
             token = authorization.replace("Bearer ", "")
             try:
                 payload = TokenManager.verify_token(token, token_type="access")
             except JWTError:
                 payload = None
-            if not payload:
-                # A refresh-token logout must still succeed when the access
-                # token is already expired or unusable; with no refresh token
-                # there is nothing else to revoke, so report the bad token.
-                if has_refresh:
-                    return
+            # A refresh-token logout must still succeed when the access token is
+            # already expired or unusable; with no refresh token there is nothing
+            # else to revoke, so report the bad token.
+            if not payload and not has_refresh:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
                 )
-
-            user_id = UUID(payload.get("user_id") or payload.get("sub"))
-            token_hash = TokenManager.hash_token(token)
-            blacklist_repo = TokenBlacklistRepository(db)
+        if payload:
+            owner_id = UUID(payload.get("user_id") or payload.get("sub"))
+            if payload.get("sid"):
+                sessions[payload["sid"]] = owner_id
             # Idempotent and race-free: INSERT .. ON CONFLICT DO NOTHING, so a
             # repeat or concurrent logout never violates the unique constraint.
-            expires_at = datetime.fromtimestamp(payload["exp"], tz=UTC)
-            await blacklist_repo.create_if_absent(
-                token_hash=token_hash, user_id=user_id, expires_at=expires_at
+            await TokenBlacklistRepository(db).create_if_absent(
+                token_hash=token_entry(token),
+                user_id=owner_id,
+                expires_at=datetime.fromtimestamp(payload["exp"], tz=UTC),
             )
-            await db.commit()
-            # The other services verify locally: they learn of the logout from
-            # the shared list. Retrying the call is safe.
-            try:
+        # Ending the session refuses every token of it, whichever were sent.
+        session_repo = AuthSessionRepository(db)
+        for sid, owner_id in sessions.items():
+            await session_repo.end(sid, owner_id)
+        await db.commit()
+        # The other services verify locally: they learn of the logout from the
+        # shared list. Retrying the call is safe.
+        try:
+            listed_until = datetime.now(UTC) + timedelta(minutes=settings.JWT_EXPIRATION_MINUTES)
+            for sid in sessions:
+                await revoke_entry(session_entry(sid), listed_until.timestamp())
+            if payload:
                 await revoke_token(token, payload["exp"])
-            except RevocationStoreError:
-                logger.error("Logout: the shared revocation list is unavailable")
-                raise HTTPException(
-                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                    detail="Logout is incomplete, try again",
-                )
+        except RevocationStoreError:
+            logger.error("Logout: the shared revocation list is unavailable")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Logout is incomplete, try again",
+            )
 
     except HTTPException:
         raise

@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 from wildframe_compliance.jurisdiction import Jurisdiction
@@ -72,6 +72,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     JWT_PREVIOUS_JWKS: str = ""
     JWT_EXPIRATION_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRATION_DAYS: int = 7
+    # How often the logouts kept in PostgreSQL are written to the shared Redis
+    # list again, in case Redis lost them.
+    REVOCATION_REFILL_SECONDS: int = Field(default=60, ge=1)
     TOKEN_BLACKLIST_ENABLED: bool = True
     ADMIN_EMAILS: str = ""
     ADMIN_ROLE_VERSION: int = 0

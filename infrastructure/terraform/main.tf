@@ -591,12 +591,40 @@ resource "aws_elasticache_parameter_group" "redis" {
   description = "Wildframe Redis parameter group"
 
   parameter {
+    # The list of logged-out tokens lives here: an evicted entry would make a
+    # logged-out token work again. A full Redis refuses writes instead.
     name  = "maxmemory-policy"
-    value = "allkeys-lru"
+    value = "noeviction"
   }
 
   tags = {
     Name = "wildframe-${var.environment}"
+  }
+}
+
+# With noeviction a full Redis refuses writes (logout and sign-in limits fail), so
+# warn well before that.
+resource "aws_cloudwatch_metric_alarm" "redis_memory" {
+  count = var.redis_num_nodes
+
+  alarm_name          = "wildframe-${var.environment}-redis-memory-${count.index}"
+  alarm_description   = "Redis memory above 70%: at 100% writes are refused, logout included (docs/DEPLOYMENT_GUIDE.md)"
+  namespace           = "AWS/ElastiCache"
+  metric_name         = "DatabaseMemoryUsagePercentage"
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 3
+  threshold           = 70
+  comparison_operator = "GreaterThanThreshold"
+  alarm_actions       = var.redis_alarm_actions
+  ok_actions          = var.redis_alarm_actions
+
+  dimensions = {
+    CacheClusterId = sort(tolist(aws_elasticache_replication_group.redis.member_clusters))[count.index]
+  }
+
+  tags = {
+    Name = "wildframe-${var.environment}-redis-memory"
   }
 }
 

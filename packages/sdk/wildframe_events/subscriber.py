@@ -226,7 +226,12 @@ class RedisDeduplicationStore(DeduplicationStore):
         return not bool(await self._redis.exists(f"{self._key_prefix}:{key}"))
 
     async def mark(self, key: str, ttl_seconds: float) -> None:
-        await self._redis.set(f"{self._key_prefix}:{key}", "1", px=int(ttl_seconds * 1000))
+        try:
+            await self._redis.set(f"{self._key_prefix}:{key}", "1", px=int(ttl_seconds * 1000))
+        except Exception as exc:  # noqa: BLE001
+            # The event is already processed: a full Redis must not stop the
+            # consumer. At worst a redelivery is processed again.
+            logger.warning("Deduplication mark not written (%s)", type(exc).__name__)
 
 
 class EventSubscriber(ABC):

@@ -116,6 +116,12 @@ variable "redis_num_nodes" {
   default     = 3
 }
 
+variable "redis_alarm_actions" {
+  description = "SNS topic ARNs notified when Redis memory passes 70%"
+  type        = list(string)
+  default     = []
+}
+
 variable "redis_version" {
   description = "Redis engine version"
   type        = string

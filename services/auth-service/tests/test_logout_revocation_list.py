@@ -21,8 +21,8 @@ class FakeRedis:
             raise ConnectionError("down")
         self.keys.add(key)
 
-    async def exists(self, key):
-        return int(key in self.keys)
+    async def exists(self, *keys):
+        return sum(key in self.keys for key in keys)
 
 
 @pytest.fixture

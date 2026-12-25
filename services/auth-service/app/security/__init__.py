@@ -168,7 +168,9 @@ class PasswordManager:
 
 class TokenManager:
     @staticmethod
-    def create_access_token(user_id: UUID, email: str, auth_version: int = 0) -> str:
+    def create_access_token(
+        user_id: UUID, email: str, auth_version: int = 0, sid: str | None = None
+    ) -> str:
         now = datetime.now(UTC)
         expires_at = now + timedelta(minutes=settings.JWT_EXPIRATION_MINUTES)
         payload = {
@@ -185,6 +187,8 @@ class TokenManager:
             "aud": settings.JWT_AUDIENCE,
             "jti": f"access_{user_id}_{now.timestamp()}",
         }
+        if sid:
+            payload["sid"] = sid
         return jwt.encode(
             payload,
             _get_signing_key(),
@@ -193,7 +197,7 @@ class TokenManager:
         )
 
     @staticmethod
-    def create_refresh_token(user_id: UUID, auth_version: int = 0) -> str:
+    def create_refresh_token(user_id: UUID, auth_version: int = 0, sid: str | None = None) -> str:
         now = datetime.now(UTC)
         expires_at = now + timedelta(days=settings.REFRESH_TOKEN_EXPIRATION_DAYS)
         payload = {
@@ -211,6 +215,8 @@ class TokenManager:
             "aud": settings.JWT_AUDIENCE,
             "jti": f"refresh_{user_id}_{now.timestamp()}",
         }
+        if sid:
+            payload["sid"] = sid
         return jwt.encode(
             payload,
             _get_signing_key(),
@@ -350,10 +356,22 @@ class TokenManager:
     def create_access_token_for_user(self, user: User) -> str:
         return TokenManager.create_access_token(user.id, user.email, user.auth_version)
 
-    def create_refresh_token_for_user(self, user: User) -> tuple[str, str, datetime]:
+    @staticmethod
+    def session_id(refresh_token: str) -> str:
+        """The session of an already verified refresh token.
+
+        Tokens issued before sessions had ids get one derived from themselves, so
+        that logging out with such a token still reaches its successors.
+        """
+        claims = jwt.decode(refresh_token, options={"verify_signature": False})
+        return claims.get("sid") or f"legacy-{TokenManager.hash_token(refresh_token)[:32]}"
+
+    def create_refresh_token_for_user(
+        self, user: User, sid: str | None = None
+    ) -> tuple[str, str, datetime]:
         now = datetime.now(UTC)
         expires_at = now + timedelta(days=settings.REFRESH_TOKEN_EXPIRATION_DAYS)
-        token = TokenManager.create_refresh_token(user.id, user.auth_version)
+        token = TokenManager.create_refresh_token(user.id, user.auth_version, sid)
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         return token, token_hash, expires_at
 

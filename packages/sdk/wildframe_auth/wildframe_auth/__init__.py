@@ -1,4 +1,10 @@
-from wildframe_auth.revocation import RevocationStoreError, revoke_token
+from wildframe_auth.revocation import (
+    RevocationStoreError,
+    revoke_entry,
+    revoke_token,
+    session_entry,
+    token_entry,
+)
 from wildframe_auth.verifier import (
     ExpiredSignatureError,
     InvalidJWKSError,
@@ -24,6 +30,9 @@ __all__ = [
     "UnknownKidError",
     "ensure_not_revoked",
     "revoke_token",
+    "revoke_entry",
+    "session_entry",
+    "token_entry",
     "get_jwk_for_kid",
     "verify_token",
     "verify_token_with_jwks",

@@ -2,8 +2,13 @@
 
 auth-service adds a token when its owner logs out; the shared verifier looks
 every access token up, so each service that verifies locally honours a logout at
-once. One Redis key per revoked token, holding only its SHA-256, expiring with
-the token itself.
+once. One Redis key per revoked token (only its SHA-256) and one per logged-out
+session (the ``sid`` claim every token of that session carries), each expiring
+when the tokens it covers have.
+
+auth-service keeps the same entries in PostgreSQL and writes them here again at
+start and periodically, so an emptied Redis fills up again. Redis must run with
+``noeviction``.
 
 The list is shared, so it always lives in logical database 0 of the service's
 ``REDIS_URL`` (services use different databases for their own data);
@@ -18,6 +23,8 @@ import time
 import weakref
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
+
+import jwt as pyjwt
 
 KEY_PREFIX = "wildframe:revoked:"
 #: Matches the verifier's default leeway: a token stays acceptable that long past ``exp``.
@@ -44,8 +51,24 @@ def revocation_url() -> str | None:
     return urlunsplit(parts._replace(path="/0"))
 
 
-def _key(token: str) -> str:
-    return KEY_PREFIX + hashlib.sha256(token.encode()).hexdigest()
+def token_entry(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def session_entry(session_id: str) -> str:
+    return f"sid:{session_id}"
+
+
+def _keys(token: str) -> list[str]:
+    """The entries that revoke ``token``. Its signature is the caller's business."""
+    keys = [KEY_PREFIX + token_entry(token)]
+    try:
+        claims = pyjwt.decode(token, options={"verify_signature": False})
+    except pyjwt.PyJWTError:
+        return keys
+    if claims.get("sid"):
+        keys.append(KEY_PREFIX + session_entry(claims["sid"]))
+    return keys
 
 
 def _client() -> Any:
@@ -58,10 +81,20 @@ def _client() -> Any:
     per_loop = _clients.setdefault(asyncio.get_running_loop(), {})
     client = per_loop.get(url)
     if client is None:
-        from redis.asyncio import Redis  # every service that verifies tokens ships redis
+        # Imported here: every service that verifies tokens ships redis.
+        from redis.asyncio import Redis
+        from redis.asyncio.retry import Retry
+        from redis.backoff import NoBackoff
+        from redis.exceptions import ConnectionError as RedisConnectionError
 
+        # One retry for a connection Redis has dropped. Not for timeouts: a hung
+        # Redis must not double the wait.
         client = per_loop[url] = Redis.from_url(
-            url, socket_timeout=TIMEOUT_SECONDS, socket_connect_timeout=TIMEOUT_SECONDS
+            url,
+            socket_timeout=TIMEOUT_SECONDS,
+            socket_connect_timeout=TIMEOUT_SECONDS,
+            retry=Retry(NoBackoff(), 1, supported_errors=(RedisConnectionError,)),
+            retry_on_error=[RedisConnectionError],
         )
     return client
 
@@ -69,7 +102,7 @@ def _client() -> Any:
 async def is_revoked(token: str) -> bool:
     try:
         client = _client()
-        return client is not None and bool(await client.exists(_key(token)))
+        return client is not None and bool(await client.exists(*_keys(token)))
     except RevocationStoreError:
         raise
     except Exception as exc:
@@ -78,13 +111,18 @@ async def is_revoked(token: str) -> bool:
 
 async def revoke_token(token: str, expires_at: float) -> None:
     """Add ``token`` to the list until it can no longer be accepted anyway."""
+    await revoke_entry(token_entry(token), expires_at)
+
+
+async def revoke_entry(entry: str, expires_at: float) -> None:
+    """Add a :func:`token_entry` or :func:`session_entry` until ``expires_at``."""
     ttl = int(expires_at - time.time()) + EXPIRY_MARGIN_SECONDS
     if ttl <= 0:
         return
     try:
         client = _client()
         if client is not None:
-            await client.set(_key(token), "1", ex=ttl)
+            await client.set(KEY_PREFIX + entry, "1", ex=ttl)
     except RevocationStoreError:
         raise
     except Exception as exc:
