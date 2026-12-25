@@ -10,7 +10,7 @@ from decimal import Decimal
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import func, select, text
+from sqlalchemy import JSON, func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from wildframe_compliance.erasure import Anonymise, Delete, erase, export, purge
 
@@ -54,6 +54,8 @@ async def sessions():
 
 def filler(column):
     kind = column.type
+    if isinstance(kind, JSON):
+        return {}
     if getattr(kind, "enum_class", None):
         return next(iter(kind.enum_class))
     if getattr(kind, "enums", None):

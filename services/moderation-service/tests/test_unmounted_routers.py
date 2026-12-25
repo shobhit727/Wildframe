@@ -77,6 +77,7 @@ class TestRouterIsUnmounted:
         served = set(production_app.openapi()["paths"])
         assert not [p for p in served if p.startswith("/dmca")]
         assert served == {
+            "/api/v1/privacy-export/mine",  # the caller's own data
             "/api/v1/moderation/decisions",
             "/api/v1/moderation/flags",
             "/api/v1/moderation/health",
