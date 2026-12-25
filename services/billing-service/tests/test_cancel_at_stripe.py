@@ -463,7 +463,7 @@ async def test_cancel_and_checkout_hold_no_transaction_across_stripe(factory, fa
     assert seen and set(seen) == {(0, 0)}
 
 
-async def test_only_the_final_read_of_stripe_holds_the_row_lock(factory, fake):
+async def test_duplicate_check_holds_no_row_lock(factory, fake):
     user_id = await _user(factory)
     fake.add("sub_A", user_id=user_id)
     fake.add("sub_B", user_id=user_id)
@@ -478,9 +478,7 @@ async def test_only_the_final_read_of_stripe_holds_the_row_lock(factory, fake):
     async with session:
         await _handle_checkout_session_completed(_event("checkout.session.completed", obj, 1), svc)
         await session.commit()
-    locks = [locked for _, locked in seen]
-    # The duplicate check holds none; the read that is then written holds one.
-    assert locks == sorted(locks) and locks[0] == 0 and locks[-1] == 1
+    assert seen and {locked for _, locked in seen} == {0}
 
 
 def test_alert_counts_the_first_failure_and_ignores_unverifiable():
@@ -660,4 +658,6 @@ async def test_cancel_after_a_duplicate_went_unpaid_stops_every_charge(factory, 
     await _event_for(factory, user_id, fake, ids[0], 1000)
     assert (await _committed(factory, user_id)).stripe_subscription_id == ids[1]
     assert (await _post(factory, user_id, "cancel")).status_code == 200
-    assert all(s["cancel_at_period_end"] for s in fake.subs.values())
+    # The failing one ends at once; the paid one at its period end.
+    assert fake.subs[ids[0]]["status"] == "canceled"
+    assert fake.subs[ids[1]]["cancel_at_period_end"]

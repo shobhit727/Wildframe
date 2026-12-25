@@ -26,7 +26,7 @@ from app.core.jwt_verifier import verify_token as verify_jwt_token
 from app.core.money import CurrencyError, validate_currency
 from app.core.settings import settings
 from app.core.stripe_client import StripeClient, StripeError
-from app.models import RevenueTier
+from app.models import RevenueTier, SubscriptionStatus
 from app.repositories import (
     CreatorPoolRepository,
     InvoiceRepository,
@@ -260,8 +260,14 @@ async def _cancel(user_id: UUID, service: BillingService) -> dict:
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     if not sub:
         raise HTTPException(status_code=404, detail="Subscription not found")
+    if sub.cancel_at_period_end:
+        outcome = "cancellation_pending"
+    elif getattr(sub, "status", None) == SubscriptionStatus.CANCELLED:
+        outcome = "cancelled"  # ended at once: a payment was failing
+    else:
+        outcome = "not_subscribed"
     return {
-        "status": "cancellation_pending" if sub.cancel_at_period_end else "not_subscribed",
+        "status": outcome,
         "tier": sub.tier.value,
         "cancel_at_period_end": sub.cancel_at_period_end,
         "access_ends_at": _iso_utc(sub.access_ends_at),

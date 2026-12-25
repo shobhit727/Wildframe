@@ -18,7 +18,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.metrics import CANCEL_DRIFT
+from app.core.metrics import CANCEL_DRIFT, RECONCILE_LAST_SUCCESS
 from app.core.stripe_client import StripeClient, StripeError
 from app.models import StripeCustomer, Subscription
 from app.repositories import InvoiceRepository, SubscriptionRepository
@@ -26,7 +26,6 @@ from app.services import (
     CHARGING_STATUSES,
     ENDED_STATUSES,
     has_access,
-    is_renewing,
     sync_access,
 )
 
@@ -83,7 +82,12 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
             if remote.get("status") in ENDED_STATUSES:
                 continue
             customer = remote["customer"]
-            user_id = owners.get(customer) or await _owner(remote)
+            try:
+                user_id = owners.get(customer) or await _owner(remote)
+            except Exception:
+                logger.exception("Could not name the owner of %s", remote["id"])
+                counts["check_failed"] += 1
+                continue
             if user_id:
                 listed.setdefault(user_id, set()).add(customer)
             elif remote.get("status") in CHARGING_STATUSES:
@@ -98,6 +102,7 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
         counts["check_failed"] += 1
         complete = False
 
+    # What the loops below read is committed before each Stripe call.
     for user_id in sorted(set(rows) | set(owners.values()) | set(listed), key=str):
         # Stripe has nothing live for them and they have nothing to lose.
         if complete and user_id not in listed and not linked.get(user_id):
@@ -105,31 +110,25 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
         try:
             customers = sorted(listed.get(user_id, set()))
             customers += await repo.get_customer_ids(user_id)
+            invoice_ids = []
             if not customers and not stored.get(user_id):
-                for invoice_id in await InvoiceRepository(session).stripe_invoice_ids(user_id):
-                    found = await asyncio.to_thread(StripeClient.invoice_customer, invoice_id)
-                    if found:
-                        customers.append(found)
+                invoice_ids = await InvoiceRepository(session).stripe_invoice_ids(user_id)
+            await session.commit()
+            for invoice_id in invoice_ids:
+                found = await asyncio.to_thread(StripeClient.invoice_customer, invoice_id)
+                if found:
+                    customers.append(found)
             if not customers and not stored.get(user_id):
                 logger.warning("User %s has no Stripe record to check", user_id)
                 counts["unverifiable"] += 1
                 continue
-            # The user's lock before any insert, the order every writer keeps.
-            await repo.lock_user(user_id)
-            for customer in customers[1:]:
-                await repo.add_customer_id(user_id, customer)
-            result = await sync_access(repo, customers[0] if customers else None, user_id=user_id)
-            row = result.row
-            renewing = [s["id"] for s in result.subs if is_renewing(s)]
+            result = await sync_access(repo, None, user_id=user_id, more_customers=customers)
             charging = sorted(s["id"] for s in result.subs if s.get("status") in CHARGING_STATUSES)
-            # Read before the commit expires the row.
-            still_billed = bool(
-                renewing and (row is None or row.legacy_cancel_suspect or not has_access(row))
-            )
             await session.commit()
-        except StripeError as exc:
+        except Exception:
+            # One user must not end the run: everybody after them needs it too.
             await session.rollback()
-            logger.error("Reconciliation failed for user %s: %s", user_id, exc)
+            logger.exception("Reconciliation failed for user %s", user_id)
             counts["check_failed"] += 1
             continue
         if result.changed:
@@ -137,9 +136,11 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
             logger.warning("Reconciliation repaired the subscription of user %s", user_id)
         if not result.subs:
             counts["unverifiable"] += 1
-        if still_billed:
+        if result.still_billed:
             logger.error(
-                "ALERT user %s cancelled here but Stripe still bills %s", user_id, renewing
+                "ALERT user %s cancelled here but Stripe still bills %s",
+                user_id,
+                result.still_billed,
             )
             counts["still_billing"] += 1
         if len(charging) > 1:
@@ -149,4 +150,5 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
 
     for state, value in counts.items():
         CANCEL_DRIFT.labels(state=state).set(value)
+    RECONCILE_LAST_SUCCESS.set_to_current_time()
     return {**counts, "duplicates": duplicates, "repaired": repaired}

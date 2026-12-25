@@ -75,6 +75,7 @@ def _service(**overrides) -> BillingService:
     repos = {name: AsyncMock() for name in _REPO_NAMES}
     repos["sub_repo"].get_stripe_state.return_value = None
     repos["sub_repo"].get_customer_ids.return_value = []
+    repos["inv_repo"].stripe_invoice_ids.return_value = []
     service = BillingService(**repos)
     for key, value in overrides.items():
         target, _, attr = key.partition(".")
@@ -629,6 +630,7 @@ class TestSubscriptionIdempotency:
         existing = _sub(status=SubscriptionStatus.CANCELLED, stripe_subscription_id=None)
         svc = _service()
         svc.sub_repo.get_by_user = AsyncMock(return_value=existing)
+        svc.sub_repo.get_by_user_for_update = AsyncMock(return_value=existing)
         result = await svc.cancel_subscription(uuid4())
         assert result is existing
         # A second cancel must not re-stamp cancelled_at.

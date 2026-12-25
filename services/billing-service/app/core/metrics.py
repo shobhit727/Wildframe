@@ -14,6 +14,11 @@ CANCEL_DRIFT = Gauge(
     ["state"],
 )
 
+RECONCILE_LAST_SUCCESS = Gauge(
+    "billing_reconcile_last_success_timestamp_seconds",
+    "When reconciliation with Stripe last ran to the end; 0 until it has.",
+)
+
 DUPLICATE_SUBSCRIPTIONS = Counter(
     "billing_duplicate_subscriptions_total",
     "Checkouts after which a user was found paying two subscriptions.",

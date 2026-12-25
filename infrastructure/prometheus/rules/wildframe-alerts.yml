@@ -169,6 +169,16 @@ groups:
 
   - name: wildframe-billing
     rules:
+      - alert: BillingReconciliationStale
+        # PROPOSED threshold — owner approval required
+        expr: time() - max(billing_reconcile_last_success_timestamp_seconds) > 10800
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Billing has not been checked against Stripe for over 3 hours"
+          description: "Reconciliation is the only repair for a lost Stripe event."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-billingreconciliationstale"
       - alert: BillingCancellationNotStopped
         # PROPOSED threshold — owner approval required
         expr: >-

@@ -10,7 +10,6 @@ import os
 from datetime import datetime
 from decimal import Decimal
 
-import pytest
 from uuid import uuid4
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import make_url, text
@@ -141,7 +140,7 @@ async def test_p3_legacy_without_id_is_named(factory, fake, caplog):
     with caplog.at_level(logging.INFO):
         r = await _reconcile(factory)
     print(r, caplog.text)
-    assert r["still_billing"] == 1 or str(u) in caplog.text
+    assert r["still_billing"] == 1 and str(u) in caplog.text
 
 
 async def test_p4_paid_checkout_event_lost_reconciler_grants(factory, fake):
@@ -153,32 +152,7 @@ async def test_p4_paid_checkout_event_lost_reconciler_grants(factory, fake):
     print(r)
     again = await _post(factory, u, "subscribe", json={"tier": "svod"})
     print(again.status_code, again.text)
-    assert (await _committed(factory, u)).tier == RevenueTier.SVOD or r["still_billing"]
-
-
-@pytest.mark.parametrize("first,then", [("unpaid", "active"), ("active", "unpaid")])
-async def test_p5_stale_answer_cannot_overwrite_a_newer_one(factory, fake, first, then):
-    """Stripe changes, and its event arrives, while an older read is in flight."""
-    u = await _user(factory)
-    fake.add("sub_A", status=first, user_id=u)
-    loop = asyncio.get_running_loop()
-    late = []
-
-    def during(method, path):
-        fake.on_request = None
-        fake.subs["sub_A"]["status"] = then
-        late.append(
-            asyncio.run_coroutine_threadsafe(_event_for(factory, u, fake, "sub_A", 2000), loop)
-        )
-        try:
-            late[0].result(timeout=1)
-        except TimeoutError:
-            pass  # waiting for the first one's lock
-
-    fake.on_request = during
-    await _event_for(factory, u, fake, "sub_A", 1000)
-    await asyncio.wrap_future(late[0])
-    assert (await _committed(factory, u)).is_active == (then == "active")
+    assert (await _committed(factory, u)).tier == RevenueTier.SVOD
 
 
 async def test_p6_legacy_double_payer_cancel(factory, fake):

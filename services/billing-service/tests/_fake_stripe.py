@@ -30,6 +30,9 @@ class FakeStripe(stripe.HTTPClient):
         self.customers: dict[str, dict] = {}  # id -> metadata
         self.deleted_customers: set[str] = set()
         self.page = 100
+        self.charges: dict[str, dict] = {}
+        self.invoice_subs: dict[str, str] = {}
+        self.open_invoices: dict[str, dict] = {}  # id -> {"subscription", "auto_advance"}
 
     def add(self, sub_id: str, status: str = "active", user_id=None, **extra) -> dict:
         self.subs[sub_id] = {
@@ -38,6 +41,7 @@ class FakeStripe(stripe.HTTPClient):
             "status": status,
             "cancel_at_period_end": False,
             "current_period_end": 2_000_000_000,
+            "created": 1_600_000_000,
             "metadata": {"user_id": str(user_id)} if user_id else {},
             "customer": f"cus_{user_id}" if user_id else f"cus_{sub_id}",
             **extra,
@@ -60,9 +64,29 @@ class FakeStripe(stripe.HTTPClient):
             if self.fail == "timeout":
                 raise stripe.error.APIConnectionError("timed out", should_retry=False)
             return self._reply(self.fail, {"error": {"message": "boom", "type": "api_error"}})
+        if parts.path == "/v1/invoices" and method == "get":
+            data = [
+                {"id": i, "object": "invoice"}
+                for i, inv in self.open_invoices.items()
+                if inv["subscription"] == params["subscription"]
+            ]
+            return self._reply(200, {"object": "list", "data": data, "has_more": False})
+        if parts.path.startswith("/v1/charges/"):
+            return self._reply(200, self.charges[parts.path.rsplit("/", 1)[1]])
+        if parts.path.startswith("/v1/refunds/"):
+            name = parts.path.rsplit("/", 1)[1]
+            return self._reply(200, {"id": name, "object": "refund"})
+        if method == "delete" and sub_id in self.subs:
+            self.subs[sub_id]["status"] = "canceled"
+            return self._reply(200, self.subs[sub_id])
+        if parts.path.startswith("/v1/invoices/") and method == "post":
+            name = parts.path.rsplit("/", 1)[1]
+            self.open_invoices[name]["auto_advance"] = params["auto_advance"].lower() == "true"
+            return self._reply(200, {"id": name, "object": "invoice"})
         if parts.path.startswith("/v1/invoices/"):
             name = parts.path.rsplit("/", 1)[1]
-            return self._reply(200, {"id": name, "customer": self.invoices.get(name)})
+            body = {"id": name, "customer": self.invoices.get(name)}
+            return self._reply(200, body | {"subscription": self.invoice_subs.get(name)})
         if parts.path == "/v1/customers" and method == "post":
             user = params["metadata[user_id]"]
             return self._reply(200, {"id": f"cus_{user}", "object": "customer"})
@@ -84,6 +108,8 @@ class FakeStripe(stripe.HTTPClient):
             return self._reply(200, page | {"has_more": len(data) > self.page})
         if parts.path.startswith("/v1/customers/"):
             name = parts.path.rsplit("/", 1)[1]
+            if name in self.deleted_customers:
+                return self._reply(200, {"id": name, "object": "customer", "deleted": True})
             return self._reply(
                 200, {"id": name, "object": "customer", "metadata": self.customers.get(name, {})}
             )

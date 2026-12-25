@@ -10,7 +10,7 @@ unique event_id constraint; exactly one wins and processes.
 
 Handled events:
   - checkout.session.completed  -> activate SVOD sub or record TVOD purchase
-  - customer.subscription.updated -> sync subscription status (monotonic guard)
+  - customer.subscription.updated -> read Stripe, write access (sync_access)
   - customer.subscription.deleted -> cancel sub (revert to AVOD)
   - invoice.paid                -> record invoice payment (PENDING/FAILED->PAID)
   - payment_intent.succeeded    -> trigger payout ledger accrual
@@ -183,6 +183,7 @@ async def _resolve_subscription_user(
         stored = await service.sub_repo.get_by_stripe_subscription_id(stripe_sub_id)
         if stored is not None:
             return stored.user_id
+        await service.commit()  # nothing stays open while Stripe is asked
         checkout = await asyncio.to_thread(
             StripeClient.find_checkout_session_for_subscription, stripe_sub_id
         )
@@ -199,7 +200,9 @@ async def _resolve_subscription_user(
         return None
 
 
-async def _sync_from_event(sub_obj: dict[str, Any], service: BillingService) -> UUID | None:
+async def _sync_from_event(
+    sub_obj: dict[str, Any], service: BillingService, ended_id: str | None = None
+) -> UUID | None:
     """A subscription event only says whom to ask Stripe about, never what is true."""
     user_id = await _resolve_subscription_user(sub_obj, service)
     if user_id is not None:
@@ -209,6 +212,7 @@ async def _sync_from_event(sub_obj: dict[str, Any], service: BillingService) -> 
             customer if isinstance(customer, str) else None,
             user_id=user_id,
             subscription_id=sub_obj.get("id"),
+            ended_id=ended_id,
         )
     return user_id
 
@@ -225,7 +229,7 @@ async def _handle_subscription_deleted(
     service: BillingService,
 ) -> None:
     sub_obj = event["data"]["object"]
-    if await _sync_from_event(sub_obj, service) is None and sub_obj.get("id"):
+    if await _sync_from_event(sub_obj, service, sub_obj.get("id")) is None and sub_obj.get("id"):
         # Nobody to sync yet: remember it, so it is never granted.
         await service.record_subscription_ended(sub_obj["id"], event.get("created", 0))
 
@@ -575,6 +579,35 @@ async def _handle_refund(
                 )
 
 
+async def _end_if_returned_in_full(event: dict[str, Any], service: BillingService) -> None:
+    """A full refund ends the subscription it paid for; a part refund does not."""
+    obj = event["data"]["object"]
+    if event.get("type") == "charge.refunded":
+        charge = obj
+    elif obj.get("charge"):
+        await service.commit()
+        charge = await asyncio.to_thread(StripeClient.retrieve_charge, str(obj["charge"]))
+    else:
+        return
+    if charge.get("refunded"):
+        await service.end_for_charge(charge)
+
+
+async def _handle_refund_event(event: dict[str, Any], service: BillingService) -> None:
+    await _handle_refund(event, service)
+    await _end_if_returned_in_full(event, service)
+
+
+async def _handle_dispute_closed(event: dict[str, Any], service: BillingService) -> None:
+    """A dispute ends access only when it is lost."""
+    dispute = event["data"]["object"]
+    if dispute.get("status") != "lost" or not dispute.get("charge"):
+        return
+    await service.commit()
+    charge = await asyncio.to_thread(StripeClient.retrieve_charge, str(dispute["charge"]))
+    await service.end_for_charge(charge)
+
+
 # ---------------------------------------------------------------------------
 # Event dispatcher
 # ---------------------------------------------------------------------------
@@ -585,8 +618,9 @@ _EVENT_HANDLERS = {
     "customer.subscription.deleted": _handle_subscription_deleted,
     "invoice.paid": _handle_invoice_paid,
     "payment_intent.succeeded": _handle_payment_intent_succeeded,
-    "charge.refunded": _handle_refund,
-    "refund.created": _handle_refund,
+    "charge.refunded": _handle_refund_event,
+    "refund.created": _handle_refund_event,
+    "charge.dispute.closed": _handle_dispute_closed,
 }
 
 

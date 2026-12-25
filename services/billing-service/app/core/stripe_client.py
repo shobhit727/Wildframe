@@ -404,18 +404,59 @@ class StripeClient:
         return metadata["user_id"] if "user_id" in metadata else None
 
     @staticmethod
+    def end_subscription(subscription_id: str) -> dict[str, Any]:
+        """End it now and stop collecting what is still open. Nothing is written off."""
+        try:
+            open_invoices: Any = stripe.Invoice.list(
+                subscription=subscription_id, status="open", limit=100
+            )
+            for invoice in open_invoices.auto_paging_iter():
+                stripe.Invoice.modify(invoice["id"], auto_advance=False)
+            return dict(stripe.Subscription.cancel(subscription_id))
+        except _StripeError as exc:
+            raise StripeError(f"Failed to end subscription {subscription_id}: {exc}") from exc
+
+    @staticmethod
+    def invoice_subscription(invoice_id: str) -> str | None:
+        try:
+            invoice: Any = stripe.Invoice.retrieve(invoice_id)
+        except _StripeError as exc:
+            raise StripeError(f"Failed to read invoice {invoice_id}: {exc}") from exc
+        # Newer API versions keep it under ``parent``.
+        parent = invoice.get("parent") or {}
+        details = parent.get("subscription_details") or {}
+        found = invoice.get("subscription") or details.get("subscription")
+        return str(found) if found else None
+
+    @staticmethod
+    def customer_exists(customer_id: str) -> bool:
+        try:
+            customer: Any = stripe.Customer.retrieve(customer_id)
+        except stripe.InvalidRequestError as exc:
+            if exc.code == "resource_missing":
+                return False
+            raise StripeError(f"Failed to read customer {customer_id}: {exc}") from exc
+        except _StripeError as exc:
+            raise StripeError(f"Failed to read customer {customer_id}: {exc}") from exc
+        return not customer.get("deleted")
+
+    @staticmethod
     def invoice_customer(invoice_id: str) -> str | None:
         try:
             customer = stripe.Invoice.retrieve(invoice_id).get("customer")
+        except stripe.InvalidRequestError as exc:
+            if exc.code == "resource_missing":  # e.g. from an earlier Stripe account
+                return None
+            raise StripeError(f"Failed to read invoice {invoice_id}: {exc}") from exc
         except _StripeError as exc:
             raise StripeError(f"Failed to read invoice {invoice_id}: {exc}") from exc
         return str(customer) if customer else None
 
     @staticmethod
-    def create_customer(user_id: UUID) -> str:
+    def create_customer(user_id: UUID, replacing: str = "") -> str:
         try:
             customer = stripe.Customer.create(
-                metadata={"user_id": str(user_id)}, idempotency_key=f"customer:{user_id}"
+                metadata={"user_id": str(user_id)}, idempotency_key=f"customer:{user_id}{replacing}"
             )
             return str(customer["id"])
         except _StripeError as exc:

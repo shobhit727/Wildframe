@@ -177,6 +177,23 @@ class StripeSubscriptionState(Base):
     stripe_subscription_id: Mapped[str] = mapped_column(String(255), primary_key=True)
     last_event_ts: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cancel_sent: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=false(),
+        nullable=False,
+        comment="Already stopped for the user; a later resume at Stripe is left alone.",
+    )
+
+
+class StripeSyncTicket(Base):
+    """Orders the reads of Stripe for one user, so no lock is held during them."""
+
+    __tablename__ = "stripe_sync_tickets"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    issued: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    applied: Mapped[int] = mapped_column(BigInteger, nullable=False)
 
 
 class StripeCustomer(Base):
@@ -217,7 +234,7 @@ class Subscription(Base):
     last_stripe_event_ts: Mapped[int | None] = mapped_column(
         BigInteger,
         nullable=True,
-        comment="Epoch seconds of the newest Stripe event applied; monotonic guard (#482).",
+        comment="Epoch seconds of the newest Stripe event applied; monotonic guard (#482).",  # unused
     )
     stripe_subscription_id: Mapped[str | None] = mapped_column(
         String(255),
@@ -237,6 +254,9 @@ class Subscription(Base):
         server_default=false(),
         nullable=False,
         comment="May have been cancelled here only; kept until Stripe stops renewing.",
+    )
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, comment="The user asked to cancel; cleared by resume."
     )
     started_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: naive_utc_now())
     renewal_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

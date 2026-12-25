@@ -459,6 +459,13 @@ logs for `parked content reconciliation failed` and restart the service.
 - `unverifiable` users (ids in the logs) need a manual Stripe customer search by
   email.
 
+#### Alert: BillingReconciliationStale <a id="alert-billingreconciliationstale"></a>
+
+- **Rule:** no reconciliation with Stripe has finished for over 3 hours
+  (critical). Lost events are not being repaired.
+- **First steps:** search the billing logs for `reconciliation`; check that
+  `CANCELLATION_RECONCILE_INTERVAL_SECONDS` is above 0 and the database is up.
+
 #### Alert: WildframeSLOAvailabilityFastBurn <a id="alert-wildframesloavailabilityfastburn"></a>
 
 - **Rule:** one service's 5xx ratio is above 1.44 % (14.4x the 0.1 % budget of the

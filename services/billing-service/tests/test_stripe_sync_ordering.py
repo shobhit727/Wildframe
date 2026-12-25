@@ -158,15 +158,19 @@ async def test_the_event_payload_never_decides(engine, monkeypatch, held, claime
     assert (await _committed(factory, user_id)).is_active == (held == "active")
 
 
-async def test_stripe_failure_changes_nothing_and_raises_so_stripe_redelivers(engine, monkeypatch):
+@pytest.mark.parametrize("start", [ACTIVE, CANCELLED])
+@pytest.mark.parametrize("fault", ["timeout", 429, 500])
+async def test_stripe_failure_changes_nothing_and_raises_so_stripe_redelivers(
+    engine, monkeypatch, start, fault
+):
     fake = install(monkeypatch)
     factory = async_sessionmaker(engine, expire_on_commit=False)
-    user_id = await _seed(factory, CANCELLED)
+    user_id = await _seed(factory, start)
     fake.add(SUB_ID, user_id=user_id)
-    fake.fail = "timeout"
+    fake.fail = fault
     with pytest.raises(StripeError):
         await _updated(factory, user_id, SUB_ID)
-    assert (await _committed(factory, user_id)).status == CANCELLED
+    assert (await _committed(factory, user_id)).status == start
 
 
 async def _updated(factory, user_id, sub_id, status="active"):
@@ -226,7 +230,7 @@ async def test_deleted_event_without_metadata_revokes_via_stored_id(engine, monk
     monkeypatch.setattr(
         StripeClient,
         "find_subscriptions",
-        lambda customers, ids: [{"id": "sub_stored", "status": "canceled"}],
+        lambda customers, ids: [],  # Stripe no longer knows it
     )
     factory = async_sessionmaker(engine, expire_on_commit=False)
     user_id = await _seed(factory, ACTIVE)

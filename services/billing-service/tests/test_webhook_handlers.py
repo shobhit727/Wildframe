@@ -24,6 +24,7 @@ from app.api.webhook_routes import (
     _handle_invoice_paid,
     _handle_payment_intent_succeeded,
     _handle_refund,
+    _handle_refund_event,
     _handle_subscription_deleted,
     _handle_subscription_updated,
     _process_single_refund_obj,
@@ -69,6 +70,7 @@ def _service_mock() -> MagicMock:
     svc.record_subscription_ended = AsyncMock()
     svc.subscription_has_ended = AsyncMock(return_value=False)
     svc.sub_repo.add_customer_id = AsyncMock()
+    svc.commit = AsyncMock()
     svc.accrue_payout = AsyncMock()
     svc._fetch_content_price = AsyncMock(return_value=Decimal("9.99"))
     svc._fetch_content_details = AsyncMock(
@@ -110,8 +112,8 @@ class TestDispatchTable:
         assert callable(_EVENT_HANDLERS[event_type])
 
     def test_refund_events_share_one_handler(self):
-        assert _EVENT_HANDLERS["refund.created"] is _handle_refund
-        assert _EVENT_HANDLERS["charge.refunded"] is _handle_refund
+        assert _EVENT_HANDLERS["refund.created"] is _handle_refund_event
+        assert _EVENT_HANDLERS["charge.refunded"] is _handle_refund_event
 
     async def test_get_billing_service_wires_every_repository(self):
         db = AsyncMock()
@@ -266,7 +268,14 @@ class TestSubscriptionEvents:
             _event("customer.subscription.updated", obj | {"metadata": {"user_id": str(user)}}),
             svc,
         )
-        sync.assert_awaited_once_with(svc.sub_repo, "cus_1", user_id=user, subscription_id="sub_1")
+        ended = "sub_1" if handler is _handle_subscription_deleted else None
+        sync.assert_awaited_once_with(
+            svc.sub_repo,
+            "cus_1",
+            user_id=user,
+            subscription_id="sub_1",
+            ended_id=ended,
+        )
 
 
 # ---------------------------------------------------------------------------

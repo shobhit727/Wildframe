@@ -17,15 +17,20 @@ delivery order, with duplicates and with `deleted` landing during a Stripe call)
 
 One function, `sync_access`, writes a user's access from Stripe. Webhooks and
 the reconciler only trigger it: an event says whom to ask about, never what is
-true. It takes a per-user lock, then reads every subscription of the user's
-Stripe customers, then writes, so an older answer cannot overwrite a newer one.
+true. No database connection, transaction or lock is held while Stripe is asked:
+
+1. take the user's next ticket (`stripe_sync_tickets`) and commit;
+2. read every subscription of the user's Stripe customers;
+3. lock the user and write only if no later ticket was written. A cancel or
+   resume takes a ticket too, so a read it overtook is read again.
 
 - `active` and `trialing` give access. `past_due` only keeps access the user has.
   Every other status, or a pending cancellation whose period is over, gives none.
 - The row stays on its subscription unless another is better: paid before past
   due, then renewing before cancellation pending.
-- Access ends only when Stripe answered about the row's subscription, or the
-  event's, and none gives it.
+- Access ends only on an answer: Stripe about the row's or the event's
+  subscription (any of them for a row without one), or a signed `deleted` for a
+  subscription Stripe no longer knows.
 
 ## Triggers
 
@@ -33,9 +38,22 @@ Stripe customers, then writes, so an older answer cannot overwrite a newer one.
 |---|---|
 | `checkout.session.completed` | check for a second subscription, then `sync_access` |
 | `customer.subscription.updated` / `deleted` | `sync_access`; `deleted` for nobody known records the end |
-| cancel request | set `cancel_at_period_end` at Stripe on every live subscription, including customers found through recorded invoices, then record it |
+| cancel request | stop every live subscription at Stripe (below), then record it and when it was asked |
+| `charge.refunded` / `refund.created` | a full refund of a subscription charge ends that subscription; a part refund changes nothing |
+| `charge.dispute.closed` | `lost` ends the subscription; an open or won dispute changes nothing |
 | read of `GET /subscription` | `access_ends_at` in the past ends access |
 | reconciliation (a minute after start, then hourly) | lists Stripe's subscriptions, runs `sync_access` for every user who could differ, reports the rest |
+
+## Cancel, refunds and disputes
+
+- A cancel stops renewal at the period end. While a payment is failing
+  (`past_due`, `unpaid`) it ends the subscription at once and turns off
+  collection of its open invoices; nothing is written off.
+- A subscription that existed when the user cancelled and is found renewing
+  later (another customer, from before customers were stored) is stopped then,
+  once. A resume made at Stripe afterwards is left alone.
+- These are defaults the owner can change. Enable `charge.dispute.closed`,
+  `charge.refunded` and `refund.created` on the Stripe webhook endpoint.
 
 ## Cancelled here only
 
@@ -45,7 +63,8 @@ only this database. Migration `0003` marks those rows
 `GET /subscription` answers `billed_after_cancel: true`, and every run reports
 the user id (`still_billing`). The mark clears when Stripe reports the
 subscription ended or pending cancellation, or when the owner clears it. Nothing
-is cancelled or refunded automatically.
+is cancelled or refunded automatically. Subscriptions bought after the recorded
+cancel do not count.
 
 ## Crash points
 
@@ -59,7 +78,9 @@ is cancelled or refunded automatically.
 
 ## Limits
 
-- The user's lock and row are held while Stripe is read.
+- A refund or dispute event given up after three attempts is not replayed by
+  reconciliation.
+- Refunds of one-off title purchases end nothing here.
 - A payer is named only by ids written into Stripe (metadata, checkout
   reference) or a stored customer. Billing has no lookup of users by email, so
   anyone else is reported (`unmatched`) with the Stripe customer id.
