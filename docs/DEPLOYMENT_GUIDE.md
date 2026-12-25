@@ -588,21 +588,27 @@ which period a title may be shown. Administrators manage them; the reasons are i
 | `POST /content/api/v1/rights/licenses` | One licence: title, holder, territory, `avail_start`, `avail_end` (with time zone) |
 | `GET /content/api/v1/rights/licenses?content_id=` | A title's licences |
 | `PUT`, `DELETE /content/api/v1/rights/licenses/{id}` | Change the period, or remove |
-| `GET /content/api/v1/rights/unlicensed` | Published titles that enforcement would hide |
+| `GET /content/api/v1/rights/unlicensed` | Published titles with no licence running now, hidden everywhere under enforcement |
 
 Enforcement is off by default. **To switch it on:**
 
-1. The country gate must be live: it tells the services the viewer's country.
+1. The country gate (#1399) must be live: it tells the services the viewer's
+   country and removes a client's own `X-Viewer-Country`.
 2. Enter the licences until `/rights/unlicensed` lists nothing you want shown.
-3. Set `titleLicence.enforce: true` and upgrade the release.
+3. Playback must call `check_title_licence` (#1403) first.
+4. Set `titleLicence.enforce: true` and upgrade the release.
 
 With it on, lists, detail pages and search leave out titles with no running
 licence for the viewer's country, and
-`GET /content/api/v1/content/{id}/availability?country=` answers for playback.
-A call with no `X-Viewer-Country` header (between services) sees the whole
-catalogue, except in search, which shows nothing without one.
+`GET /content/api/v1/content/{id}/availability?country=` says whether a title may
+be played. A missing or malformed country counts as unknown: only titles with a
+`GLOBAL` licence show. Services that read the catalogue for themselves send
+`X-Viewer-Country: *`; this is safe only once the country gate is live, because
+the gate removes that header from client requests.
 
-Playback must call `check_title_licence`
-(`services/streaming-service/app/core/licence.py`) before it starts, resumes or
-signs a URL, and cap the URL lifetime with `url_ttl`, so that a URL never
-outlives its licence.
+**Playback does not check licences yet.** The streaming routes do not call
+`check_title_licence` (`services/streaming-service/app/core/licence.py`); do not
+switch enforcement on before they do.
+
+Creating, changing and deleting a licence, and adding a holder, are recorded in
+the `content_audits` table.

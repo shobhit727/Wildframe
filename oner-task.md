@@ -1738,4 +1738,4 @@ This repo has no migration tool (#1137), so these schema and Secret steps are no
 
 ### Title licences
 
-- **Enter a licence for every title**, then set `titleLicence.enforce: true` (off now). Steps: `docs/DEPLOYMENT_GUIDE.md`, "Title licences".
+- **Enter a licence for every title**, then set `titleLicence.enforce: true` (off now), but only after the country gate (#1399) is live and playback checks licences (#1403). Steps: `docs/DEPLOYMENT_GUIDE.md`, "Title licences".

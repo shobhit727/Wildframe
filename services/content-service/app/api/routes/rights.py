@@ -1,5 +1,6 @@
 """Rights holders, territorial licences, and who may see a title where."""
 
+import json
 from typing import Annotated
 from uuid import UUID
 
@@ -9,9 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes import get_admin_identity
 from app.core.database import get_db
-from app.core.licensing import available_until, utcnow
+from app.core.licensing import available_until, country_code, utcnow
 from app.core.settings import settings
 from app.models import Content, ContentStatus
+from app.models.audit import ContentAudit
 from app.models.rights import RightsHolder, TerritorialLicense
 from app.schemas.rights import (
     Availability,
@@ -24,6 +26,25 @@ from app.schemas.rights import (
 )
 
 Session = Annotated[AsyncSession, Depends(get_db)]
+Admin = Annotated[str, Depends(get_admin_identity)]
+
+
+def _audit(db: AsyncSession, event: str, actor: str, content_id: UUID | None, **details) -> None:
+    """Record who changed what, in the same transaction as the change."""
+    db.add(
+        ContentAudit(
+            event_type=event,
+            content_id=content_id,
+            details=json.dumps({"actor": actor, **details}, default=str),
+            encrypted=False,
+        )
+    )
+
+
+def _audit_licence(db: AsyncSession, event: str, actor: str, licence: TerritorialLicense) -> None:
+    fields = LicenseResponse.model_validate(licence).model_dump(exclude={"content_id"})
+    _audit(db, event, actor, licence.content_id, **fields)
+
 
 # Administration: every route here needs an administrator.
 router = APIRouter(prefix="/rights", tags=["rights"], dependencies=[Depends(get_admin_identity)])
@@ -32,9 +53,13 @@ public_router = APIRouter(tags=["rights"])
 
 
 @router.post("/holders", status_code=201)
-async def create_holder(request: RightsHolderCreate, db: Session) -> dict:
+async def create_holder(request: RightsHolderCreate, db: Session, admin: Admin) -> dict:
     holder = RightsHolder(name=request.name, type=request.type, contact=request.contact)
     db.add(holder)
+    await db.flush()
+    _audit(
+        db, "rights_holder_created", admin, None, id=holder.id, name=holder.name, type=holder.type
+    )
     await db.commit()
     return {"id": str(holder.id), **request.model_dump()}
 
@@ -48,13 +73,15 @@ async def list_holders(db: Session) -> list[dict]:
 
 
 @router.post("/licenses", status_code=201, response_model=LicenseResponse)
-async def create_license(request: TerritorialLicenseCreate, db: Session):
+async def create_license(request: TerritorialLicenseCreate, db: Session, admin: Admin):
     if await db.get(Content, request.content_id) is None:
         raise HTTPException(status_code=404, detail="Content not found")
     if await db.get(RightsHolder, request.rights_holder_id) is None:
         raise HTTPException(status_code=404, detail="Rights holder not found")
     licence = TerritorialLicense(**request.model_dump())
     db.add(licence)
+    await db.flush()
+    _audit_licence(db, "licence_created", admin, licence)
     await db.commit()
     return licence
 
@@ -78,16 +105,21 @@ async def _licence(db: AsyncSession, licence_id: UUID) -> TerritorialLicense:
 
 
 @router.put("/licenses/{licence_id}", response_model=LicenseResponse)
-async def change_license_window(licence_id: UUID, request: LicenseWindow, db: Session):
+async def change_license_window(
+    licence_id: UUID, request: LicenseWindow, db: Session, admin: Admin
+):
     licence = await _licence(db, licence_id)
     licence.avail_start, licence.avail_end = request.avail_start, request.avail_end
+    _audit_licence(db, "licence_changed", admin, licence)
     await db.commit()
     return licence
 
 
 @router.delete("/licenses/{licence_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_license(licence_id: UUID, db: Session) -> Response:
-    await db.delete(await _licence(db, licence_id))
+async def delete_license(licence_id: UUID, db: Session, admin: Admin) -> Response:
+    licence = await _licence(db, licence_id)
+    _audit_licence(db, "licence_deleted", admin, licence)
+    await db.delete(licence)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -98,11 +130,15 @@ async def list_unlicensed_titles(
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    """Published titles with no running or future licence.
+    """Published titles with no licence running now, future ones included.
 
-    These disappear for users when TITLE_LICENCE_ENFORCEMENT is switched on.
+    These are hidden from every user while TITLE_LICENCE_ENFORCEMENT is on. A
+    title licensed in one country is not listed, though it is hidden elsewhere.
     """
-    licensed = select(TerritorialLicense.content_id).where(TerritorialLicense.avail_end > utcnow())
+    now = utcnow()
+    licensed = select(TerritorialLicense.content_id).where(
+        TerritorialLicense.avail_start <= now, TerritorialLicense.avail_end > now
+    )
     return list(
         await db.scalars(
             select(Content)
@@ -125,18 +161,22 @@ async def get_availability(
     """May this title be played in ``country`` now, and until when."""
     if not settings.TITLE_LICENCE_ENFORCEMENT:
         return Availability(available=True)
-    until = await available_until(db, content_id, country) if country else None
+    until = await available_until(db, content_id, country_code(country))
     return Availability(available=until is not None, available_until=until)
 
 
 @public_router.get("/availability", response_model=BatchAvailability)
 async def filter_available(
     db: Session,
-    country: Annotated[str, Query(min_length=2, max_length=2)],
     content_id: Annotated[list[UUID], Query(max_length=100)],
+    country: Annotated[str, Query(max_length=2)] = "",
 ):
-    """The subset of the ``content_id`` values that may be shown in ``country`` now."""
+    """The subset of the ``content_id`` values that may be shown in ``country`` now.
+
+    Without a country, only titles with a GLOBAL licence.
+    """
     if not settings.TITLE_LICENCE_ENFORCEMENT:
         return BatchAvailability(available=content_id)
-    ids = [i for i in content_id if await available_until(db, i, country)]
+    code = country_code(country)
+    ids = [i for i in content_id if await available_until(db, i, code)]
     return BatchAvailability(available=ids)

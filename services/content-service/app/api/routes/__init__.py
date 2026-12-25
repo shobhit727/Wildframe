@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 
 from app.core.database import db_manager
+from app.core.licensing import country_code
 from app.core.settings import settings
 from app.models import ContentStatus
 from app.schemas import (
@@ -105,19 +106,37 @@ async def get_optional_viewer(
     return user_id, role == "admin" and arv == settings.ADMIN_ROLE_VERSION
 
 
+# X-Viewer-Country from another service that needs every title (indexing,
+# pricing, ownership checks). This relies on the country gate (#1399) being live:
+# it drops any client copy of the header and only ever sets two letters. Until
+# then a client can send this value, so enforcement must stay off.
+WHOLE_CATALOGUE = "*"
+
+
 async def get_licence_country(
     viewer: Annotated[tuple[UUID | None, bool], Depends(get_optional_viewer)],
     x_viewer_country: Annotated[str | None, Header()] = None,
 ) -> str | None:
     """The country to filter the catalogue for, or None to show everything.
 
-    The header is set by the API gateway, which drops any client copy. It is
-    absent on calls between services (indexing, pricing), which see the whole
-    catalogue; playback asks /availability, which refuses an unknown country.
+    A missing or malformed country is "", which only GLOBAL licences cover.
     """
     if viewer[1] or not settings.TITLE_LICENCE_ENFORCEMENT:
         return None
-    return x_viewer_country
+    if x_viewer_country == WHOLE_CATALOGUE:
+        return None
+    return country_code(x_viewer_country)
+
+
+async def get_trending_country(
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+    x_viewer_country: Annotated[str | None, Header()] = None,
+) -> str | None:
+    """``get_licence_country``, asking who the viewer is only when it matters."""
+    if not settings.TITLE_LICENCE_ENFORCEMENT:
+        return None
+    viewer = await get_optional_viewer(authorization)
+    return await get_licence_country(viewer, x_viewer_country)
 
 
 def _may_view(content, viewer: tuple[UUID | None, bool]) -> bool:
@@ -383,7 +402,7 @@ async def list_content(
     _, is_admin = viewer
     if not is_admin:
         status = ContentStatus.PUBLISHED.value
-    licensed_in = {"country": country} if country else {}
+    licensed_in = {} if country is None else {"country": country}
     return await service.list_content(
         page, page_size, content_type, status, genre_id, **licensed_in
     )
@@ -393,7 +412,7 @@ async def list_content(
 async def list_trending(
     service: Annotated[ContentService, Depends(get_content_service)],
     limit: Annotated[int, Query(ge=1, le=100)] = 20,
-    country: Annotated[str | None, Depends(get_licence_country)] = None,
+    country: Annotated[str | None, Depends(get_trending_country)] = None,
 ):
     """List the most popular published content, ranked by audience score and votes.
 
@@ -401,7 +420,8 @@ async def list_trending(
     available to downstream services (recommendations fallback) instead of
     treating "first page of the catalog" as the global popularity order.
     """
-    return await service.get_trending_content(limit, **({"country": country} if country else {}))
+    licensed_in = {} if country is None else {"country": country}
+    return await service.get_trending_content(limit, **licensed_in)
 
 
 @router.get("/content/{content_id}", response_model=ContentResponse)

@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 from tests._test_jwks import PRIVATE_PEM
 
 from app.api.billing_routes import (

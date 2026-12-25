@@ -32,7 +32,7 @@ Services: [admin-service](#admin-service), [analytics-service](#analytics-servic
 
 ## admin-service
 
-Source: `services/admin-service/app/core/settings.py` (33 settings, case-sensitive).
+Source: `services/admin-service/app/core/settings.py` (37 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -64,6 +64,10 @@ Source: `services/admin-service/app/core/settings.py` (33 settings, case-sensiti
 | `EVENT_PUBLISHER` | `str` | `'memory'` | no | - |
 | `KAFKA_BOOTSTRAP_SERVERS` | `str \| None` | `None` | yes | - |
 | `TRUST_PROXY` | `bool` | `False` | no | - |
+| `OUTBOX_BATCH_SIZE` | `int` | `100` | no | - |
+| `OUTBOX_POLL_INTERVAL_SECONDS` | `float` | `5.0` | no | - |
+| `OUTBOX_CLAIM_TTL_SECONDS` | `int` | `60` | no | A drain's claim on a row expires after this long (crashed drain); each publish is bounded by half of it. |
+| `OUTBOX_MAX_ATTEMPTS` | `int` | `5` | no | Attempts before an unpublishable (invalid/oversized) event is marked ``failed``. Broker outages are retried without limit. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -334,7 +338,7 @@ Source: `services/billing-service/app/core/settings.py` (47 settings, case-insen
 
 ## content-service
 
-Source: `services/content-service/app/core/settings.py` (36 settings, case-sensitive).
+Source: `services/content-service/app/core/settings.py` (39 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -343,7 +347,7 @@ Source: `services/content-service/app/core/settings.py` (36 settings, case-sensi
 | `SERVICE_VERSION` | `str` | `'1.0.0'` | no | - |
 | `ENVIRONMENT` | `str` | `'development'` | no | - |
 | `DEBUG` | `bool` | `False` | no | - |
-| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | When on, a title is listed, shown and playable only in a country and period one of its licences covers; a title without a licence is hidden. Check GET /api/v1/rights/unlicensed before switching it on. |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | When on, a title is listed, shown and searchable only in a country and period one of its licences covers; a title without a licence is hidden. Playback does not check licences yet. Check GET /api/v1/rights/unlicensed before switching it on. |
 | `DATABASE_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
@@ -367,6 +371,9 @@ Source: `services/content-service/app/core/settings.py` (36 settings, case-sensi
 | `compliance_allowed_data_regions` | `list[str]` | `['US', 'EU', 'IN', 'SG']` | no | - |
 | `LOG_LEVEL` | `str` | `'INFO'` | no | - |
 | `EVENT_PUBLISHER` | `str` | `'memory'` | no | - |
+| `OUTBOX_BATCH_SIZE` | `int` | `100` | no | - |
+| `OUTBOX_CLAIM_TTL_SECONDS` | `int` | `300` | no | A drain's claim on an outbox row expires after this long (crashed drain). |
+| `OUTBOX_POLL_INTERVAL_SECONDS` | `int` | `5` | no | - |
 | `KAFKA_BOOTSTRAP_SERVERS` | `str \| None` | `None` | yes | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |

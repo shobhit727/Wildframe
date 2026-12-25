@@ -12,10 +12,14 @@ territories and dates. This is narrower than the countries Wildframe is open in.
 - A title is available in a country while a licence for it, or a `GLOBAL` one,
   is running. No licence means not available.
 - content-service holds the licences and answers. Lists filter in the database;
-  search asks content-service about its hits; playback asks per title.
+  search asks content-service about its hits; playback is to ask per title
+  (the streaming routes do not yet).
+- An unknown country sees only `GLOBAL` titles. Services reading the catalogue
+  for themselves say so with `X-Viewer-Country: *`.
+- Licence and rights holder writes are recorded in `content_audits`.
 - One switch, `titleLicence.enforce`, off by default, with a report of the titles
   it would hide.
-- A signed URL lives no longer than the licence.
+- A signed URL is to live no longer than the licence.
 
 ## Why
 
@@ -30,6 +34,6 @@ territories and dates. This is narrower than the countries Wildframe is open in.
 
 - Search makes one more call, and returns an error rather than unchecked results
   if it fails. A page of results can hold fewer than asked for.
-- Playback cannot start while content-service is unreachable.
+- Once playback asks, it cannot start while content-service is unreachable.
 - Recommendation lists hold ids only and are not filtered; the title page answers
   404 for an unavailable one.

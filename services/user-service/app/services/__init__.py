@@ -23,7 +23,6 @@ from app.schemas import (
     UserProfileCompleteResponse,
     UserProfileResponse,
     UserProfileUpdateRequest,
-    UserSubscriptionProfileResponse,
 )
 
 logger = logging.getLogger(__name__)
@@ -134,13 +133,11 @@ class UserService:
 
         devices = await self.device_repo.get_user_devices(user_id)
         preferences = await self.preference_repo.get_by_user_id(user_id)
-        subscription = await self.subscription_repo.get_by_user_id(user_id)
 
         return UserProfileCompleteResponse(
             profile=UserProfileResponse.from_orm(profile),
             devices=[UserDeviceResponse.from_orm(d) for d in devices],
             preferences=UserPreferenceResponse.from_orm(preferences),
-            subscription=UserSubscriptionProfileResponse.from_orm(subscription),
         )
 
     # Device management
@@ -250,33 +247,6 @@ class UserService:
         await self.preference_repo.commit()
         logger.info(f"Updated preferences for user: {user_id}")
         return UserPreferenceResponse.from_orm(preferences)
-
-    # Subscription management
-    async def get_subscription(self, user_id: UUID) -> UserSubscriptionProfileResponse:
-        """Get user subscription."""
-        subscription = await self.subscription_repo.get_by_user_id(user_id)
-        if not subscription:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Subscription not found",
-            )
-        return UserSubscriptionProfileResponse.from_orm(subscription)
-
-    async def upgrade_subscription(
-        self,
-        user_id: UUID,
-        new_tier: str,
-    ) -> UserSubscriptionProfileResponse:
-        """Upgrade user subscription."""
-        subscription = await self.subscription_repo.update_tier(user_id, new_tier)
-        if not subscription:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Subscription not found",
-            )
-        await self.subscription_repo.commit()
-        logger.info(f"Upgraded subscription for user {user_id} to {new_tier}")
-        return UserSubscriptionProfileResponse.from_orm(subscription)
 
     async def mark_onboarding_complete(self, user_id: UUID) -> UserProfileResponse:
         """Mark user onboarding as complete."""

@@ -1,5 +1,6 @@
 """A title is shown and played only where, and while, a licence covers it."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
@@ -17,13 +18,15 @@ import pytest
 import pytest_asyncio
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from app.api.routes import get_admin_identity, get_content_service, get_optional_viewer, router
 from app.api.routes import rights as rights_routes
 from app.core.database import get_db
 from app.core.settings import settings
 from app.models import ContentStatus, ContentType
+from app.models.audit import Base as AuditBase
+from app.models.audit import ContentAudit
 from app.models.rights import Base, RightsHolder, TerritorialLicense
 from app.repositories import ContentRepository
 from app.services import ContentService
@@ -43,7 +46,8 @@ async def rights_tables(db_session):
     """The rights tables have their own metadata, which db_session does not create."""
     async with db_session.bind.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    await db_session.execute(text("TRUNCATE territorial_licenses, rights_holders"))
+        await conn.run_sync(AuditBase.metadata.create_all)
+    await db_session.execute(text("TRUNCATE territorial_licenses, rights_holders, content_audits"))
     await db_session.commit()
 
 
@@ -326,3 +330,114 @@ def test_the_published_response_shapes(db_session):
             assert any(
                 code.startswith("2") for op in operations.values() for code in op["responses"]
             )
+
+
+@pytest.mark.parametrize(
+    "headers", [{}, {"X-Viewer-Country": ""}, _in("XYZ"), _in("1;"), _in("XX")]
+)
+async def test_an_unknown_country_sees_only_worldwide_titles(api, db_session, headers):
+    anywhere = await _title(db_session, "anywhere", ("GLOBAL", NOW - DAY, NOW + DAY))
+    india = await _title(db_session, "india", ("IN", NOW - DAY, NOW + DAY))
+    none = await _title(db_session, "unlicensed")
+    for path in ("/api/v1/content", "/api/v1/content/trending"):
+        response = await api.get(path, headers=headers)
+        assert [c["slug"] for c in response.json()] == ["anywhere"], path
+    for title, status in ((anywhere, 200), (india, 404), (none, 404)):
+        for suffix in ("", "/cast"):
+            url = f"/api/v1/content/{title.id}{suffix}"
+            assert (await api.get(url, headers=headers)).status_code == status, url
+    ids = [str(anywhere.id), str(india.id), str(none.id)]
+    batch = await api.get("/api/v1/availability", params={"content_id": ids})
+    assert batch.json() == {"available": [str(anywhere.id)]}
+    assert (await _availability(api, anywhere.id, None))["available"] is True
+    assert (await _availability(api, india.id, None))["available"] is False
+
+
+async def test_calls_between_services_can_ask_for_the_whole_catalogue(api, db_session):
+    title = await _title(db_session, "unlicensed")
+    assert await _listed(api, "/api/v1/content", "*") == {"unlicensed"}
+    assert (await api.get(f"/api/v1/content/{title.id}", headers=_in("*"))).status_code == 200
+
+
+async def test_trending_does_not_ask_who_the_viewer_is_while_enforcement_is_off(api, monkeypatch):
+    from app.api import routes
+
+    async def asked(*args, **kwargs):
+        raise AssertionError("auth-service was asked")
+
+    monkeypatch.setattr(settings, "TITLE_LICENCE_ENFORCEMENT", False)
+    monkeypatch.setattr(routes, "_enforce_auth_version", asked)
+    response = await api.get("/api/v1/content/trending", headers=_bearer("user"))
+    assert response.status_code == 200
+
+
+async def test_licence_writes_leave_an_audit_entry(admin, db_session):
+    title = await _title(db_session, "t")
+    holder = (
+        await admin.post("/api/v1/rights/holders", json={"name": "S", "type": "studio"})
+    ).json()
+    body = {
+        "content_id": str(title.id),
+        "rights_holder_id": holder["id"],
+        "territory": "IN",
+        "avail_start": (NOW - DAY).isoformat(),
+        "avail_end": (NOW + DAY).isoformat(),
+    }
+    licence = (await admin.post("/api/v1/rights/licenses", json=body)).json()
+    url = f"/api/v1/rights/licenses/{licence['id']}"
+    changed = {"avail_start": body["avail_start"], "avail_end": (NOW + 2 * DAY).isoformat()}
+    await admin.put(url, json=changed)
+    await admin.delete(url)
+    entries = list(await db_session.scalars(select(ContentAudit).order_by(ContentAudit.created_at)))
+    assert [e.event_type for e in entries] == [
+        "rights_holder_created",
+        "licence_created",
+        "licence_changed",
+        "licence_deleted",
+    ]
+    for entry in entries:
+        assert json.loads(entry.details)["actor"] == "admin"
+    deleted = json.loads(entries[-1].details)
+    assert entries[-1].content_id == title.id and deleted["territory"] == "IN"
+    assert deleted["avail_end"].startswith((NOW + 2 * DAY).date().isoformat())
+
+
+@pytest.mark.parametrize(
+    ("path", "change"),
+    [
+        ("holders", {"name": "n" * 256}),
+        ("holders", {"type": "t" * 51}),
+        ("holders", {"contact": "c" * 256}),
+        ("holders", {"name": "a\u0000b"}),
+        ("licenses", {"royalty_rate": "1" * 21}),
+        ("licenses", {"royalty_rate": "\u0000"}),
+    ],
+)
+async def test_fields_that_do_not_fit_are_refused(admin, db_session, path, change):
+    body = {"name": "S", "type": "studio"}
+    if path == "licenses":
+        body = {
+            "content_id": str(uuid4()),
+            "rights_holder_id": str(uuid4()),
+            "territory": "IN",
+            "avail_start": (NOW - DAY).isoformat(),
+            "avail_end": (NOW + DAY).isoformat(),
+        }
+    response = await admin.post(f"/api/v1/rights/{path}", json=body | change)
+    assert response.status_code == 422
+
+
+async def test_the_report_lists_titles_licensed_only_from_later(admin, db_session):
+    await _title(db_session, "later", ("IN", NOW + DAY, NOW + 2 * DAY))
+    await _title(db_session, "now", ("IN", NOW - DAY, NOW + DAY))
+    report = (await admin.get("/api/v1/rights/unlicensed")).json()
+    assert [t["slug"] for t in report] == ["later"]
+
+
+@pytest.mark.parametrize("country", ["%00", "a%00", "1"])
+async def test_a_garbage_country_counts_as_unknown(api, db_session, country):
+    title = await _title(db_session, "india", ("IN", NOW - DAY, NOW + DAY))
+    one = await api.get(f"/api/v1/content/{title.id}/availability?country={country}")
+    assert one.json() == {"available": False, "available_until": None}
+    batch = await api.get(f"/api/v1/availability?country={country}&content_id={title.id}")
+    assert batch.json() == {"available": []}

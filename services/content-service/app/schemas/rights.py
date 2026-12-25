@@ -1,10 +1,17 @@
 """Content rights schemas."""
 
 from datetime import datetime
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, field_validator, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from app.core.licensing import ANYWHERE
 
@@ -12,10 +19,17 @@ from app.core.licensing import ANYWHERE
 _NOT_COUNTRIES = {"EU", "UK"}
 
 
+# The columns' lengths; PostgreSQL also refuses a NUL in any text.
+_NO_NUL = r"^[^\x00]*$"
+Text255 = Annotated[str, StringConstraints(max_length=255, pattern=_NO_NUL)]
+Text50 = Annotated[str, StringConstraints(max_length=50, pattern=_NO_NUL)]
+Text20 = Annotated[str, StringConstraints(max_length=20, pattern=_NO_NUL)]
+
+
 class RightsHolderCreate(BaseModel):
-    name: str
-    type: str
-    contact: str | None = None
+    name: Text255
+    type: Text50
+    contact: Text255 | None = None
 
 
 class LicenseWindow(BaseModel):
@@ -36,7 +50,7 @@ class TerritorialLicenseCreate(LicenseWindow):
     rights_holder_id: UUID
     territory: str
     exclusive: bool = True
-    royalty_rate: str = "0.30"
+    royalty_rate: Text20 = "0.30"
 
     @field_validator("territory")
     @classmethod

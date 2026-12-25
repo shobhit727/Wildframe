@@ -99,8 +99,8 @@ probes:
     periodSeconds: 15
     timeoutSeconds: 5
     failureThreshold: 5
-# Title licences: when true, a title is listed and playable only where and while
-# a licence covers it. Read docs/DEPLOYMENT_GUIDE.md, "Title licences", first.
+# Title licences: when true, a title is listed and searchable only where and while
+# a licence covers it (playback does not check yet). Read docs/DEPLOYMENT_GUIDE.md, "Title licences", first.
 titleLicence:
   enforce: false
 services:

@@ -41,8 +41,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     SERVICE_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "development"
     DEBUG: bool = False
-    # When on, a title is listed, shown and playable only in a country and period
-    # one of its licences covers; a title without a licence is hidden. Check
+    # When on, a title is listed, shown and searchable only in a country and period
+    # one of its licences covers; a title without a licence is hidden. Playback
+    # does not check licences yet. Check
     # GET /api/v1/rights/unlicensed before switching it on.
     TITLE_LICENCE_ENFORCEMENT: bool = False
     DATABASE_URL: str | None = None
@@ -73,6 +74,10 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     compliance_allowed_data_regions: list[str] = ["US", "EU", "IN", "SG"]
     LOG_LEVEL: str = "INFO"
     EVENT_PUBLISHER: str = "memory"
+    OUTBOX_BATCH_SIZE: int = 100
+    # A drain's claim on an outbox row expires after this long (crashed drain).
+    OUTBOX_CLAIM_TTL_SECONDS: int = 300
+    OUTBOX_POLL_INTERVAL_SECONDS: int = 5
     KAFKA_BOOTSTRAP_SERVERS: str | None = None
     METRICS_TOKEN: str = ""
 

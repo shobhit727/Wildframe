@@ -35,7 +35,8 @@ def catalog(monkeypatch):
 
     def answer(request):
         calls.append(request.url)
-        ids = [HITS[0]["id"]] if request.url.params["country"] == "IN" else []
+        here = {"IN": [HITS[0]["id"]], "": [HITS[1]["id"]]}  # "": worldwide licences
+        ids = here.get(request.url.params["country"], [])
         return httpx.Response(200, json={"available": ids})
 
     monkeypatch.setattr(licences, "_transport", httpx.MockTransport(answer))
@@ -56,8 +57,9 @@ def test_only_titles_licensed_in_the_country_are_returned(client, catalog, url):
 
 
 @pytest.mark.parametrize("url", URLS)
-def test_an_unknown_country_sees_nothing(client, catalog, url):
-    assert _results(client.get(url)) == []
+def test_an_unknown_country_sees_only_worldwide_titles(client, catalog, url):
+    for headers in ({}, {"X-Viewer-Country": "*"}, {"X-Viewer-Country": "XYZ"}):
+        assert [r["id"] for r in _results(client.get(url, headers=headers))] == [HITS[1]["id"]]
 
 
 @pytest.mark.parametrize("url", URLS)

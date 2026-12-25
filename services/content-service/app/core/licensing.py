@@ -21,6 +21,12 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+def country_code(value: str | None) -> str:
+    """``value`` as a two-letter code, or "" (unknown: only GLOBAL licences match)."""
+    code = (value or "").upper()
+    return code if len(code) == 2 and code.isascii() and code.isalpha() else ""
+
+
 def _covers(country: str) -> ColumnElement[bool]:
     return TerritorialLicense.territory.in_((country.strip().upper(), ANYWHERE))
 

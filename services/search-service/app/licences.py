@@ -16,12 +16,12 @@ async def licensed_only(results: list[dict], country: str | None) -> list[dict]:
     """Raise ``httpx.HTTPError`` rather than return anything unchecked."""
     if not settings.TITLE_LICENCE_ENFORCEMENT or not results:
         return results
-    if not country or len(country) != 2:
-        return []
+    # Missing or malformed is "": content-service then allows worldwide licences only.
+    code = country if country and len(country) == 2 and country.isalpha() else ""
     async with httpx.AsyncClient(timeout=3.0, transport=_transport) as client:
         response = await client.get(
             f"{settings.CONTENT_SERVICE_URL}/api/v1/availability",
-            params={"country": country, "content_id": [r["id"] for r in results]},
+            params={"country": code, "content_id": [r["id"] for r in results]},
         )
         response.raise_for_status()
     available = set(response.json()["available"])
