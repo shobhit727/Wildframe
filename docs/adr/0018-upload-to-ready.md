@@ -18,11 +18,17 @@ then offered for publishing. Encoding a film takes hours.
   service runs it, renewing the job lease during long stages.
 - The pipeline asks content-service whether that creator may attach media to
   that title, stores the HLS output in S3, registers the master playlist with
-  streaming-service and then marks the title ready.
+  streaming-service (one record per job, never rewritten) and then records the
+  processed version with content-service.
+- A new or replaced file is not playable until an administrator approves that
+  version. Until then the last approved version stays live. Versions are ordered
+  by upload time, so a slow older job cannot replace a newer one.
 - Those calls use `/api/v1/internal/...` routes with one shared key per
   receiving service (`X-Internal-Token`). The gateway does not forward them.
-- content-service refuses to publish a title with no ready media. A later
-  failed upload does not take away media that is already ready.
+- content-service refuses to publish a title with no approved version.
+- The media tools open only MP4, MOV, MKV and WebM files, named to them
+  explicitly, over the local-file protocol, without the service's environment,
+  within limits on time, memory and output size.
 - Publishing stays an administrator's action; the pipeline never publishes.
 
 ## Rejected
@@ -36,4 +42,11 @@ then offered for publishing. Encoding a film takes hours.
 ## Consequences
 
 Each receiving service needs `INTERNAL_API_TOKEN`; media-pipeline needs both
-keys and S3 access. One worker per replica processes one job at a time.
+keys, S3 access and a ClamAV daemon. A replica encodes
+`PIPELINE_ENCODES_PER_POD` films at once, within its CPU limit, in one process.
+The time limit of a job grows with the film's length and frame size. ClamAV
+cannot scan a file above about 2 GB (`StreamMaxLength`, `MaxFileSize`); set
+`AlertExceedsMax yes` so that it refuses rather than passes such a file.
+
+Not covered here: running each encode as its own Kubernetes job, and separate
+buckets per trust level.

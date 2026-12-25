@@ -3,7 +3,7 @@
 import asyncio
 import os
 import subprocess
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -21,16 +21,12 @@ from app.repositories import PipelineJobRepository, PipelineStageLogRepository
 from app.services import MediaPipelineService
 from app.worker import run_next_job, sweep_orphans, worker_count
 
+from tests import test_ingest
+
 # The fixtures of the end-to-end tests.
-from tests.test_ingest import (  # noqa: F401
-    FakeCatalog,
-    _job,
-    _uploaded,
-    needs_ffmpeg,
-    s3,
-    s3_url,
-    sessions,
-)
+FakeCatalog, needs_ffmpeg = test_ingest.FakeCatalog, test_ingest.needs_ffmpeg
+s3, s3_url, sessions = test_ingest.s3, test_ingest.s3_url, test_ingest.sessions
+_job, _uploaded = test_ingest._job, test_ingest._uploaded
 
 pytestmark = pytest.mark.asyncio
 
@@ -136,9 +132,7 @@ async def test_a_two_hour_1080p_film_fits_its_time_limit():
 
 
 @pytest.mark.parametrize("setting,cpus,expected", [(1, 8, 1), (4, 8, 4), (4, 2, 1), (8, 1, 1)])
-async def test_encodes_per_pod_follow_the_setting_and_the_cpu(
-    monkeypatch, setting, cpus, expected
-):
+async def test_encodes_per_pod_follow_the_setting_and_the_cpu(monkeypatch, setting, cpus, expected):
     monkeypatch.setattr(settings, "PIPELINE_ENCODES_PER_POD", setting)
     monkeypatch.setattr(settings, "PIPELINE_MAX_CPU_THREADS", 2)
     monkeypatch.setattr("app.worker.pod_cpus", lambda: cpus)

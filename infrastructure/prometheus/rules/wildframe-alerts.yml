@@ -176,3 +176,30 @@ groups:
           summary: "media-pipeline: a job failed at {{ $labels.stage }}"
           description: "At least one uploaded title failed processing in the last 15 minutes (stage {{ $labels.stage }})."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframepipelinejobfailed"
+
+      - alert: WildframePipelineKeyRefused
+        expr: increase(wildframe_pipeline_internal_auth_failures_total[5m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "media-pipeline: a service key was refused"
+          description: "content-service or streaming-service refused media-pipeline's key. No upload can finish until it is fixed."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframepipelinekeyrefused"
+
+      - alert: WildframePipelineIntakeFailed
+        expr: increase(wildframe_pipeline_intake_failures_total[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "media-pipeline: an upload could not be queued"
+          description: "An uploaded file may have no job. Its event is in the dead-letter topic."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframepipelineintakefailed"
+
+      - alert: WildframePipelineJobStuck
+        expr: wildframe_pipeline_oldest_unfinished_job_seconds > 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: "media-pipeline: a job is more than a day old"
+          description: "The oldest queued or running job is {{ $value | humanizeDuration }} old."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframepipelinejobstuck"

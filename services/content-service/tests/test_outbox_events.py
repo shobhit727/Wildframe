@@ -12,8 +12,7 @@ SQLite ignores the ``FOR UPDATE SKIP LOCKED`` the concurrent-drain test needs.
 import asyncio
 import os
 from collections.abc import AsyncIterator, Iterator
-from datetime import UTC, timedelta
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest

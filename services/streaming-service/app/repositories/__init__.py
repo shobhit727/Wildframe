@@ -463,4 +463,7 @@ class MediaAssetRepository(BaseRepository):
         )
         await self.commit()
         asset = await self.session.get(MediaAsset, job_id, populate_existing=True)
-        return (asset.content_id, asset.episode_id) == (content_id, episode_id)
+        return asset is not None and (asset.content_id, asset.episode_id) == (
+            content_id,
+            episode_id,
+        )

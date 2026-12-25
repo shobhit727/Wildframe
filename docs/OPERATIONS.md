@@ -448,6 +448,26 @@ logs for `parked content reconciliation failed` and restart the service.
   `POST /api/v1/pipeline/jobs/{job_id}/retry` as an administrator. A bad source
   file needs a new upload.
 
+#### Alert: WildframePipelineKeyRefused <a id="alert-wildframepipelinekeyrefused"></a>
+
+- **Rule:** content-service or streaming-service answered media-pipeline's
+  service key with 401 or 403 (critical).
+- **First steps:** make `CONTENT_INTERNAL_TOKEN` and `STREAMING_INTERNAL_TOKEN`
+  equal to the `INTERNAL_API_TOKEN` of each service, restart, then retry any
+  failed job. Queued jobs continue by themselves.
+
+#### Alert: WildframePipelineIntakeFailed <a id="alert-wildframepipelineintakefailed"></a>
+
+- **Rule:** a `content.uploaded` event raised while its job was being written.
+- **First steps:** check media-pipeline's database, then replay the events in
+  `content.uploaded.dlq`; queuing the same upload twice makes one job.
+
+#### Alert: WildframePipelineJobStuck <a id="alert-wildframepipelinejobstuck"></a>
+
+- **Rule:** the oldest queued or running job is more than 24 hours old.
+- **First steps:** read the media-pipeline log. A backlog needs more replicas or
+  CPU (`PIPELINE_ENCODES_PER_POD`); a job waiting for another service says so.
+
 #### Alert: WildframeSLOAvailabilityFastBurn <a id="alert-wildframesloavailabilityfastburn"></a>
 
 - **Rule:** one service's 5xx ratio is above 1.44 % (14.4x the 0.1 % budget of the

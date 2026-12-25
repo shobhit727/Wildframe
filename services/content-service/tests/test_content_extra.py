@@ -66,13 +66,13 @@ pytestmark = pytest.mark.unit
 # ---------------------------------------------------------------- slug schemas
 
 
-async def _attach_media(session, content_id):
-    """Publishing needs ready media; attach a film's."""
+async def _attach_media(session, content_id, episode_id=None):
+    """Publishing needs an approved version; attach one."""
     upload_id = uuid4()
     await record_version(
         session,
         content_id=content_id,
-        episode_id=None,
+        episode_id=episode_id,
         upload_id=upload_id,
         job_id=uuid4(),
         sha256="a" * 64,
@@ -1242,6 +1242,7 @@ class TestMissingAudienceScoreOverHttp:
             season.id,
             EpisodeCreateRequest(episode_number=1, title="Pilot", duration_minutes=45),
         )
+        await _attach_media(db_session, content.id, episode.id)
         await service.publish_content(content.id, ContentPublishRequest(status="published"))
         await db_session.execute(text("UPDATE content SET audience_score = NULL"))
         await db_session.execute(text("UPDATE episode SET audience_score = NULL"))

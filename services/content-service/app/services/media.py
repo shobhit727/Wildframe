@@ -28,7 +28,7 @@ async def live_version(
     session: AsyncSession, content_id: UUID, episode_id: UUID | None
 ) -> TitleVersion | None:
     """The version viewers get: the newest upload an admin has approved."""
-    return await session.scalar(
+    version: TitleVersion | None = await session.scalar(
         select(TitleVersion)
         .where(
             TitleVersion.content_id == content_id,
@@ -38,6 +38,7 @@ async def live_version(
         .order_by(TitleVersion.uploaded_at.desc())
         .limit(1)
     )
+    return version
 
 
 async def require_playable(session: AsyncSession, content_id: UUID) -> None:

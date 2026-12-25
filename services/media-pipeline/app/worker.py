@@ -54,11 +54,11 @@ async def run_next_job(sessions: async_sessionmaker, catalog: Catalog | None = N
         if job.status == PipelineJobStatus.RUNNING:
             # Its last worker stopped mid-run. Count that before trying again.
             restarts = int((job.context or {}).get("_restarts", 0)) + 1
-            job.context = {**(job.context or {}), "_restarts": restarts}  # type: ignore[assignment]
+            job.context = {**(job.context or {}), "_restarts": restarts}
             if restarts > settings.PIPELINE_MAX_JOB_RESTARTS:
                 await service.fail_job(
                     job.id,
-                    job.current_stage or "quarantine_store",
+                    str(job.current_stage or "quarantine_store"),
                     f"processing stopped unexpectedly {restarts} times",
                 )
                 return True

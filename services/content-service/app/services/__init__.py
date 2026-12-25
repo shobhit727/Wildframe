@@ -223,7 +223,6 @@ class ContentService:
                 slug=request.slug,
                 description=request.description,
                 content_type=ContentType(request.content_type),
-                creator_id=request.creator_id,
                 release_date=request.release_date,
                 duration_minutes=request.duration_minutes,
                 original_language=request.original_language,

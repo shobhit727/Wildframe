@@ -20,6 +20,7 @@ DATABASE_URL points to a non-disposable host unless DEV_SEED_ALLOWED=true.
 import os
 import secrets
 import sys
+import uuid
 from urllib.parse import urlparse
 
 import httpx
@@ -438,7 +439,8 @@ def create_content(
 
 
 def publish_demo(client: httpx.Client, cid: str, episode_id: str | None = None) -> None:
-    """Mark placeholder media ready (development only) and publish the title."""
+    """Attach placeholder media (development only), approve it and publish the title."""
+    upload_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"demo-upload/{cid}/{episode_id}"))
     try:
         marked = httpx.put(
             f"{CONTENT_DIRECT}/api/v1/internal/titles/{cid}/media",
@@ -446,8 +448,10 @@ def publish_demo(client: httpx.Client, cid: str, episode_id: str | None = None) 
             json={
                 "creator_id": DEMO_CREATOR_ID,
                 "episode_id": episode_id,
+                "upload_id": upload_id,
                 "job_id": DEMO_CREATOR_ID,
-                "status": "ready",
+                "sha256": "0" * 64,
+                "uploaded_at": "2000-01-01T00:00:00+00:00",
             },
             timeout=10,
         )
@@ -455,7 +459,11 @@ def publish_demo(client: httpx.Client, cid: str, episode_id: str | None = None) 
         warn(f"could not reach content-service at {CONTENT_DIRECT}: {type(exc).__name__}")
         return
     if marked.status_code >= 300:
-        warn(f"could not mark demo media ready: {marked.status_code}")
+        warn(f"could not attach demo media: {marked.status_code}")
+        return
+    approved = client.post(f"{CONTENT}/api/v1/title-versions/{upload_id}/approve")
+    if approved.status_code != 200:
+        warn(f"could not approve demo media: {approved.status_code}")
         return
     pr = client.post(f"{CONTENT}/api/v1/content/{cid}/publish", json={"status": "published"})
     if pr.status_code not in (200, 201):

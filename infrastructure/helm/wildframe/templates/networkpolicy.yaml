@@ -169,5 +169,13 @@ spec:
     ports:
     - protocol: TCP
       port: 443
+  # The virus scanner.
+  - to:
+    - podSelector:
+        matchLabels:
+          app: clamav
+    ports:
+    - protocol: TCP
+      port: 3310
   {{- end }}
 {{- end }}

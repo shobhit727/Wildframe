@@ -178,6 +178,8 @@ services:
     eventPublisher: kafka
     env:
       MEDIA_PIPELINE_ADAPTERS: ffmpeg
+      # A clamd the cluster provides; uploads fail until it answers.
+      CLAMAV_ADDRESS: "tcp://clamav:3310"
       # Needs S3 read on the uploads bucket and write on the media bucket.
       OBJECT_STORAGE_BACKEND: s3
       MEDIA_SOURCE_BUCKET: wildframe-uploads
