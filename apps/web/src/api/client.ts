@@ -2,6 +2,7 @@
 // /<service>/<path> to the upstream services (paths mirror each service's
 // mounted /api/v1 (or /billing, /search) prefixes).
 import axios, { AxiosInstance } from 'axios';
+import { isLoadFailure } from '@/utils/loadFailure';
 import type {
   AuthTokens,
   BackendContent,
@@ -547,15 +548,19 @@ class APIClient {
       this.client.get(`/streaming/api/v1/users/${userId}/playback-sessions`)
     );
     const items: { session: PlaybackSession; content: BackendContent | null }[] = [];
+    let failure: unknown;
     for (const session of sessions) {
       if (session.status === 'ended') continue;
       try {
         const content = await this.getContentById(session.content_id);
         items.push({ session, content });
-      } catch {
-        // orphaned session - skip
+      } catch (error) {
+        // An orphaned session (404) is skipped.
+        if (isLoadFailure(error)) failure = error;
       }
     }
+    // Nothing resolved and not because it is gone: the history was not read.
+    if (failure && items.length === 0) throw failure;
     return items;
   }
 

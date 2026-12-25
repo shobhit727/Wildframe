@@ -70,7 +70,7 @@ describe('HomePage (/)', () => {
   it('tells viewers who makes the titles without inviting anyone to publish', () => {
     renderHome();
 
-    expect(screen.getByRole('heading', { name: 'Made by studios, theirs to keep' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Made by studios, still theirs' })).toBeInTheDocument();
     expect(screen.queryByText(/your art|our check|become a creator|upload/i)).toBeNull();
   });
 

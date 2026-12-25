@@ -15,7 +15,7 @@ export default function HomePage() {
   const free = freePlanOffered();
   return (
     <main className="overflow-x-clip bg-night">
-      <section className="flex flex-col bg-violet lg:min-h-screen">
+      <section className="flex min-h-[100svh] flex-col bg-violet lg:min-h-screen">
         <header className="wf-gutter flex h-20 items-center justify-between gap-4">
           <Link href="/" className="py-2 text-xl sm:text-2xl" aria-label="Wildframe home">
             <Logo />
@@ -52,10 +52,10 @@ export default function HomePage() {
       <section className="mt-16 grid overflow-hidden bg-cobalt sm:mt-24 lg:grid-cols-[7fr_5fr]">
         <div className="wf-gutter py-16 sm:py-24">
           <h2 className="wf-display text-[clamp(2.4rem,6.4vw,6.5rem)] !leading-[0.95] text-white">
-            Made by studios, theirs to keep
+            Made by studios, still theirs
           </h2>
           <p className="mt-8 max-w-xl text-lg font-medium leading-relaxed text-white sm:text-xl">
-            Films and series here come from studios and professional creators. They keep every right to what they
+            Films and series here come from studios and professional creators. They keep ownership of what they
             make, and at least 55% of net subscription revenue is paid to them.
           </p>
         </div>

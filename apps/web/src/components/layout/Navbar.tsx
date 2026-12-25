@@ -26,11 +26,18 @@ export function Navbar({ onSearchChange }: NavbarProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const searchWrapRef = useRef<HTMLDivElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
+  // Set when the viewer closes search themselves, not by clicking elsewhere.
+  const returnFocus = useRef(false);
 
 
   useEffect(() => {
     // Focus the search field immediately after its animation mounts.
     if (searchOpen && searchRef.current) searchRef.current.focus();
+    if (!searchOpen && returnFocus.current) {
+      returnFocus.current = false;
+      searchButtonRef.current?.focus();
+    }
   }, [searchOpen]);
 
   useEffect(() => {
@@ -60,6 +67,7 @@ export function Navbar({ onSearchChange }: NavbarProps) {
   };
 
   const closeSearch = () => {
+    returnFocus.current = true;
     setSearchOpen(false);
     handleSearch('');
   };
@@ -126,6 +134,7 @@ export function Navbar({ onSearchChange }: NavbarProps) {
                   </div>
                 ) : (
                   <button
+                    ref={searchButtonRef}
                     type="button"
                     onClick={() => setSearchOpen(true)}
                     className="grid h-11 w-11 place-items-center rounded-full text-white transition-colors hover:bg-white/10"

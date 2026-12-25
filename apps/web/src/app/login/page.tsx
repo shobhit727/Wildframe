@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 import { REGEX } from '@/constants';
 import { getApiErrorMessage } from '@/api/client';
-import { AuthShell, FormField } from '@/components/layout/AuthShell';
+import { AuthShell, FormField, useErrorFocus } from '@/components/layout/AuthShell';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -17,6 +17,7 @@ export default function LoginPage() {
   const [errors, setErrors] = useState<{ email?: string; password?: string; mfa?: string }>({});
   const { login, verifyMfa, isLoading } = useAuth();
   const router = useRouter();
+  const { formRef, focusError } = useErrorFocus(errors);
 
   const validate = (): boolean => {
     const newErrors: { email?: string; password?: string } = {};
@@ -31,6 +32,7 @@ export default function LoginPage() {
       newErrors.password = 'Password must be at least 6 characters';
     }
     setErrors(newErrors);
+    focusError();
     return Object.keys(newErrors).length === 0;
   };
 
@@ -43,6 +45,7 @@ export default function LoginPage() {
       if (mfaStep) {
         if (!mfaCode.trim()) {
           setErrors({ mfa: 'Enter a verification code' });
+          focusError();
           return;
         }
         await verifyMfa(mfaCode.trim());
@@ -59,6 +62,7 @@ export default function LoginPage() {
         ? getApiErrorMessage(error, 'Invalid verification code', 'Invalid verification code')
         : getApiErrorMessage(error, 'Invalid email or password. Please try again.');
       setErrors(mfaStep ? { mfa: msg } : { password: msg });
+      focusError();
       toast.error(msg);
     }
   };
@@ -75,7 +79,7 @@ export default function LoginPage() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form ref={formRef} onSubmit={handleSubmit} className="space-y-5" noValidate>
         {mfaStep ? (
           <FormField id="mfa-code" label="Authenticator or backup code" error={errors.mfa}>
             <input

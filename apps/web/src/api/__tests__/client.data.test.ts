@@ -564,6 +564,14 @@ describe('getWatchHistory', () => {
     expect(await apiClient.getWatchHistory('u1')).toEqual([]);
   });
 
+  it('fails when no title could be loaded, rather than reporting an empty history', async () => {
+    install([
+      on('GET', '/users/u1/playback-sessions', [{ id: 's1', content_id: 'c1', status: 'active' }]),
+      on('GET', '/content/api/v1/content/c1', httpError(500)),
+    ]);
+    await expect(apiClient.getWatchHistory('u1')).rejects.toMatchObject({ response: { status: 500 } });
+  });
+
   it('propagates a failure to list sessions', async () => {
     install([on('GET', '/users/u1/playback-sessions', httpError(500))]);
     await expect(apiClient.getWatchHistory('u1')).rejects.toMatchObject({ response: { status: 500 } });

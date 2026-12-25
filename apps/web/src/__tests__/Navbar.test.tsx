@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 import { Navbar } from '@/components/layout/Navbar';
 import { useAuthStore } from '@/stores/auth';
@@ -90,5 +90,30 @@ describe('Navbar', () => {
     useAuthStore.setState({ user: null, token: null, isAuthenticated: false });
     render(<Navbar />);
     expect(screen.getByRole('link', { name: 'Wildframe home' })).toHaveAttribute('href', '/');
+  });
+
+  it.each(['Escape', 'the close button'])('returns focus to the search button after %s', (how) => {
+    authState({ user: { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@x.io' } });
+    render(<Navbar onSearchChange={vi.fn()} />);
+    fireEvent.click(screen.getByLabelText('Search'));
+    const input = screen.getByLabelText('Search titles, people, or genres');
+    expect(input).toHaveFocus();
+
+    if (how === 'Escape') fireEvent.keyDown(input, { key: 'Escape' });
+    else fireEvent.click(screen.getByLabelText('Close search'));
+
+    expect(screen.getByLabelText('Search')).toHaveFocus();
+  });
+
+  it('returns focus to the profile button when Escape closes its menu', async () => {
+    authState({ user: { firstName: 'Ada', lastName: 'Lovelace', email: 'ada@x.io' } });
+    render(<Navbar />);
+    const trigger = screen.getByLabelText('Profile menu');
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    fireEvent.keyDown(await screen.findByRole('menu'), { key: 'Escape' });
+
+    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
   });
 });

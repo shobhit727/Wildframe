@@ -8,7 +8,7 @@ import { toast } from 'sonner';
 import { freePlanOffered } from '@/constants/freePlan';
 import { REGEX } from '@/constants';
 import { getApiErrorMessage } from '@/api/client';
-import { AuthShell, FormField } from '@/components/layout/AuthShell';
+import { AuthShell, FormField, useErrorFocus } from '@/components/layout/AuthShell';
 
 export default function SignupPage() {
   const [firstName, setFirstName] = useState('');
@@ -19,6 +19,7 @@ export default function SignupPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { register, isLoading } = useAuth();
   const router = useRouter();
+  const { formRef, focusError } = useErrorFocus(errors);
 
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -45,6 +46,7 @@ export default function SignupPage() {
       newErrors.confirmPassword = 'Passwords do not match';
     }
     setErrors(newErrors);
+    focusError();
     return Object.keys(newErrors).length === 0;
   };
 
@@ -65,6 +67,7 @@ export default function SignupPage() {
           ? 'An account with this email already exists. Try signing in.'
           : getApiErrorMessage(error, 'Could not create the account. Please try again.');
       setErrors({ email: msg });
+      focusError();
       toast.error(msg);
     }
   };
@@ -81,7 +84,7 @@ export default function SignupPage() {
         </>
       }
     >
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <form ref={formRef} onSubmit={handleSubmit} className="space-y-5" noValidate>
         <div className="grid gap-5 sm:grid-cols-2 sm:gap-4">
         <FormField id="firstName" label="First name" error={errors.firstName}>
           <input

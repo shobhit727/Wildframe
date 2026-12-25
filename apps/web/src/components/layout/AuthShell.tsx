@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ReactNode } from 'react';
+import { ReactNode, useEffect, useRef } from 'react';
 import { Logo } from '@/components/brand/Logo';
 import { Character } from '@/components/cast/Character';
 
@@ -22,6 +22,24 @@ export function AuthShell({ title, children, footer }: { title: string; children
       </div>
     </main>
   );
+}
+
+/**
+ * After a failed submit, moves focus to the first field marked invalid. Call
+ * `focusError` with the errors being set; editing a field later moves nothing.
+ */
+export function useErrorFocus(errors: object) {
+  const formRef = useRef<HTMLFormElement>(null);
+  const wanted = useRef(false);
+  useEffect(() => {
+    if (!wanted.current) return;
+    const field = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (field) {
+      wanted.current = false;
+      field.focus();
+    }
+  }, [errors]);
+  return { formRef, focusError: () => void (wanted.current = true) };
 }
 
 /** A labelled field with its error underneath, announced when it appears. */
