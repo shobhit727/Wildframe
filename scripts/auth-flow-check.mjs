@@ -111,7 +111,7 @@ async function main() {
   // 1. Registration, straight to the API.
   const reg = await api('/auth/api/v1/auth/register', {
     method: 'POST',
-    body: JSON.stringify({ email: API_EMAIL, password: PASSWORD, first_name: 'Agent', last_name: 'Check' }),
+    body: JSON.stringify({ email: API_EMAIL, password: PASSWORD, first_name: 'Agent', last_name: 'Check', birth_date: '1990-01-31' }),
   });
   const refresh = reg.body && reg.body.refresh_token;
   if (reg.status !== 201 || !refresh) {
@@ -176,6 +176,7 @@ async function main() {
       email: '#email',
       password: '#password',
       confirmPassword: '#confirmPassword',
+      birthDate: '#birthDate',
     };
     for (const [name, sel] of Object.entries(FIELDS)) {
       const el = await page.$(sel);
@@ -186,6 +187,7 @@ async function main() {
     await page.fill(FIELDS.email, UI_EMAIL);
     await page.fill(FIELDS.password, PASSWORD);
     await page.fill(FIELDS.confirmPassword, PASSWORD);
+    await page.fill(FIELDS.birthDate, '1990-01-31');
 
     await Promise.all([
       page.waitForResponse((r) => r.url().includes('/auth/api/v1/auth/register'), { timeout: SETTLE_MS * 6 }),

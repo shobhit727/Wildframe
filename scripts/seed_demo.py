@@ -383,6 +383,7 @@ def register_user(client: httpx.Client, email: str, password: str) -> None:
         "password": password,
         "first_name": "Demo",
         "last_name": "User",
+        "birth_date": "1990-01-31",
     }
     r = client.post(f"{AUTH}/api/v1/auth/register", json=payload)
     if r.status_code in (200, 201):

@@ -115,6 +115,7 @@ class ViewerUser(HttpUser):
             "password": "LoadTest123!",
             "first_name": f"Load{self.id}",
             "last_name": "Tester",
+            "birth_date": "1990-01-31",
         }
         with self.client.post(
             "/auth/api/v1/auth/register", json=payload, name="POST register", catch_response=True

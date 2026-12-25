@@ -44,7 +44,7 @@ PY
 
 echo "== setup tokens =="
 DEMO_TOKEN=$($CURL -X POST $GW/auth/api/v1/auth/login -H "Content-Type: application/json" -d "{\"email\":\"$DEMO_EMAIL\",\"password\":\"$DEMO_PASS\"}" | jq_get "d['access_token']")
-$CURL -X POST $GW/auth/api/v1/auth/register -H "Content-Type: application/json" -d "{\"email\":\"$HACK_EMAIL\",\"password\":\"$HACK_PASS\",\"first_name\":\"Hack\",\"last_name\":\"Er\"}" -o /dev/null
+$CURL -X POST $GW/auth/api/v1/auth/register -H "Content-Type: application/json" -d "{\"email\":\"$HACK_EMAIL\",\"password\":\"$HACK_PASS\",\"first_name\":\"Hack\",\"last_name\":\"Er\",\"birth_date\":\"1990-01-31\"}" -o /dev/null
 HACK_TOKEN=$($CURL -X POST $GW/auth/api/v1/auth/login -H "Content-Type: application/json" -d "{\"email\":\"$HACK_EMAIL\",\"password\":\"$HACK_PASS\"}" | jq_get "d['access_token']")
 DEMO_UID=$($CURL -H "Authorization: Bearer $DEMO_TOKEN" $GW/auth/api/v1/auth/me | jq_get "d['id']")
 HACK_UID=$($CURL -H "Authorization: Bearer $HACK_TOKEN" $GW/auth/api/v1/auth/me | jq_get "d['id']")
