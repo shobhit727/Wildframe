@@ -11,7 +11,7 @@
 # resolves them by name), which ruff reads as unused imports / redefinitions.
 # ruff: noqa: F401, F811
 
-from jose import jwt
+import jwt
 
 from test_auth_routes_gaps import (
     GOOD_PASSWORD,
@@ -77,7 +77,7 @@ def test_change_password_revokes_the_old_refresh_token(client):
 def test_me_rejects_a_token_issued_for_a_foreign_audience(client):
     """Right user, key, issuer, type, version and expiry; only ``aud`` is foreign."""
     account = _register(client, email="aud@example.com")
-    user_id = jwt.get_unverified_claims(account["access_token"])["sub"]
+    user_id = jwt.decode(account["access_token"], options={"verify_signature": False})["sub"]
 
     good = _token_for(account["email"], user_id=user_id)
     foreign = _token_for(account["email"], user_id=user_id, aud="some-other-service")

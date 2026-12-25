@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from jose import jwt
+import jwt
 
 from app.core.settings import settings
 from app.security.jwks import get_jwks, get_private_key_pem
@@ -44,7 +44,7 @@ class TestTokenManagerStepUp:
         )
         payload = jwt.decode(
             token,
-            get_jwks()["keys"][0],
+            jwt.PyJWK(get_jwks()["keys"][0]),
             algorithms=[settings.JWT_ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
@@ -67,14 +67,14 @@ class TestTokenManagerStepUp:
         step = TokenManager.create_admin_step_up_token(admin_user_id, admin_email, 0, ["pwd"])
         a_payload = jwt.decode(
             access,
-            get_jwks()["keys"][0],
+            jwt.PyJWK(get_jwks()["keys"][0]),
             algorithms=[settings.JWT_ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
         )
         s_payload = jwt.decode(
             step,
-            get_jwks()["keys"][0],
+            jwt.PyJWK(get_jwks()["keys"][0]),
             algorithms=[settings.JWT_ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
@@ -88,14 +88,14 @@ class TestTokenManagerStepUp:
         t2 = TokenManager.create_admin_step_up_token(admin_user_id, admin_email, 0, ["pwd"])
         p1 = jwt.decode(
             t1,
-            get_jwks()["keys"][0],
+            jwt.PyJWK(get_jwks()["keys"][0]),
             algorithms=[settings.JWT_ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
         )
         p2 = jwt.decode(
             t2,
-            get_jwks()["keys"][0],
+            jwt.PyJWK(get_jwks()["keys"][0]),
             algorithms=[settings.JWT_ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
@@ -195,7 +195,7 @@ class TestStepUpEndpoint:
         assert "step_up_token" in result
         payload = jwt.decode(
             result["step_up_token"],
-            get_jwks()["keys"][0],
+            jwt.PyJWK(get_jwks()["keys"][0]),
             algorithms=[settings.JWT_ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,
@@ -225,7 +225,7 @@ class TestStepUpEndpoint:
         assert "step_up_token" in result
         payload = jwt.decode(
             result["step_up_token"],
-            get_jwks()["keys"][0],
+            jwt.PyJWK(get_jwks()["keys"][0]),
             algorithms=[settings.JWT_ALGORITHM],
             audience=settings.JWT_AUDIENCE,
             issuer=settings.JWT_ISSUER,

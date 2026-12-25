@@ -216,7 +216,7 @@ def _stub_jwks(monkeypatch):
 def _mint_token(role: str) -> str:
     from datetime import timedelta
 
-    from jose import jwt
+    import jwt
 
     from app.core.settings import settings
     from tests._test_jwks import PRIVATE_PEM

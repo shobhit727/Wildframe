@@ -5,7 +5,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 
 from app.api.moderation_routes import _verify_token, get_current_admin_id, get_current_user_id
 from app.core.settings import settings
