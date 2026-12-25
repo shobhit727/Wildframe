@@ -242,7 +242,7 @@ different columns, not a shared table.
 
 ### `creators_db` — creators-service (10)
 
-`creator_accounts` · `creator_onboarding` · `creator_commerce` ·
+`creator_accounts` · `creator_invitations` · `creator_access_events` · `creator_onboarding` · `creator_commerce` ·
 `creator_payouts` · `creator_pool_balances` · `effective_floors` ·
 `payout_ledger` · `milestones` · `milestone_tranches` · `inbound_events`
 
