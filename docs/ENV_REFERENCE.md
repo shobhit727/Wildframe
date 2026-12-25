@@ -777,7 +777,7 @@ Source: `services/uploads-service/app/core/settings.py` (54 settings, case-insen
 
 ## user-service
 
-Source: `services/user-service/app/core/settings.py` (42 settings, case-sensitive).
+Source: `services/user-service/app/core/settings.py` (44 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -793,6 +793,8 @@ Source: `services/user-service/app/core/settings.py` (42 settings, case-sensitiv
 | `KAFKA_BOOTSTRAP_SERVERS` | `str \| None` | `None` | yes | - |
 | `KAFKA_CONSUMER_GROUP` | `str` | `'user-service'` | no | - |
 | `AUTH_SERVICE_URL` | `str` | `'http://auth-service:8000'` | no | - |
+| `BILLING_SERVICE_URL` | `str` | `'http://billing-service:8000'` | no | - |
+| `DEV_VIEWER_COUNTRY` | `str` | `''` | no | Local development and tests only: the country when no edge names one. |
 | `JWT_SECRET_KEY` | `str \| None` | `None` | yes | - |
 | `JWT_ALGORITHM` | `str` | `'RS256'` | no | - |
 | `JWT_JWKS_URL` | `str` | `'http://auth-service:8000/.well-known/jwks.json'` | no | - |

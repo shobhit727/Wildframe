@@ -168,9 +168,14 @@ Content-Type: application/json
   "email": "user@example.com",
   "password": "SecurePass123!",
   "first_name": "John",
-  "last_name": "Doe"
+  "last_name": "Doe",
+  "birth_date": "1990-01-31"
 }
 ```
+
+`birth_date` is required and not stored. Accounts are for adults: under 18 the
+answer is `403`, and the same address stays refused for 24 hours whatever date
+it then sends.
 
 **Response** (201 Created):
 ```json
@@ -186,7 +191,16 @@ Content-Type: application/json
 
 **Errors**:
 - `400`: Password too weak (< 8 chars, no uppercase/number)
+- `403`: Under 18
 - `409`: Email already registered
+- `422`: Missing or impossible `birth_date`
+
+#### Fresh sign-in proof
+
+`POST /auth/step-up/account` with `{"password": "...", "mfa_code": "..."}`
+(code only with MFA on) returns `step_up_token`, valid for a few minutes. Send it
+as `X-Account-Reauth` to manage viewing profiles without the account PIN. It is
+not an access token.
 
 #### Verify Email
 
@@ -418,6 +432,36 @@ Content-Type: application/json
   "updated_at": "2026-05-28T15:00:00Z"
 }
 ```
+
+---
+
+#### Viewing profiles
+
+An account has at most five profiles, `adult` or `teen` (ages 13 to 17). See
+[ADR-0024](adr/0024-viewing-profiles.md). All paths are under
+`/api/v1/viewing-profiles`.
+
+| Method and path | Does |
+|---|---|
+| `GET /` | `{profiles, max_profiles, has_pin, guardian_declaration_version}`. A new account has one adult profile |
+| `POST /` | Create. `{kind, name, avatar_key?}`; a teen also needs `birth_month` (`YYYY-MM`) and `guardian_declaration_version` |
+| `PATCH /{id}` | `name`, `avatar_key`, `age_limit` (teen only, never above the teen's age) |
+| `DELETE /{id}` | Delete. The last usable adult profile stays |
+| `POST /{id}/lock`, `/{id}/unlock` | Stop or allow the use of a profile |
+| `POST /{id}/convert-to-adult` | For a teen profile whose person is now 18 |
+| `PUT /pin`, `DELETE /pin` | Set (4 to 6 digits) or remove the account PIN |
+
+A profile is `{id, kind, name, avatar_key, status, max_age, age_limit,
+id_check_required, needs_adult_confirmation}`. `max_age` is computed by the
+server; a request that sends it, or any other unknown field, gets `422`.
+
+Once the account has a PIN, every change needs `X-Account-Pin` or
+`X-Account-Reauth`. Five wrong PINs stop further tries (`429`, `Retry-After`)
+for 15 minutes, doubling each time up to a day.
+
+A teen profile also needs: a PIN (`409`), a paid plan (`402`; `503` when billing
+cannot say) and a country the service is offered in (`403`). The country comes
+from the gateway's `X-Viewer-Country`, never from the client.
 
 ---
 

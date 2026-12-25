@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** (owner decision) |
 | Date | 2026-12-23 |
-| Implementation | **Decided, not built.** |
+| Implementation | **Partly built**: profiles, the sign-up age rule and the account PIN ([ADR-0024](0024-viewing-profiles.md)). Profile tokens, ratings and the web selector are not. |
 
 ## Context
 

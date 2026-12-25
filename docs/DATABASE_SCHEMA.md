@@ -127,11 +127,18 @@ needs auth-service Alembic revision `0002` (`alembic upgrade head`, after
 traffic. It moves duplicate rows to `consent_records_archive`, keeping the last changed
 (a withdrawal wins a tie), then adds the constraint.
 
-### `users_db` — user-service (7)
+### `users_db` — user-service (11)
 
 `user_profiles` · `user_devices` · `user_preferences` ·
 `user_subscription_profiles` · `user_consent_records` · `child_accounts` ·
-`dsar_requests`
+`dsar_requests` · `viewing_profiles` · `account_pins` · `adult_evidence` ·
+`guardian_declarations`
+
+`viewing_profiles.slot` (1 to 5, unique per account, empty once deleted) is what
+holds the limit of five profiles. Teen rows store the birth year and month, not
+the day. `account_pins.pin_hash` is bcrypt. `adult_evidence` holds how an adult
+was shown, never card numbers or documents. Revision `0002` gives every account
+it knows one adult profile.
 
 > Note: `child_accounts` and `dsar_requests` have models **and** columns, but
 > the routers that serve them are not mounted — see
