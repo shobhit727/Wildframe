@@ -161,7 +161,7 @@ describe('DataTable sorting', () => {
     );
 
     // The active column's arrow is tinted; the inactive one stays neutral.
-    expect(container.querySelector('.text-red-400')).not.toBeNull();
+    expect(container.querySelector('.text-brand-400')).not.toBeNull();
     expect(container.querySelectorAll('polyline')[0].getAttribute('points')).toBe('18 15 12 9 6 15');
   });
 
@@ -170,7 +170,7 @@ describe('DataTable sorting', () => {
       <DataTable columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} sort={{ key: 'name', dir: 'desc' }} />
     );
 
-    expect(container.querySelector('.text-red-400')).not.toBeNull();
+    expect(container.querySelector('.text-brand-400')).not.toBeNull();
     expect(container.querySelectorAll('polyline')[1].getAttribute('points')).toBe('6 9 12 15 18 9');
   });
 
@@ -181,13 +181,13 @@ describe('DataTable sorting', () => {
 
     // The "Name" header must not look active while "Score" is the sorted column.
     const nameHeader = within(table()).getByRole('columnheader', { name: /Name/ });
-    expect(nameHeader.querySelector('.text-red-400')).toBeNull();
-    expect(container.querySelector('.text-red-400')).not.toBeNull();
+    expect(nameHeader.querySelector('.text-brand-400')).toBeNull();
+    expect(container.querySelector('.text-brand-400')).not.toBeNull();
   });
 
   it('tints no chevron when the table is unsorted', () => {
     const { container } = render(<DataTable columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} />);
-    expect(container.querySelector('.text-red-400')).toBeNull();
+    expect(container.querySelector('.text-brand-400')).toBeNull();
   });
 
   it('renders no sort affordance at all for a non-sortable column', () => {

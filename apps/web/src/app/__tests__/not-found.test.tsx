@@ -7,17 +7,18 @@ describe('NotFound (404)', () => {
   it('tells the visitor the page does not exist', () => {
     render(<NotFound />);
 
-    expect(screen.getByRole('heading', { level: 1, name: '404' })).toBeInTheDocument();
-    expect(screen.getByText('Page not found')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'There’s nothing at this address' }),
+    ).toBeInTheDocument();
   });
 
   it('offers a single recovery link back into the catalogue', () => {
     render(<NotFound />);
 
-    const links = screen.getAllByRole('link');
-    expect(links).toHaveLength(1);
-    expect(links[0]).toHaveTextContent('Go to Browse');
-    expect(links[0]).toHaveAttribute('href', '/browse');
+    const recovery = screen.getByRole('link', { name: 'Browse titles' });
+    expect(recovery).toHaveAttribute('href', '/browse');
+    // The only other link is the logo back to the landing page.
+    expect(screen.getAllByRole('link')).toHaveLength(2);
   });
 
   it('does not render a dead-end dead button', () => {

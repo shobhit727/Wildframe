@@ -203,3 +203,29 @@ groups:
           summary: "media-pipeline: a job is more than a day old"
           description: "The oldest queued or running job is {{ $value | humanizeDuration }} old."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframepipelinejobstuck"
+
+  - name: wildframe-billing
+    rules:
+      - alert: BillingReconciliationStale
+        # PROPOSED threshold — owner approval required
+        expr: time() - max(billing_reconcile_last_success_timestamp_seconds) > 10800
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Billing has not been checked against Stripe for over 3 hours"
+          description: "Reconciliation is the only repair for a lost Stripe event."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-billingreconciliationstale"
+      - alert: BillingCancellationNotStopped
+        # PROPOSED threshold — owner approval required
+        expr: >-
+          max(billing_stripe_cancel_drift{state!="unverifiable"}) > 0
+          or sum(increase(billing_cancellation_failures_total[15m])) > 0
+          or sum(increase(billing_duplicate_subscriptions_total[15m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A user who cancelled may still be charged"
+          description: "A cancellation failed, or reconciliation found users still billed after cancelling, billed by two subscriptions, or payers it cannot match to a user."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-billingcancellationnotstopped"

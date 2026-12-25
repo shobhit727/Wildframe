@@ -468,6 +468,35 @@ logs for `parked content reconciliation failed` and restart the service.
 - **First steps:** read the media-pipeline log. A backlog needs more replicas or
   CPU (`PIPELINE_ENCODES_PER_POD`); a job waiting for another service says so.
 
+#### Alert: BillingCancellationNotStopped <a id="alert-billingcancellationnotstopped"></a>
+
+- **Rule:** `billing_stripe_cancel_drift` above 0 (except `unverifiable`), or any
+  `billing_cancellation_failures_total` increase in 15m (critical). Money is at stake.
+- **First steps:** search the billing logs for `ALERT cancellation failed` and
+  `still bills`. A user charged after asking to cancel: cancel that subscription
+  in the Stripe dashboard at period end and refund the later charges (a full
+  refund of a charge ends its subscription and access at once). Check the
+  user did ask before cancelling anything for `still_billing`: the mark also
+  covers some subscriptions that ended by a Stripe event and were bought again.
+  If the user did not ask, clear it:
+  `UPDATE subscriptions SET legacy_cancel_suspect = false WHERE user_id = '<id>';`
+- **`unmatched`:** Stripe charges a customer no user can be named for. Find the
+  person in the Stripe dashboard, then set `user_id` in the subscription's
+  metadata (the next run grants access) or cancel and refund.
+- **Duplicate** (`duplicate` state or `billing_duplicate_subscriptions_total`
+  rising): cancel only **one** of the two and decide the refund by hand. The row
+  moves to the one still charging, at once or at the next hourly run. Do not
+  cancel the other one, even if it shows as `still_billing` until then.
+- `unverifiable` users (ids in the logs) need a manual Stripe customer search by
+  email.
+
+#### Alert: BillingReconciliationStale <a id="alert-billingreconciliationstale"></a>
+
+- **Rule:** no reconciliation with Stripe has finished for over 3 hours
+  (critical). Lost events are not being repaired.
+- **First steps:** search the billing logs for `reconciliation`; check that
+  `CANCELLATION_RECONCILE_INTERVAL_SECONDS` is above 0 and the database is up.
+
 #### Alert: WildframeSLOAvailabilityFastBurn <a id="alert-wildframesloavailabilityfastburn"></a>
 
 - **Rule:** one service's 5xx ratio is above 1.44 % (14.4x the 0.1 % budget of the
@@ -506,6 +535,8 @@ logs for `parked content reconciliation failed` and restart the service.
   `service:slo_latency_error_budget_remaining:ratio30d`.
 
 ---
+
+States, event order and crash recovery: [billing-state.md](billing-state.md).
 
 ## Daily Operations
 

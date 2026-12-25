@@ -68,8 +68,9 @@ export interface AuditLog {
 }
 
 export interface SystemStats {
-  total_users: number;
-  active_users: number;
+  /** Null until user-service exposes a count: admin-service cannot know it. */
+  total_users: number | null;
+  active_users: number | null;
   suspended_users: number;
   flagged_content: number;
   active_alerts: number;

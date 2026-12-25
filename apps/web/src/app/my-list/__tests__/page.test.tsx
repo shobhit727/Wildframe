@@ -162,24 +162,77 @@ describe('MyListPage (/my-list)', () => {
       expect(container.querySelector('div[style*="width:"]')).toBeNull();
     });
 
-    it('shows a placeholder progress bar when the duration is unknown', async () => {
-      // total_duration_seconds of 0 (live/unknown length) used to divide by
-      // zero; the page falls back to a small 10% bar instead.
-      apiClient.getWatchHistory.mockResolvedValue([historyItem(45, 0)]);
+    it('shows no progress bar when the length of the title is unknown', async () => {
+      // Neither the session nor the title records a length: a made-up bar would mislead.
+      const UNKNOWN = makeBackendContent({ id: 'm-3', title: 'Open Ended', duration_minutes: 0 });
+      apiClient.getWatchHistory.mockResolvedValue([historyItem(45, 0, UNKNOWN)]);
+
+      const { container } = renderWithQuery(<MyListPage />);
+
+      await waitFor(() => expect(watchHrefs()).toEqual(['/watch/m-3']));
+      expect(container.querySelector('div[style*="width:"]')).toBeNull();
+    });
+
+    it('falls back to the title length when the session has not recorded one', async () => {
+      const KNOWN = makeBackendContent({ id: 'm-4', title: 'Known Length', duration_minutes: 10 });
+      apiClient.getWatchHistory.mockResolvedValue([historyItem(300, 0, KNOWN)]);
 
       const { container } = renderWithQuery(<MyListPage />);
 
       await waitFor(() =>
-        expect(container.querySelector('div[style*="width: 10%"]')).not.toBeNull(),
+        expect(container.querySelector('div[style*="width: 50%"]')).not.toBeNull(),
       );
     });
 
-    it('surfaces the empty state when the history request fails', async () => {
-      apiClient.getWatchHistory.mockRejectedValue(new Error('streaming 503'));
+    it('shows one card per title, taken from the newest session', async () => {
+      const older = historyItem(100, 1000);
+      older.session = makePlaybackSession({
+        id: 'old',
+        current_position_seconds: 100,
+        total_duration_seconds: 1000,
+        content_id: 'm-1',
+        last_activity_at: '2024-05-01T00:00:00Z',
+      });
+      const newer = historyItem(500, 1000);
+      newer.session = makePlaybackSession({
+        id: 'new',
+        current_position_seconds: 500,
+        total_duration_seconds: 1000,
+        content_id: 'm-1',
+        last_activity_at: '2024-06-01T00:00:00Z',
+      });
+      apiClient.getWatchHistory.mockResolvedValue([older, newer]);
+
+      const { container } = renderWithQuery(<MyListPage />);
+
+      await waitFor(() => expect(watchHrefs()).toEqual(['/watch/m-1']));
+      expect(container.querySelector('div[style*="width: 50%"]')).not.toBeNull();
+      expect(container.querySelector('div[style*="width: 10%"]')).toBeNull();
+    });
+
+    it('lists the most recently watched title first', async () => {
+      const a = historyItem(100, 1000, DRIFT);
+      a.session = makePlaybackSession({ content_id: 'm-1', last_activity_at: '2024-05-01T00:00:00Z' });
+      const b = historyItem(100, 1000, BLOOM);
+      b.session = makePlaybackSession({ content_id: 'm-2', last_activity_at: '2024-06-01T00:00:00Z' });
+      apiClient.getWatchHistory.mockResolvedValue([a, b]);
 
       renderWithQuery(<MyListPage />);
 
-      expect(await screen.findByText('Nothing in progress')).toBeInTheDocument();
+      await waitFor(() => expect(watchHrefs()).toEqual(['/watch/m-2', '/watch/m-1']));
+    });
+
+    it('shows an error with a retry, not an empty state, when the history request fails', async () => {
+      apiClient.getWatchHistory.mockRejectedValueOnce(new Error('streaming 503'));
+
+      renderWithQuery(<MyListPage />);
+
+      const retry = await screen.findByRole('button', { name: /try again/i });
+      expect(screen.queryByText('Nothing in progress')).not.toBeInTheDocument();
+
+      apiClient.getWatchHistory.mockResolvedValue([historyItem(500, 1000)]);
+      fireEvent.click(retry);
+      expect(await screen.findByText('Neon Drift')).toBeInTheDocument();
     });
   });
 
@@ -192,10 +245,22 @@ describe('MyListPage (/my-list)', () => {
 
       expect(screen.getByText('Your list is empty')).toBeInTheDocument();
       expect(
-        screen.getByText('Tap the My List button on any title to save it here.'),
+        screen.getByText(/Choose “Add to My List” on any title/),
       ).toBeInTheDocument();
       // Nothing is saved, so no per-id lookups should be issued.
       expect(apiClient.getContentById).not.toHaveBeenCalled();
+    });
+
+    it('shows an error, not an empty list, when the saved titles cannot be loaded', async () => {
+      localStorage.setItem(LIST_KEY, JSON.stringify(['m-1']));
+      apiClient.getContentById.mockRejectedValue(new Error('content 500'));
+
+      renderWithQuery(<MyListPage />);
+      await screen.findByText('Nothing in progress');
+      openWatchlistTab();
+
+      expect(await screen.findByRole('button', { name: /try again/i })).toBeInTheDocument();
+      expect(screen.queryByText('Your list is empty')).not.toBeInTheDocument();
     });
 
     it('resolves every saved id from the local watchlist', async () => {
@@ -297,7 +362,7 @@ describe('MyListPage (/my-list)', () => {
       renderWithQuery(<MyListPage />);
 
       expect(
-        await screen.findByRole('button', { name: /Continue Watching \(2\)/ }),
+        await screen.findByRole('button', { name: /Continue watching \(2\)/ }),
       ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /My List \(1\)/ })).toBeInTheDocument();
     });
@@ -306,7 +371,7 @@ describe('MyListPage (/my-list)', () => {
       renderWithQuery(<MyListPage />);
 
       await screen.findByText('Nothing in progress');
-      expect(screen.getByRole('button', { name: 'Continue Watching' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Continue watching' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'My List' })).toBeInTheDocument();
     });
   });
