@@ -79,17 +79,20 @@ locals {
         Resource = [local.key_arns]
       },
       {
-        Sid       = "StopAndRotateStudioKeys"
+        Sid       = "StopStudioKeys"
         Effect    = "Allow"
-        Action    = ["kms:DisableKey", "kms:EnableKeyRotation", "kms:UpdateAlias"]
+        Action    = ["kms:DisableKey"]
         Resource  = [local.key_arns]
         Condition = { Null = { "aws:ResourceTag/Studio" = "false" } }
       },
       {
-        Sid      = "MoveStudioAliases"
+        # No tag condition: it acts on a key created seconds earlier, and a tag
+        # can take minutes to count for authorization. UpdateAlias is bounded by
+        # the studio alias, which it also needs.
+        Sid      = "RotateAndMoveStudioKeys"
         Effect   = "Allow"
-        Action   = ["kms:UpdateAlias"]
-        Resource = [local.alias_arns]
+        Action   = ["kms:EnableKeyRotation", "kms:UpdateAlias"]
+        Resource = [local.key_arns, local.alias_arns]
       },
       {
         # CreateKey takes no resource restriction. PutKeyPolicy is for the

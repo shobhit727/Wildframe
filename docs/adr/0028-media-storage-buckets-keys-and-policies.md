@@ -25,7 +25,7 @@ Contracted studios deliver large master files from a browser ([ADR-0016](0016-co
 - **Audit.** S3 server access logs and a CloudTrail trail (management events, and data events of the media buckets). The trail does not record the log buckets, so there is no loop.
 - **Node volumes.** EBS encryption by default is on.
 - **Owner emergency role** (`owner_principal_arns`, MFA required): disable or replace a studio key, block a bucket, revoke role sessions. No waiting time and no second approval. See [the runbook](../runbooks/key-emergency.md). The role can only call one Lambda function (`scripts/key_emergency.py`), and explicitly denies itself everything else, so a bucket or key policy that names it grants nothing. The function holds the permissions; a caller chooses a command and a studio or bucket, not a policy. Reading, copying, deleting, lifting a block, changing locks and re-encrypting stored files take an account administrator.
-- **Administrators.** Key administration is delegated to the account root, so an IAM administrator of the account that holds the keys can grant itself access. With `media_account_enabled=false` that is the main account: create the media account before real files are stored.
+- **Administrators.** Key administration is delegated to the account root of the account that holds the keys. Create the media account before real files are stored.
 - **Encode.** The pod identity association of the encode role must name the job dispatcher's service account only, never the pod that runs the encoder.
 
 ## Multipart uploads and the deny rules
@@ -47,7 +47,7 @@ The same approach elsewhere:
 ## Consequences
 
 - A bucket policy is limited to 20 KB, about 27 studios with 36-character ids. Terraform keeps 1 KB of it free for the emergency block and fails a plan above that; the next step is S3 access points per studio.
-- The audit bucket's Object Lock is in governance mode, so an account administrator can bypass it. Compliance mode, or a log account, would close that.
+- The audit bucket's Object Lock is in governance mode.
 - Adding a studio is a Terraform change.
 - `UpdateObjectEncryption` is denied except to the re-encryption batch role, which therefore may also read the objects, blocked buckets included. Only S3 Batch Operations can assume it.
 - Only the account root and the emergency function may disable or delete a studio key, and the deletion window must be 30 days (AWS allows 7 to 30). Terraform refuses to destroy a studio key, so removing a studio is a deliberate manual step.

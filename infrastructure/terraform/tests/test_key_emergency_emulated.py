@@ -93,8 +93,9 @@ def replace(world, kms=None, s3=None, new_key=None):
 class Failing:
     """A client whose given method fails on one call, or does nothing."""
 
-    def __init__(self, client, method, call=1, silent=False):
+    def __init__(self, client, method, call=1, silent=False, onwards=False):
         self.client, self.method, self.call, self.silent = client, method, call, silent
+        self.onwards = onwards
         self.calls = 0
 
     def __getattr__(self, name):
@@ -104,7 +105,7 @@ class Failing:
 
         def wrapped(*args, **kwargs):
             self.calls += 1
-            if self.calls != self.call:
+            if self.calls < self.call or (self.calls > self.call and not self.onwards):
                 return real(*args, **kwargs)
             if self.silent:
                 return {}
@@ -148,6 +149,26 @@ def test_a_run_after_a_failure_at_any_step_finishes_with_one_key(world, service,
     assert old == [world.old]
     assert_converged(world, new)
     assert key_count(world) == 3  # no second new key
+
+
+def test_a_second_run_after_success_creates_nothing(world):
+    assert call("replace-key", "--studio", "studio-a")["ok"]
+    new = aliased(world)
+    result = call("replace-key", "--studio", "studio-a")
+    assert result["ok"] and f"old key {world.old}" in result["output"], result
+    assert_converged(world, new)
+    assert key_count(world) == 3
+    assert call("replace-key", "--studio", "studio-a", "--another")["ok"]
+    assert key_count(world) == 4
+
+
+def test_a_run_after_a_failed_end_check_creates_nothing(world):
+    with pytest.raises(SystemExit, match="NOT finished"):
+        replace(world, s3=Failing(world.s3, "get_bucket_policy", 7, onwards=True))
+    old, new = replace(world)
+    assert old == [world.old]
+    assert_converged(world, new)
+    assert key_count(world) == 3
 
 
 def test_failure_names_what_is_left(world):

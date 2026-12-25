@@ -27,7 +27,7 @@ python scripts/key_emergency.py --env <env> --invoke replace-key --studio ID
 
 It creates a key with the old key's policy, puts it into the intake, vault and review bucket policies, moves the alias `alias/wildframe-<env>-studio/<ID>`, and reads all four back. It does not disable the old key. Uploads already started keep the old key: abort and restart them.
 
-If it ends with `NOT finished`, it names what still differs. **Run it again**: it reads what each bucket and the alias name now, and finishes with the key already in place instead of making another. Add `--new-key <ARN>` (printed by the failed run) to say which.
+If it ends with `NOT finished`, it names what still differs. **Run it again**: it reads what each bucket and the alias name now, and finishes with the key already in place instead of making another. Add `--new-key <ARN>` (printed by the failed run) to say which. A run within an hour of a finished replacement reports it and changes nothing; `--another` replaces again. If the reply is lost, the new key's ARN is also in the function's log group.
 
 **Do not run `terraform apply` before this**, or it will put the old key back:
 

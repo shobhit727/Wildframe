@@ -34,6 +34,9 @@ ROLE_NAMES = ("signer", "check", "encode", "preview", "promotion", "replication"
 BUCKET_KINDS = ("intake", "vault", "review")
 SSE_KEY = "s3:x-amz-server-side-encryption-aws-kms-key-id"
 FUNCTION_SUFFIX = "-key-emergency"
+# Tag of a replacement key, naming the key it replaces.
+REPLACES = "Replaces"
+RECENT = timedelta(hours=1)
 # What the Lambda function accepts. Lifting a block stays with an administrator.
 FUNCTION_COMMANDS = ("disable-key", "revoke-sessions", "block-bucket", "replace-key")
 
@@ -155,10 +158,20 @@ def bucket_key(s3, bucket: str, studio: str) -> str:
     ]
 
 
+def key_tags(kms, key: str) -> dict[str, str]:
+    tags = kms.list_resource_tags(KeyId=key_id(key))["Tags"]
+    return {tag["TagKey"]: tag["TagValue"] for tag in tags}
+
+
+def recent_replacement(kms, key: str) -> bool:
+    """Was this key put in place by a replacement within the last hour?"""
+    age = datetime.now(timezone.utc) - describe(kms, key)["CreationDate"]
+    return age < RECENT and REPLACES in key_tags(kms, key)
+
+
 def check_new_key(kms, studio: str, key: str) -> str:
     metadata = describe(kms, key)
-    tags = kms.list_resource_tags(KeyId=metadata["KeyId"])["Tags"]
-    if {"TagKey": "Studio", "TagValue": studio} not in tags:
+    if key_tags(kms, metadata["KeyId"]).get("Studio") != studio:
         raise SystemExit(f"{key} is not a key of studio {studio}")
     if metadata["KeyState"] != "Enabled":
         raise SystemExit(f"{key} is {metadata['KeyState']}, not Enabled")
@@ -170,9 +183,11 @@ def create_replacement(kms, studio: str, old: str) -> str:
     new = kms.create_key(
         Description=f"Media files of studio {studio} (replacement)",
         Policy=policy,
-        Tags=[{"TagKey": "Studio", "TagValue": studio}],
+        Tags=[{"TagKey": "Studio", "TagValue": studio}, {"TagKey": REPLACES, "TagValue": old}],
     )["KeyMetadata"]["Arn"]
     print(f"new key {new}", flush=True)
+    # In the function, also straight to its log: a timeout loses the reply.
+    print(f"created {new} to replace {old}", file=sys.__stderr__, flush=True)
     return new
 
 
@@ -204,12 +219,15 @@ def replace_key(
     studio: str,
     new_key: str | None = None,
     attempts: int = 5,
+    another: bool = False,
 ) -> tuple[list[str], str]:
     """Bring the three bucket rules and the alias of a studio to one new key.
 
     Safe to run again after a failure: it reads what each bucket and the alias
     name now. If one other key is already in place somewhere, it finishes with
-    that key; otherwise it creates one with the old key's policy. Files already
+    that key; if everything already names a key that replaced another within the
+    last hour, it reports that and creates nothing (unless `another`); otherwise
+    it creates one with the old key's policy. Files already
     stored stay under the old key until they are re-encrypted.
     """
     buckets = bucket_names(env, account)
@@ -228,9 +246,14 @@ def replace_key(
         new = check_new_key(kms, studio, ahead[0]) if ahead else None
         if new:
             print(f"resuming with new key {new}")
+        elif not another and recent_replacement(kms, aliased):
+            new = aliased
+            print("already replaced; --another makes one more key")
         else:
             new = create_replacement(kms, studio, aliased)
     old = sorted({aliased, *named.values()} - {new})
+    if not old and (replaced := key_tags(kms, new).get(REPLACES)):
+        old = [replaced]
 
     failed = []
     try:
@@ -283,6 +306,9 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     replace = commands.add_parser("replace-key")
     replace.add_argument("--studio", required=True)
     replace.add_argument("--new-key", help="finish with this key instead of creating one")
+    replace.add_argument(
+        "--another", action="store_true", help="replace again a key replaced under an hour ago"
+    )
     args = parser.parse_args(argv)
     studio = getattr(args, "studio", None)
     if studio is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", studio):
@@ -303,6 +329,7 @@ def run(args: argparse.Namespace, session, account: str) -> None:
             account,
             args.studio,
             args.new_key,
+            another=args.another,
         )
         print(f"old key {' '.join(old)}\nnew key {new}\nbuckets and alias name the new key")
     else:

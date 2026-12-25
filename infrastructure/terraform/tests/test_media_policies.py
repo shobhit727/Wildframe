@@ -397,6 +397,39 @@ def policy_after_block(statements: list[dict], bucket: str) -> str:
     return sent[0]
 
 
+KEY_ARN = "arn:aws:kms:us-east-1:222222222222:key/new"
+ALIAS_ARN = "arn:aws:kms:us-east-1:222222222222:alias/wildframe-test-studio/studio-a"
+
+
+@pytest.mark.parametrize(
+    ("action", "resource"),
+    [
+        ("kms:DescribeKey", KEY_ARN),
+        ("kms:ListResourceTags", KEY_ARN),
+        ("kms:GetKeyPolicy", KEY_ARN),
+        ("kms:CreateKey", "*"),
+        ("kms:TagResource", KEY_ARN),
+        ("kms:EnableKeyRotation", KEY_ARN),
+        ("kms:UpdateAlias", KEY_ARN),
+        ("kms:UpdateAlias", ALIAS_ARN),
+        ("kms:DisableKey", KEY_ARN),
+        ("s3:GetBucketPolicy", BUCKETS["vault"]),
+        ("s3:PutBucketPolicy", BUCKETS["vault"]),
+        ("iam:PutRolePolicy", ROLES["encode"]),
+    ],
+)
+def test_emergency_function_has_every_call_the_script_makes(media, action, resource):
+    statements = media["identity_policies"]["function"]
+    allowing = [
+        s
+        for s in statements
+        if s["Effect"] == "Allow"
+        and action in s["Action"]
+        and any(fnmatchcase(resource, r) for r in s["Resource"])
+    ]
+    assert allowing and not denied_by(statements, action, resource, {})
+
+
 def test_block_fits_at_the_largest_accepted_policy(tmp_path_factory):
     """Terraform keeps room for the block, however many studios there are."""
     ids = [f"{n:08d}-0000-4000-8000-000000000000" for n in range(40)]
