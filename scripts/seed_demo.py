@@ -68,7 +68,7 @@ def _is_disposable_db_url(url: str | None) -> bool:
         if host and host not in ("postgres",):
             return False
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means the fallback value
         return False
 
 
@@ -267,8 +267,8 @@ def main() -> None:
                 maybe = r.json().get("id")
                 if maybe:
                     user_id = str(maybe)
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - best-effort lookup in a demo seeder
+            print("  (ignored: unreadable response)", file=sys.stderr)
         client = auth_client(client, token)
         seed_subscription_and_moderation(user_id, token, demo_password)
 
@@ -296,8 +296,8 @@ def main() -> None:
                 r = client.get(f"{CONTENT}/api/v1/content/{cid}/seasons")
                 if r.status_code == 200:
                     existing_seasons = {s["season_number"]: s["id"] for s in r.json()}
-            except Exception:
-                pass
+            except Exception:  # noqa: BLE001 - best-effort lookup in a demo seeder
+                print("  (ignored: unreadable response)", file=sys.stderr)
             for s_no, ep_count in enumerate(show["seasons"], start=1):
                 if s_no in existing_seasons:
                     sid = existing_seasons[s_no]
@@ -342,8 +342,8 @@ def seed_genres(client: httpx.Client) -> dict[str, dict]:
             r = client.get(f"{CONTENT}/api/v1/genres")
             for gd in r.json():
                 out[gd["slug"]] = gd
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - best-effort lookup in a demo seeder
+            print("  (ignored: unreadable response)", file=sys.stderr)
         return out
 
     existing = fetch()
@@ -435,8 +435,8 @@ def find_by_slug(client: httpx.Client, slug: str) -> dict | None:
         for item in r.json():
             if item.get("slug") == slug:
                 return item
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 - best-effort lookup in a demo seeder
+        print("  (ignored: unreadable response)", file=sys.stderr)
     return None
 
 

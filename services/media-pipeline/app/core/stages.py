@@ -547,7 +547,7 @@ async def hls_package(ctx: dict[str, Any]) -> dict[str, Any]:
         timeout=ctx.get("stage_timeout"),
     )
     # Defense in depth: if the packager produced a real file, validate it.
-    if os.path.isfile(hls_url):
+    if os.path.isfile(hls_url):  # noqa: ASYNC240 - quick stat on local disk
         validate_manifest_no_origin_urls(hls_url)
     ctx["hls_url"] = hls_url
     return ctx
@@ -568,7 +568,7 @@ async def dash_package(ctx: dict[str, Any]) -> dict[str, Any]:
         out_dir,
         timeout=ctx.get("stage_timeout"),
     )
-    if os.path.isfile(dash_url):
+    if os.path.isfile(dash_url):  # noqa: ASYNC240 - quick stat on local disk
         validate_manifest_no_origin_urls(dash_url)
     ctx["dash_url"] = dash_url
     return ctx

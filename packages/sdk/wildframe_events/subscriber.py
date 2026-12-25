@@ -420,7 +420,7 @@ class KafkaEventSubscriber(EventSubscriber):
                     self.retry_backoff_ms * (2 ** min(self._reconnect_attempt, 6)),
                 )
                 self._reconnect_attempt += 1
-                delay_s = delay_ms / 1000.0 * random.uniform(0.5, 1.0)
+                delay_s = delay_ms / 1000.0 * random.uniform(0.5, 1.0)  # noqa: S311 - jitter, not security
                 logger.exception(
                     "consumer loop error (%s) — reconnecting in %.1fs",
                     exc,
@@ -443,7 +443,7 @@ class KafkaEventSubscriber(EventSubscriber):
             try:
                 await old.stop()
             except Exception:  # noqa: BLE001 - best-effort teardown
-                pass
+                logger.debug("Error ignored during shutdown", exc_info=True)
         self._consumer = AIOKafkaConsumer(
             *list(self._handlers.keys()),
             **self._consumer_kwargs(),
@@ -546,7 +546,7 @@ class KafkaEventSubscriber(EventSubscriber):
                     await self._send_to_dlq(event, exc, attempt, "permanent_failure")
                     break
                 except (
-                    Exception
+                    Exception  # noqa: BLE001 - must never be fatal
                 ) as exc:  # noqa: BLE001 - handler errors are quarantined, never fatal
                     if attempt >= self.max_retries:
                         await self._send_to_dlq(event, exc, attempt, "retries_exhausted")
@@ -555,7 +555,7 @@ class KafkaEventSubscriber(EventSubscriber):
                         MAX_RETRY_BACKOFF_MS,
                         self.retry_backoff_ms * (2 ** (attempt - 1)),
                     )
-                    delay_s = delay_ms / 1000.0 * random.uniform(0.5, 1.0)
+                    delay_s = delay_ms / 1000.0 * random.uniform(0.5, 1.0)  # noqa: S311 - jitter, not security
                     logger.warning(
                         "handler failed (attempt %d/%d) topic=%s event_id=%s: %s "
                         "— retrying in %.0fms",
@@ -690,13 +690,13 @@ class KafkaEventSubscriber(EventSubscriber):
             try:
                 await self._task
             except (asyncio.CancelledError, Exception):
-                pass
+                logger.debug("Error ignored during shutdown", exc_info=True)
             self._task = None
         if self._consumer is not None:
             try:
                 await self._consumer.stop()
             except Exception:  # noqa: BLE001 - best-effort teardown
-                pass
+                logger.debug("Error ignored during shutdown", exc_info=True)
             self._consumer = None
         if self._lazy_dlq_publisher is not None:
             await self._lazy_dlq_publisher.close()
@@ -736,7 +736,7 @@ try:
         "Events fully processed",
         ["topic"],
     )
-except Exception:  # prometheus_client optional — degrade to no-op counters
+except Exception:  # prometheus_client optional — degrade to no-op counters  # noqa: BLE001 - must never be fatal
     _RETRIES_TOTAL = _CounterProxy()  # type: ignore[assignment]
     _DLQ_TOTAL = _CounterProxy()  # type: ignore[assignment]
     _DUPLICATES_TOTAL = _CounterProxy()  # type: ignore[assignment]

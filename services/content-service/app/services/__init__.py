@@ -365,11 +365,11 @@ class ContentService:
         waiting for a reindex (#227).
         """
         try:
-            from datetime import datetime
+            from datetime import UTC, datetime
 
             update_data = {"status": ContentStatus(request.status)}
             if request.status == "published":
-                update_data["published_at"] = datetime.utcnow()  # type: ignore[assignment]
+                update_data["published_at"] = datetime.now(UTC).replace(tzinfo=None)  # type: ignore[assignment]
 
             content = await self.content_repo.update(content_id, **update_data)
             if content is not None:

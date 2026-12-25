@@ -258,22 +258,22 @@ async def proxy_request(
                 group,
                 exc_info=group,
             )
-            raise _error_response(502, "Bad gateway", request)
+            raise _error_response(502, "Bad gateway", request) from group
         logger.warning("Rejected oversized request body for %s%s: %s", url, path, too_large)
-        raise _error_response(413, "Request body too large", request)
+        raise _error_response(413, "Request body too large", request) from group
     except RequestBodyLimitError as exc:
         logger.warning("Rejected oversized request body for %s%s: %s", url, path, exc)
-        raise _error_response(413, "Request body too large", request)
+        raise _error_response(413, "Request body too large", request) from exc
     except httpx.TimeoutException as exc:
         logger.error("Timeout calling %s%s: %s", url, path, exc.__class__.__name__)
-        raise _error_response(504, "Service timeout", request)
+        raise _error_response(504, "Service timeout", request) from exc
     except Exception as e:  # noqa: BLE001
         # Still a catch-all for everything the upstream hop can throw (connect
         # and protocol errors, a missing shared client, ...) -- two existing
         # tests pin that contract as 502. It no longer sees body-limit errors
         # (handled above) and it now logs the traceback.
         logger.error("Error proxying request to %s%s: %s", url, path, e, exc_info=True)
-        raise _error_response(502, "Bad gateway", request)
+        raise _error_response(502, "Bad gateway", request) from e
     finally:
         if rate_limiter and concurrency_lease:
             await rate_limiter.release_rate_limits(

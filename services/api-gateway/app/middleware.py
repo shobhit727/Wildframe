@@ -699,7 +699,7 @@ class _DeflateDecompressor:
     def flush(self) -> bytes:
         try:
             return self._obj.flush()
-        except Exception:
+        except Exception:  # noqa: BLE001 - any failure means the fallback value
             return b""
 
 

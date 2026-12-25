@@ -198,4 +198,4 @@ async def apply_dlq_retention(
         try:
             await admin.close()
         except Exception:  # noqa: BLE001
-            pass
+            logger.debug("Error ignored during shutdown", exc_info=True)

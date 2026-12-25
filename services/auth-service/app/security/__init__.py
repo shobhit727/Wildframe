@@ -264,13 +264,13 @@ class TokenManager:
     @staticmethod
     def verify_mfa_challenge(token: str) -> UUID | None:
         try:
-            payload = TokenManager.verify_token(token, token_type="mfa_challenge")
+            payload = TokenManager.verify_token(token, token_type="mfa_challenge")  # noqa: S106 - token kind, not a secret
             if payload is None:
                 return None
             user_id = payload.get("user_id") or payload.get("sub")
             if user_id:
                 return UUID(user_id)
-        except Exception:
+        except Exception:  # noqa: BLE001 - any failure means the fallback value
             return None
         return None
 
@@ -334,7 +334,7 @@ class TokenManager:
         return hashlib.sha256(token.encode()).hexdigest()
 
     @staticmethod
-    def verify_token(token: str, token_type: str = "access") -> dict[str, Any] | None:
+    def verify_token(token: str, token_type: str = "access") -> dict[str, Any] | None:  # noqa: S107 - token kind, not a secret
         try:
             payload = _verify_via_jwks(token, token_type)
             return payload
@@ -359,24 +359,24 @@ class TokenManager:
 
     def verify_refresh_token(self, token: str) -> UUID | None:
         try:
-            payload = TokenManager.verify_token(token, token_type="refresh")
+            payload = TokenManager.verify_token(token, token_type="refresh")  # noqa: S106 - token kind, not a secret
             if payload is None:
                 return None
             user_id = payload.get("user_id") or payload.get("sub")
             if user_id:
                 return UUID(user_id)
-        except Exception:
+        except Exception:  # noqa: BLE001 - any failure means the fallback value
             return None
         return None
 
     def refresh_token_auth_version(self, token: str) -> int | None:
         """The "av" claim of a valid refresh token (0 if absent), None if invalid."""
         try:
-            payload = TokenManager.verify_token(token, token_type="refresh")
+            payload = TokenManager.verify_token(token, token_type="refresh")  # noqa: S106 - token kind, not a secret
             if payload is None:
                 return None
             return int(payload.get("av", 0))
-        except Exception:
+        except Exception:  # noqa: BLE001 - any failure means the fallback value
             return None
 
     @staticmethod

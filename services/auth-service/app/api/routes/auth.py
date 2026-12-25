@@ -128,11 +128,11 @@ async def get_current_user(
 
     # Verify token
     try:
-        payload = TokenManager.verify_token(token, token_type="access")
+        payload = TokenManager.verify_token(token, token_type="access")  # noqa: S106 - token kind, not a secret
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
-        )
+        ) from None
     if not payload:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"
@@ -143,7 +143,7 @@ async def get_current_user(
     except (ValueError, KeyError, TypeError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token payload"
-        )
+        ) from None
 
     # Disabled/deleted accounts must not be able to use live access tokens,
     # and access tokens minted before the last credential rotation (av <
@@ -233,7 +233,7 @@ async def register(
             access_token=access_token,
             refresh_token=refresh_token,
             expires_in=900,
-            token_type="bearer",
+            token_type="bearer",  # noqa: S106 - token kind, not a secret
         ).model_dump()
 
     except HTTPException:
@@ -242,13 +242,13 @@ async def register(
     except ValueError as e:
         await db.rollback()
         logger.warning(f"Registration failed: {e}")
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         await db.rollback()
         logger.error("Registration error: %s", type(e).__name__)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error"
-        )
+        ) from e
 
 
 @router.post(
@@ -339,7 +339,7 @@ async def mfa_login_verify(
         logger.error(f"MFA login verification error: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error"
-        )
+        ) from e
 
 
 @router.post("/refresh", response_model=TokenResponse)
@@ -374,13 +374,13 @@ async def refresh(
     except ValueError as e:
         await db.rollback()
         logger.warning(f"Token refresh failed: {e}")
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e))
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=str(e)) from e
     except Exception as e:  # noqa: BLE001
         await db.rollback()
         logger.error(f"Token refresh error: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error"
-        )
+        ) from e
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
@@ -423,7 +423,7 @@ async def logout(
         if authorization and has_bearer:
             token = authorization.replace("Bearer ", "")
             try:
-                payload = TokenManager.verify_token(token, token_type="access")
+                payload = TokenManager.verify_token(token, token_type="access")  # noqa: S106 - token kind, not a secret
             except JWTError:
                 payload = None
             if not payload:
@@ -454,7 +454,7 @@ async def logout(
         logger.error(f"Logout error: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error"
-        )
+        ) from e
 
 
 @router.get("/me", response_model=UserResponse)
@@ -491,7 +491,7 @@ async def get_current_user_info(
         logger.error(f"Error fetching user info: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error"
-        )
+        ) from e
 
 
 @router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
@@ -547,7 +547,7 @@ async def change_password(
         logger.error(f"Error changing password: {e}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Internal server error"
-        )
+        ) from e
 
 
 @router.post("/verify-email")
@@ -562,12 +562,12 @@ async def verify_email(
     so verifying proves possession of the inbox link/address it was sent to.
     """
     try:
-        payload = TokenManager.verify_token(request.token, token_type="email_verification")
+        payload = TokenManager.verify_token(request.token, token_type="email_verification")  # noqa: S106 - token kind, not a secret
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired verification token",
-        )
+        ) from None
     if not payload:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -579,7 +579,7 @@ async def verify_email(
     except (ValueError, KeyError, TypeError):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid verification token"
-        )
+        ) from None
 
     if payload.get("email") != request.email:
         raise HTTPException(
@@ -620,7 +620,7 @@ async def verify_email(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid or expired verification token",
-        )
+        ) from None
 
     return {"message": "Email verified successfully"}
 
@@ -850,5 +850,5 @@ async def step_up(
     return StepUpResponse(
         step_up_token=token,
         expires_in=settings.STEP_UP_EXPIRATION_MINUTES * 60,
-        token_type="bearer",
+        token_type="bearer",  # noqa: S106 - token kind, not a secret
     ).model_dump()

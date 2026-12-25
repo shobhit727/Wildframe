@@ -73,7 +73,7 @@ class UserService:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to create user profile",
-            )
+            ) from e
 
     async def _ensure_profile(self, user_id: UUID) -> UserProfile:
         """Return the user's profile row, creating it when it is missing.
@@ -170,7 +170,7 @@ class UserService:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to register device",
-            )
+            ) from e
 
     async def get_user_devices(self, user_id: UUID) -> list[UserDeviceResponse]:
         """Get all user devices."""

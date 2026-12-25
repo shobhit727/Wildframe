@@ -32,7 +32,7 @@ async def verify_age(
         jurisdiction = Jurisdiction(request.jurisdiction)
         policy = get_policy_for_jurisdiction(jurisdiction)
         consent_age = policy.consent_minor_age
-    except Exception:
+    except Exception:  # noqa: BLE001 - must never be fatal
         consent_age = CONSENT_AGES.get(request.jurisdiction, 16)
     is_minor = request.declared_age < consent_age
     verified = True  # self_declare auto-verified; document would call verification service

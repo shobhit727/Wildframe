@@ -353,7 +353,7 @@ class ContentRepository(BaseRepository):
 
         content = await self.get_by_id(content_id)
         if content:
-            content.deleted_at = datetime.utcnow()  # type: ignore[assignment]
+            content.deleted_at = datetime.now(UTC).replace(tzinfo=None)  # type: ignore[assignment]
             await self.flush()
             return True
         return False

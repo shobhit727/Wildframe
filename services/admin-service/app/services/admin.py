@@ -348,7 +348,7 @@ class AdminService:
         message: str,
         service: str,
         admin_id: str | None = None,
-        ip_address: str = "0.0.0.0",
+        ip_address: str = "0.0.0.0",  # noqa: S104 - placeholder address, nothing binds it
     ) -> dict:
         alert = await self.alert_repo.create(alert_type, severity, message, service)
         if admin_id:

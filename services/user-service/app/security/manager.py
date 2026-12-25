@@ -71,7 +71,7 @@ class TokenManager:
     """
 
     @staticmethod
-    async def verify_token(token: str, token_type: str = "access") -> dict[str, Any] | None:
+    async def verify_token(token: str, token_type: str = "access") -> dict[str, Any] | None:  # noqa: S107 - token kind, not a secret
         """Verify a JWT against the JWKS. ``None`` when the token is not valid.
 
         **Now a coroutine.** The replacement ``verify_token_with_jwks`` fetches

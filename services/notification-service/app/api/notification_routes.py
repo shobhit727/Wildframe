@@ -60,7 +60,7 @@ async def get_current_user_id(
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject"
-        )
+        ) from None
 
 
 async def get_notif_service(

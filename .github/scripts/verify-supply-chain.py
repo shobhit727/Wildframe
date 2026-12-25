@@ -186,7 +186,7 @@ def get_committed_sensitive_files():
         if result.returncode != 0:
             return []
         files = result.stdout.splitlines()
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means the fallback value
         return []
     sensitive = []
     for f in files:

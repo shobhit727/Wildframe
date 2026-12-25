@@ -79,7 +79,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         # unset broker list skips the task instead of raising here.
         bootstrap_servers = settings.KAFKA_BOOTSTRAP_SERVERS
         if bootstrap_servers:
-            asyncio.create_task(apply_dlq_retention(bootstrap_servers, settings.SERVICE_NAME))
+            app.state.dlq_task = asyncio.create_task(apply_dlq_retention(bootstrap_servers, settings.SERVICE_NAME))
 
     # Initialize shutdown state
     _shutdown_event = asyncio.Event()

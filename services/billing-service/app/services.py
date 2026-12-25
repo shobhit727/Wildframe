@@ -218,7 +218,7 @@ def entitling_subscription(
             s["status"] in PAID_STATUSES,
             not s.get("cancel_at_period_end"),
             s["id"] == current_id,
-            period_end(s) or datetime.min,
+            period_end(s) or datetime.min,  # noqa: DTZ901 - compared with naive column values
         ),
         default=None,
     )
@@ -499,7 +499,7 @@ class BillingService:
         try:
             tier = RevenueTier(tier_str.lower())
         except ValueError:
-            raise TierInvalidError(f"Invalid tier '{tier_str}'. Must be one of: avod, svod, tvod")
+            raise TierInvalidError(f"Invalid tier '{tier_str}'. Must be one of: avod, svod, tvod") from None
 
         price = TIER_PRICES[tier]
         existing = await self.sub_repo.get_by_user(user_id)
@@ -592,7 +592,7 @@ class BillingService:
             await self.sub_repo.mark_cancel_sent(sub_id)
         if ends:
             # The one that runs longest decides when access ends.
-            last = max(ends, key=lambda i: ends[i] or datetime.min)
+            last = max(ends, key=lambda i: ends[i] or datetime.min)  # noqa: DTZ901 - compared with naive column values
             sub.stripe_subscription_id = last
             sub.cancel_at_period_end = True
             sub.access_ends_at = ends[last]
@@ -787,16 +787,16 @@ class BillingService:
                 try:
                     creator_id = UUID(str(creator_raw))
                 except ValueError:
-                    raise ValueError(f"Invalid creator_id for content {content_id}")
+                    raise ValueError(f"Invalid creator_id for content {content_id}") from None
                 return Decimal(str(price)), creator_id
             except httpx.HTTPStatusError as e:
                 if e.response.status_code == 404:
-                    raise ValueError(f"Content {content_id} not found")
-                raise ValueError(f"Failed to fetch content details: {e}")
+                    raise ValueError(f"Content {content_id} not found") from e
+                raise ValueError(f"Failed to fetch content details: {e}") from e
             except Exception as e:
                 if isinstance(e, ValueError):
                     raise
-                raise ValueError(f"Failed to fetch content details: {e}")
+                raise ValueError(f"Failed to fetch content details: {e}") from e
 
     async def _fetch_content_price(self, content_id: UUID) -> Decimal:
         price, _ = await self._fetch_content_details(content_id)
@@ -871,7 +871,7 @@ class BillingService:
         await self.commit()
         try:
             stripe_refund = await asyncio.to_thread(StripeClient.retrieve_refund, refund_id)
-        except Exception:
+        except Exception:  # noqa: BLE001 - must never be fatal
             stripe_refund = None
         looked_up_charge = (stripe_refund or {}).get("charge") or charge_id
         charge_obj = None
@@ -880,7 +880,7 @@ class BillingService:
                 charge_obj = await asyncio.to_thread(
                     StripeClient.retrieve_charge, str(looked_up_charge)
                 )
-            except Exception:
+            except Exception:  # noqa: BLE001 - must never be fatal
                 charge_obj = None
         # Held until this transaction ends, so a concurrent delivery of the same
         # refund waits here and then sees the committed row below instead of
@@ -905,7 +905,7 @@ class BillingService:
                         authoritative_currency = acur
                         authoritative_amount = from_minor_units(int(amt), acur)
                     except Exception:
-                        pass
+                        self._logger.warning("Refund %s: currency check failed", refund_id, exc_info=True)
                 if stripe_refund.get("charge"):
                     authoritative_charge = str(stripe_refund.get("charge"))
                 if stripe_refund.get("payment_intent"):
@@ -934,7 +934,7 @@ class BillingService:
                     amount = authoritative_amount
                     currency = authoritative_currency
         except Exception:
-            pass
+            self._logger.warning("Refund %s: Stripe refund failed", refund_id, exc_info=True)
         resolved_invoice = None
         resolved_invoice_id = None
         if resolved_invoice_id is None:
@@ -945,7 +945,7 @@ class BillingService:
                         resolved_invoice = inv
                         resolved_invoice_id = inv.id
                 except Exception:
-                    pass
+                    self._logger.warning("Refund %s: invoice by Stripe id failed", refund_id, exc_info=True)
             if resolved_invoice_id is None and authoritative_pi:
                 try:
                     pur = await self.purchase_repo.get_by_stripe_payment_intent_id(authoritative_pi)
@@ -955,7 +955,7 @@ class BillingService:
                             resolved_invoice = inv
                             resolved_invoice_id = inv.id
                 except Exception:
-                    pass
+                    self._logger.warning("Refund %s: invoice by payment intent failed", refund_id, exc_info=True)
             if resolved_invoice_id is None and authoritative_charge:
                 try:
                     if charge_obj:
@@ -968,7 +968,7 @@ class BillingService:
                                     resolved_invoice = inv
                                     resolved_invoice_id = inv.id
                             except Exception:
-                                pass
+                                self._logger.warning("Refund %s: invoice by charge id failed", refund_id, exc_info=True)
                             if ci:
                                 authoritative_stripe_invoice = str(ci)
                         if cpi:
@@ -984,9 +984,9 @@ class BillingService:
                                             resolved_invoice = inv
                                             resolved_invoice_id = inv.id
                                 except Exception:
-                                    pass
+                                    self._logger.warning("Refund %s: charge payment intent failed", refund_id, exc_info=True)
                 except Exception:
-                    pass
+                    self._logger.warning("Refund %s: charge lookup failed", refund_id, exc_info=True)
             if resolved_invoice_id is None and authoritative_pi:
                 try:
                     pur = await self.purchase_repo.get_by_stripe_payment_intent_id(authoritative_pi)
@@ -996,7 +996,7 @@ class BillingService:
                             resolved_invoice = inv
                             resolved_invoice_id = inv.id
                 except Exception:
-                    pass
+                    self._logger.warning("Refund %s: payment intent fallback failed", refund_id, exc_info=True)
         if resolved_invoice_id is None and invoice_id is not None:
             # Stripe linkage unavailable (a routine Stripe degradation) — fall
             # back to the caller-supplied local invoice rather than stranding a

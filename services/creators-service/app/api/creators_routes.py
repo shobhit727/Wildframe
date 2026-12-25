@@ -105,7 +105,7 @@ def _subject(payload: dict) -> UUID:
     except (ValueError, TypeError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject"
-        )
+        ) from None
 
 
 async def current_user(
@@ -493,7 +493,7 @@ async def admin_accrue_payout(
             stripe_fee_cents=payload.stripe_fee_cents,
         )
     except CreatorSuspendedError:
-        raise HTTPException(status_code=403, detail="creator suspended")
+        raise HTTPException(status_code=403, detail="creator suspended") from None
     return _to_payout_response(row)
 
 

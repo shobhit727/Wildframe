@@ -89,7 +89,7 @@ async def search_content(
         try:
             search_after = decode_cursor(cursor, q, content_type, limit)
         except ValueError as e:
-            raise _error(422, str(e))
+            raise _error(422, str(e)) from e
 
     try:
         result = await service.search(user_id, q, content_type, limit, search_after=search_after)
@@ -178,5 +178,5 @@ async def delete_index(
     try:
         await service.delete_index(index_name)
     except ValueError as e:
-        raise _error(400, str(e))
+        raise _error(400, str(e)) from e
     return {"deleted": index_name}

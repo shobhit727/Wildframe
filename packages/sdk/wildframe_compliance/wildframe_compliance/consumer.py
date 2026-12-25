@@ -48,7 +48,7 @@ class PolicyChangeHandler:
             if self.on_policy_change:
                 await self.on_policy_change(policy_event)
 
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - best effort, logged
             logger.error(f"Failed to process compliance event: {e}")
 
     async def _update_local_cache(self, event: CompliancePolicyEvent) -> None:

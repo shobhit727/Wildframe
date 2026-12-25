@@ -96,7 +96,7 @@ class AuthService:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to create user",
-            )
+            ) from e
 
     async def login(
         self,
@@ -245,7 +245,7 @@ class AuthService:
             access_token=access_token,
             refresh_token=refresh_token_str,
             expires_in=900,  # 15 minutes
-            token_type="bearer",
+            token_type="bearer",  # noqa: S106 - token kind, not a secret
         )
 
     async def complete_mfa_login(
@@ -311,7 +311,7 @@ class AuthService:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid or expired MFA challenge",
-                )
+                ) from None
 
         # MFA passed — issue tokens (mirrors the tail of login()).
         access_token = self.token_manager.create_access_token(
@@ -335,7 +335,7 @@ class AuthService:
             access_token=access_token,
             refresh_token=refresh_token_str,
             expires_in=900,  # 15 minutes
-            token_type="bearer",
+            token_type="bearer",  # noqa: S106 - token kind, not a secret
         )
 
     async def refresh_token(self, refresh_token: str) -> TokenResponse:
@@ -421,7 +421,7 @@ class AuthService:
             access_token=access_token,
             refresh_token=new_refresh_token,
             expires_in=900,  # 15 minutes
-            token_type="bearer",
+            token_type="bearer",  # noqa: S106 - token kind, not a secret
         )
 
     async def logout(self, refresh_token: str) -> bool:

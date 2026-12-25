@@ -357,6 +357,6 @@ async def run_content_sync_consumer(es_client) -> None:
         try:
             await consumer.stop()
         except Exception:  # noqa: BLE001
-            pass
+            logger.debug("Error ignored during shutdown", exc_info=True)
         if catalog is not None:
             await catalog.aclose()

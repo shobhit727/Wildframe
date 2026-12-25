@@ -88,7 +88,7 @@ async def get_current_user_id(
     except ValueError:
         raise HTTPException(
             status_code=http_status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject"
-        )
+        ) from None
 
 
 async def require_contracted_creator(

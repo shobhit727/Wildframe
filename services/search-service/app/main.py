@@ -26,7 +26,7 @@ async def _warm_search_index() -> None:
             )
             await service.ensure_index()
             await service.reindex_catalog()
-    except Exception:
+    except Exception:  # noqa: BLE001 - best effort, logged
         logger.warning("Elasticsearch warm-up failed; run POST /api/v1/search/reindex to retry")
 
 
@@ -49,7 +49,7 @@ async def lifespan(app: FastAPI):
         # unset broker list skips the task instead of raising here.
         bootstrap_servers = settings.KAFKA_BOOTSTRAP_SERVERS
         if bootstrap_servers:
-            asyncio.create_task(apply_dlq_retention(bootstrap_servers, settings.SERVICE_NAME))
+            app.state.dlq_task = asyncio.create_task(apply_dlq_retention(bootstrap_servers, settings.SERVICE_NAME))
 
     # Verify database connectivity
     db_healthy = await DatabaseManager.health_check()
@@ -120,7 +120,7 @@ def create_app() -> FastAPI:
         try:
             # Bounded ES ping to avoid hanging the probe.
             es_ok = bool(await asyncio.wait_for(es_client().ping(), timeout=3.0))
-        except Exception:
+        except Exception:  # noqa: BLE001 - must never be fatal
             es_ok = False
 
         status_code = 200 if (db_ok and es_ok) else 503

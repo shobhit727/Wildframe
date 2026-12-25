@@ -40,7 +40,7 @@ async def get_redis_client() -> redis_async.Redis | None:
             )
             # Verify connection
             await _redis_client.ping()
-        except Exception:
+        except Exception:  # noqa: BLE001 - best effort, logged
             logger.warning("Redis unavailable; recommendation cache disabled")
             _redis_client = None
     return _redis_client
@@ -61,7 +61,7 @@ def _cache_key(user_id: UUID) -> str:
 
 def _jittered_ttl() -> int:
     """Return TTL with random jitter to prevent synchronized expiry."""
-    return RECOMMENDATION_CACHE_TTL_SECONDS + random.randint(
+    return RECOMMENDATION_CACHE_TTL_SECONDS + random.randint(  # noqa: S311 - jitter, not security
         -RECOMMENDATION_CACHE_JITTER_SECONDS, RECOMMENDATION_CACHE_JITTER_SECONDS
     )
 
@@ -75,7 +75,7 @@ async def _cache_get(user_id: UUID) -> list[dict] | None:
         data = await client.get(_cache_key(user_id))
         if data:
             return list(json.loads(data))
-    except Exception:
+    except Exception:  # noqa: BLE001 - best effort, logged
         logger.warning("Redis cache get failed for user %s", user_id)
     return None
 
@@ -91,7 +91,7 @@ async def _cache_set(user_id: UUID, recommendations: list[dict]) -> None:
             json.dumps(recommendations),
             ex=_jittered_ttl(),
         )
-    except Exception:
+    except Exception:  # noqa: BLE001 - best effort, logged
         logger.warning("Redis cache set failed for user %s", user_id)
 
 
@@ -102,7 +102,7 @@ async def _cache_invalidate(user_id: UUID) -> None:
         return
     try:
         await client.delete(_cache_key(user_id))
-    except Exception:
+    except Exception:  # noqa: BLE001 - best effort, logged
         logger.warning("Redis cache invalidate failed for user %s", user_id)
 
 

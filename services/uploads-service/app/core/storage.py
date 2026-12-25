@@ -570,7 +570,7 @@ class S3StoragePort(StoragePort):
             # whose return type is inferable, and a lambda with a default
             # argument erases it.
             def _fetch_page() -> dict:
-                return dict(self._client.list_parts(**params))
+                return dict(self._client.list_parts(**params))  # noqa: B023 - awaited before params is rebound
 
             page = await asyncio.get_event_loop().run_in_executor(None, _fetch_page)
             parts.extend(page.get("Parts", []))

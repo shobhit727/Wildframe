@@ -118,4 +118,4 @@ async def run_user_registered_consumer(session_factory) -> None:
         try:
             await consumer.stop()
         except Exception:  # noqa: BLE001
-            pass
+            logger.debug("Error ignored during shutdown", exc_info=True)

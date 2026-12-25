@@ -90,7 +90,7 @@ async def get_current_user_claims(
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject"
-        )
+        ) from None
     return {"user_id": user_id, "role": payload.get("role", "user")}
 
 
