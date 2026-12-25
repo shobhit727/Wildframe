@@ -1,5 +1,8 @@
 # 🚀 Template Quick Reference
 
+> Old starter-template notes, kept for reference: several components and versions
+> named here are not in this app. Use [`README.md`](README.md) and `src/`.
+
 ## Start Development
 \`\`\`bash
 npm install

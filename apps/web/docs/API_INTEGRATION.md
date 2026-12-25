@@ -1,5 +1,8 @@
 # 🔗 API Integration Guide
 
+> The endpoint tables below are a generic template, not Wildframe's routes. Use each
+> service's `/openapi.json` and `src/api/client.ts`.
+
 Learn how to connect your frontend to a backend API.
 
 ## Setup

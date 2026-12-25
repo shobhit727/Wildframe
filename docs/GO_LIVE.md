@@ -7,8 +7,9 @@ exact order to go live.
 ## 0. What is already automated (no action needed)
 
 - CI/CD: lint + 15 service test suites + SDK + frontend + Docker build smoke +
-  Trivy/CodeQL on every PR; images build & push on main; deploys gated on
-  `vars.AWS_DEPLOY_ROLE_ARN` (they run the moment that variable exists).
+  Trivy and Semgrep on every PR; images build & push on main; deploys gated on
+  the environment secret `AWS_DEPLOY_ROLE_ARN` and the environment variables listed in
+  `DEPLOYMENT_GUIDE.md`, "Pipeline".
 - TLS everywhere, strict CORS allow-list, TrustedHost production gate,
   CSP at runtime, NIST password policy, JWT rotation + step-up reauth,
   playback concurrency with idle reaping, HttpOnly refresh cookies.
@@ -27,7 +28,7 @@ terraform apply                              # VPC, EKS, RDS, ElastiCache, S3+CF
 ```
 
 You need: an AWS account, an IAM role for CI
-(`AWS_DEPLOY_ROLE_ARN` → repo Settings → Secrets/Variables), and a Route53
+(`AWS_DEPLOY_ROLE_ARN`, a secret in each GitHub environment), and a Route53
 zone (or Cloudflare DNS as the Terraform assumes).
 
 ## 2. Secrets (P0)
@@ -70,7 +71,7 @@ git push origin main          # images build & push
 # Deploy Staging runs automatically; verify, then approve Deploy Production
 ```
 
-Both deploy jobs unblock the moment `AWS_DEPLOY_ROLE_ARN` exists.
+A deploy job is skipped, and says so, until its environment has every value it needs.
 
 ## 6. Post-deploy verification (P0)
 
