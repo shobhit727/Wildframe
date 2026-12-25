@@ -4,11 +4,12 @@ Implements Pydantic models for input validation and API contracts.
 """
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
+from wildframe_compliance.ages import MAX_PLAUSIBLE_AGE, age_on
 
 from app.security import COMMON_PASSWORDS, PASSWORD_MAX_LENGTH, normalize_email
 
@@ -109,8 +110,10 @@ class UserRegisterRequest(BaseModel):
         password: User password
         first_name: User's first name
         last_name: User's last name
+        birth_date: Used once to check the age and then dropped
     """
 
+    birth_date: date
     email: CanonicalEmailStr
     password: str = Field(..., min_length=12, max_length=72)
     first_name: str | None = Field(None, max_length=100)
@@ -122,9 +125,17 @@ class UserRegisterRequest(BaseModel):
         """Validate via shared NIST-style rules."""
         return validate_password_strength(v)
 
+    @field_validator("birth_date")
+    @classmethod
+    def validate_birth_date(cls, v: date) -> date:
+        if not 0 <= age_on(v) <= MAX_PLAUSIBLE_AGE:
+            raise ValueError("Enter your real date of birth")
+        return v
+
     model_config = ConfigDict(
         json_schema_extra={
             "example": {
+                "birth_date": "1990-01-31",
                 "email": "user@example.com",
                 "password": "SecurePass123!",
                 "first_name": "John",

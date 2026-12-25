@@ -275,6 +275,27 @@ class TokenManager:
         return None
 
     @staticmethod
+    def create_account_step_up_token(user_id: UUID, auth_version: int) -> str:
+        """Proof of a fresh sign-in. No role and its own type: opens nothing else."""
+        now = datetime.now(UTC)
+        payload = {
+            "sub": str(user_id),
+            "type": "account_step_up",
+            "av": auth_version,
+            "iat": now,
+            "exp": now + timedelta(minutes=settings.STEP_UP_EXPIRATION_MINUTES),
+            "iss": settings.JWT_ISSUER,
+            "aud": settings.JWT_AUDIENCE,
+            "jti": f"account_stepup_{uuid.uuid4().hex}",
+        }
+        return jwt.encode(
+            payload,
+            _get_signing_key(),
+            algorithm=settings.JWT_ALGORITHM,
+            headers={"kid": settings.JWT_KEY_ID},
+        )
+
+    @staticmethod
     def create_admin_step_up_token(
         user_id: UUID,
         email: str,

@@ -24,8 +24,10 @@ CONSUMER_GROUP = "user-service"
 USER_REGISTERED_TOPIC = "user.registered"
 
 
-async def _provision_profile(session_factory, user_id: str) -> None:
-    """Create the default profile row for a freshly registered user."""
+async def _provision_profile(
+    session_factory, user_id: str, adult_declared: bool = False, country: str | None = None
+) -> None:
+    """Create the default rows for a freshly registered user."""
     from app.repositories import (
         UserDeviceRepository,
         UserPreferenceRepository,
@@ -33,6 +35,7 @@ async def _provision_profile(session_factory, user_id: str) -> None:
         UserSubscriptionProfileRepository,
     )
     from app.services import UserService
+    from app.services.viewing import ensure_adult_profile, record_declared_adult
 
     async with session_factory() as session:
         service = UserService(
@@ -42,6 +45,9 @@ async def _provision_profile(session_factory, user_id: str) -> None:
             UserSubscriptionProfileRepository(session),
         )
         await service.create_user_profile(UUID(user_id))
+        await ensure_adult_profile(session, UUID(user_id))
+        if adult_declared:
+            await record_declared_adult(session, UUID(user_id), country)
 
 
 def _kafka_consumer_options() -> dict:
@@ -107,7 +113,13 @@ async def run_user_registered_consumer(session_factory) -> None:
                 await consumer.commit()
                 continue
 
-            await _provision_profile(session_factory, user_id)
+            country = payload.get("country")
+            await _provision_profile(
+                session_factory,
+                user_id,
+                adult_declared=payload.get("adult_declared") is True,
+                country=country if isinstance(country, str) and len(country) == 2 else None,
+            )
             # Commit only after the event landed. Committing from a finally
             # block (or before the next event) would advance the committed
             # offset past an unapplied registration and lose it for good.

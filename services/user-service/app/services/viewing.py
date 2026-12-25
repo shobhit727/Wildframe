@@ -113,6 +113,18 @@ async def get_profile(db: AsyncSession, user_id: UUID, profile_id: UUID) -> View
     return profile
 
 
+async def record_declared_adult(db: AsyncSession, user_id: UUID, country: str | None) -> None:
+    """Keep, once, that the holder gave an adult birth date at sign-up."""
+    existing = await db.execute(
+        select(AdultEvidence.id)
+        .where(AdultEvidence.account_user_id == user_id, AdultEvidence.method == SELF_DECLARED)
+        .limit(1)
+    )
+    if existing.first() is None:
+        db.add(AdultEvidence(account_user_id=user_id, method=SELF_DECLARED, country=country))
+    await db.commit()
+
+
 # --- PIN ---------------------------------------------------------------------
 
 
@@ -198,9 +210,7 @@ async def create_adult_profile(
     db: AsyncSession, user_id: UUID, request: ViewingProfileCreate, country: str | None
 ) -> ViewingProfile:
     if request.birth_month or request.guardian_declaration_version:
-        raise _refuse(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "An adult profile takes no birth month"
-        )
+        raise _refuse(status.HTTP_422_UNPROCESSABLE_ENTITY, "An adult profile takes no birth month")
     await ensure_adult_profile(db, user_id)
     profile = await _insert(
         db,
@@ -220,9 +230,7 @@ def teen_birth_month(request: ViewingProfileCreate) -> tuple[int, int]:
         raise _refuse(status.HTTP_422_UNPROCESSABLE_ENTITY, "A teen profile needs a birth month")
     year, month = (int(part) for part in request.birth_month.split("-"))
     if not 1 <= year or not 13 <= age_from_month(year, month) < ADULT_AGE:
-        raise _refuse(
-            status.HTTP_422_UNPROCESSABLE_ENTITY, "A teen profile is for ages 13 to 17"
-        )
+        raise _refuse(status.HTTP_422_UNPROCESSABLE_ENTITY, "A teen profile is for ages 13 to 17")
     if request.guardian_declaration_version != GUARDIAN_DECLARATION_VERSION:
         raise _refuse(
             status.HTTP_422_UNPROCESSABLE_ENTITY,

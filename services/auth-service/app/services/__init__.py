@@ -55,6 +55,7 @@ class AuthService:
     async def register(
         self,
         request: UserRegisterRequest,
+        country: str | None = None,
     ) -> UserResponse:
         """Register new user."""
         # Check if user exists
@@ -86,7 +87,9 @@ class AuthService:
             from app.core.events import get_event_publisher, user_registered_event
 
             try:
-                await get_event_publisher().publish(user_registered_event(str(user.id), user.email))
+                await get_event_publisher().publish(
+                    user_registered_event(str(user.id), user.email, country)
+                )
             except Exception:  # noqa: BLE001
                 logger.exception("failed to publish user.registered for %s", user.id)
 

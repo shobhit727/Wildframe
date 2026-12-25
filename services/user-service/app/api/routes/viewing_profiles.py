@@ -125,9 +125,7 @@ async def update_viewing_profile(
 
 
 @router.delete("/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_viewing_profile(
-    profile_id: UUID, user_id: UserId, proved: Holder, db: Db
-) -> None:
+async def delete_viewing_profile(profile_id: UUID, user_id: UserId, proved: Holder, db: Db) -> None:
     await viewing.delete_profile(db, user_id, profile_id)
 
 

@@ -46,11 +46,12 @@ def reset_event_publisher() -> None:
     _publisher = None
 
 
-def user_registered_event(user_id: str, email: str) -> DomainEvent:
+def user_registered_event(user_id: str, email: str, country: str | None = None) -> DomainEvent:
     """Event for account registration (idempotency key: registered:{user_id})."""
     return DomainEvent(
         topic=Topic.USER_REGISTERED,
         key=f"registered:{user_id}",
-        payload={"user_id": user_id, "email": email},
+        # Sign-up is refused under 18, so every new account declared an adult.
+        payload={"user_id": user_id, "email": email, "adult_declared": True, "country": country},
         producer="auth-service",
     )

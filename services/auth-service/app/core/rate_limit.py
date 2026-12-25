@@ -135,6 +135,8 @@ class BucketKind(StrEnum):
     # bucket here would be a platform-wide cap -- three registrations per
     # hour for the entire service. See issue #1044.
     REGISTRATION_EMAIL = "registration:email"
+    # Not a counter: set when a sign-up gave an age under 18 (``set_flag``).
+    UNDERAGE_EMAIL = "underage:email"
     # NOTE: "mfa:verify:*" is shared by two endpoints -- POST /mfa/login-verify
     # and POST /mfa/verify -- so the 12 call sites use only 10 namespaces and
     # those two endpoints share one counter. Pre-existing behaviour, kept
@@ -217,6 +219,7 @@ _SUBJECT_VALIDATORS: dict[BucketKind, Callable[[str], bool]] = {
     BucketKind.RESEND_IP: _is_ip_subject,
     BucketKind.RESEND_EMAIL: _is_email,
     BucketKind.REGISTRATION_EMAIL: _is_email,
+    BucketKind.UNDERAGE_EMAIL: _is_email,
     BucketKind.MFA_LOGIN_VERIFY_IP: _is_ip_subject,
     BucketKind.MFA_LOGIN_VERIFY_USER: _is_user_subject,
     BucketKind.MFA_SETUP_IP: _is_ip_subject,
@@ -413,3 +416,26 @@ async def allow(
             "rate limiter Redis error (%s); denying bucket %s", type(exc).__name__, kind.value
         )
         return False
+
+
+async def set_flag(key: str, ttl_seconds: int) -> None:
+    """Remember a hashed identifier for ``ttl_seconds``. Best effort."""
+    parsed, client = _parse_bucket(key), _get_client()
+    if parsed is None or client is None or not _SUBJECT_VALIDATORS[parsed[0]](parsed[1]):
+        return
+    try:
+        await client.set(f"rl:flag:{_scope(*parsed)}", "1", ex=ttl_seconds)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("could not set a flag (%s)", type(exc).__name__)
+
+
+async def has_flag(key: str) -> bool:
+    """True when the flag is set, or when Redis cannot say (fail closed)."""
+    parsed, client = _parse_bucket(key), _get_client()
+    if parsed is None or client is None:
+        return True
+    try:
+        return bool(await client.exists(f"rl:flag:{_scope(*parsed)}"))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("could not read a flag (%s)", type(exc).__name__)
+        return True

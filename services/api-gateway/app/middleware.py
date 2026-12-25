@@ -89,6 +89,8 @@ _STRIP_HEADERS = frozenset(
         "x-request-id",
         "x-age-verified",
         "x-is-minor",
+        # The services trust this as the viewer's country; only an edge may set it.
+        "x-viewer-country",
         # Trace context from outside must not reach services, which trust it.
         "traceparent",
         "tracestate",

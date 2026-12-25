@@ -14,10 +14,11 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from wildframe_compliance.ages import ADULT_AGE, age_on
 
 from app.core.database import get_db
 from app.models import User
-from app.core.rate_limit import allow
+from app.core.rate_limit import allow, has_flag, set_flag
 from app.core.settings import settings
 from app.repositories import (
     LoginAuditRepository,
@@ -55,6 +56,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 # Dependency injection
 rate_limiter = RateLimiter()
+
+UNDERAGE_RETRY_SECONDS = 86400
 
 # Enumeration-safe message used by the verification-resent flow (#54):
 # identical for unknown, verified and unverified addresses.
@@ -165,6 +168,7 @@ async def register(
     request: UserRegisterRequest,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    x_viewer_country: str | None = Header(None, alias="X-Viewer-Country"),
 ) -> dict:
     """Register a new user account and auto-login.
 
@@ -208,8 +212,23 @@ async def register(
             detail="Too many registration attempts. Try again later.",
         )
 
+    # Accounts are for adults. A refusal keeps nothing but a flag for a day, so
+    # that the same address cannot simply try again with an older date.
+    underage_key = f"underage:email:{request.email}"
+    underage = age_on(request.birth_date) < ADULT_AGE
+    if underage:
+        await set_flag(underage_key, UNDERAGE_RETRY_SECONDS)
+    if underage or await has_flag(underage_key):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=("An account is for adults. An adult can add a teen profile for you in theirs."),
+        )
+
+    country = (x_viewer_country or "").strip().upper()
     try:
-        user = await auth_service.register(request)
+        user = await auth_service.register(
+            request, country if len(country) == 2 and country.isalpha() else None
+        )
         await db.commit()
 
         # Auto-login: generate tokens for the new user using service's token_manager
@@ -809,13 +828,7 @@ async def disable_mfa(
     return {"message": "MFA disabled successfully"}
 
 
-@router.post("/step-up", response_model=StepUpResponse)
-async def step_up(
-    request: StepUpRequest,
-    http_request: Request,
-    user_id: Annotated[UUID, Depends(get_current_user)],
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> dict:
+async def _limit_step_up(http_request: Request, user_id: UUID) -> None:
     client_ip = http_request.client.host if http_request.client else "unknown"
     if not await allow(
         f"stepup:ip:{client_ip}",
@@ -830,11 +843,10 @@ async def step_up(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many step-up attempts. Try again later.",
         )
-    user = await UserRepository(db).get_by_id(user_id)
-    if not user or role_for_email(user.email) != "admin":
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required"
-        )
+
+
+def _verify_credentials(user: User, request: StepUpRequest) -> list[str]:
+    """Password, and MFA when enabled. Returns how the caller proved themself."""
     if not PasswordManager.verify_password(request.password, user.password_hash):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid password")
     amr: list[str] = ["pwd"]
@@ -845,7 +857,48 @@ async def step_up(
         if not secret or not pyotp.TOTP(secret).verify(request.mfa_code, valid_window=1):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid MFA code")
         amr.append("mfa")
+    return amr
+
+
+@router.post("/step-up", response_model=StepUpResponse)
+async def step_up(
+    request: StepUpRequest,
+    http_request: Request,
+    user_id: Annotated[UUID, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    await _limit_step_up(http_request, user_id)
+    user = await UserRepository(db).get_by_id(user_id)
+    if not user or role_for_email(user.email) != "admin":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required"
+        )
+    amr = _verify_credentials(user, request)
     token = TokenManager.create_admin_step_up_token(user.id, user.email, user.auth_version, amr)
+    return StepUpResponse(
+        step_up_token=token,
+        expires_in=settings.STEP_UP_EXPIRATION_MINUTES * 60,
+        token_type="bearer",
+    ).model_dump()
+
+
+@router.post("/step-up/account", response_model=StepUpResponse)
+async def account_step_up(
+    request: StepUpRequest,
+    http_request: Request,
+    user_id: Annotated[UUID, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    """A short proof of a fresh password sign-in, for any account holder.
+
+    Used to manage profiles without the account PIN, for example to reset it.
+    """
+    await _limit_step_up(http_request, user_id)
+    user = await UserRepository(db).get_by_id(user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found")
+    _verify_credentials(user, request)
+    token = TokenManager.create_account_step_up_token(user.id, user.auth_version)
     return StepUpResponse(
         step_up_token=token,
         expires_in=settings.STEP_UP_EXPIRATION_MINUTES * 60,
