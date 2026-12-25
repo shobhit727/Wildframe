@@ -1,7 +1,7 @@
 # Media storage (docs/adr/0028):
 #   intake  browser uploads through presigned part links, emptied after 7 days
 #   vault   masters: Object Lock, versioned, VPC endpoint only, replicated
-#   review  unreleased encodes, VPC endpoint only
+#   review  encodes awaiting release, VPC endpoint only
 # Released output stays in aws_s3_bucket.videos (main.tf), which CloudFront reads.
 # CloudFront has no grant on any bucket or key declared here.
 

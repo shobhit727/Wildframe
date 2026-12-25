@@ -64,7 +64,7 @@ class TestUploads:
         [
             ({SSE: "AES256"}, "DenyOtherEncryption"),
             ({SSE: "aws:kms"}, "DenyKmsWithoutKeyId"),
-            (kms("arn:aws:kms:us-east-1:999999999999:key/attacker"), "DenyForeignKey0"),
+            (kms("arn:aws:kms:us-east-1:999999999999:key/foreign"), "DenyForeignKey0"),
             (kms(KEYS["studio-b"]), "DenyForeignKey0"),
             ({"s3:x-amz-server-side-encryption-customer-algorithm": "AES256"}, "DenySseC"),
         ],
