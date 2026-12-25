@@ -176,7 +176,7 @@ docker compose -f deployments/docker-compose.dev.yml up --build -d
 docker compose -f deployments/docker-compose.dev.yml ps
 
 # 3. Create tables, then seed demo content (run on the host, against the published Postgres and gateway ports)
-python scripts/init_schemas.py
+python scripts/init_schemas.py   # dev databases only; deployments use Alembic
 WILDFRAME_DEMO_EMAIL=demo@wildframe.com WILDFRAME_DEMO_PASSWORD='<choose-a-strong-password>' python scripts/seed_demo.py
 
 # 4. Check a real endpoint, not just /health
@@ -251,7 +251,8 @@ Playwright specs mock the API, and a green CI run has coexisted with a broken ap
 
 > [!NOTE]
 > **Project status:** active development, not production-ready. Current state is in [`STATUS.md`](STATUS.md);
-> what a human still owes is in [`oner-task.md`](oner-task.md).
+> what a human still owes is in [`oner-task.md`](oner-task.md);
+> what was put off for later is in [`POSTPONED.md`](POSTPONED.md).
 
 ## Documentation map
 

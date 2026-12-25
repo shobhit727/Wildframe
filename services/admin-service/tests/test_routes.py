@@ -29,7 +29,6 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.api.routes.admin import (
     AUDIT_RESOURCE_VISIBILITY,
-    _client_ip,
     _consume_stepup_jti,
     _ensure_admin_can_view_resource,
     _ensure_admin_can_view_target_admin,
@@ -529,49 +528,6 @@ class TestConsumeStepupJtiWithRedis:
         await _consume_stepup_jti("r-8", None)
         await _consume_stepup_jti("r-8", None)
         assert "r-8" not in _stepup_jti_seen
-
-
-# ---------------------------------------------------------------------------
-# _client_ip
-# ---------------------------------------------------------------------------
-
-
-class _FakeRequest:
-    def __init__(self, headers: dict | None = None, client=None):
-        self.headers = headers or {}
-        self.client = client
-
-
-class _FakeClient:
-    def __init__(self, host):
-        self.host = host
-
-
-class TestClientIp:
-    def test_uses_the_peer_address_by_default(self):
-        assert settings.TRUST_PROXY is False
-        assert _client_ip(_FakeRequest(client=_FakeClient("10.1.2.3"))) == "10.1.2.3"
-
-    def test_ignores_x_forwarded_for_when_proxy_is_untrusted(self):
-        request = _FakeRequest(
-            headers={"x-forwarded-for": "1.2.3.4, 5.6.7.8"},
-            client=_FakeClient("10.1.2.3"),
-        )
-        assert _client_ip(request) == "10.1.2.3"
-
-    def test_honours_x_forwarded_for_when_proxy_is_trusted(self, monkeypatch):
-        monkeypatch.setattr(settings, "TRUST_PROXY", True)
-        request = _FakeRequest(
-            headers={"x-forwarded-for": " 1.2.3.4 , 5.6.7.8"}, client=_FakeClient("10.1.2.3")
-        )
-        assert _client_ip(request) == "1.2.3.4"
-
-    def test_falls_back_to_peer_when_trusted_but_header_absent(self, monkeypatch):
-        monkeypatch.setattr(settings, "TRUST_PROXY", True)
-        assert _client_ip(_FakeRequest(client=_FakeClient("10.1.2.3"))) == "10.1.2.3"
-
-    def test_returns_unknown_when_there_is_no_peer(self):
-        assert _client_ip(_FakeRequest()) == "unknown"
 
 
 # ---------------------------------------------------------------------------

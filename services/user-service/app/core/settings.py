@@ -37,6 +37,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     SERVICE_VERSION: str = "1.0.0"
     ENVIRONMENT: str = "development"
     DEBUG: bool = False
+    # IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed
+    # (see wildframe_observability.client_ip). Empty trusts nobody.
+    TRUSTED_PROXIES: str = ""
     DATABASE_URL: str | None = None
     REDIS_URL: str | None = None
     # Bound every Redis round trip so a hung Redis cannot hang requests or /ready.
