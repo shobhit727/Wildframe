@@ -30,31 +30,11 @@ describe('StatCard', () => {
     expect(screen.getByText('7')).toBeInTheDocument();
   });
 
-  it('renders a positive trend with an up arrow and no minus sign', () => {
-    render(<StatCard label="Active users" value="90" trend={{ value: 12, positive: true }} />);
-
-    const trend = screen.getByText(/12%/);
-    expect(trend.textContent).toContain('↑');
-    expect(trend.textContent).not.toContain('-');
-  });
-
-  it('renders a negative trend with a down arrow and the magnitude', () => {
-    render(<StatCard label="Suspended" value="4" trend={{ value: -8 }} />);
-
-    const trend = screen.getByText(/8%/);
-    expect(trend.textContent).toContain('↓');
-    // A "-8%" reading would double-negate against the down arrow.
-    expect(trend.textContent).not.toContain('-8');
-  });
-
-  it('treats a trend with no explicit direction as negative', () => {
-    render(<StatCard label="Flagged" value="3" trend={{ value: 5 }} />);
-    expect(screen.getByText(/5%/).textContent).toContain('↓');
-  });
-
-  it('shows no trend chip when the trend is omitted', () => {
-    render(<StatCard label="Uptime" value="72h" />);
+  it('takes no trend: only the figure and its context are shown', () => {
+    const { container } = render(<StatCard label="Uptime" value="72h" hint="since last restart" />);
     expect(screen.queryByText(/%/)).toBeNull();
+    expect(screen.queryByText(/[↑↓]/)).toBeNull();
+    expect(container.querySelector('.bg-green-500\\/15, .bg-red-500\\/15')).toBeNull();
   });
 
   it('renders the hint text', () => {
@@ -62,25 +42,17 @@ describe('StatCard', () => {
     expect(screen.getByText('since last restart')).toBeInTheDocument();
   });
 
-  it('renders the icon slot', () => {
-    render(<StatCard label="MRR" value="$4.2k" icon={<span>chart</span>} />);
-    expect(screen.getByText('chart')).toBeInTheDocument();
+  it('renders as a plain block, not a link, without an href', () => {
+    const { container } = render(<StatCard label="Uptime" value="72h" />);
+    expect(container.querySelector('a')).toBeNull();
+    expect(screen.getByText('Uptime').parentElement?.tagName).toBe('DIV');
   });
 
-  it('omits the icon wrapper when no icon is given', () => {
-    const { container } = render(<StatCard label="MRR" value="$4.2k" />);
-    expect(screen.queryByText('chart')).toBeNull();
-    expect(container.querySelectorAll('.rounded-lg.bg-white\\/5')).toHaveLength(0);
-  });
-
-  it('gives the trend chip the positive or negative colour treatment', () => {
-    const { container, rerender } = render(
-      <StatCard label="x" value="1" trend={{ value: 3, positive: true }} />
-    );
-    expect(container.querySelector('.bg-green-500\\/15')).not.toBeNull();
-
-    rerender(<StatCard label="x" value="1" trend={{ value: 3, positive: false }} />);
-    expect(container.querySelector('.bg-red-500\\/15')).not.toBeNull();
+  it('renders as a link to where the figure can be acted on when given an href', () => {
+    render(<StatCard label="Open flags" value="7" href="/admin/flags" />);
+    const card = screen.getByText('Open flags').closest('a');
+    expect(card).toHaveAttribute('href', '/admin/flags');
+    expect(card).toHaveTextContent('7');
   });
 });
 
@@ -237,9 +209,13 @@ describe('AdminButton', () => {
     expect(onClick).not.toHaveBeenCalled();
   });
 
-  it('uses the primary variant by default', () => {
+  it('uses the primary variant by default: amber with dark ink, never red or white text', () => {
     render(<AdminButton>x</AdminButton>);
-    expect(screen.getByRole('button').className).toContain('bg-red-600');
+    const cls = screen.getByRole('button').className;
+    expect(cls).toContain('bg-brand');
+    expect(cls).toContain('text-ink');
+    expect(cls).not.toContain('text-white');
+    expect(cls).not.toContain('bg-red');
   });
 
   it('applies the ghost variant', () => {

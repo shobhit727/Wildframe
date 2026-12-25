@@ -3,6 +3,7 @@
 import { useRef, useState, useEffect } from 'react';
 import { Content } from '@/types';
 import { MediaCard } from './MediaCard';
+import { ChevronLeftIcon, ChevronRightIcon } from '@/components/common/icons';
 
 interface RowProps {
   title: string;
@@ -16,7 +17,7 @@ export function Row({ title, items, variant = 'poster', showProgress }: RowProps
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
-  // Chevron visibility mirrors the DOM scroll box, so it is only ever written
+  // Arrow state mirrors the DOM scroll box, so it is only ever written
   // from a callback (frame/scroll/resize) — a write in the effect body would
   // trigger a cascading render.
   const syncChevrons = () => {
@@ -50,61 +51,48 @@ export function Row({ title, items, variant = 'poster', showProgress }: RowProps
 
   if (items.length === 0) return null;
 
+  const arrow =
+    'grid h-9 w-9 place-items-center rounded bg-white/10 text-white transition-colors hover:bg-white/20 disabled:opacity-30';
+
   return (
-    <section className="relative nf-row">
-      {/* Title */}
-      <h2 className="text-base sm:text-lg font-semibold text-[#e5e5e5] mb-1 px-8">
-        {title}
-      </h2>
-
-      {/* Scroll Container */}
-      <div className="relative group">
-        {/* Left Chevron */}
-        {canScrollLeft && (
-          <button
-            onClick={() => scroll('left')}
-            className="nf-chevron nf-chevron-left"
-            aria-label={`Scroll ${title} left`}
-          >
-            <svg className="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
-            </svg>
-          </button>
-        )}
-
-        {/* Cards */}
-        <div
-          ref={scrollRef}
-          className="flex gap-1.5 overflow-x-auto scrollbar-hide px-8 pb-2 pt-1 [-ms-overflow-style:none]"
-        >
-          {items.map((item) => (
-            <div
-              key={item.id}
-              className={`flex-shrink-0 ${
-                variant === 'poster' ? 'w-[138px] sm:w-[158px] lg:w-[188px]' : 'w-[240px] sm:w-[286px] lg:w-[330px]'
-              }`}
+    <section>
+      <div className="wf-gutter mb-4 flex items-center justify-between gap-4">
+        <h2 className="wf-display text-2xl text-white sm:text-3xl">{title}</h2>
+        {(canScrollLeft || canScrollRight) && (
+          <div className="hidden gap-2 sm:flex">
+            <button
+              type="button"
+              onClick={() => scroll('left')}
+              disabled={!canScrollLeft}
+              className={arrow}
+              aria-label={`Scroll ${title} left`}
             >
-              <MediaCard
-                content={item}
-                variant={variant}
-                showProgress={showProgress?.[item.id]}
-              />
-            </div>
-          ))}
-        </div>
-
-        {/* Right Chevron */}
-        {canScrollRight && (
-          <button
-            onClick={() => scroll('right')}
-            className="nf-chevron nf-chevron-right"
-            aria-label={`Scroll ${title} right`}
-          >
-            <svg className="w-8 h-8" fill="currentColor" viewBox="0 0 24 24">
-              <path d="M8.59 16.59L10 18l6-6-6-6-1.41 1.41L13.17 12z" />
-            </svg>
-          </button>
+              <ChevronLeftIcon className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => scroll('right')}
+              disabled={!canScrollRight}
+              className={arrow}
+              aria-label={`Scroll ${title} right`}
+            >
+              <ChevronRightIcon className="h-4 w-4" />
+            </button>
+          </div>
         )}
+      </div>
+
+      <div ref={scrollRef} className="wf-row wf-gutter flex scroll-px-[clamp(1.25rem,4vw,4rem)] overflow-x-auto py-1.5">
+        {items.map((item) => (
+          <div
+            key={item.id}
+            className={`shrink-0 ${
+              variant === 'poster' ? 'w-[160px] sm:w-[200px] lg:w-[232px]' : 'w-[280px] sm:w-[360px] lg:w-[440px]'
+            }`}
+          >
+            <MediaCard content={item} variant={variant} showProgress={showProgress?.[item.id]} />
+          </div>
+        ))}
       </div>
     </section>
   );

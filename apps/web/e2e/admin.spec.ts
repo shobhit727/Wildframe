@@ -9,12 +9,12 @@
 import { test, expect, anonymous, signedIn, signedInAsAdmin, ADMIN, ADMIN_STATS } from './fixtures';
 
 const ADMIN_ROUTES = [
-  { path: '/admin', heading: 'Command Center' },
+  { path: '/admin', heading: 'Dashboard' },
   { path: '/admin/users', heading: 'Users' },
-  { path: '/admin/flags', heading: 'Content Flags' },
-  { path: '/admin/alerts', heading: 'System Alerts' },
-  { path: '/admin/config', heading: 'System Config' },
-  { path: '/admin/audit', heading: 'Audit Log' },
+  { path: '/admin/flags', heading: 'Content flags' },
+  { path: '/admin/alerts', heading: 'System alerts' },
+  { path: '/admin/config', heading: 'System config' },
+  { path: '/admin/audit', heading: 'Audit log' },
 ];
 
 test.describe('/admin — access gate', () => {
@@ -28,7 +28,7 @@ test.describe('/admin — access gate', () => {
       await expect(page.getByText('Redirecting to sign in…')).toBeVisible();
       await expect(page).toHaveURL(/\/login$/);
       await expect(
-        page.getByRole('heading', { level: 1, name: 'Sign In' })
+        page.getByRole('heading', { level: 1, name: 'Sign in' })
       ).toBeVisible();
     });
 
@@ -62,56 +62,54 @@ test.describe('/admin — shell', () => {
     await signedInAsAdmin(page);
     await page.goto('/admin');
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Command Center' })
+      page.getByRole('heading', { level: 1, name: 'Dashboard' })
     ).toBeVisible();
   });
 
   test('shows the console identity and all six navigation links', async ({ page }) => {
-    await expect(page.getByText('Admin Console')).toBeVisible();
+    await expect(page.locator('aside').getByText('Admin', { exact: true })).toBeVisible();
     await expect(page.getByText('Grace Hopper', { exact: true })).toBeVisible();
     await expect(page.getByText(ADMIN.email)).toBeVisible();
 
     for (const [name, href] of [
       ['Dashboard', '/admin'],
       ['Users', '/admin/users'],
-      ['Content Flags', '/admin/flags'],
+      ['Content flags', '/admin/flags'],
       ['Alerts', '/admin/alerts'],
-      ['System Config', '/admin/config'],
-      ['Audit Log', '/admin/audit'],
+      ['System config', '/admin/config'],
+      ['Audit log', '/admin/audit'],
     ] as const) {
       await expect(page.getByRole('link', { name, exact: true })).toHaveAttribute('href', href);
     }
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   });
 
-  test('renders the four operational stat cards from the stats endpoint', async ({ page }) => {
-    await expect(page.getByText('Total Users', { exact: true })).toBeVisible();
-    await expect(page.getByText('Active Streams')).toBeVisible();
-    await expect(page.getByText('Open Flags', { exact: true })).toBeVisible();
-    await expect(page.getByText('MRR', { exact: true })).toBeVisible();
+  test('renders the operational stat cards from the stats endpoint, each linking onward', async ({ page }) => {
+    const totals = page.getByRole('region', { name: 'Totals' });
+    await expect(totals.getByText('Total users', { exact: true })).toBeVisible();
+    await expect(totals.getByText('Open flags', { exact: true })).toBeVisible();
+    await expect(totals.getByText('Active alerts', { exact: true })).toBeVisible();
+    await expect(totals.getByText('Restricted accounts', { exact: true })).toBeVisible();
+    await expect(totals.getByText('Uptime', { exact: true })).toBeVisible();
 
     // Intl-formatted counts, not raw numbers.
-    await expect(page.getByText(ADMIN_STATS.total_users.toLocaleString('en-US'))).toBeVisible();
+    await expect(totals.getByText(ADMIN_STATS.total_users.toLocaleString('en-US'))).toBeVisible();
     await expect(
-      page.getByText(`${ADMIN_STATS.active_users.toLocaleString('en-US')} active`)
+      totals.getByText(`${ADMIN_STATS.active_users.toLocaleString('en-US')} active`)
     ).toBeVisible();
-    await expect(page.getByText(String(ADMIN_STATS.flagged_content))).toBeVisible();
-    await expect(
-      page.getByText(`${ADMIN_STATS.active_alerts} alerts`)
-    ).toBeVisible();
+    await expect(totals.getByRole('link', { name: /Open flags/ })).toHaveAttribute('href', '/admin/flags');
+    await expect(totals.getByRole('link', { name: /Active alerts/ })).toHaveAttribute('href', '/admin/alerts');
   });
 
-  test('lists recent registrations and a labelled traffic chart', async ({ page }) => {
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'Traffic overview' })
-    ).toBeVisible();
-    await expect(
-      page.getByRole('heading', { level: 2, name: 'New users' })
-    ).toBeVisible();
-    await expect(
-      page.getByRole('img', { name: /Relative traffic activity over fourteen days/ })
-    ).toBeVisible();
+  test('draws no invented traffic chart, streams or MRR', async ({ page }) => {
+    await expect(page.locator('main').getByRole('img')).toHaveCount(0);
+    await expect(page.getByText(/active streams|mrr|traffic overview/i)).toHaveCount(0);
+  });
 
+  test('lists recent accounts', async ({ page }) => {
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Recently moderated accounts' })
+    ).toBeVisible();
     await expect(page.getByText('Ada Lovelace', { exact: true })).toBeVisible();
     await expect(page.getByText('ada@wildframe.test')).toBeVisible();
   });
@@ -136,23 +134,23 @@ test.describe('/admin/users', () => {
   test('lists users with their moderation status', async ({ page }) => {
     await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
     await expect(
-      page.getByText('Manage platform users and moderation status.')
+      page.getByText('Accounts that have a moderation record.')
     ).toBeVisible();
 
     await expect(page.getByText('Ada Lovelace', { exact: true })).toBeVisible();
     await expect(page.getByText('ada@wildframe.test')).toBeVisible();
     await expect(page.getByText('Linus Torvalds', { exact: true })).toBeVisible();
     await expect(page.getByText('suspended', { exact: true })).toBeVisible();
-    await expect(page.getByText('2 users', { exact: true })).toBeVisible();
+    await expect(page.getByText('2 moderated accounts', { exact: true })).toBeVisible();
   });
 
   test('filters the table with the search field', async ({ page }) => {
-    const search = page.getByPlaceholder('Search by name, email, or ID…');
+    const search = page.getByPlaceholder('Search by account ID…');
     await search.fill('Linus');
 
     await expect(page.getByText('Linus Torvalds', { exact: true })).toBeVisible();
     await expect(page.getByText('Ada Lovelace', { exact: true })).toHaveCount(0);
-    await expect(page.getByText('1 user', { exact: true })).toBeVisible();
+    await expect(page.getByText('1 moderated account', { exact: true })).toBeVisible();
 
     await search.fill('');
     await expect(page.getByText('Ada Lovelace', { exact: true })).toBeVisible();
@@ -166,11 +164,11 @@ test.describe('/admin/users', () => {
   });
 
   test('shows the empty state when no users match', async ({ page }) => {
-    await page.getByPlaceholder('Search by name, email, or ID…').fill('nobody-here');
+    await page.getByPlaceholder('Search by account ID…').fill('nobody-here');
     await expect(
-      page.getByRole('heading', { level: 3, name: 'No users found' })
+      page.getByRole('heading', { level: 3, name: 'No moderated accounts found' })
     ).toBeVisible();
-    await expect(page.getByText('0 users', { exact: true })).toBeVisible();
+    await expect(page.getByText('0 moderated accounts', { exact: true })).toBeVisible();
   });
 });
 
@@ -182,7 +180,7 @@ test.describe('/admin/flags', () => {
 
   test('lists flagged content with resolve and dismiss actions', async ({ page }) => {
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Content Flags' })
+      page.getByRole('heading', { level: 1, name: 'Content flags' })
     ).toBeVisible();
     await expect(page.getByText('Explicit content', { exact: true })).toBeVisible();
     await expect(page.getByText('Copyright claim', { exact: true })).toBeVisible();
@@ -222,7 +220,7 @@ test.describe('/admin/alerts', () => {
 
   test('lists alerts with severity, service and acknowledgement state', async ({ page }) => {
     await expect(
-      page.getByRole('heading', { level: 1, name: 'System Alerts' })
+      page.getByRole('heading', { level: 1, name: 'System alerts' })
     ).toBeVisible();
     await expect(page.getByText('high-latency', { exact: true })).toBeVisible();
     await expect(
@@ -262,7 +260,7 @@ test.describe('/admin/config', () => {
 
   test('renders the key/value config table', async ({ page }) => {
     await expect(
-      page.getByRole('heading', { level: 1, name: 'System Config' })
+      page.getByRole('heading', { level: 1, name: 'System config' })
     ).toBeVisible();
     await expect(page.getByText('rate_limit.rps', { exact: true })).toBeVisible();
     await expect(page.getByText('120', { exact: true })).toBeVisible();
@@ -305,7 +303,7 @@ test.describe('/admin/audit', () => {
   });
 
   test('renders the page header and the filter controls', async ({ page }) => {
-    await expect(page.getByRole('heading', { level: 1, name: 'Audit Log' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Audit log' })).toBeVisible();
     await expect(
       page.getByText('Immutable record of privileged actions across the platform.')
     ).toBeVisible();

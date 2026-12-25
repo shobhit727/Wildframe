@@ -189,7 +189,7 @@ export const SHOWS: FixtureContent[] = [
     duration_minutes: null,
     audience_score: 88,
     matchPercentage: 84,
-    content_rating: 'TV-MA',
+    content_rating: '16+',
     is_hd: true,
     poster_url: null,
     backdrop_url: null,
@@ -273,11 +273,15 @@ export const PROFILE = {
   created_at: '2024-02-01T00:00:00Z',
 };
 
+/** Stands in for the payment provider's page; any URL on a host the browser can reach will do. */
+export const CHECKOUT_URL = 'https://localhost:8000/e2e-checkout';
+
 export const PREMIUM_SUBSCRIPTION = {
   id: 'e2e-subscription-0001',
   user_id: VIEWER.id,
   tier: 'svod',
   subscription_status: 'active',
+  is_active: true,
   monthly_price: 7.99,
   started_at: '2024-02-01T00:00:00Z',
   renews_at: '2030-02-01T00:00:00Z',
@@ -309,6 +313,7 @@ export const PREFERENCES = {
 export const ADMIN_STATS = {
   total_users: 12480,
   active_users: 3120,
+  suspended_users: 4,
   flagged_content: 7,
   active_alerts: 2,
   system_uptime_hours: 51,
@@ -650,7 +655,16 @@ export async function mockGateway(page: Page, options: GatewayOptions = {}): Pro
       return json_(PREMIUM_SUBSCRIPTION);
     }
     if (path.startsWith('/billing/api/v1/billing/subscribe/')) {
-      return json_({ ...PREMIUM_SUBSCRIPTION, tier: 'avod' });
+      // Mirrors billing-service: a paid tier answers with a payment-provider
+      // URL and changes nothing yet; the free tier switches at once.
+      const tier = (request.postDataJSON() as { tier?: string } | null)?.tier;
+      if (tier === 'svod') {
+        return json_({ status: 'checkout_required', tier, checkout_url: `${CHECKOUT_URL}` });
+      }
+      return json_({ status: 'subscribed', tier });
+    }
+    if (path.startsWith('/billing/api/v1/billing/cancel/')) {
+      return json_({ status: 'cancelled' });
     }
 
     // ---- admin-service ----
