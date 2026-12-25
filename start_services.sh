@@ -1,5 +1,5 @@
 #!/bin/bash
-"""Start all services using docker-compose."""
+# Start all services using docker-compose.
 
 set -e
 

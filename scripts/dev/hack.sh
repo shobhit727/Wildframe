@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2086 # local probe script; $CURL holds a command with its options
 # Wildframe hack-verification suite. Every check prints PASS/FAIL with evidence.
 set -u
 GW="${WF_API_URL:-https://localhost:8000}"
@@ -99,7 +100,7 @@ check "SQLi search q -> 200/400 not 500" 200 "$($CURL -o /dev/null -w '%{http_co
 check "SQLi content genre param -> 200" 200 "$($CURL -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $DEMO_TOKEN" "$GW/content/api/v1/content?genre=%27%3B%20DROP%20TABLE%20users%3B--")"
 TRAV=$($CURL -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $DEMO_TOKEN" "$GW/uploads/api/v1/uploads/../../etc/passwd")
 if [ "$TRAV" = "400" ] || [ "$TRAV" = "404" ] || [ "$TRAV" = "403" ]; then r=ok; else r=$TRAV; fi
-echo "PASS? uploads traversal -> HTTP $TRAV (expect non-200)"
+check "uploads traversal rejected (400/403/404)" ok "$r"
 XF=$($CURL -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $DEMO_TOKEN" -H "X-Forwarded-For: 1.2.3.4" $GW/auth/api/v1/auth/me)
 check "XFF-spoofed /auth/me still works (not IP-bound)" 200 "$XF"
 

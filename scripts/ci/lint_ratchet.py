@@ -61,6 +61,9 @@ def count(found: list[dict]) -> collections.Counter[tuple[str, str]]:
 def main(argv: list[str]) -> int:
     found = findings()
     now = count(found)
+    if not BASELINE.exists() and "--update" not in argv:
+        print(f"lint ratchet: {BASELINE.name} is missing")
+        return 1
     stored = json.loads(BASELINE.read_text()) if BASELINE.exists() else {}
     allowed = {(path, code): n for path, codes in stored.items() for code, n in codes.items()}
     grown = {key: n for key, n in now.items() if n > allowed.get(key, 0)}

@@ -45,6 +45,7 @@
 # $KAFKA_JMX_OPTS unguarded, so `set -u` would abort the broker. Keep the
 # image's own control flow intact and call its scripts directly.
 #
+# shellcheck source=/dev/null
 . /etc/confluent/docker/bash-config
 
 # "<username env var> <password env var>" per service, matching the
