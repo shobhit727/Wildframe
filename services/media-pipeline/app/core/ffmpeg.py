@@ -36,6 +36,7 @@ from app.core.security import (
     is_local_media_path,
     sanitize_metadata,
 )
+from app.core.media_input import ACCEPTED, input_options
 from app.core.stages import (
     MetadataExtractor,
     MultiBitrateEncoder,
@@ -125,6 +126,8 @@ async def run_process(
         raise CommandFailure("nonempty argv and positive timeout required")
     if max_file_bytes < 0 or disk_quota_bytes < 0:
         raise CommandFailure("resource ceilings cannot be negative")
+    if env is None:
+        env = {"PATH": os.environ.get("PATH", os.defpath), "LANG": "C.UTF-8"}
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv,
@@ -240,15 +243,15 @@ class FFprobeMetadataExtractor(MetadataExtractor):
             "json",
             "-show_format",
             "-show_streams",
+            *input_options(path),
             path,
         ]
         returncode, _stdout, stderr, _st_total, _err_total = await run_process(
-            argv, timeout=timeout or self.timeout
+            argv, timeout=timeout or self.timeout, cwd=os.path.dirname(path)
         )
         if returncode != 0:
-            raise CommandFailure(
-                f"ffprobe failed (exit {returncode}): {stderr.decode(errors='replace')[:400]}"
-            )
+            logger.warning("ffprobe refused %s: %s", path, stderr.decode(errors="replace")[:400])
+            raise UnsafeInput(f"The file cannot be read as an {ACCEPTED} video")
         if _st_total > MAX_PROBE_OUTPUT_BYTES:
             raise CommandFailure("ffprobe output exceeded capture limit")
         return self._parse(_stdout)
@@ -357,6 +360,7 @@ class FFmpegMultiBitrateEncoder(MultiBitrateEncoder):
                 "error",
                 "-threads",
                 str(threads),
+                *input_options(path),
                 "-i",
                 path,
             ]
@@ -386,6 +390,7 @@ class FFmpegMultiBitrateEncoder(MultiBitrateEncoder):
             returncode, _stdout, stderr, _st, _err = await run_process(
                 argv,
                 timeout=timeout or self.timeout,
+                cwd=job_root,
                 memory_limit_bytes=self.memory_limit_bytes,
                 max_file_bytes=size_cap,
                 disk_root=job_root,
@@ -441,6 +446,7 @@ class FFmpegThumbnailGenerator(ThumbnailGenerator):
             "1",
             "-t",
             "1",
+            *input_options(path),
             "-i",
             path,
             "-frames:v",
@@ -452,6 +458,7 @@ class FFmpegThumbnailGenerator(ThumbnailGenerator):
         returncode, _stdout, stderr, _st, _err = await run_process(
             argv,
             timeout=timeout or self.timeout,
+            cwd=job_root,
             memory_limit_bytes=self.memory_limit_bytes,
             disk_root=job_root,
             disk_quota_bytes=self.disk_quota_bytes,
@@ -499,6 +506,7 @@ class FFmpegPackager(Packager):
         code, _, stderr, _, _ = await run_process(
             [self.ffmpeg_bin, "-y", "-v", "error", "-threads", "1", *args],
             timeout=timeout or self.timeout,
+            cwd=job_root,
             memory_limit_bytes=self.memory_limit_bytes,
             disk_root=job_root,
             disk_quota_bytes=self.disk_quota_bytes,
@@ -523,6 +531,7 @@ class FFmpegPackager(Packager):
             playlist = os.path.join(out_dir, f"index_{index}.m3u8")
             await self._package(
                 [
+                    *input_options(source),
                     "-i",
                     source,
                     "-map",
@@ -563,7 +572,7 @@ class FFmpegPackager(Packager):
         manifest = os.path.join(out_dir, "manifest.mpd")
         args: list[str] = []
         for _, source in renditions:
-            args += ["-i", source]
+            args += [*input_options(source), "-i", source]
         for index in range(len(renditions)):
             args += ["-map", f"{index}:v:0"]
         args += [

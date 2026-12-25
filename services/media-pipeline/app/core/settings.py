@@ -83,8 +83,16 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     PIPELINE_MAX_JOBS_PER_CONTENT: int = 0
     PIPELINE_MAX_JOBS_PER_CREATOR: int = 2
     PIPELINE_CIRCUIT_BREAKER_THRESHOLD: int = 10
+    PIPELINE_CIRCUIT_BREAKER_COOLDOWN_SECONDS: float = 300.0
+    # Times a job may be picked up again after its worker stopped mid-run.
+    PIPELINE_MAX_JOB_RESTARTS: int = 5
+    # Films one pod encodes at once; fewer if its CPU limit cannot feed them.
+    PIPELINE_ENCODES_PER_POD: int = 1
+    # "unix:/path" or "tcp://host:port". Empty: every scan fails.
+    CLAMAV_ADDRESS: str = "unix:/var/run/clamav/clamd.ctl"
     PIPELINE_MAX_DURATION_SECONDS: float = 4 * 3600.0
-    PIPELINE_MAX_OUTPUT_BYTES: int = 0
+    # Largest file ffmpeg may write (16 GiB: hours of the highest rendition).
+    PIPELINE_MAX_OUTPUT_BYTES: int = 16 * 1024**3
     PIPELINE_MAX_CPU_THREADS: int = 2
     PIPELINE_MAX_MEMORY_BYTES: int = 2 * 1024 * 1024 * 1024
     MEDIA_PIPELINE_ADAPTERS: str = "stub"

@@ -54,7 +54,7 @@ def _never_touch_the_real_process_group():
         yield {"killpg": killpg, "setrlimit": setrlimit}
 
 
-def _media_file(root, name: str = "in.mp4", data: bytes = b"media") -> str:
+def _media_file(root, name: str = "in.mp4", data: bytes = b"\x00\x00\x00\x18ftypisom") -> str:
     path = os.path.join(str(root), "job-1", name)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as handle:
@@ -62,7 +62,7 @@ def _media_file(root, name: str = "in.mp4", data: bytes = b"media") -> str:
     return path
 
 
-def _touch(path: str, data: bytes = b"x") -> str:
+def _touch(path: str, data: bytes = b"\x00\x00\x00\x18ftypisom") -> str:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as handle:
         handle.write(data)
@@ -99,6 +99,10 @@ async def test_thumbnail_generate_writes_a_poster_and_pins_argv(tmp_path):
         "1",
         "-t",
         "1",
+        "-protocol_whitelist",
+        "file",
+        "-f",
+        "mov",
         "-i",
         media,
         "-frames:v",
@@ -237,7 +241,7 @@ async def test_package_hls_writes_a_master_playlist_with_peak_bandwidths(tmp_pat
     first_argv = spawn.await_args_list[0].args
     assert first_argv[0] == "ffmpeg"
     assert first_argv[1:6] == ("-y", "-v", "error", "-threads", "1")
-    assert "-f" in first_argv and first_argv[first_argv.index("-f") + 1] == "hls"
+    assert [first_argv[i + 1] for i, a in enumerate(first_argv) if a == "-f"] == ["mov", "hls"]
     assert first_argv[first_argv.index("-hls_time") + 1] == "6"
     assert first_argv[first_argv.index("-hls_playlist_type") + 1] == "vod"
     assert first_argv[first_argv.index("-c") + 1] == "copy"
@@ -326,7 +330,7 @@ async def test_package_dash_maps_every_rendition_and_returns_the_mpd(tmp_path):
     maps = [argv[i + 1] for i, token in enumerate(argv) if token == "-map"]
     assert maps == ["0:v:0", "1:v:0", "0:a:0?"]
     assert argv[-1] == manifest
-    assert argv[argv.index("-f") + 1] == "dash"
+    assert [argv[i + 1] for i, a in enumerate(argv) if a == "-f"] == ["mov", "mov", "dash"]
     assert argv[argv.index("-seg_duration") + 1] == "6"
     assert argv[argv.index("-use_template") + 1] == "1"
     assert argv[argv.index("-use_timeline") + 1] == "1"

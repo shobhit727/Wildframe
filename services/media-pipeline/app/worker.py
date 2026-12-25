@@ -2,13 +2,18 @@
 
 import asyncio
 import logging
+import os
+import shutil
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.catalog import Catalog, CatalogUnavailable, UploadTargetRefused
+from app.core.metrics import OLDEST_JOB_SECONDS
 from app.core.settings import settings
-from app.models import PipelineJobStatus
+from app.models import PipelineJob, PipelineJobStatus
 from app.repositories import PipelineJobRepository, PipelineStageLogRepository
 from app.services import (
     ConcurrencyLimitExceeded,
@@ -46,9 +51,20 @@ async def run_next_job(sessions: async_sessionmaker, catalog: Catalog | None = N
                 await jobs.save(job)  # to the back of the queue
                 await session.commit()
                 return False
-        if job.status == PipelineJobStatus.RUNNING and "s3_upload" not in job.stage_versions:
-            # Interrupted before anything was stored; its work files may be gone.
-            job.stage_versions = {}  # type: ignore[assignment]
+        if job.status == PipelineJobStatus.RUNNING:
+            # Its last worker stopped mid-run. Count that before trying again.
+            restarts = int((job.context or {}).get("_restarts", 0)) + 1
+            job.context = {**(job.context or {}), "_restarts": restarts}  # type: ignore[assignment]
+            if restarts > settings.PIPELINE_MAX_JOB_RESTARTS:
+                await service.fail_job(
+                    job.id,
+                    job.current_stage or "quarantine_store",
+                    f"processing stopped unexpectedly {restarts} times",
+                )
+                return True
+            if "s3_upload" not in job.stage_versions:
+                # Nothing was stored yet, and its work files may be gone.
+                job.stage_versions = {}  # type: ignore[assignment]
             await jobs.save(job)
             await session.commit()
         try:
@@ -58,11 +74,65 @@ async def run_next_job(sessions: async_sessionmaker, catalog: Catalog | None = N
         return True
 
 
+async def sweep_orphans(sessions: async_sessionmaker) -> None:
+    """Remove the work folders of jobs that no live worker holds."""
+    if settings.OBJECT_STORAGE_BACKEND != "s3":
+        return  # without durable storage a failed job's folder is the only copy
+    stale = datetime.now(UTC) - timedelta(seconds=settings.PIPELINE_JOB_LEASE_SECONDS)
+    async with sessions() as session:
+        held = set(
+            await session.scalars(
+                select(PipelineJob.id).where(
+                    PipelineJob.status == PipelineJobStatus.RUNNING,
+                    PipelineJob.leased_at >= stale,
+                )
+            )
+        )
+    for root in (settings.PIPELINE_WORK_ROOT, settings.PIPELINE_QUARANTINE_ROOT):
+        for name in os.listdir(root) if os.path.isdir(root) else []:
+            try:
+                job_id = UUID(name)
+            except ValueError:
+                continue  # not a job's folder
+            if job_id not in held:
+                shutil.rmtree(os.path.join(root, name), ignore_errors=True)
+
+
+async def record_queue_age(sessions: async_sessionmaker) -> None:
+    async with sessions() as session:
+        oldest = await session.scalar(
+            select(func.min(PipelineJob.created_at)).where(
+                PipelineJob.status.in_([PipelineJobStatus.PENDING, PipelineJobStatus.RUNNING])
+            )
+        )
+    if oldest is not None and oldest.tzinfo is None:
+        oldest = oldest.replace(tzinfo=UTC)
+    OLDEST_JOB_SECONDS.set((datetime.now(UTC) - oldest).total_seconds() if oldest else 0)
+
+
+def pod_cpus() -> int:
+    """The CPUs this container may use (its cgroup limit, else the machine's)."""
+    try:
+        with open("/sys/fs/cgroup/cpu.max", encoding="ascii") as handle:
+            quota, period = handle.read().split()
+        return max(1, int(quota) // int(period))
+    except (OSError, ValueError):
+        return os.cpu_count() or 1
+
+
+def worker_count() -> int:
+    """Encodes this pod runs at once: the setting, within what its CPU can feed."""
+    fits = pod_cpus() // max(1, settings.PIPELINE_MAX_CPU_THREADS)
+    return max(1, min(settings.PIPELINE_ENCODES_PER_POD, fits))
+
+
 async def run_worker(sessions: async_sessionmaker) -> None:
     while True:
         try:
+            await record_queue_age(sessions)
             if await run_next_job(sessions):
                 continue
+            await sweep_orphans(sessions)
         except Exception:  # noqa: BLE001 - the loop must outlive one bad job
             logger.exception("pipeline worker iteration failed")
         await asyncio.sleep(settings.PIPELINE_WORKER_POLL_SECONDS)

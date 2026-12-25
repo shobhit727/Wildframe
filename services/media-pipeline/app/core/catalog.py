@@ -6,6 +6,8 @@ from abc import ABC, abstractmethod
 
 import httpx
 
+from app.core.metrics import INTERNAL_AUTH_FAILURES
+
 
 class UploadTargetRefused(Exception):
     """This creator may not attach media to that title. Retrying cannot help."""
@@ -13,6 +15,10 @@ class UploadTargetRefused(Exception):
 
 class CatalogUnavailable(Exception):
     """content-service or streaming-service could not be asked. Retry later."""
+
+
+class CatalogMisconfigured(CatalogUnavailable):
+    """The service key was refused. Waiting will not fix it: an operator must."""
 
 
 class Catalog(ABC):
@@ -29,14 +35,11 @@ class Catalog(ABC):
         creator_id: str,
         job_id: str,
         hls_master_key: str,
+        upload_id: str,
+        sha256: str,
+        uploaded_at: str,
     ) -> None:
-        """Record where the media is, then mark the title ready."""
-
-    @abstractmethod
-    async def report_failure(
-        self, *, content_id: str, episode_id: str | None, creator_id: str, job_id: str
-    ) -> None:
-        """Show on the title that processing failed."""
+        """Record where the media is, then offer it on the title for approval."""
 
 
 class StubCatalog(Catalog):
@@ -46,9 +49,6 @@ class StubCatalog(Catalog):
         return None
 
     async def register(self, **asset) -> None:
-        return None
-
-    async def report_failure(self, **asset) -> None:
         return None
 
 
@@ -86,6 +86,9 @@ class HttpCatalog(Catalog):
             raise CatalogUnavailable(f"{base} unreachable: {type(exc).__name__}") from exc
         if response.status_code == 409:
             raise UploadTargetRefused(response.json().get("detail", "upload refused"))
+        if response.status_code in (401, 403):
+            INTERNAL_AUTH_FAILURES.inc()
+            raise CatalogMisconfigured(f"{base} refused the service key")
         if response.status_code >= 300:
             raise CatalogUnavailable(f"{base}{path} answered {response.status_code}")
 
@@ -95,24 +98,22 @@ class HttpCatalog(Catalog):
             params["episode_id"] = episode_id
         await self._call(self._content, "GET", f"/titles/{content_id}/upload-target", params=params)
 
-    async def _mark(self, *, content_id, episode_id, creator_id, job_id, status) -> None:
-        await self._call(
-            self._content,
-            "PUT",
-            f"/titles/{content_id}/media",
-            json={
-                "creator_id": creator_id,
-                "episode_id": episode_id,
-                "job_id": job_id,
-                "status": status,
-            },
-        )
-
-    async def register(self, *, content_id, episode_id, creator_id, job_id, hls_master_key):
+    async def register(
+        self,
+        *,
+        content_id,
+        episode_id,
+        creator_id,
+        job_id,
+        hls_master_key,
+        upload_id,
+        sha256,
+        uploaded_at,
+    ):
         await self._call(
             self._streaming,
             "PUT",
-            f"/media-assets/{episode_id or content_id}",
+            f"/media-assets/{job_id}",
             json={
                 "content_id": content_id,
                 "episode_id": episode_id,
@@ -120,19 +121,16 @@ class HttpCatalog(Catalog):
                 "hls_master_key": hls_master_key,
             },
         )
-        await self._mark(
-            content_id=content_id,
-            episode_id=episode_id,
-            creator_id=creator_id,
-            job_id=job_id,
-            status="ready",
-        )
-
-    async def report_failure(self, *, content_id, episode_id, creator_id, job_id) -> None:
-        await self._mark(
-            content_id=content_id,
-            episode_id=episode_id,
-            creator_id=creator_id,
-            job_id=job_id,
-            status="failed",
+        await self._call(
+            self._content,
+            "PUT",
+            f"/titles/{content_id}/media",
+            json={
+                "creator_id": creator_id,
+                "episode_id": episode_id,
+                "upload_id": upload_id,
+                "job_id": job_id,
+                "sha256": sha256,
+                "uploaded_at": uploaded_at,
+            },
         )

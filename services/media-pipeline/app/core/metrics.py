@@ -1,6 +1,6 @@
 """Pipeline metrics. The alert rules in infrastructure/prometheus read these."""
 
-from prometheus_client import Counter
+from prometheus_client import Counter, Gauge
 
 PIPELINE_FAILURES = Counter(
     "wildframe_pipeline_jobs_failed_total",
@@ -25,3 +25,16 @@ for _stage in (
     "register_playback",
 ):
     PIPELINE_FAILURES.labels(stage=_stage)
+
+INTERNAL_AUTH_FAILURES = Counter(
+    "wildframe_pipeline_internal_auth_failures_total",
+    "content-service or streaming-service refused media-pipeline's service key",
+)
+INTAKE_FAILURES = Counter(
+    "wildframe_pipeline_intake_failures_total",
+    "Uploaded files for which no job could be queued",
+)
+OLDEST_JOB_SECONDS = Gauge(
+    "wildframe_pipeline_oldest_unfinished_job_seconds",
+    "Age of the oldest job that is neither completed nor failed",
+)

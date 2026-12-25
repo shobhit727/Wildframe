@@ -107,7 +107,7 @@ EXPOSE 8011
 
 # Run with gunicorn for production
 CMD ["gunicorn", \
-     "--workers", "4", \
+     "--workers", "1", \
      "--worker-class", "uvicorn.workers.UvicornWorker", \
      "--bind", "0.0.0.0:8011", \
      "--access-logfile", "-", \

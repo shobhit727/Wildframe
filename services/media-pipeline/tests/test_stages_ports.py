@@ -435,7 +435,8 @@ async def test_virus_scan_fails_the_job_on_an_infected_sample(tmp_path):
             return False
 
     ctx = _ctx(tmp_path, virus_scanner=Infected())
-    with pytest.raises(RuntimeError, match="virus detected"):
+    # Permanent: scanning an infected file again cannot help.
+    with pytest.raises(StageInputError, match="virus detected"):
         await virus_scan.run(ctx)
     assert ctx["scan_clean"] is False
 

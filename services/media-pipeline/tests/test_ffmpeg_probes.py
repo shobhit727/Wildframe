@@ -113,7 +113,7 @@ def _never_touch_the_real_process_group():
         yield {"killpg": killpg, "setrlimit": setrlimit}
 
 
-def _media_file(tmp_path, name: str = "in.mp4", data: bytes = b"media-bytes") -> str:
+def _media_file(tmp_path, name: str = "in.mp4", data: bytes = b"\x00\x00\x00\x18ftypisom") -> str:
     path = tmp_path / "job-1" / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
@@ -168,6 +168,10 @@ async def test_extract_returns_sanitized_metadata_for_a_healthy_probe(tmp_path):
         "json",
         "-show_format",
         "-show_streams",
+        "-protocol_whitelist",
+        "file",
+        "-f",
+        "mov",
         media,
     )
     assert "shell" not in spawn.await_args.kwargs
@@ -190,7 +194,7 @@ async def test_extract_uses_configured_binary_and_timeout_override(tmp_path):
     assert spawn_ref.await_args.args[0] == "/opt/bin/ffprobe"
 
 
-async def test_extract_raises_command_failure_on_nonzero_exit(tmp_path):
+async def test_extract_rejects_the_file_on_nonzero_exit(tmp_path):
     media = _media_file(tmp_path)
     extractor = FFprobeMetadataExtractor(work_root=str(tmp_path))
 
@@ -198,11 +202,11 @@ async def test_extract_raises_command_failure_on_nonzero_exit(tmp_path):
         "asyncio.create_subprocess_exec",
         new=_spawn(_probe(b"", returncode=1, stderr=b"[mov,mp4] moov atom not found")),
     ):
-        with pytest.raises(CommandFailure) as exc:
+        with pytest.raises(UnsafeInput) as exc:
             await extractor.extract(media)
 
-    assert "ffprobe failed (exit 1)" in str(exc.value)
-    assert "moov atom not found" in str(exc.value)
+    # The studio reads this: what is accepted, and none of the tool's output.
+    assert "MP4" in str(exc.value) and "moov" not in str(exc.value)
 
 
 async def test_extract_rejects_probe_output_over_the_capture_limit(tmp_path):

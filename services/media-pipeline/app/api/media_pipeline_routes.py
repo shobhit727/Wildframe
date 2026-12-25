@@ -112,6 +112,16 @@ async def require_admin(
 # ---------------------------------------------------------------------------
 
 
+async def caller_is_admin(
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> bool:
+    try:
+        payload = await _decode_token((authorization or "").removeprefix("Bearer "))
+    except HTTPException:
+        return False  # identity is checked by get_current_user_id, not here
+    return payload.get("role") == "admin" and payload.get("arv") == settings.ADMIN_ROLE_VERSION
+
+
 class StartJobRequest(BaseModel):
     content_id: UUID
     upload_session_id: UUID
@@ -201,6 +211,7 @@ async def get_job(
     job_id: UUID,
     service: Annotated[MediaPipelineService, Depends(get_pipeline_service)],
     current_user: Annotated[UUID, Depends(get_current_user_id)],
+    is_admin: Annotated[bool, Depends(caller_is_admin)],
 ):
     """Get a pipeline job's status plus its full stage-log audit trail."""
     job = await service.job_repo.get(job_id)
@@ -208,7 +219,7 @@ async def get_job(
         raise HTTPException(status_code=404, detail="Pipeline job not found")
     # Authorize before loading logs: job metadata and its stage trail are the
     # caller's own. 404 (not 403) so a stranger cannot probe job existence.
-    if (job.context or {}).get("_creator_id") != str(current_user):
+    if not is_admin and (job.context or {}).get("_creator_id") != str(current_user):
         raise HTTPException(status_code=404, detail="Pipeline job not found")
     logs = await service.log_repo.list_for_job(job_id)
     return JobDetailResponse(
