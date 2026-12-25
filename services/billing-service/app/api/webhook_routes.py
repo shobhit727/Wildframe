@@ -15,6 +15,7 @@ Handled events:
   - invoice.paid                -> record invoice payment (PENDING/FAILED->PAID)
   - payment_intent.succeeded    -> trigger payout ledger accrual
   - charge.refunded / refund.created -> process refund idempotently
+  - charge.dispute.closed       -> a lost dispute ends the subscription it paid for
 """
 
 import asyncio
@@ -558,7 +559,8 @@ async def _handle_refund(
             # refund must reach the dispatcher so the inbox marks the event
             # FAILED and Stripe retries it, as in the embedded-refunds branch.
             try:
-                charge_obj = StripeClient.retrieve_charge(str(charge_id))
+                await service.commit()
+                charge_obj = await asyncio.to_thread(StripeClient.retrieve_charge, str(charge_id))
                 refunds2 = charge_obj.get("refunds", {})
                 rdata: list[dict[str, Any]] = []
                 if isinstance(refunds2, dict):
@@ -582,13 +584,12 @@ async def _handle_refund(
 async def _end_if_returned_in_full(event: dict[str, Any], service: BillingService) -> None:
     """A full refund ends the subscription it paid for; a part refund does not."""
     obj = event["data"]["object"]
-    if event.get("type") == "charge.refunded":
-        charge = obj
-    elif obj.get("charge"):
-        await service.commit()
-        charge = await asyncio.to_thread(StripeClient.retrieve_charge, str(obj["charge"]))
-    else:
+    charge_id = obj.get("id") if event.get("type") == "charge.refunded" else obj.get("charge")
+    if not charge_id:
         return
+    # Read back: the event's shape follows the endpoint's API version, this the SDK's.
+    await service.commit()
+    charge = await asyncio.to_thread(StripeClient.retrieve_charge, str(charge_id))
     if charge.get("refunded"):
         await service.end_for_charge(charge)
 

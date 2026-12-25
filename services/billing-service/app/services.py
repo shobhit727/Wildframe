@@ -569,6 +569,13 @@ class BillingService:
         except StripeError as exc:
             raise self._cancellation_failed(user_id, "stripe_error", str(exc)) from exc
         if not stopped and paid:
+            # An earlier attempt may have ended it at once and lost the answer.
+            synced = await sync_access(
+                self.sub_repo, None, user_id=user_id, more_customers=customers
+            )
+            await self.sub_repo.session.commit()
+            paid = bool(synced.row and has_access(synced.row))
+        if not stopped and paid:
             raise self._cancellation_failed(
                 user_id, "subscription_not_found", "paid user with no Stripe subscription"
             )

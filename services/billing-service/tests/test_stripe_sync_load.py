@@ -489,3 +489,22 @@ async def test_a_paying_user_keeps_access_when_reconciliation_breaks(factory, fa
     monkeypatch.setattr(reconcile, "sync_access", broken)
     assert (await _reconcile(factory))["check_failed"] == 1
     assert (await _committed(factory, u)).is_active
+
+
+async def test_the_charge_is_read_back_not_taken_from_the_event(factory, fake):
+    u = await _user(factory)
+    fake.add("sub_A", user_id=u)
+    _paid_charge(fake, "sub_A", refunded=True)
+    await _deliver(factory, "charge.refunded", {"id": "ch_1", "refunds": {"data": []}})
+    assert not (await _committed(factory, u)).is_active
+
+
+async def test_cancel_retried_after_stripe_already_ended_it(factory, fake):
+    u = await _user(factory)
+    fake.add("sub_A", user_id=u, status="past_due")
+    await _event_for(factory, u, fake, "sub_A", 1)
+    await _set(factory, u, status=ACTIVE, tier=RevenueTier.SVOD, stripe_subscription_id="sub_A")
+    fake.subs["sub_A"]["status"] = "canceled"  # ended, the answer was lost
+    resp = await _post(factory, u, "cancel")
+    assert resp.status_code == 200
+    assert not (await _committed(factory, u)).is_active
