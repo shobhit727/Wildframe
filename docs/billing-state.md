@@ -81,6 +81,9 @@ cancel do not count.
 - A refund or dispute event given up after three attempts is not replayed by
   reconciliation.
 - Refunds of one-off title purchases end nothing here.
+- A refund or dispute finds its subscription through the charge's `invoice`
+  field, which Stripe API versions from 2025-03-31 no longer send; set the
+  account and webhook API version earlier than that.
 - A payer is named only by ids written into Stripe (metadata, checkout
   reference) or a stored customer. Billing has no lookup of users by email, so
   anyone else is reported (`unmatched`) with the Stripe customer id.
