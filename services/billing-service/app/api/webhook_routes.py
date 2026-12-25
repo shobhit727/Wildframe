@@ -15,7 +15,7 @@ Handled events:
   - invoice.paid                -> record invoice payment (PENDING/FAILED->PAID)
   - payment_intent.succeeded    -> trigger payout ledger accrual
   - charge.refunded / refund.created -> process refund idempotently
-  - charge.dispute.closed       -> a lost dispute ends the subscription it paid for
+  - charge.dispute.closed       -> a lost dispute ends or stops its subscription
 """
 
 import asyncio
@@ -586,11 +586,13 @@ async def _handle_refund_event(event: dict[str, Any], service: BillingService) -
     obj = event["data"]["object"]
     charge_id = obj.get("id") if event.get("type") == "charge.refunded" else obj.get("charge")
     if charge_id:
-        await end_for_charge(service.sub_repo, str(charge_id))
+        # When the money went back, which may be long before this delivery.
+        at = obj.get("created") if event.get("type") == "refund.created" else event.get("created")
+        await end_for_charge(service.sub_repo, str(charge_id), refunded_at=at)
 
 
 async def _handle_dispute_closed(event: dict[str, Any], service: BillingService) -> None:
-    """A dispute ends access only when it is lost."""
+    """Only a lost dispute counts; see ``end_for_charge``."""
     dispute = event["data"]["object"]
     if dispute.get("status") != "lost" or not dispute.get("charge"):
         return

@@ -444,13 +444,21 @@ def validate_transition(
 
 
 async def end_for_charge(
-    repo: SubscriptionRepository, charge_id: str, *, lost: bool = False
+    repo: SubscriptionRepository,
+    charge_id: str,
+    *,
+    lost: bool = False,
+    refunded_at: int | None = None,
 ) -> bool:
     """The one rule for money given back, used by webhooks and reconciliation.
 
-    A charge refunded in full, or lost in a dispute, ends its subscription only
-    if it paid for a period that is still running. True when it was ended now.
+    A full refund ends the subscription if the period the charge paid for was
+    running when it was refunded. A lost dispute ends it while that period runs,
+    and afterwards only stops the renewal, once. True when Stripe was changed.
     """
+    # A lost dispute is acted on once, so a later resume by the user stands.
+    if lost and await repo.dispute_acted_on(charge_id):
+        return False
     await repo.session.commit()  # nothing stays open while Stripe is asked
     # Read back: an event's shape follows the endpoint's API version, this the SDK's.
     charge = await asyncio.to_thread(StripeClient.retrieve_charge, charge_id)
@@ -459,19 +467,28 @@ async def end_for_charge(
     sub_id, paid_until = await asyncio.to_thread(
         StripeClient.invoice_subscription, str(charge["invoice"])
     )
-    if not sub_id or paid_until <= time.time():
-        return False  # an earlier period: today's access was paid by another charge
+    at = time.time() if lost or refunded_at is None else refunded_at
+    running = paid_until > at
+    if not sub_id or not (running or lost):
+        return False  # a refund of an earlier period changes nothing
     remote = await asyncio.to_thread(StripeClient.retrieve_subscription, sub_id)
-    ending = remote.get("status") not in ENDED_STATUSES
-    if ending:
+    acting = remote.get("status") not in ENDED_STATUSES and (
+        running or remote.get("status") in FAILING_STATUSES or is_renewing(remote)
+    )
+    if acting and running:
         remote = await asyncio.to_thread(StripeClient.end_subscription, sub_id)
+    elif acting:
+        key = f"dispute:{charge_id}:{int(time.time() // 60)}"
+        remote = await stop_subscription(remote, key)
     raw = (remote.get("metadata") or {}).get("user_id")
     try:
         user_id = UUID(str(raw)) if raw else None
     except ValueError:
         user_id = None
+    if acting and lost:
+        repo.record_dispute(charge_id, sub_id, user_id, ended=running)
     await sync_access(repo, remote.get("customer"), user_id=user_id, subscription_id=sub_id)
-    return ending
+    return acting
 
 
 class BillingService:

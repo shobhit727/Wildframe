@@ -422,7 +422,7 @@ async def test_no_connection_is_held_during_any_stripe_call(engine, factory, fak
 async def _deliver(factory, kind, obj):
     session, svc = await _handler_session(factory)
     async with session:
-        await _EVENT_HANDLERS[kind](_event(kind, obj, 5), svc)
+        await _EVENT_HANDLERS[kind](_event(kind, obj, int(time.time())), svc)
         await session.commit()
 
 
@@ -523,6 +523,8 @@ async def test_money_back_for_an_earlier_month_keeps_access(factory, fake, kind,
         kind, obj = "charge.dispute.closed", {"status": "lost", "charge": "ch_1"}
     await _deliver(factory, kind, obj | {"refunds": {"data": []}})
     assert fake.subs["sub_A"]["status"] == "active"
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is (kind == "charge.dispute.closed")
+    assert (await _committed(factory, u)).is_active
 
 
 @pytest.mark.parametrize(
@@ -530,6 +532,7 @@ async def test_money_back_for_an_earlier_month_keeps_access(factory, fake, kind,
     [
         (True, None, False, True),
         (True, None, True, False),
+        (False, "lost", True, False),
         (False, None, False, False),
         (False, "lost", False, True),
         (False, "won", False, False),
@@ -547,12 +550,16 @@ async def test_reconciliation_applies_the_rule_when_the_event_was_lost(
     if dispute:
         fake.disputes = [{"id": "dp_1", "status": dispute, "charge": "ch_1"}]
     else:
-        fake.refunds = [{"id": "re_1", "charge": "ch_1"}]
+        fake.refunds = [{"id": "re_1", "charge": "ch_1", "created": int(time.time())}]
     for _ in range(2):  # a second run finds it done
         counts = await _reconcile(factory)
         assert counts["check_failed"] == 0
         assert (await _committed(factory, u)).is_active is not ends
     assert (fake.subs["sub_A"]["status"] == "canceled") is ends
+    stopped = dispute == "lost" and old
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is stopped
+    actions = await _audited(factory)
+    assert actions == ([f"action={'ended' if ends else 'renewal_stopped'}"] if dispute == "lost" else [])
 
 
 @pytest.mark.parametrize("action", ["cancel", "resume"])
@@ -578,3 +585,39 @@ async def test_a_read_older_than_our_own_write_is_not_written(factory, fake, mon
     await _event_for(factory, u, fake, "sub_A", 1)
     row = await _committed(factory, u)
     assert row.cancel_at_period_end is (action == "cancel")
+
+
+async def _audited(factory):
+    async with factory() as session:
+        rows = await session.execute(text("SELECT details FROM billing_audits"))
+        return [details.split()[-1] for (details,) in rows]
+
+
+async def test_resume_after_a_lost_dispute_of_an_earlier_month_stands(factory, fake):
+    u = await _user(factory)
+    fake.add("sub_A", user_id=u)
+    await _event_for(factory, u, fake, "sub_A", 1)
+    _paid_charge(fake, "sub_A")
+    fake.invoice_ends["in_1"] = int(time.time()) - 60
+    fake.disputes = [{"id": "dp_1", "status": "lost", "charge": "ch_1"}]
+    await _deliver(factory, "charge.dispute.closed", {"status": "lost", "charge": "ch_1"})
+    assert (await _committed(factory, u)).cancel_at_period_end
+    await _post(factory, u, "subscribe", **SVOD)
+    await _reconcile(factory)
+    await _deliver(factory, "charge.dispute.closed", {"status": "lost", "charge": "ch_1"})
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is False
+    assert await _audited(factory) == ["action=renewal_stopped"]
+
+
+@pytest.mark.parametrize("during,ends", [(True, True), (False, False)])
+async def test_a_lost_refund_event_is_judged_by_when_it_was_refunded(factory, fake, during, ends):
+    u = await _user(factory)
+    fake.add("sub_A", user_id=u)
+    await _event_for(factory, u, fake, "sub_A", 1)
+    _paid_charge(fake, "sub_A", refunded=True)
+    over = int(time.time()) - 60
+    fake.invoice_ends["in_1"] = over  # the period is over by the time of this run
+    refunded = over - 60 if during else over + 30
+    fake.refunds = [{"id": "re_1", "charge": "ch_1", "created": refunded}]
+    await _reconcile(factory)
+    assert (fake.subs["sub_A"]["status"] == "canceled") is ends

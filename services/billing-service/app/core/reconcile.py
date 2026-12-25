@@ -55,7 +55,9 @@ async def _owner(remote: dict) -> UUID | None:
     return _uuid(await asyncio.to_thread(StripeClient.customer_user_id, remote["customer"]))
 
 
-RETURNED_WINDOW_SECONDS = 45 * 24 * 3600
+REFUND_WINDOW_SECONDS = 45 * 24 * 3600
+# Listed by when a dispute was opened; the decision can take months.
+DISPUTE_WINDOW_SECONDS = 180 * 24 * 3600
 
 
 async def reconcile_cancellations(session: AsyncSession) -> dict:
@@ -155,16 +157,20 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
 
     # A refund or dispute event Stripe gave up on is found here. Monthly plans:
     # anything about the running period was made within this window.
-    since = int(time.time()) - RETURNED_WINDOW_SECONDS
+    now = int(time.time())
     try:
-        returned = await asyncio.to_thread(StripeClient.returned_charges, since)
+        returned = await asyncio.to_thread(
+            StripeClient.returned_charges,
+            now - REFUND_WINDOW_SECONDS,
+            now - DISPUTE_WINDOW_SECONDS,
+        )
     except StripeError as exc:
         logger.error("Reconciliation could not list refunds and disputes: %s", exc)
         counts["check_failed"] += 1
         returned = []
-    for charge_id, lost in returned:
+    for charge_id, lost, refunded_at in returned:
         try:
-            ended = await end_for_charge(repo, charge_id, lost=lost)
+            ended = await end_for_charge(repo, charge_id, lost=lost, refunded_at=refunded_at)
             await session.commit()
         except Exception:
             await session.rollback()
@@ -173,7 +179,7 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
             continue
         if ended:
             repaired += 1
-            logger.warning("Reconciliation ended the subscription paid by charge %s", charge_id)
+            logger.warning("Reconciliation stopped the subscription paid by charge %s", charge_id)
 
     for state, value in counts.items():
         CANCEL_DRIFT.labels(state=state).set(value)

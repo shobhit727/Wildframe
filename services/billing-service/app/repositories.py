@@ -45,6 +45,7 @@ from app.models import (
     SubscriptionStatus,
     WebhookEventStatus,
 )
+from app.models.audit import BillingAudit
 
 # ---------------------------------------------------------------------------
 # Deadlock retry helper (#631)
@@ -88,6 +89,9 @@ async def _execute_with_deadlock_retry(
                 await asyncio.sleep(delay)
                 continue
             raise
+
+
+DISPUTE_AUDIT = "lost_dispute"
 
 
 class WebhookEventRepository:
@@ -303,6 +307,26 @@ class SubscriptionRepository:
     async def invalidate_reads(self, user_id: UUID) -> None:
         """A write of our own: what is being read right now is already old."""
         await self.claim_ticket(user_id, await self.take_ticket(user_id))
+
+    async def dispute_acted_on(self, charge_id: str) -> bool:
+        stmt = select(BillingAudit.id).where(
+            BillingAudit.event_type == DISPUTE_AUDIT,
+            BillingAudit.details.startswith(f"charge={charge_id} ", autoescape=True),
+        )
+        return (await self.session.execute(stmt.limit(1))).scalar_one_or_none() is not None
+
+    def record_dispute(
+        self, charge_id: str, subscription_id: str, user_id: UUID | None, *, ended: bool
+    ) -> None:
+        action = "ended" if ended else "renewal_stopped"
+        self.session.add(
+            BillingAudit(
+                event_type=DISPUTE_AUDIT,
+                details=f"charge={charge_id} subscription={subscription_id} "
+                f"user={user_id} action={action}",
+                encrypted=False,
+            )
+        )
 
     async def mark_cancel_sent(self, stripe_subscription_id: str) -> None:
         await self.save_stripe_state(stripe_subscription_id, None, False)

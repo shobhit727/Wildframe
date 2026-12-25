@@ -433,18 +433,24 @@ class StripeClient:
         return (str(found) if found else None), end
 
     @staticmethod
-    def returned_charges(since: int) -> list[tuple[str, bool]]:
-        """(charge id, dispute lost) for every refund and lost dispute made since ``since``."""
+    def returned_charges(refunds_since: int, disputes_since: int) -> list[tuple[str, bool, int]]:
+        """(charge id, dispute lost, when last refunded) for recent refunds and lost disputes."""
         try:
-            refunds: Any = stripe.Refund.list(created={"gte": since}, limit=100)
-            disputes: Any = stripe.Dispute.list(created={"gte": since}, limit=100)
-            found = {r["charge"]: False for r in refunds.auto_paging_iter() if r.get("charge")}
-            for dispute in disputes.auto_paging_iter():
-                if dispute.get("status") == "lost" and dispute.get("charge"):
-                    found[dispute["charge"]] = True
+            refunds: Any = stripe.Refund.list(created={"gte": refunds_since}, limit=100)
+            disputes: Any = stripe.Dispute.list(created={"gte": disputes_since}, limit=100)
+            refunded: dict[str, int] = {}
+            for refund in refunds.auto_paging_iter():
+                if charge := refund.get("charge"):
+                    refunded[charge] = max(refunded.get(charge, 0), refund["created"])
+            found = [(charge, False, at) for charge, at in refunded.items()]
+            found += [
+                (d["charge"], True, 0)
+                for d in disputes.auto_paging_iter()
+                if d.get("status") == "lost" and d.get("charge")
+            ]
         except _StripeError as exc:
             raise StripeError(f"Failed to list refunds and disputes: {exc}") from exc
-        return list(found.items())
+        return found
 
     @staticmethod
     def customer_exists(customer_id: str) -> bool:
