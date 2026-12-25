@@ -293,6 +293,15 @@ external:
     enabled: false
     cidrs: []
     fqdns: []
+  # Managed Kafka / Elasticsearch outside the cluster: enable and give the VPC
+  # ranges. Disabled means the in-cluster pods (app: kafka / elasticsearch).
+  kafka:
+    enabled: false
+    cidrs: []
+  elasticsearch:
+    enabled: false
+    cidrs: []
+    port: 9200
 # Production managed data-plane: RDS Aurora PostgreSQL (backupRetention 30d, PITR,
 # KMS encryption, Multi-AZ) and ElastiCache Redis (multi-AZ, KMS, slow-log).
 # See infrastructure/terraform/main.tf and helm values-production.yaml for
