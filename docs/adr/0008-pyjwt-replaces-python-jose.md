@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Proposed** |
 | Date | 2026-12-23 |
-| Implementation | Merged (#1354). python-jose is still listed in service manifests and used by some tests (#1303). |
+| Implementation | Done (#1303): #1354 moved the SDK and services to PyJWT; python-jose and ecdsa are gone from every manifest, lock file and test, and `tests/contract/test_jose_ecdsa_stay_removed.py` keeps them out. |
 
 ## Context
 
@@ -12,7 +12,7 @@ python-jose is unmaintained; see #1303 for why that matters.
 
 ## Decision
 
-Services import JWT errors through `wildframe_auth`, and the SDK and auth-service verify and sign with PyJWT, RS256 only. Both stages landed with #1354.
+Services import JWT errors through `wildframe_auth`, and the SDK and auth-service verify and sign with PyJWT, RS256 only. Tests mint their tokens with PyJWT too.
 
 ## Rejected
 

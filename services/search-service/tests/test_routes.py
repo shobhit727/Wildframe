@@ -237,7 +237,7 @@ class TestSearchEndpoints:
         import time
         from uuid import uuid4
 
-        from jose import jwt as pyjwt
+        import jwt as pyjwt
         from tests._test_jwks import PRIVATE_PEM
 
         now = int(time.time())

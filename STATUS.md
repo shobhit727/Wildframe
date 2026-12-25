@@ -4,6 +4,8 @@
 
 ## Current state
 
+What was put off for later: [`POSTPONED.md`](POSTPONED.md).
+
 **Active development. Not production-ready** (as `README.md` says). Checked on
 24 December 2026 against `main` at `9c1e61ad`; each line says how to re-check it.
 

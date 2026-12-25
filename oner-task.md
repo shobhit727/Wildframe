@@ -2,7 +2,8 @@
 
 Things only the repository owner (or someone they appoint) can do. Each says what,
 why, the steps and which change needs it. Remove an item when it is done. Older,
-longer notes are in this file's git history.
+longer notes are in this file's git history. What was put off for later is in
+[`POSTPONED.md`](POSTPONED.md).
 
 Last updated: 24 December 2026.
 
