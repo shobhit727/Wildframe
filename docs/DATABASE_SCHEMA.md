@@ -90,7 +90,7 @@ wrong:
 | `notification_db` | notification-service | 2 |
 | `media_db` | media-pipeline | 6 |
 | `admin_db` | admin-service | 10 |
-| `creators_db` | creators-service | 10 |
+| `creators_db` | creators-service | 17 |
 | `moderation_db` | moderation-service | 6 |
 | `uploads_db` | uploads-service | 3 |
 | `wildframe` | — | default database created by the image; not a service database |
@@ -240,11 +240,18 @@ different columns, not a shared table.
 `content_moderations` · `user_moderations` · `outbox_events` ·
 `legal_documents` · `processors` · `transfer_records` · `eu_compliance` · `india_compliance`
 
-### `creators_db` — creators-service (10)
+### `creators_db` — creators-service (17)
 
-`creator_accounts` · `creator_invitations` · `creator_access_events` · `creator_onboarding` · `creator_commerce` ·
+`creator_accounts` · `creator_invitations` · `creator_access_events` · `studios` · `studio_members` ·
+`studio_title_grants` · `studio_invitations` · `studio_audit_events` · `creator_onboarding` · `creator_commerce` ·
 `creator_payouts` · `creator_pool_balances` · `effective_floors` ·
 `payout_ledger` · `milestones` · `milestone_tranches` · `inbound_events`
+
+A studio created by a staff invitation has its first owner's user id as its id;
+`creator_accounts.user_id` therefore names an account's studio. Rows of
+`studio_audit_events` cannot be updated or deleted (database trigger).
+`content_db.content.studio_id` names the studio that owns a title; it is empty
+for titles that existed before.
 
 ### `moderation_db` — moderation-service (6)
 

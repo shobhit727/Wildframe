@@ -205,6 +205,7 @@ CLIENT_ADDRESS_ENV = {
     "auth-service": {"TRUSTED_PROXIES": "10.0.0.0/16"},
     "user-service": {"TRUSTED_PROXIES": "10.0.0.0/16"},
     "admin-service": {"TRUSTED_PROXIES": "10.0.0.0/16"},
+    "creators-service": {"TRUSTED_PROXIES": "10.0.0.0/16"},
 }
 
 

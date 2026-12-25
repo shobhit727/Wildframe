@@ -102,6 +102,9 @@ services:
   admin-service:
     env:
       TRUSTED_PROXIES: '10.0.0.0/16'
+  creators-service:
+    env:
+      TRUSTED_PROXIES: '10.0.0.0/16'
   content-service:
     replicas: 2
     pdb:

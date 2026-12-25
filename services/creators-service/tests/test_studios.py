@@ -45,6 +45,15 @@ from app.repositories import CreatorAccountRepository
 # covers: creators-service | PATCH /api/v1/studio/{studio_id}/settings | authn,authz,contract
 # covers: creators-service | GET /api/v1/studio/{studio_id}/log | authn,authz,contract
 # covers: creators-service | GET /internal/studio-access | authn,authz,contract
+# covers: creators-service | GET /api/v1/studio/me | fuzz,ratelimit
+# covers: creators-service | POST /api/v1/studio/invitations/accept | fuzz,ratelimit
+# covers: creators-service | GET /api/v1/studio/{studio_id}/members | fuzz,ratelimit
+# covers: creators-service | PATCH /api/v1/studio/{studio_id}/members/{member_id} | fuzz,ratelimit
+# covers: creators-service | DELETE /api/v1/studio/{studio_id}/members/{member_id} | fuzz,ratelimit
+# covers: creators-service | POST /api/v1/studio/{studio_id}/invitations | fuzz,ratelimit
+# covers: creators-service | PATCH /api/v1/studio/{studio_id}/settings | fuzz,ratelimit
+# covers: creators-service | GET /api/v1/studio/{studio_id}/log | fuzz,ratelimit
+# covers: creators-service | GET /internal/studio-access | fuzz,ratelimit
 
 STUDIO, OTHER = UUID(int=100), UUID(int=200)
 ROLES = ["owner", "publisher", "uploader", "analyst", "finance"]
@@ -306,6 +315,34 @@ async def test_a_studio_that_is_not_active_changes_nothing(api, seeded, status):
             allowed = await studio_access.decide(db, USERS["owner"], STUDIO, action, uuid4())
             assert (allowed is None) is (action in studio_access.NEEDS_ACTIVE_STUDIO), action
     assert (await invite(api)).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "method,path,body",
+    [
+        ("GET", "/api/v1/studio/not-an-id/members", None),
+        ("GET", "/api/v1/studio/not-an-id/log", None),
+        ("GET", f"/api/v1/studio/{STUDIO}/log?limit=100000", None),
+        ("PATCH", f"/api/v1/studio/{STUDIO}/members/not-an-id", b"{}"),
+        ("DELETE", f"/api/v1/studio/{STUDIO}/members/not-an-id", None),
+        ("POST", f"/api/v1/studio/{STUDIO}/invitations", b'{"email": "x", "role": "root"}'),
+        ("POST", f"/api/v1/studio/{STUDIO}/invitations", b"{"),
+        ("POST", "/api/v1/studio/invitations/accept", b'{"token": ""}'),
+        ("PATCH", f"/api/v1/studio/{STUDIO}/settings", b"[1]"),
+        ("GET", "/internal/studio-access?studio=x&action=view_log", None),
+        ("GET", f"/internal/studio-access?studio={STUDIO}", None),
+    ],
+)
+async def test_malformed_requests_are_rejected_with_an_error_body(api, method, path, body):
+    headers = {"Content-Type": "application/json"}
+    response = await api.request(method, path, content=body, headers=headers)
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"]
+
+
+async def test_me_ignores_unknown_query_text(api):
+    response = await api.get(f"{BASE}/me", params={"user_id": "' OR 1=1 --"})
+    assert [s["studio_id"] for s in response.json()] == [str(STUDIO)]
 
 
 # ------------------------------------------------------------------ members

@@ -638,14 +638,67 @@ ending needs a step-up token (`X-Admin-Reauth`, from `POST /auth/step-up`).
 |---|---|---|
 | creators | `GET /api/v1/creators/me/access` | `{"allowed": bool, "status": "active" \| "suspended" \| "ended" \| "not_invited"}` |
 | creators | `POST /api/v1/creators/onboard` | `403` without an active invitation |
-| creators | `POST /api/v1/admin/creators/invitations` | `{"user_id", "contract_reference"}`; also restores a stopped account; step-up |
+| creators | `POST /api/v1/admin/creators/invitations` | `{"user_id", "contract_reference", "studio_name"?, "country"?}`; creates the account's studio with it as owner; also restores a stopped one; step-up |
 | creators | `POST /api/v1/admin/creators/invitations/{user_id}/suspend` | `{"reason"}`; any account, invited or not; stops new uploads and payout accrual, keeps what was accrued; no step-up |
 | creators | `POST /api/v1/admin/creators/invitations/{user_id}/end` | `{"reason"}`; stops new uploads; step-up |
 | creators | `GET /api/v1/admin/creators/uninvited` | creators who cannot upload until invited |
 | uploads | `POST /api/v1/uploads/sessions`, `.../{id}/complete` | `403` without an active contract, `503` if it cannot be checked |
 | moderation | `POST /api/v1/moderation/decisions` | `reject` archives the title and, at the strike threshold, suspends the creator; `502` if either fails, and nothing is recorded |
 
-Suspending or ending never changes published titles.
+Suspending or ending never changes published titles. It also suspends or ends
+the studio that the invitation created.
+
+## Studios, members and roles
+
+A studio is the contract party; a person may belong to several. The studio is
+always named in the path. Routes are in creators-service
+([ADR-0030](adr/0030-studios-members-and-roles.md)); through the gateway prefix
+them with `/creators`. All need a Bearer access token. Someone outside the
+studio gets `404`, a member without the right gets `403`.
+
+| Action | Owner | Publisher | Uploader | Analyst | Finance |
+|---|---|---|---|---|---|
+| See titles they are granted | yes | yes | yes | yes | names only |
+| Drafts, uploads, artwork, subtitles | yes | yes | yes | no | no |
+| Submit for review, set release, screeners | yes | yes | no | no | no |
+| Statistics | yes | yes | no | yes | yes |
+| Earnings and statements | yes | no | no | no | yes |
+| Change payout details | yes | no | no | no | propose only |
+| Members, roles, settings, log | yes | no | no | no | no |
+| Answer notices and appeals | yes | yes | no | no | no |
+
+A member has all titles or a list; a new uploader starts with a list. A studio
+that is not active allows no change to titles or payout details.
+
+| Route | Notes |
+|---|---|
+| `GET /api/v1/studio/me` | the caller's studios and role in each |
+| `GET /api/v1/studio/{studio_id}/members` | owners |
+| `PATCH /api/v1/studio/{studio_id}/members/{member_id}` | `{"role"?, "all_titles"?, "content_ids"?}`; step-up; `409` if no owner would remain |
+| `DELETE /api/v1/studio/{studio_id}/members/{member_id}` | step-up; `409` for the last owner |
+| `POST /api/v1/studio/{studio_id}/invitations` | `{"email", "role", "all_titles"?}`; step-up when the role is `owner`; answers `{"id", "token", "expires_at"}` |
+| `POST /api/v1/studio/invitations/accept` | `{"token"}`; the caller's confirmed address must be the invited one |
+| `PATCH /api/v1/studio/{studio_id}/settings` | `{"two_person_approval"}`; step-up to switch it off |
+| `GET /api/v1/studio/{studio_id}/log` | owners; newest first; `limit`, `offset` |
+| `GET /internal/studio-access` | `?studio&action&content&user`; see below |
+
+An invitation token is returned once, to the owner who passes it on; no e-mail
+is sent and only hashes of the token and address are stored. It works once, for
+72 hours. A newer invitation of the same address replaces it, and removing or
+demoting an owner withdraws the ones they made. The answer does not depend on
+whether the address has an account.
+
+Step-up is the `X-Admin-Reauth` confirmation from `POST /auth/step-up`, which
+auth-service issues to platform administrators only; other members get `403` on
+these routes.
+
+`GET /internal/studio-access` is for other services, which forward the caller's
+own access token. It answers `{"allowed", "role", "all_titles"}` about that
+caller only; a `user` naming anyone else is refused. Actions: `view_titles`,
+`view_title_names`, `edit_content`, `release`, `view_stats`, `view_earnings`,
+`change_payout`, `propose_payout`, `manage_members`, `view_log`,
+`answer_notices`. `studio` must be the one stored on the title. An answer may be
+kept for 30 seconds at most; an error or no answer means no.
 
 ---
 

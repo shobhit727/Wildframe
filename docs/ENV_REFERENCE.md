@@ -385,7 +385,7 @@ Source: `services/content-service/app/core/settings.py` (38 settings, case-sensi
 
 ## creators-service
 
-Source: `services/creators-service/app/core/settings.py` (31 settings, case-insensitive).
+Source: `services/creators-service/app/core/settings.py` (32 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -404,6 +404,7 @@ Source: `services/creators-service/app/core/settings.py` (31 settings, case-inse
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `AUTH_SERVICE_URL` | `str` | `'http://auth-service:8000'` | no | Admin actions on creator access are checked against auth-service. |
 | `ADMIN_ROLE_VERSION` | `int` | `0` | no | - |
+| `TRUSTED_PROXIES` | `str` | `''` | no | IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed (see wildframe_observability.client_ip). Empty trusts nobody. |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
 | `REDIS_SOCKET_CONNECT_TIMEOUT` | `float` | `2.0` | no | - |
 | `LOG_LEVEL` | `str` | `'INFO'` | no | - |
