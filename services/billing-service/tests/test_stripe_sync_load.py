@@ -559,7 +559,9 @@ async def test_reconciliation_applies_the_rule_when_the_event_was_lost(
     stopped = dispute == "lost" and old
     assert fake.subs["sub_A"]["cancel_at_period_end"] is stopped
     actions = await _audited(factory)
-    assert actions == ([f"action={'ended' if ends else 'renewal_stopped'}"] if dispute == "lost" else [])
+    assert actions == (
+        [f"action={'ended' if ends else 'renewal_stopped'}"] if dispute == "lost" else []
+    )
 
 
 @pytest.mark.parametrize("action", ["cancel", "resume"])
