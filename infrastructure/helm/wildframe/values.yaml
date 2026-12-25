@@ -165,6 +165,7 @@ services:
     db: billing_db
   analytics-service:
     containerPort: 8009
+    eventPublisher: kafka
     replicas: 1
     db: analytics_db
     env:
@@ -326,6 +327,7 @@ kafka:
   - creator.suspended
   - moderation.decision_made
   - moderation.flagged
+  - playback.segments
   - user.moderated
   - user.registered
   sasl:
@@ -376,6 +378,7 @@ kafka:
         - moderation.decision_made
       streaming-service:
         produce:
+        - playback.segments
         - content.encoded.dlq
         - content.packaged.dlq
         - content.published.dlq
@@ -480,6 +483,7 @@ kafka:
         - creator.floor.adjusted.dlq
         - moderation.flagged.dlq
         - moderation.decision_made.dlq
+        - playback.segments.dlq
         consume:
         - content.published
         - billing.subscription.created
@@ -488,6 +492,7 @@ kafka:
         - creator.floor.adjusted
         - moderation.flagged
         - moderation.decision_made
+        - playback.segments
       user-service:
         produce:
         - billing.subscription.created.dlq

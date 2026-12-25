@@ -185,6 +185,16 @@ class Topic:
     USER_MODERATED = "user.moderated"
 
     # -----------------------------------------------------------------------
+    # Playback domain (producer: streaming-service)
+    # -----------------------------------------------------------------------
+
+    #: What a playback session watched: ``playback.segment.v1``, documented in
+    #: ``wildframe_events.playback``. Producer: streaming-service.
+    #: Consumers: analytics-service. Partition key: the session id.
+    #: Idempotency key: ``segment:{segment_id}``
+    PLAYBACK_SEGMENTS = "playback.segments"
+
+    # -----------------------------------------------------------------------
     # Dead-letter topics
     # -----------------------------------------------------------------------
 
@@ -364,6 +374,12 @@ TOPIC_METADATA = {
         "idempotency_key_pattern": "moderated:{user_id}",
         "retry_strategy": "exponential_backoff(max_attempts=3)",
     },
+    Topic.PLAYBACK_SEGMENTS: {
+        "producer": "streaming-service",
+        "consumers": ["analytics-service"],
+        "idempotency_key_pattern": "segment:{segment_id}",
+        "retry_strategy": "exponential_backoff(max_attempts=3)",
+    },
 }
 
 
@@ -412,7 +428,7 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
         ],
     },
     "streaming-service": {
-        "produce": [],
+        "produce": [Topic.PLAYBACK_SEGMENTS],
         "consume": [
             Topic.CONTENT_ENCODED,
             Topic.CONTENT_PACKAGED,
@@ -503,6 +519,7 @@ _SERVICE_ACL: Dict[str, Dict[str, List[str]]] = {
             Topic.CREATOR_FLOOR_ADJUSTED,
             Topic.MODERATION_FLAGGED,
             Topic.MODERATION_DECISION_MADE,
+            Topic.PLAYBACK_SEGMENTS,
         ],
     },
     "user-service": {
