@@ -229,6 +229,13 @@ ingress:
   className: nginx
   host: wildframe.example.com
   controllerNamespace: ingress-nginx
+  # Subnets of a load balancer that reaches the gateway pods directly (AWS ALB
+  # with IP targets). The nginx controller above needs none.
+  loadBalancerCidrs: []
+networkPolicy:
+  # Set true where the cluster enforces NetworkPolicy. Rendering then fails if a
+  # managed data store would be cut off.
+  enforced: false
 resources:
   requests:
     cpu: 100m

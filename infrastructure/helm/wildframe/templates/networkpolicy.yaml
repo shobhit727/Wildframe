@@ -72,6 +72,16 @@ spec:
     ports:
     - protocol: TCP
       port: {{ $svc.containerPort }}
+  {{- with $.Values.ingress.loadBalancerCidrs }}
+  - from:
+    {{- range . }}
+    - ipBlock:
+        cidr: {{ . }}
+    {{- end }}
+    ports:
+    - protocol: TCP
+      port: {{ $svc.containerPort }}
+  {{- end }}
   {{- end }}
   - from:
     - podSelector:
@@ -136,6 +146,10 @@ spec:
     - podSelector:
         matchLabels:
           app: kafka
+    # Brokers run by Strimzi carry this label instead.
+    - podSelector:
+        matchLabels:
+          strimzi.io/cluster: kafka
     ports:
     - protocol: TCP
       port: {{ $.Values.infra.kafkaPort }}

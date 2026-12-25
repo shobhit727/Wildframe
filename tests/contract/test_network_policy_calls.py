@@ -16,7 +16,7 @@ REPO = Path(__file__).resolve().parents[2]
 CHART = REPO / "infrastructure" / "helm" / "wildframe"
 VALUES = yaml.safe_load((CHART / "values.yaml").read_text(encoding="utf-8"))
 SERVICES = set(VALUES["services"])
-URL = re.compile(r"""(?:\b([A-Z_]+_URL)\b[^"'\n]*)?["']http://([a-z-]+):(\d+)""")
+URL = re.compile(r"""(?:\b([A-Z_]+_URL)\b[^"'\n]*)?["']http://([a-z-]+)(?::(\d+))?""")
 
 
 def _calls():
@@ -27,9 +27,9 @@ def _calls():
         for source in (REPO / "services" / caller / "app").rglob("*.py"):
             for name, host, port in URL.findall(source.read_text(encoding="utf-8")):
                 if name in env:
-                    host, port = re.match(r"http://([a-z-]+):(\d+)", env[name]).groups()
+                    host, port = re.match(r"http://([a-z-]+)(?::(\d+))?", env[name]).groups()
                 if host in SERVICES and host != caller:
-                    calls.add((caller, host, int(port)))
+                    calls.add((caller, host, int(port or 80)))
     return sorted(calls)
 
 
@@ -303,3 +303,147 @@ def test_prometheus_can_scrape(policies, service):
         )
         for rule in policies[service]["ingress"]
     )
+
+
+def _expected_calls():
+    calls = {(caller, target) for caller, target, _ in _calls()}
+    calls |= {(caller, target) for caller, _, target, _ in VALUES_URLS}
+    return {(caller, target) for caller, target in calls if caller != "api-gateway"}
+
+
+def _opened_calls(rendered, direction, side):
+    """(caller, target) pairs one side of the policies opens, the gateway aside."""
+    pairs = set()
+    for service in SERVICES:
+        for rule in rendered[service][direction]:
+            for peer in rule.get(side, []):
+                other = peer.get("podSelector", {}).get("matchLabels", {}).get("app")
+                if other in SERVICES:
+                    pair = (service, other) if direction == "egress" else (other, service)
+                    pairs.add(pair)
+    return {(caller, target) for caller, target in pairs if caller != "api-gateway"}
+
+
+@pytest.mark.parametrize("direction,side", [("egress", "to"), ("ingress", "from")])
+def test_no_service_rule_goes_unused(policies, production, direction, side):
+    for rendered in (policies, production):
+        assert _opened_calls(rendered, direction, side) == _expected_calls()
+
+
+# Rewrites the URL of a request already made, for trace spans.
+FORMATS_A_URL = {"packages/sdk/wildframe_observability/httpx_tracing.py"}
+
+
+def _strings_and_calls(source):
+    """Code strings (docstrings aside) and the names of functions called."""
+    tree = ast.parse(source)
+    docstrings = {
+        id(node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, ast.JoinedStr):
+            yield "fstring", "".join(
+                str(v.value) if isinstance(v, ast.Constant) else "{}" for v in node.values
+            )
+        elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if id(node) not in docstrings:
+                yield "string", node.value
+        elif isinstance(node, ast.Call):
+            yield "call", getattr(node.func, "attr", getattr(node.func, "id", ""))
+
+
+def _hidden_calls(path, caller, targets):
+    """Ways a source file could reach a service that the URL scan cannot see."""
+    for kind, text in _strings_and_calls(path.read_text(encoding="utf-8")):
+        if kind == "call":
+            if text in ("open_connection", "create_connection"):
+                yield f"raw connection: {text}"
+        elif kind == "fstring" and "://{}" in text:
+            yield f"URL with a computed host: {text}"
+        elif not any(c.isspace() for c in text):
+            for service in SERVICES - targets - {caller}:
+                if re.search(rf"(?<![\w-]){service}(?![\w-])", text):
+                    yield f"names {service} outside a URL the scan reads: {text}"
+
+
+@pytest.mark.parametrize("service", sorted(SERVICES - {"api-gateway"}))
+def test_no_call_is_built_out_of_sight(service):
+    targets = {target for caller, target in _expected_calls() if caller == service}
+    found = [
+        problem
+        for path in (REPO / "services" / service / "app").rglob("*.py")
+        for problem in _hidden_calls(path, service, targets)
+    ]
+
+    assert found == []
+
+
+def test_shared_packages_call_no_service():
+    found = [
+        problem
+        for path in (REPO / "packages" / "sdk").rglob("*.py")
+        if "tests" not in path.parts and path.relative_to(REPO).as_posix() not in FORMATS_A_URL
+        for problem in _hidden_calls(path, "", set())
+    ]
+
+    assert found == []
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        'url = f"http://{host}:8000/x"',
+        'url = "http://%s:8000" % "billing-service"',
+        'asyncio.open_connection(host, 80)',
+    ],
+)
+def test_the_scan_notices_hidden_calls(tmp_path, hidden):
+    source = tmp_path / "x.py"
+    source.write_text(hidden, encoding="utf-8")
+
+    assert list(_hidden_calls(source, "content-service", set()))
+
+
+# --------------------------------------------------- enforced data-store rules
+
+PRODUCTION = [
+    "-f",
+    str(CHART.parent / "values-production.yaml"),
+    "--namespace",
+    "wildframe-production",
+]
+STAGING = ["-f", str(CHART.parent / "values-staging.yaml"), "--namespace", "wildframe-staging"]
+
+
+@pytest.mark.parametrize("values", [PRODUCTION, STAGING], ids=["production", "staging"])
+def test_enforced_environments_reach_their_stores_by_range(values):
+    rendered = _render(*values)
+
+    for service, spec in rendered.items():
+        opened = _opened(spec, lambda store, to: to.get("ipBlock", {}).get("cidr") == "10.0.0.0/16")
+        assert {"redis"} | ({"postgres"} & _stores(service)) <= opened, service
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "external.postgres.enabled=false",
+        "external.redis.enabled=false",
+        "external.redis.cidrs=null",
+        "infra.kafkaBootstrap=b-1.kafka.example.com:9092",
+        "external.elasticsearch.enabled=true",
+    ],
+)
+def test_render_fails_when_a_store_would_be_cut_off(setting):
+    with pytest.raises(subprocess.CalledProcessError) as failure:
+        _render(*STAGING, "--set", setting)
+
+    assert "networkPolicy.enforced" in failure.value.stderr or "requires" in failure.value.stderr
+
+
+def test_load_balancer_subnets_reach_only_the_gateway(production):
+    for service, spec in production.items():
+        ranges = [p for r in spec["ingress"] for p in r["from"] if "ipBlock" in p]
+        assert bool(ranges) == (service == "api-gateway"), service

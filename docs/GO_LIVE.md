@@ -89,11 +89,19 @@ Before deploying:
 
 1. Turn enforcement on: the VPC CNI add-on needs `enableNetworkPolicy: "true"`.
    Without it EKS ignores every policy. Terraform does not set this.
-2. Set `external.postgres.cidrs` and `external.redis.cidrs` to the VPC range
+2. Staging and production values set `networkPolicy.enforced`: PostgreSQL and
+   Redis must then be outside the cluster, with `external.postgres.enabled` and
+   `external.redis.enabled` true and their `cidrs` set to the VPC range
    (likewise `external.kafka` / `external.elasticsearch` if those are managed).
-3. Give media-pipeline and uploads-service an EKS Pod Identity association
+   Point `infra.postgresHost` and `infra.redisHost` at them. `helm template`
+   fails if a range is missing.
+3. Kafka or Elasticsearch run inside the namespace need their own ingress and
+   egress policies: the default deny covers their pods too.
+4. `ingress.loadBalancerCidrs` must be the subnets of the load balancer in front
+   of the gateway.
+5. Give media-pipeline and uploads-service an EKS Pod Identity association
    (ADR-0001). The instance metadata address is closed to pods.
-4. Prometheus must run in the `monitoring` namespace (`monitoringNamespace`).
+6. Prometheus must run in the `monitoring` namespace (`monitoringNamespace`).
 
 After deploying to staging (`NS=wildframe-staging`; `wget` or a Python one-liner
 from inside the named pod):
