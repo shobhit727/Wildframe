@@ -1,13 +1,9 @@
 {
  ".github/scripts/check-lockfile-floors.py": {
-  "COM812": 5,
-  "CPY001": 1,
-  "D103": 3,
   "EXE001": 1
  },
  ".github/scripts/check_markdown_links.py": {
   "ANN201": 1,
-  "CPY001": 1,
   "SIM108": 1
  },
  ".github/scripts/verify-supply-chain.py": {
@@ -15,10 +11,6 @@
   "ANN201": 8,
   "ANN202": 1,
   "C901": 5,
-  "COM812": 11,
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 8,
   "PERF401": 7,
   "PIE810": 3,
   "PLR0912": 3,
@@ -30,14 +22,10 @@
   "SIM114": 2
  },
  "infrastructure/helm/tests/test_billing_stripe_secrets.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "EXE001": 1,
   "I001": 1
  },
  "infrastructure/helm/tests/test_helm_settings_contract.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "EXE001": 1,
   "FURB167": 1,
   "I001": 1,
@@ -45,48 +33,37 @@
   "TC003": 1
  },
  "infrastructure/helm/tests/test_kafka_topic_cr_names.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "PLW1510": 2
  },
  "infrastructure/helm/tests/test_kafka_topic_durability.py": {
-  "CPY001": 1,
   "EXE001": 1,
   "PLW1510": 1
  },
  "infrastructure/helm/tests/test_log_shipper.py": {
-  "CPY001": 1,
   "EXE001": 1,
   "I001": 1,
   "PT018": 1
  },
  "infrastructure/helm/tests/test_metrics_token_secret.py": {
-  "CPY001": 1,
   "EXE001": 1,
   "I001": 1,
   "PLW1510": 1
  },
  "infrastructure/helm/tests/test_production_external.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "EXE001": 1,
   "N802": 5,
   "PLW1510": 2
  },
  "infrastructure/helm/tests/test_search_cursor_secret_gate.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "EXE001": 1,
   "I001": 1,
   "PLW1510": 2
  },
  "infrastructure/helm/tests/test_security_policy.py": {
-  "CPY001": 1,
   "PLW1510": 2,
   "PT018": 4
  },
  "infrastructure/helm/tests/test_tracing_values.py": {
-  "CPY001": 1,
   "EXE001": 1,
   "I001": 1,
   "PT018": 2,
@@ -94,29 +71,17 @@
  },
  "load-tests/locustfile.py": {
   "ANN201": 4,
-  "COM812": 2,
-  "CPY001": 1,
-  "D102": 6,
-  "D205": 1,
-  "D209": 1,
   "INP001": 1,
   "PLR2004": 9,
   "RUF012": 1
  },
  "packages/sdk/tests/test_dlq_retention.py": {
-  "COM812": 13,
-  "CPY001": 1,
-  "EM101": 1,
-  "EM102": 2,
   "I001": 1,
   "PT022": 1,
   "RUF012": 6,
-  "TRY003": 3,
   "UP037": 1
  },
  "packages/sdk/tests/test_domain_event.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "N814": 1,
   "PT018": 2,
@@ -125,57 +90,36 @@
   "UP017": 1
  },
  "packages/sdk/tests/test_event_hardening.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "EM101": 4,
   "I001": 3,
-  "TRY003": 2,
   "TRY301": 1
  },
  "packages/sdk/tests/test_kafka_publisher.py": {
-  "COM812": 4,
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 1,
   "PLR0913": 1,
   "RUF012": 1,
-  "TRY003": 2,
   "UP037": 1
  },
  "packages/sdk/tests/test_kafka_subscriber.py": {
-  "ASYNC109": 1,
-  "COM812": 12,
-  "CPY001": 1,
-  "EM101": 11,
   "I001": 1,
   "PLW0108": 1,
   "PT018": 3,
   "RET501": 1,
   "RUF012": 2,
-  "TRY003": 8,
   "UP017": 1,
   "UP037": 2
  },
  "packages/sdk/tests/test_log_trace_correlation.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT018": 2,
   "SIM300": 1
  },
  "packages/sdk/tests/test_observability.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "SIM222": 1,
   "SIM300": 1,
-  "TRY003": 1,
   "TRY301": 1
  },
  "packages/sdk/tests/test_observability_gaps.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 2,
   "PT011": 1,
   "PT018": 1,
@@ -183,127 +127,65 @@
   "SIM117": 1
  },
  "packages/sdk/tests/test_publisher_subscriber.py": {
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
-  "PLW0108": 5,
-  "TRY003": 1
- },
- "packages/sdk/tests/test_redis_timeouts.py": {
-  "CPY001": 1
+  "PLW0108": 5
  },
  "packages/sdk/tests/test_schema_ready.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "packages/sdk/tests/test_span_privacy.py": {
-  "CPY001": 1,
-  "EM101": 1,
-  "SIM105": 1,
-  "TRY003": 1
+  "SIM105": 1
  },
  "packages/sdk/tests/test_subscriber_failure_semantics.py": {
-  "ASYNC109": 1,
   "C901": 1,
-  "COM812": 8,
-  "CPY001": 1,
-  "EM101": 4,
-  "I001": 1,
-  "TRY003": 3
+  "I001": 1
  },
  "packages/sdk/tests/test_topics.py": {
   "B007": 1,
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PERF102": 1,
   "PT018": 2
  },
  "packages/sdk/tests/test_trace_continuity.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 1
  },
  "packages/sdk/tests/test_wildframe_auth.py": {
-  "COM812": 7,
-  "CPY001": 1,
-  "E402": 1,
-  "EM101": 4,
-  "EM102": 1,
   "I001": 2,
   "PLR0913": 1,
   "PT018": 1,
   "PYI034": 2,
   "RUF043": 3,
   "SIM300": 1,
-  "TRY003": 5,
   "UP037": 2
  },
  "packages/sdk/tests/test_wildframe_auth_hardening.py": {
-  "COM812": 11,
-  "CPY001": 1,
-  "E402": 3,
-  "EM101": 1,
-  "I001": 1,
-  "TRY003": 1
- },
- "packages/sdk/wildframe_auth/wildframe_auth/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
+  "I001": 1
  },
  "packages/sdk/wildframe_auth/wildframe_auth/verifier.py": {
   "ANN401": 2,
-  "ASYNC109": 1,
   "C901": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 6,
-  "D107": 1,
-  "D400": 1,
-  "D401": 2,
-  "EM101": 2,
-  "EM102": 13,
   "I001": 1,
   "PLC0415": 2,
   "PLR0913": 2,
-  "PLR0917": 1,
-  "TRY003": 15
- },
- "packages/sdk/wildframe_compliance/tests/__init__.py": {
-  "CPY001": 1
+  "PLR0917": 1
  },
  "packages/sdk/wildframe_compliance/tests/conftest.py": {
-  "CPY001": 1,
   "I001": 3
  },
  "packages/sdk/wildframe_compliance/tests/test_consumer.py": {
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "N806": 5,
   "N817": 2,
-  "RUF012": 1,
-  "TRY003": 1
+  "RUF012": 1
  },
  "packages/sdk/wildframe_compliance/tests/test_engine.py": {
-  "CPY001": 1,
   "PLR1714": 1
  },
  "packages/sdk/wildframe_compliance/tests/test_events.py": {
-  "CPY001": 1,
   "I001": 1
  },
- "packages/sdk/wildframe_compliance/tests/test_jurisdiction.py": {
-  "CPY001": 1
- },
- "packages/sdk/wildframe_compliance/tests/test_observability.py": {
-  "CPY001": 1
- },
  "packages/sdk/wildframe_compliance/tests/test_policy.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "N801": 1,
   "PT006": 2,
@@ -311,52 +193,37 @@
   "SIM300": 3
  },
  "packages/sdk/wildframe_compliance/tests/test_policy_cov.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "packages/sdk/wildframe_compliance/tests/test_producer.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "N806": 3
  },
  "packages/sdk/wildframe_compliance/tests/test_settings.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "RUF012": 5
  },
  "packages/sdk/wildframe_compliance/wildframe_compliance/__init__.py": {
-  "CPY001": 1,
   "I001": 1,
   "RUF022": 1
  },
  "packages/sdk/wildframe_compliance/wildframe_compliance/consumer.py": {
   "ANN204": 2,
   "ANN401": 1,
-  "COM812": 2,
-  "CPY001": 1,
-  "D107": 2,
-  "D401": 1,
   "G004": 5,
   "I001": 1,
   "TRY400": 1,
   "UP035": 1
  },
  "packages/sdk/wildframe_compliance/wildframe_compliance/events.py": {
-  "CPY001": 1,
   "PLR0913": 1,
   "PLR0917": 1,
   "UP042": 1
  },
  "packages/sdk/wildframe_compliance/wildframe_compliance/jurisdiction.py": {
-  "CPY001": 1,
   "UP042": 1
  },
  "packages/sdk/wildframe_compliance/wildframe_compliance/policy.py": {
   "ANN401": 2,
-  "CPY001": 1,
-  "D102": 6,
-  "D413": 1,
   "N801": 1,
   "PIE794": 1,
   "SIM108": 1
@@ -364,32 +231,20 @@
  "packages/sdk/wildframe_compliance/wildframe_compliance/producer.py": {
   "ANN204": 1,
   "ANN401": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "D107": 1,
-  "D401": 1,
-  "D413": 1,
-  "EM101": 1,
   "G004": 3,
   "I001": 1,
-  "PLC0415": 1,
-  "TRY003": 1
+  "PLC0415": 1
  },
  "packages/sdk/wildframe_compliance/wildframe_compliance/settings.py": {
-  "ARG002": 1,
-  "COM812": 2,
-  "CPY001": 1
+  "ARG002": 1
  },
  "packages/sdk/wildframe_events/__init__.py": {
-  "CPY001": 1,
   "I001": 1,
   "RUF022": 1
  },
  "packages/sdk/wildframe_events/dlq_retention.py": {
   "ANN401": 1,
   "C901": 1,
-  "COM812": 4,
-  "CPY001": 1,
   "PLC0415": 4,
   "PLR0912": 1,
   "PLR0913": 1,
@@ -400,16 +255,8 @@
  },
  "packages/sdk/wildframe_events/event.py": {
   "ANN401": 1,
-  "COM812": 10,
-  "CPY001": 1,
-  "D205": 2,
-  "D209": 2,
-  "D413": 1,
-  "EM101": 2,
-  "EM102": 10,
   "PLC0415": 1,
   "RUF013": 1,
-  "TRY003": 12,
   "UP006": 4,
   "UP017": 2,
   "UP035": 1,
@@ -417,15 +264,9 @@
  },
  "packages/sdk/wildframe_events/publisher.py": {
   "ANN202": 3,
-  "COM812": 4,
-  "CPY001": 1,
-  "D102": 1,
-  "D107": 2,
-  "EM102": 1,
   "PLC0415": 5,
   "PLR0913": 1,
   "PLR0917": 1,
-  "TRY003": 1,
   "UP006": 2,
   "UP035": 1,
   "UP037": 1,
@@ -437,13 +278,6 @@
   "ANN401": 4,
   "ARG002": 3,
   "C901": 1,
-  "COM812": 3,
-  "CPY001": 1,
-  "D102": 8,
-  "D107": 4,
-  "D205": 1,
-  "D209": 1,
-  "EM101": 1,
   "FURB188": 1,
   "N818": 1,
   "PLC0415": 7,
@@ -452,7 +286,6 @@
   "RUF022": 1,
   "RUF100": 1,
   "S101": 1,
-  "TRY003": 1,
   "TRY400": 1,
   "TRY401": 2,
   "UP006": 8,
@@ -461,47 +294,30 @@
   "UP037": 3,
   "UP045": 8
  },
- "packages/sdk/wildframe_events/tests/__init__.py": {
-  "CPY001": 1
- },
  "packages/sdk/wildframe_events/topics.py": {
-  "CPY001": 1,
-  "D413": 2,
   "PERF401": 1,
   "S101": 1,
   "UP006": 7,
   "UP035": 3
  },
  "packages/sdk/wildframe_observability/__init__.py": {
-  "CPY001": 1,
   "I001": 1,
   "RUF022": 1
  },
  "packages/sdk/wildframe_observability/client_ip.py": {
-  "CPY001": 1,
-  "D401": 2,
   "PLR2004": 1
  },
  "packages/sdk/wildframe_observability/health.py": {
-  "CPY001": 1,
   "FBT001": 2,
   "FBT002": 1,
   "UP017": 1,
   "UP045": 1
  },
  "packages/sdk/wildframe_observability/httpx_tracing.py": {
-  "CPY001": 1,
-  "D102": 2,
-  "D107": 1,
   "PLR2004": 1
  },
  "packages/sdk/wildframe_observability/logging.py": {
   "ANN401": 5,
-  "COM812": 1,
-  "CPY001": 1,
-  "D102": 1,
-  "D107": 1,
-  "D413": 1,
   "N806": 1,
   "PLC0415": 1,
   "PLR2004": 2,
@@ -512,18 +328,12 @@
  },
  "packages/sdk/wildframe_observability/metrics.py": {
   "ANN001": 1,
-  "CPY001": 1,
-  "D102": 1,
-  "D107": 1,
   "I001": 1,
   "TC002": 2,
   "UP035": 1
  },
  "packages/sdk/wildframe_observability/middleware.py": {
   "ANN001": 2,
-  "CPY001": 1,
-  "D102": 2,
-  "D107": 2,
   "FBT001": 2,
   "FBT002": 2,
   "I001": 1,
@@ -532,9 +342,6 @@
  },
  "packages/sdk/wildframe_observability/schema.py": {
   "ANN401": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "D400": 1,
   "TRY400": 1,
   "UP035": 1
  },
@@ -542,75 +349,41 @@
   "ANN001": 4,
   "ANN002": 2,
   "ANN003": 2,
-  "COM812": 1,
-  "CPY001": 1,
-  "D102": 6,
-  "D107": 2,
   "UP035": 1
  },
- "packages/sdk/wildframe_observability/tests/__init__.py": {
-  "CPY001": 1
- },
  "packages/sdk/wildframe_observability/tests/test_client_ip.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "packages/sdk/wildframe_observability/tests/test_included_router_tracing.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "RUF059": 1
  },
  "packages/sdk/wildframe_observability/tracing.py": {
-  "CPY001": 1,
   "PERF403": 1,
   "TC002": 1,
   "UP035": 1
  },
  "packages/sdk/wildframe_observability/wire.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D413": 1,
   "I001": 1,
   "PLC0415": 8,
   "TC002": 1
  },
  "scripts/ci/lint_ratchet.py": {
-  "CPY001": 1,
-  "D103": 3,
-  "EM102": 1,
-  "EXE001": 1,
-  "TRY003": 1
+  "EXE001": 1
  },
  "scripts/ci/main_health_issue.py": {
   "ANN201": 3,
-  "COM812": 3,
-  "CPY001": 1,
-  "D103": 4,
-  "EM102": 1,
   "FBT001": 1,
   "PERF401": 1,
   "PLR2004": 1,
   "PLW1510": 1,
   "PTH123": 2,
-  "SIM115": 2,
-  "TRY003": 1
+  "SIM115": 2
  },
  "scripts/find_vacuous_tests.py": {
   "C901": 5,
-  "COM812": 15,
-  "CPY001": 1,
-  "D101": 1,
-  "D102": 2,
-  "D103": 3,
-  "D205": 1,
-  "D209": 1,
-  "D400": 2,
-  "D401": 5,
   "EXE001": 1,
   "FBT001": 1,
   "FBT002": 1,
-  "ISC001": 1,
   "PERF401": 7,
   "PLC0415": 1,
   "PLR0911": 3,
@@ -622,17 +395,11 @@
  },
  "scripts/gen_env_reference.py": {
   "C901": 1,
-  "COM812": 3,
-  "CPY001": 1,
-  "D101": 1,
-  "D103": 6,
   "EXE001": 1,
   "PERF401": 1,
   "PLR0912": 1
  },
  "scripts/init_schemas.py": {
-  "CPY001": 1,
-  "D103": 1,
   "INP001": 1,
   "PLW1510": 1,
   "PTH100": 2,
@@ -643,15 +410,9 @@
  },
  "scripts/kafka_init.py": {
   "ARG001": 2,
-  "COM812": 4,
-  "CPY001": 1,
-  "D102": 1,
-  "D103": 6,
-  "EM102": 3,
   "ERA001": 1,
   "EXE001": 1,
   "I001": 1,
-  "ISC001": 3,
   "PERF401": 1,
   "PLR0913": 1,
   "PLW0603": 3,
@@ -661,7 +422,6 @@
   "SIM105": 1,
   "SLF001": 1,
   "TC003": 1,
-  "TRY003": 3,
   "UP006": 12,
   "UP035": 3,
   "UP037": 1
@@ -670,27 +430,14 @@
   "ANN001": 2,
   "ANN201": 1,
   "ANN202": 2,
-  "COM812": 4,
-  "CPY001": 1,
-  "D103": 4,
-  "D401": 2,
   "INP001": 1,
   "PERF401": 1,
   "PLC0415": 3
- },
- "scripts/readiness/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
  },
  "scripts/readiness/matrix.py": {
   "ANN001": 6,
   "B007": 1,
   "C901": 6,
-  "COM812": 15,
-  "CPY001": 1,
-  "D103": 13,
-  "EM101": 1,
-  "EM102": 1,
   "ERA001": 1,
   "EXE001": 1,
   "FBT001": 2,
@@ -705,30 +452,20 @@
   "RUF005": 2,
   "RUF021": 2,
   "S101": 1,
-  "SIM102": 1,
-  "TRY003": 2
+  "SIM102": 1
  },
  "scripts/schema_bootstrap.py": {
   "ANN001": 5,
   "ANN201": 2,
   "ANN202": 1,
   "C901": 1,
-  "COM812": 6,
-  "CPY001": 1,
-  "D103": 1,
-  "EM102": 4,
   "INP001": 1,
-  "ISC001": 1,
   "PLR0912": 1,
-  "PLR2004": 1,
-  "TRY003": 4
+  "PLR2004": 1
  },
  "scripts/seed_demo.py": {
   "ANN201": 1,
   "C901": 1,
-  "COM812": 6,
-  "CPY001": 1,
-  "D103": 13,
   "FURB171": 1,
   "INP001": 1,
   "PLC0415": 1,
@@ -742,100 +479,29 @@
   "SIM103": 1,
   "TRY300": 1
  },
- "services/admin-service/app/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/admin-service/app/api/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/admin-service/app/api/routes/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
  "services/admin-service/app/api/routes/admin.py": {
   "ANN201": 17,
   "ARG001": 10,
   "C901": 1,
-  "COM812": 10,
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 2,
-  "D400": 8,
-  "D415": 8,
-  "EM101": 1,
   "I001": 1,
   "PLR0912": 1,
   "PLR0913": 2,
   "PLR0917": 2,
   "PLR2004": 4,
   "PYI041": 1,
-  "TRY003": 1,
   "TRY400": 1
  },
  "services/admin-service/app/api/routes/documents.py": {
   "ANN001": 1,
-  "ARG001": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 2
- },
- "services/admin-service/app/api/routes/eu.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 1
- },
- "services/admin-service/app/api/routes/india.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 1
- },
- "services/admin-service/app/api/routes/processors.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 1
- },
- "services/admin-service/app/api/routes/transfers.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 1
- },
- "services/admin-service/app/core/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
+  "ARG001": 1
  },
  "services/admin-service/app/core/database.py": {
   "ANN201": 1,
   "ANN206": 1,
-  "CPY001": 1,
-  "D102": 2,
-  "D103": 1,
-  "EM101": 1,
-  "TRY003": 1,
   "TRY300": 1
  },
  "services/admin-service/app/core/events.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
-  "PLW0603": 3,
-  "TRY003": 1
- },
- "services/admin-service/app/core/secrets.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D401": 1
- },
- "services/admin-service/app/core/settings.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1,
-  "D103": 1,
-  "D106": 1,
-  "EM101": 4,
-  "TRY003": 4
+  "PLW0603": 3
  },
  "services/admin-service/app/main.py": {
   "ANN001": 2,
@@ -843,9 +509,6 @@
   "ANN202": 6,
   "ARG001": 1,
   "C901": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 2,
   "G004": 3,
   "I001": 2,
   "N806": 1,
@@ -859,50 +522,12 @@
   "UP041": 1
  },
  "services/admin-service/app/models/__init__.py": {
-  "CPY001": 1,
   "RUF022": 1
  },
  "services/admin-service/app/models/admin.py": {
-  "ANN001": 6,
-  "COM812": 10,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 5,
-  "EM101": 2,
-  "TRY003": 2
- },
- "services/admin-service/app/models/documents.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2
- },
- "services/admin-service/app/models/eu_compliance.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2
- },
- "services/admin-service/app/models/india.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2
- },
- "services/admin-service/app/models/processors.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2
- },
- "services/admin-service/app/models/transfers.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2
+  "ANN001": 6
  },
  "services/admin-service/app/repositories/__init__.py": {
-  "CPY001": 1,
   "RUF022": 1
  },
  "services/admin-service/app/repositories/admin.py": {
@@ -910,67 +535,15 @@
   "ANN003": 2,
   "ANN204": 6,
   "ARG002": 4,
-  "COM812": 25,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 4,
-  "D102": 25,
-  "D107": 6,
-  "EM101": 2,
   "FBT001": 2,
   "FBT002": 2,
   "I001": 1,
   "PLR0913": 1,
-  "PLR0917": 1,
-  "TRY003": 2
- },
- "services/admin-service/app/schemas/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/admin-service/app/schemas/admin.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 10
- },
- "services/admin-service/app/schemas/documents.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1
- },
- "services/admin-service/app/schemas/eu.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1
- },
- "services/admin-service/app/schemas/india.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1
- },
- "services/admin-service/app/schemas/processors.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1
- },
- "services/admin-service/app/schemas/transfers.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1
- },
- "services/admin-service/app/services/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
+  "PLR0917": 1
  },
  "services/admin-service/app/services/admin.py": {
   "ANN001": 4,
   "ANN204": 1,
-  "COM812": 14,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1,
-  "D102": 16,
-  "D107": 1,
   "FBT001": 2,
   "FBT002": 1,
   "I001": 1,
@@ -980,258 +553,125 @@
   "S101": 1,
   "TRY400": 1
  },
- "services/admin-service/tests/__init__.py": {
-  "CPY001": 1
- },
- "services/admin-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
- "services/admin-service/tests/conftest.py": {
-  "CPY001": 1
- },
- "services/admin-service/tests/dummy_test.py": {
-  "CPY001": 1
- },
- "services/admin-service/tests/min_test.py": {
-  "CPY001": 1
- },
- "services/admin-service/tests/pytest/__init__.py": {
-  "CPY001": 1,
-  "EM102": 1,
-  "TRY003": 1
- },
  "services/admin-service/tests/test_admin_extra.py": {
-  "CPY001": 1,
-  "EM101": 2,
-  "I001": 1,
-  "TRY003": 2
+  "I001": 1
  },
  "services/admin-service/tests/test_admin_final.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/admin-service/tests/test_admin_httpx.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/admin-service/tests/test_admin_integration.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/admin-service/tests/test_admin_jwks_verification.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1
  },
- "services/admin-service/tests/test_admin_remaining.py": {
-  "CPY001": 1
- },
  "services/admin-service/tests/test_admin_service.py": {
-  "COM812": 37,
-  "CPY001": 1,
   "I001": 3
  },
  "services/admin-service/tests/test_app_lifecycle.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "EM101": 4,
   "I001": 1,
   "PT018": 1,
-  "RUF059": 2,
-  "TRY003": 3
+  "RUF059": 2
  },
  "services/admin-service/tests/test_client_address.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/admin-service/tests/test_core_database.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "EM101": 1,
-  "I001": 1,
-  "TRY003": 1
+  "I001": 1
  },
  "services/admin-service/tests/test_core_events.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/admin-service/tests/test_core_secrets.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT018": 1
  },
  "services/admin-service/tests/test_cov2.py": {
-  "CPY001": 1,
   "PLR0133": 1
  },
- "services/admin-service/tests/test_documents.py": {
-  "CPY001": 1
- },
- "services/admin-service/tests/test_eu.py": {
-  "CPY001": 1
- },
- "services/admin-service/tests/test_final.py": {
-  "CPY001": 1
- },
- "services/admin-service/tests/test_final15.py": {
-  "CPY001": 1
- },
- "services/admin-service/tests/test_india.py": {
-  "CPY001": 1
- },
  "services/admin-service/tests/test_integration.py": {
-  "COM812": 13,
-  "CPY001": 1,
   "I001": 1
  },
  "services/admin-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/admin-service/tests/test_models.py": {
-  "CPY001": 1,
   "I001": 1
  },
- "services/admin-service/tests/test_processors.py": {
-  "CPY001": 1
- },
- "services/admin-service/tests/test_ready_schema.py": {
-  "CPY001": 1
- },
  "services/admin-service/tests/test_redis_timeouts.py": {
-  "CPY001": 1,
   "SIM300": 1
  },
  "services/admin-service/tests/test_repositories.py": {
   "B017": 2,
-  "COM812": 2,
-  "CPY001": 1,
-  "EM102": 1,
   "I001": 1,
   "PT011": 2,
   "PT018": 8,
-  "RUF003": 1,
-  "TRY003": 1
+  "RUF003": 1
  },
  "services/admin-service/tests/test_repositories_admin.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "I001": 1,
   "PT012": 2
  },
  "services/admin-service/tests/test_request_bounds.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT006": 2
  },
  "services/admin-service/tests/test_routes.py": {
   "C901": 1,
-  "COM812": 19,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 4,
   "PLR0913": 1,
   "PT022": 1,
-  "RET503": 1,
-  "TRY003": 1
+  "RET503": 1
  },
  "services/admin-service/tests/test_settings_validation.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 1
  },
  "services/admin-service/tests/test_step_up.py": {
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1,
   "PLR0917": 1
  },
- "services/admin-service/tests/test_transfers.py": {
-  "CPY001": 1
- },
  "services/admin-service/tests/test_unmounted_routers.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "PERF401": 1,
   "RUF059": 1
  },
  "services/admin-service/tests/test_user_moderation_outbox.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "EM101": 3,
   "FURB162": 1,
   "I001": 1,
-  "RUF059": 1,
-  "TRY003": 3
- },
- "services/analytics-service/app/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/analytics-service/app/api/__init__.py": {
-  "CPY001": 1
+  "RUF059": 1
  },
  "services/analytics-service/app/api/analytics_routes.py": {
   "ANN201": 5,
-  "COM812": 5,
-  "CPY001": 1,
-  "D103": 1,
   "FAST002": 6,
   "I001": 1
  },
  "services/analytics-service/app/api/routes/dsar.py": {
   "A002": 1,
-  "COM812": 2,
-  "CPY001": 1,
   "FAST001": 1,
   "FAST002": 1,
   "I001": 1,
   "INP001": 1
  },
  "services/analytics-service/app/api/routes/tracking.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 1,
   "INP001": 1
  },
- "services/analytics-service/app/core/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
  "services/analytics-service/app/core/content_client.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM102": 5,
   "PLR2004": 2,
   "PLW0603": 2,
-  "TRY003": 5,
   "TRY301": 2
  },
  "services/analytics-service/app/core/database.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
-  "TRY003": 1,
   "TRY300": 1
  },
- "services/analytics-service/app/core/logging.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D401": 1
- },
  "services/analytics-service/app/core/settings.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "D102": 2,
-  "D106": 1,
-  "EM101": 7,
   "I001": 1,
-  "PLR2004": 1,
-  "TRY003": 7
+  "PLR2004": 1
  },
  "services/analytics-service/app/main.py": {
   "ANN001": 2,
@@ -1239,9 +679,6 @@
   "ANN202": 4,
   "ARG001": 1,
   "C901": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "EM101": 1,
   "G004": 3,
   "I001": 2,
   "N806": 1,
@@ -1249,216 +686,116 @@
   "PLR0915": 1,
   "PLW0603": 3,
   "RET504": 1,
-  "TRY003": 1,
   "TRY400": 1,
   "UP041": 1
  },
  "services/analytics-service/app/models/__init__.py": {
   "ANN003": 1,
-  "ANN204": 1,
-  "COM812": 2,
-  "CPY001": 1,
-  "D104": 1,
-  "D107": 1,
-  "D205": 1,
-  "D209": 1,
-  "E402": 5
+  "ANN204": 1
  },
  "services/analytics-service/app/models/dsar.py": {
   "ANN003": 1,
-  "ANN204": 1,
-  "COM812": 3,
-  "CPY001": 1,
-  "D101": 1,
-  "D107": 1
+  "ANN204": 1
  },
  "services/analytics-service/app/models/tracking.py": {
   "ANN003": 1,
-  "ANN204": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2,
-  "D107": 1
+  "ANN204": 1
  },
  "services/analytics-service/app/repositories.py": {
   "ANN204": 4,
-  "COM812": 4,
-  "CPY001": 1,
-  "D101": 4,
-  "D102": 9,
-  "D107": 4,
   "PLR0913": 4,
   "PLR0917": 4
  },
  "services/analytics-service/app/schemas/__init__.py": {
-  "ANN401": 1,
-  "CPY001": 1,
-  "EM102": 1,
-  "TRY003": 1
- },
- "services/analytics-service/app/schemas/dsar.py": {
-  "CPY001": 1,
-  "D101": 1
+  "ANN401": 1
  },
  "services/analytics-service/app/schemas/tracking.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1,
   "I001": 1
  },
  "services/analytics-service/app/services.py": {
   "ANN201": 5,
   "ANN204": 1,
   "ANN401": 2,
-  "COM812": 1,
-  "CPY001": 1,
-  "D101": 1,
-  "D107": 1,
-  "D205": 1,
-  "D209": 1,
-  "D401": 1,
-  "EM101": 10,
-  "EM102": 9,
   "PLR0913": 3,
   "PLR0917": 3,
-  "PLR2004": 3,
-  "TRY003": 19
- },
- "services/analytics-service/tests/__init__.py": {
-  "CPY001": 1
- },
- "services/analytics-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
+  "PLR2004": 3
  },
  "services/analytics-service/tests/test_analytics_jwks_verification.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1
  },
  "services/analytics-service/tests/test_analytics_routes_auth.py": {
-  "COM812": 6,
-  "CPY001": 1,
   "I001": 3,
   "SIM117": 7
  },
  "services/analytics-service/tests/test_app_lifecycle.py": {
-  "ASYNC109": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 5,
-  "I001": 1,
-  "TRY003": 3
+  "I001": 1
  },
  "services/analytics-service/tests/test_core_database.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 1,
   "PLR1711": 1,
-  "RET501": 1,
-  "TRY003": 2
+  "RET501": 1
  },
  "services/analytics-service/tests/test_core_logging.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/analytics-service/tests/test_cov.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/analytics-service/tests/test_dedup_after_commit.py": {
-  "COM812": 12,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "PT018": 3
  },
  "services/analytics-service/tests/test_dsar.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/analytics-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
- "services/analytics-service/tests/test_models.py": {
-  "CPY001": 1
- },
- "services/analytics-service/tests/test_ready_schema.py": {
-  "CPY001": 1
- },
  "services/analytics-service/tests/test_redis_timeouts.py": {
-  "CPY001": 1,
   "SIM300": 1
  },
  "services/analytics-service/tests/test_repositories.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT003": 1
  },
  "services/analytics-service/tests/test_repositories_gaps.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/analytics-service/tests/test_routes.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 2,
-  "PT022": 1,
-  "TRY003": 1
+  "PT022": 1
  },
  "services/analytics-service/tests/test_schemas_dsar.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/analytics-service/tests/test_service.py": {
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 3
  },
  "services/analytics-service/tests/test_service_extra.py": {
-  "COM812": 8,
-  "CPY001": 1,
   "I001": 2,
   "PLR0402": 2,
   "SIM117": 4
  },
  "services/analytics-service/tests/test_services_gaps.py": {
-  "COM812": 13,
-  "CPY001": 1,
   "I001": 1
  },
  "services/analytics-service/tests/test_settings_validation.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 4
  },
  "services/analytics-service/tests/test_tracking.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/analytics-service/tests/test_unmounted_routers.py": {
-  "CPY001": 1,
   "I001": 1
- },
- "services/api-gateway/app/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
  },
  "services/api-gateway/app/api/gateway_routes.py": {
   "ANN201": 4,
   "ANN202": 1,
   "ARG001": 1,
   "C901": 1,
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1,
   "INP001": 1,
   "PERF403": 1,
@@ -1470,43 +807,18 @@
   "TRY400": 2,
   "TRY401": 1
  },
- "services/api-gateway/app/core/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/api-gateway/app/core/ads_gate.py": {
-  "CPY001": 1,
-  "D103": 1
- },
  "services/api-gateway/app/core/age_gate.py": {
-  "CPY001": 1,
   "G004": 2
  },
  "services/api-gateway/app/core/billing_proxy.py": {
-  "ARG001": 1,
-  "CPY001": 1
- },
- "services/api-gateway/app/core/logging.py": {
-  "CPY001": 1,
-  "D401": 1
+  "ARG001": 1
  },
  "services/api-gateway/app/core/privacy_proxy.py": {
   "ARG001": 1,
-  "CPY001": 1,
-  "D413": 1,
   "G004": 2
  },
- "services/api-gateway/app/core/security_headers.py": {
-  "CPY001": 1
- },
  "services/api-gateway/app/core/settings.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D102": 1,
-  "D106": 1,
-  "EM101": 2,
-  "I001": 1,
-  "TRY003": 2
+  "I001": 1
  },
  "services/api-gateway/app/main.py": {
   "ANN001": 2,
@@ -1514,8 +826,6 @@
   "ANN202": 4,
   "ARG001": 1,
   "C901": 1,
-  "CPY001": 1,
-  "EM101": 1,
   "ERA001": 1,
   "G004": 3,
   "I001": 1,
@@ -1524,7 +834,6 @@
   "PLW0603": 5,
   "RET504": 1,
   "SLF001": 2,
-  "TRY003": 1,
   "TRY400": 1
  },
  "services/api-gateway/app/middleware.py": {
@@ -1536,14 +845,6 @@
   "ANN204": 4,
   "ANN401": 1,
   "C901": 4,
-  "COM812": 16,
-  "CPY001": 1,
-  "D101": 2,
-  "D102": 9,
-  "D107": 4,
-  "D401": 4,
-  "EM101": 11,
-  "EM102": 6,
   "FURB171": 1,
   "I001": 1,
   "PLC0415": 12,
@@ -1560,126 +861,86 @@
   "SIM300": 1,
   "SLF001": 2,
   "TC003": 1,
-  "TC006": 3,
-  "TRY003": 17
- },
- "services/api-gateway/tests/__init__.py": {
-  "CPY001": 1
+  "TC006": 3
  },
  "services/api-gateway/tests/models.py": {
-  "CPY001": 1,
   "I001": 1,
   "RUF002": 2,
   "RUF003": 1
  },
- "services/api-gateway/tests/test_age_gate.py": {
-  "CPY001": 1
- },
  "services/api-gateway/tests/test_age_gate_boundary.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/api-gateway/tests/test_age_gate_wiring.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PLR0402": 1,
   "PYI034": 1
  },
  "services/api-gateway/tests/test_app_lifecycle.py": {
-  "COM812": 5,
-  "CPY001": 1,
-  "EM101": 3,
   "ERA001": 2,
   "I001": 1,
-  "PLR0402": 1,
-  "TRY003": 1
+  "PLR0402": 1
  },
  "services/api-gateway/tests/test_billing_jurisdiction.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/api-gateway/tests/test_body_streaming.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 4,
   "PLR0402": 7,
   "PLW0603": 1,
   "PT017": 1,
   "PT018": 2,
   "RUF005": 1,
-  "SIM117": 4,
-  "TRY003": 2
+  "SIM117": 4
  },
  "services/api-gateway/tests/test_core_logging.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 1
  },
  "services/api-gateway/tests/test_core_misc.py": {
-  "CPY001": 1,
   "I001": 1,
   "RUF059": 1
  },
  "services/api-gateway/tests/test_core_settings.py": {
-  "CPY001": 1,
   "I001": 2,
   "SIM300": 4
  },
  "services/api-gateway/tests/test_dead_branch_removal.py": {
   "B905": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT017": 1
  },
  "services/api-gateway/tests/test_decompression_budget.py": {
-  "CPY001": 1,
-  "EM101": 3,
   "I001": 2,
-  "SIM117": 1,
-  "TRY003": 3
+  "SIM117": 1
  },
  "services/api-gateway/tests/test_gateway.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/api-gateway/tests/test_gateway_final2.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/api-gateway/tests/test_gateway_final3.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/api-gateway/tests/test_gateway_proxy_error_mapping.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "PLR0402": 2,
   "RUF059": 4
  },
  "services/api-gateway/tests/test_gateway_rate_limit_client_ip.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "PLR0402": 2,
   "PLR0913": 1,
   "PLR0917": 1,
   "PT018": 1
  },
  "services/api-gateway/tests/test_metrics_guard.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/api-gateway/tests/test_privacy_proxy.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/api-gateway/tests/test_rate_limiter_dual.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 5,
   "PLR0402": 2,
   "PT018": 1,
@@ -1687,82 +948,48 @@
   "SIM401": 1
  },
  "services/api-gateway/tests/test_rate_limiter_lua.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT018": 5,
   "RUF015": 2
  },
  "services/api-gateway/tests/test_redis_timeouts.py": {
-  "CPY001": 1,
   "SIM300": 1
  },
  "services/api-gateway/tests/test_regression_survivors.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1
  },
  "services/api-gateway/tests/test_remaining_final.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/api-gateway/tests/test_request_id_propagation.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "TRY300": 1
  },
  "services/api-gateway/tests/test_security.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 2,
   "PLR0402": 2,
   "PLW0603": 2
  },
  "services/api-gateway/tests/test_service.py": {
-  "CPY001": 1,
   "I001": 1,
   "PLR0402": 1
  },
- "services/api-gateway/tests/test_trace_header_stripping.py": {
-  "CPY001": 1
- },
  "services/api-gateway/tests/test_tracing_transport.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/api-gateway/tests/test_xff_sanitization.py": {
-  "CPY001": 1,
   "I001": 1
- },
- "services/auth-service/app/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
  },
  "services/auth-service/app/api/__init__.py": {
-  "CPY001": 1,
   "I001": 1
  },
- "services/auth-service/app/api/routes/__init__.py": {
-  "CPY001": 1
- },
  "services/auth-service/app/api/routes/age.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D103": 2,
   "FAST001": 2,
   "G004": 1,
   "I001": 1,
   "PLC0415": 1
  },
  "services/auth-service/app/api/routes/auth.py": {
-  "COM812": 27,
-  "CPY001": 1,
-  "D103": 1,
-  "D205": 3,
-  "D209": 2,
-  "D212": 1,
-  "D413": 8,
   "ERA001": 1,
   "G004": 13,
   "I001": 1,
@@ -1772,31 +999,18 @@
  },
  "services/auth-service/app/api/routes/dsar_verify.py": {
   "ARG001": 1,
-  "COM812": 3,
-  "CPY001": 1,
   "ERA001": 1,
   "FAST001": 1,
   "I001": 1
  },
  "services/auth-service/app/api/routes/privacy.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "D205": 1,
-  "D212": 1,
   "FAST001": 14,
   "G004": 2,
   "PLC0415": 3,
   "PLR0913": 3,
   "PLR0917": 3
  },
- "services/auth-service/app/core/__init__.py": {
-  "CPY001": 1
- },
  "services/auth-service/app/core/database.py": {
-  "CPY001": 1,
-  "D205": 1,
-  "D212": 1,
-  "D413": 5,
   "G004": 2,
   "I001": 1,
   "TRY300": 1,
@@ -1804,43 +1018,21 @@
  },
  "services/auth-service/app/core/event_consumer.py": {
   "ANN001": 3,
-  "COM812": 7,
-  "CPY001": 1,
-  "D205": 1,
-  "D209": 1,
-  "D401": 2,
-  "EM101": 4,
-  "EM102": 1,
   "N818": 1,
   "PLC0415": 2,
-  "TRY003": 5,
   "TRY300": 1,
   "TRY400": 1
  },
  "services/auth-service/app/core/events.py": {
-  "CPY001": 1,
   "PLW0603": 3
  },
  "services/auth-service/app/core/logging.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D102": 1,
-  "D202": 1,
-  "D205": 1,
-  "D212": 1,
-  "D413": 6,
-  "EM102": 1,
   "FURB171": 1,
   "G004": 1,
   "I001": 1,
-  "ISC001": 1,
-  "PTH201": 1,
-  "TRY003": 1
+  "PTH201": 1
  },
  "services/auth-service/app/core/rate_limit.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "D401": 3,
   "ERA001": 1,
   "I001": 1,
   "PLR0911": 1,
@@ -1849,17 +1041,8 @@
   "TRY300": 1
  },
  "services/auth-service/app/core/settings.py": {
-  "COM812": 4,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1,
-  "D102": 1,
-  "D103": 1,
-  "D106": 1,
-  "EM101": 6,
   "I001": 1,
-  "PLR2004": 1,
-  "TRY003": 6
+  "PLR2004": 1
  },
  "services/auth-service/app/main.py": {
   "ANN001": 2,
@@ -1867,13 +1050,6 @@
   "ANN401": 2,
   "ARG001": 3,
   "C901": 2,
-  "COM812": 2,
-  "CPY001": 1,
-  "D205": 2,
-  "D212": 1,
-  "D401": 1,
-  "D413": 7,
-  "EM101": 1,
   "FAST001": 1,
   "G004": 5,
   "I001": 2,
@@ -1881,33 +1057,13 @@
   "PLC0415": 7,
   "PLR0915": 1,
   "PLW2901": 1,
-  "SLF001": 2,
-  "TRY003": 1
+  "SLF001": 2
  },
  "services/auth-service/app/models/__init__.py": {
-  "CPY001": 1,
-  "D205": 2,
-  "D212": 1,
-  "D413": 4,
-  "E402": 3,
   "RUF022": 1,
   "UP035": 1
  },
- "services/auth-service/app/models/age_verification.py": {
-  "COM812": 1,
-  "CPY001": 1
- },
- "services/auth-service/app/models/audit.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D101": 1
- },
  "services/auth-service/app/models/privacy.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D205": 1,
-  "D212": 1,
-  "D413": 2,
   "RUF022": 1,
   "UP035": 1
  },
@@ -1915,90 +1071,44 @@
   "ANN001": 3,
   "ANN003": 2,
   "ANN204": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "D107": 1,
-  "E402": 1,
-  "EM102": 2,
   "G004": 15,
   "I001": 1,
   "PLC0415": 5,
   "TC006": 1,
-  "TRY003": 2,
   "TRY300": 7,
   "TRY400": 10
  },
  "services/auth-service/app/repositories/privacy_repository.py": {
   "ANN204": 2,
-  "COM812": 3,
-  "CPY001": 1,
-  "D205": 1,
-  "D212": 1,
-  "D413": 17,
   "G004": 8,
   "I001": 1,
   "UP035": 1
  },
  "services/auth-service/app/schemas/__init__.py": {
-  "COM812": 15,
-  "CPY001": 1,
-  "D101": 2,
-  "D205": 1,
-  "D212": 1,
-  "D413": 16,
-  "EM101": 3,
-  "EM102": 1,
-  "PLR2004": 2,
-  "TRY003": 4
- },
- "services/auth-service/app/schemas/age.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D101": 2
- },
- "services/auth-service/app/schemas/dsar_verify.py": {
-  "CPY001": 1
+  "PLR2004": 2
  },
  "services/auth-service/app/security/__init__.py": {
   "ANN205": 1,
   "C901": 1,
-  "COM812": 6,
-  "CPY001": 1,
-  "D101": 4,
-  "D102": 19,
-  "D103": 2,
-  "D104": 1,
-  "D401": 2,
-  "EM101": 2,
-  "EM102": 7,
   "ERA001": 2,
   "G004": 2,
   "I001": 1,
   "PLC0415": 5,
   "RET504": 1,
   "RET505": 1,
-  "TRY003": 9,
   "TRY300": 1
  },
  "services/auth-service/app/security/jwks.py": {
   "ANN001": 1,
   "ANN202": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 6,
-  "EM101": 1,
   "I001": 1,
   "PERF401": 2,
   "PLW0603": 10,
-  "TC006": 2,
-  "TRY003": 1
+  "TC006": 2
  },
  "services/auth-service/app/services/__init__.py": {
   "ANN204": 2,
   "ARG002": 1,
-  "COM812": 5,
-  "CPY001": 1,
-  "D107": 2,
   "G004": 16,
   "I001": 2,
   "N818": 1,
@@ -2010,92 +1120,46 @@
   "TRY400": 2
  },
  "services/auth-service/tests/conftest.py": {
-  "CPY001": 1,
-  "E402": 4,
   "I001": 1,
   "PT022": 1
  },
  "services/auth-service/tests/test_age_routes.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1
  },
- "services/auth-service/tests/test_api.py": {
-  "CPY001": 1
- },
  "services/auth-service/tests/test_api_edge_cases.py": {
-  "COM812": 13,
-  "CPY001": 1,
   "I001": 1,
   "PT011": 2
  },
  "services/auth-service/tests/test_app_lifecycle.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "RET501": 1,
-  "SIM117": 1,
-  "TRY003": 1
- },
- "services/auth-service/tests/test_auth_endpoints.py": {
-  "COM812": 10,
-  "CPY001": 1
- },
- "services/auth-service/tests/test_auth_final2.py": {
-  "CPY001": 1
- },
- "services/auth-service/tests/test_auth_final3.py": {
-  "CPY001": 1
- },
- "services/auth-service/tests/test_auth_lifecycle_security.py": {
-  "CPY001": 1
- },
- "services/auth-service/tests/test_auth_remaining.py": {
-  "CPY001": 1
+  "SIM117": 1
  },
  "services/auth-service/tests/test_auth_routes_gaps.py": {
-  "COM812": 27,
-  "CPY001": 1,
-  "EM102": 1,
   "I001": 8,
   "RUF059": 9,
-  "SIM117": 1,
-  "TRY003": 1
+  "SIM117": 1
  },
  "services/auth-service/tests/test_auth_service.py": {
-  "COM812": 27,
-  "CPY001": 1,
   "I001": 13,
   "PT018": 1,
   "SIM117": 4
  },
- "services/auth-service/tests/test_auth_service_edges.py": {
-  "COM812": 3,
-  "CPY001": 1
- },
  "services/auth-service/tests/test_client_ip_through_gateway.py": {
-  "CPY001": 1,
   "I001": 1,
   "TRY300": 1
  },
  "services/auth-service/tests/test_consent_unique_race.py": {
-  "COM812": 14,
-  "CPY001": 1,
   "ERA001": 1,
   "I001": 1,
   "PT018": 3,
   "TRY300": 1
  },
  "services/auth-service/tests/test_core_events.py": {
-  "COM812": 23,
-  "CPY001": 1,
   "I001": 1,
   "RUF012": 1
  },
  "services/auth-service/tests/test_core_logging.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 1,
   "PT022": 2,
@@ -2103,221 +1167,124 @@
   "SIM300": 1
  },
  "services/auth-service/tests/test_cov2.py": {
-  "CPY001": 1,
   "PLR0133": 1
  },
  "services/auth-service/tests/test_database.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "E402": 7,
   "PERF401": 1
  },
  "services/auth-service/tests/test_dead_auth_guard.py": {
-  "CPY001": 1,
   "I001": 2
  },
- "services/auth-service/tests/test_dsar_verify_routes.py": {
-  "COM812": 4,
-  "CPY001": 1
- },
- "services/auth-service/tests/test_final.py": {
-  "CPY001": 1
- },
- "services/auth-service/tests/test_final15.py": {
-  "CPY001": 1
- },
  "services/auth-service/tests/test_included_router_tracing.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/auth-service/tests/test_integration.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "N806": 1,
   "RUF100": 1
  },
  "services/auth-service/tests/test_jwks_verification.py": {
-  "CPY001": 1,
   "I001": 6,
   "PT018": 1
  },
  "services/auth-service/tests/test_login_attempts_atomic.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "PLR0913": 1,
   "PLR0917": 1
  },
  "services/auth-service/tests/test_metrics_guard.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/auth-service/tests/test_mfa_lifecycle_security.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 3
  },
  "services/auth-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
- },
- "services/auth-service/tests/test_models.py": {
-  "CPY001": 1
  },
  "services/auth-service/tests/test_no_unverified_decode.py": {
   "B905": 1,
-  "COM812": 2,
-  "CPY001": 1,
   "ERA001": 2,
-  "ISC001": 5,
   "PERF401": 1
  },
  "services/auth-service/tests/test_oauth_absent.py": {
-  "CPY001": 1,
   "PERF401": 1
  },
  "services/auth-service/tests/test_privacy.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/auth-service/tests/test_privacy_consent_authz.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 6,
   "PLR0917": 6,
   "SIM117": 1
  },
  "services/auth-service/tests/test_privacy_cov.py": {
-  "COM812": 32,
-  "CPY001": 1,
-  "E402": 10,
   "I001": 4,
   "SIM117": 1
  },
  "services/auth-service/tests/test_privacy_httpx.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/auth-service/tests/test_privacy_integration.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/auth-service/tests/test_rate_limit_faults.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
-  "N802": 1,
-  "TRY003": 1
+  "N802": 1
  },
  "services/auth-service/tests/test_rate_limit_key_guard.py": {
-  "COM812": 7,
-  "CPY001": 1,
-  "EM101": 1,
   "FURB167": 1,
   "I001": 3,
-  "RUF005": 1,
-  "TRY003": 1
+  "RUF005": 1
  },
  "services/auth-service/tests/test_rate_limit_window.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/auth-service/tests/test_redis_timeouts.py": {
-  "CPY001": 1,
   "SIM300": 1
  },
  "services/auth-service/tests/test_refresh_vs_password_change_race.py": {
-  "COM812": 6,
-  "CPY001": 1,
   "ERA001": 1,
   "I001": 1,
   "PT017": 1,
   "PT018": 1
  },
- "services/auth-service/tests/test_registration_rate_limit_redis.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "ISC001": 2
- },
  "services/auth-service/tests/test_regression_survivors.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1
- },
- "services/auth-service/tests/test_remaining_final.py": {
-  "CPY001": 1
  },
  "services/auth-service/tests/test_repositories.py": {
   "B007": 1,
-  "COM812": 11,
-  "CPY001": 1,
-  "E402": 5,
   "SIM117": 10
  },
  "services/auth-service/tests/test_security.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "E402": 5,
   "I001": 5
  },
  "services/auth-service/tests/test_settings.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "PT011": 3
  },
  "services/auth-service/tests/test_settings_validation.py": {
-  "COM812": 8,
-  "CPY001": 1,
   "I001": 1,
   "SIM117": 2,
   "SIM300": 6
  },
  "services/auth-service/tests/test_span_redaction.py": {
-  "CPY001": 1,
   "SIM117": 1
  },
  "services/auth-service/tests/test_step_up.py": {
-  "COM812": 8,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 2,
   "PLR0917": 2,
   "PT017": 1
  },
  "services/auth-service/tests/test_suspension_enforcement.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 2,
   "RUF059": 1
  },
  "services/auth-service/tests/test_token_required_claims.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
- },
- "services/auth-service/tests/test_validation_error_handling.py": {
-  "COM812": 1,
-  "CPY001": 1
- },
- "services/billing-service/app/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/billing-service/app/api/__init__.py": {
-  "CPY001": 1
  },
  "services/billing-service/app/api/billing_routes.py": {
   "ANN201": 12,
   "C901": 2,
-  "COM812": 12,
-  "CPY001": 1,
-  "D101": 5,
-  "D103": 2,
   "FAST002": 2,
   "I001": 1,
   "N813": 1,
@@ -2325,111 +1292,52 @@
   "SLF001": 1
  },
  "services/billing-service/app/api/routes/billing_tiers.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D103": 1,
   "FAST001": 1,
   "I001": 1,
   "INP001": 1
  },
  "services/billing-service/app/api/routes/commerce.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 1,
   "INP001": 1
  },
  "services/billing-service/app/api/webhook_routes.py": {
   "ANN201": 1,
   "C901": 4,
-  "COM812": 18,
-  "CPY001": 1,
-  "D100": 1,
-  "D401": 4,
-  "E402": 14,
-  "EM101": 5,
-  "EM102": 15,
   "FAST002": 2,
   "I001": 1,
   "PLR0912": 2,
   "PLR0915": 1,
   "SIM105": 1,
   "SLF001": 2,
-  "TRY003": 20,
   "TRY400": 2
  },
- "services/billing-service/app/core/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
  "services/billing-service/app/core/database.py": {
-  "CPY001": 1,
-  "EM101": 1,
-  "TRY003": 1,
   "TRY300": 1
  },
- "services/billing-service/app/core/datetime_utils.py": {
-  "CPY001": 1,
-  "D100": 1
- },
  "services/billing-service/app/core/jwt_verifier.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D103": 5,
   "PLR0913": 1,
   "PLR0917": 1,
   "PLW0603": 6,
   "TC006": 1
  },
- "services/billing-service/app/core/logging.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D401": 1
- },
- "services/billing-service/app/core/metrics.py": {
-  "CPY001": 1
- },
  "services/billing-service/app/core/money.py": {
-  "CPY001": 1,
-  "EM101": 1,
-  "EM102": 3,
-  "PLR2004": 1,
-  "TRY003": 4
+  "PLR2004": 1
  },
  "services/billing-service/app/core/reconcile.py": {
   "C901": 1,
-  "COM812": 3,
-  "CPY001": 1,
-  "D103": 1,
-  "D401": 1,
   "PLR0912": 1,
   "PLR0915": 1,
   "TRY400": 1
  },
  "services/billing-service/app/core/settings.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1,
-  "D102": 3,
-  "EM101": 9,
-  "I001": 1,
-  "TRY003": 9
+  "I001": 1
  },
  "services/billing-service/app/core/stripe_client.py": {
   "ANN401": 4,
-  "COM812": 6,
-  "CPY001": 1,
-  "D102": 9,
-  "D401": 2,
-  "EM101": 2,
-  "EM102": 22,
   "FBT001": 1,
   "I001": 1,
   "PLR0913": 1,
   "PLR0917": 1,
   "SIM401": 1,
-  "TRY003": 24,
   "TRY300": 4,
   "TRY400": 5
  },
@@ -2439,9 +1347,6 @@
   "ANN202": 4,
   "ARG001": 1,
   "C901": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
   "G004": 3,
   "I001": 2,
   "N806": 1,
@@ -2450,43 +1355,18 @@
   "PLW0603": 5,
   "RET504": 1,
   "S101": 1,
-  "TRY003": 1,
   "TRY400": 2,
   "UP041": 1
  },
  "services/billing-service/app/models/__init__.py": {
-  "COM812": 33,
-  "CPY001": 1,
-  "D101": 5,
   "I001": 1,
   "PLW0108": 22,
   "UP042": 8
- },
- "services/billing-service/app/models/audit.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D101": 2
- },
- "services/billing-service/app/models/commerce.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2
- },
- "services/billing-service/app/models/subscription_tier.py": {
-  "COM812": 4,
-  "CPY001": 1,
-  "D101": 1
  },
  "services/billing-service/app/repositories.py": {
   "ANN001": 5,
   "ANN202": 1,
   "ANN204": 9,
-  "COM812": 23,
-  "CPY001": 1,
-  "D102": 31,
-  "D107": 9,
-  "D401": 3,
   "FBT001": 1,
   "FBT003": 1,
   "I001": 1,
@@ -2499,31 +1379,15 @@
   "TRY300": 2
  },
  "services/billing-service/app/schemas/billing.py": {
-  "CPY001": 1,
-  "D101": 2,
   "INP001": 1
  },
  "services/billing-service/app/schemas/commerce.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1,
   "INP001": 1
  },
  "services/billing-service/app/services.py": {
   "ANN201": 4,
   "ANN204": 1,
   "C901": 4,
-  "COM812": 22,
-  "CPY001": 1,
-  "D101": 2,
-  "D102": 2,
-  "D103": 3,
-  "D107": 1,
-  "D205": 1,
-  "D209": 1,
-  "D401": 2,
-  "EM101": 7,
-  "EM102": 12,
   "FBT001": 4,
   "FBT002": 3,
   "FBT003": 6,
@@ -2539,142 +1403,79 @@
   "RET504": 3,
   "RUF012": 1,
   "SIM105": 1,
-  "TRY003": 19,
   "TRY301": 2,
   "TRY400": 1,
   "UP017": 2,
   "UP035": 1
  },
- "services/billing-service/tests/__init__.py": {
-  "CPY001": 1
- },
  "services/billing-service/tests/_auth_tokens.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/billing-service/tests/_fake_stripe.py": {
   "C901": 1,
-  "COM812": 2,
-  "CPY001": 1,
-  "EM101": 1,
   "PLR0911": 1,
-  "PLR0912": 1,
-  "TRY003": 1
+  "PLR0912": 1
  },
  "services/billing-service/tests/_test_jwks.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/billing-service/tests/conftest.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM117": 1
  },
  "services/billing-service/tests/test_app_lifecycle.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 1,
   "PT018": 1,
   "SIM117": 22,
-  "TRY003": 2,
   "UP041": 1
  },
- "services/billing-service/tests/test_audit.py": {
-  "CPY001": 1
- },
  "services/billing-service/tests/test_auth_version.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "SIM117": 13
  },
  "services/billing-service/tests/test_billing_final.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
- "services/billing-service/tests/test_billing_final2.py": {
-  "CPY001": 1
- },
- "services/billing-service/tests/test_billing_final3.py": {
-  "CPY001": 1
- },
  "services/billing-service/tests/test_billing_httpx.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 1,
-  "PT006": 2,
-  "TRY003": 2
- },
- "services/billing-service/tests/test_billing_integration.py": {
-  "CPY001": 1
+  "PT006": 2
  },
  "services/billing-service/tests/test_billing_remaining.py": {
-  "COM812": 15,
-  "CPY001": 1,
-  "E402": 13,
   "ERA001": 5,
   "I001": 1,
   "PT006": 1
  },
  "services/billing-service/tests/test_billing_service_edges.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "FURB157": 2,
   "I001": 2,
   "PLW0108": 1
  },
  "services/billing-service/tests/test_billing_state_machine.py": {
   "C901": 1,
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1,
   "PT006": 1,
   "SIM105": 1
  },
  "services/billing-service/tests/test_cancel_at_stripe.py": {
   "B905": 1,
-  "COM812": 3,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "PLR0913": 1,
   "PLR0917": 1,
-  "PT018": 6,
-  "TRY003": 1
- },
- "services/billing-service/tests/test_commerce.py": {
-  "CPY001": 1
+  "PT018": 6
  },
  "services/billing-service/tests/test_core_database.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "I001": 1,
   "PT011": 1,
   "SIM117": 3
  },
  "services/billing-service/tests/test_cov2.py": {
-  "CPY001": 1,
   "PLR0133": 1
  },
- "services/billing-service/tests/test_final.py": {
-  "CPY001": 1
- },
- "services/billing-service/tests/test_final15.py": {
-  "CPY001": 1
- },
  "services/billing-service/tests/test_jwks_required_claims.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM117": 1
  },
  "services/billing-service/tests/test_jwks_verification.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "E402": 3,
   "I001": 3,
   "PT011": 1,
   "RUF059": 9,
@@ -2682,56 +1483,30 @@
   "SIM300": 1
  },
  "services/billing-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/billing-service/tests/test_milestone_auth.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "I001": 1
  },
  "services/billing-service/tests/test_milestone_concurrency.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 1
  },
- "services/billing-service/tests/test_model_registry_collisions.py": {
-  "CPY001": 1
- },
  "services/billing-service/tests/test_models.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1
  },
  "services/billing-service/tests/test_money.py": {
-  "CPY001": 1,
   "FURB157": 10,
   "I001": 1,
   "PT006": 6
  },
  "services/billing-service/tests/test_payment_intent_payout.py": {
-  "COM812": 10,
-  "CPY001": 1,
   "I001": 1
  },
- "services/billing-service/tests/test_payout.py": {
-  "CPY001": 1
- },
- "services/billing-service/tests/test_public_transparency_reads.py": {
-  "COM812": 1,
-  "CPY001": 1
- },
- "services/billing-service/tests/test_ready_schema.py": {
-  "CPY001": 1
- },
  "services/billing-service/tests/test_redis_timeouts.py": {
-  "CPY001": 1,
   "SIM300": 1
  },
  "services/billing-service/tests/test_refund_reconciliation.py": {
-  "COM812": 7,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 2,
   "PLR0917": 2,
@@ -2739,31 +1514,20 @@
   "SIM117": 8
  },
  "services/billing-service/tests/test_refund_savepoint.py": {
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 2
  },
  "services/billing-service/tests/test_regression_survivors.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT018": 1
  },
  "services/billing-service/tests/test_repositories.py": {
-  "COM812": 14,
-  "CPY001": 1,
-  "E402": 4,
   "I001": 2,
   "PLW0108": 1,
   "RUF003": 1,
   "SIM117": 7
  },
- "services/billing-service/tests/test_service.py": {
-  "CPY001": 1
- },
  "services/billing-service/tests/test_services_gaps.py": {
-  "COM812": 44,
-  "CPY001": 1,
   "FURB157": 3,
   "I001": 1,
   "PLR0913": 1,
@@ -2771,66 +1535,44 @@
   "SIM117": 20
  },
  "services/billing-service/tests/test_settings_validation.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 2
  },
  "services/billing-service/tests/test_stripe_client.py": {
-  "COM812": 16,
-  "CPY001": 1,
   "I001": 1,
   "PT011": 1,
   "RUF100": 1,
   "SIM117": 17
  },
  "services/billing-service/tests/test_stripe_sync.py": {
-  "COM812": 7,
-  "CPY001": 1,
   "I001": 1,
   "PERF401": 1,
   "PT018": 5
  },
  "services/billing-service/tests/test_stripe_sync_load.py": {
   "B017": 1,
-  "COM812": 3,
-  "CPY001": 1,
-  "EM101": 1,
   "FURB192": 1,
   "I001": 1,
   "PT006": 4,
   "PT011": 1,
   "PT018": 5,
-  "SIM105": 1,
-  "TRY003": 1
+  "SIM105": 1
  },
  "services/billing-service/tests/test_stripe_sync_ordering.py": {
-  "COM812": 5,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1
- },
- "services/billing-service/tests/test_subscription.py": {
-  "COM812": 1,
-  "CPY001": 1
  },
  "services/billing-service/tests/test_tvod_security.py": {
   "B017": 1,
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1,
   "PLR0917": 1,
   "PT011": 1
  },
  "services/billing-service/tests/test_unmounted_routers.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT006": 1
  },
  "services/billing-service/tests/test_webhook_handlers.py": {
-  "COM812": 36,
-  "CPY001": 1,
   "FURB157": 2,
   "I001": 1,
   "PLW0108": 2,
@@ -2838,26 +1580,13 @@
   "SIM117": 4
  },
  "services/billing-service/tests/test_webhook_inbox.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "RET504": 1
- },
- "services/content-service/app/__init__.py": {
-  "CPY001": 1
- },
- "services/content-service/app/api/__init__.py": {
-  "CPY001": 1
  },
  "services/content-service/app/api/routes/__init__.py": {
   "ANN001": 1,
   "ANN201": 30,
   "C901": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "D205": 1,
-  "D212": 1,
-  "D401": 1,
   "I001": 1,
   "PLR0913": 1,
   "PLR0917": 1,
@@ -2866,73 +1595,35 @@
  },
  "services/content-service/app/api/routes/ads.py": {
   "ARG001": 1,
-  "CPY001": 1,
-  "D103": 2,
   "FAST002": 1,
   "I001": 1
  },
  "services/content-service/app/api/routes/dsar.py": {
-  "CPY001": 1,
   "FAST001": 2,
   "I001": 1,
   "PLC0415": 2
  },
- "services/content-service/app/api/routes/reviews.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D103": 1
- },
  "services/content-service/app/api/routes/rights.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D103": 2,
   "PLC0415": 2
- },
- "services/content-service/app/core/__init__.py": {
-  "CPY001": 1
  },
  "services/content-service/app/core/database.py": {
   "ANN201": 4,
   "ANN204": 1,
-  "CPY001": 1,
-  "D102": 1,
-  "D205": 1,
-  "D212": 1,
-  "D413": 1,
-  "EM101": 1,
   "G004": 1,
-  "TRY003": 1,
   "TRY300": 1,
   "TRY400": 1
  },
  "services/content-service/app/core/events.py": {
-  "CPY001": 1,
-  "EM101": 1,
-  "PLW0603": 3,
-  "TRY003": 1
+  "PLW0603": 3
  },
  "services/content-service/app/core/logging.py": {
   "ANN001": 1,
   "ANN201": 4,
-  "COM812": 1,
-  "CPY001": 1,
-  "D102": 1,
-  "D205": 1,
-  "D212": 1,
   "PLC0415": 1
  },
  "services/content-service/app/core/settings.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "D101": 1,
-  "D102": 1,
-  "D106": 1,
-  "D205": 1,
-  "D212": 1,
-  "EM101": 7,
   "I001": 1,
-  "PLR2004": 1,
-  "TRY003": 7
+  "PLR2004": 1
  },
  "services/content-service/app/main.py": {
   "ANN001": 2,
@@ -2940,77 +1631,19 @@
   "ANN202": 8,
   "ARG001": 2,
   "C901": 1,
-  "COM812": 2,
-  "CPY001": 1,
-  "D202": 1,
-  "D205": 1,
-  "D212": 1,
   "G004": 3,
   "I001": 1,
   "N806": 1,
   "PLC0415": 8
  },
  "services/content-service/app/models/__init__.py": {
-  "COM812": 26,
-  "CPY001": 1,
-  "D205": 3,
-  "D212": 1,
   "I001": 1,
   "UP042": 5
- },
- "services/content-service/app/models/ads.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D101": 2
- },
- "services/content-service/app/models/audit.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D101": 2
- },
- "services/content-service/app/models/dsar.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "D101": 1
- },
- "services/content-service/app/models/eu.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2
- },
- "services/content-service/app/models/india.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2
- },
- "services/content-service/app/models/reviews.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D101": 2
- },
- "services/content-service/app/models/rights.py": {
-  "COM812": 4,
-  "CPY001": 1,
-  "D101": 3
- },
- "services/content-service/app/models/transfers.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2
  },
  "services/content-service/app/repositories/__init__.py": {
   "ANN001": 4,
   "ANN003": 4,
   "ANN204": 1,
-  "COM812": 44,
-  "CPY001": 1,
-  "D107": 1,
-  "D205": 1,
-  "D212": 1,
-  "D401": 1,
   "FBT001": 4,
   "FBT002": 4,
   "I001": 1,
@@ -3019,41 +1652,13 @@
   "PLR0917": 3,
   "UP035": 1
  },
- "services/content-service/app/schemas/__init__.py": {
-  "CPY001": 1,
-  "D102": 3,
-  "D104": 1,
-  "E402": 4,
-  "EM101": 3,
-  "TRY003": 3
- },
  "services/content-service/app/schemas/ads.py": {
-  "CPY001": 1,
-  "D101": 1,
   "I001": 1
- },
- "services/content-service/app/schemas/dsar.py": {
-  "CPY001": 1,
-  "D101": 1
- },
- "services/content-service/app/schemas/reviews.py": {
-  "CPY001": 1,
-  "D101": 1
- },
- "services/content-service/app/schemas/rights.py": {
-  "CPY001": 1,
-  "D101": 2
  },
  "services/content-service/app/services/__init__.py": {
   "ANN001": 1,
   "ANN201": 45,
   "ANN204": 1,
-  "COM812": 9,
-  "CPY001": 1,
-  "D107": 1,
-  "D205": 1,
-  "D212": 1,
-  "D401": 1,
   "FBT001": 1,
   "G004": 19,
   "I001": 1,
@@ -3062,57 +1667,32 @@
   "TRY300": 18,
   "TRY400": 19
  },
- "services/content-service/tests/__init__.py": {
-  "CPY001": 1
- },
- "services/content-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
  "services/content-service/tests/conftest.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "SIM117": 1
  },
  "services/content-service/tests/test_ads_compliance_models.py": {
-  "CPY001": 1,
   "I001": 1,
   "UP017": 2
  },
  "services/content-service/tests/test_app_lifecycle.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "EM101": 3,
   "I001": 1,
-  "PLR0402": 1,
-  "TRY003": 1
+  "PLR0402": 1
  },
  "services/content-service/tests/test_auth_version.py": {
-  "CPY001": 1,
   "I001": 1,
   "RUF059": 4
  },
  "services/content-service/tests/test_content_cov.py": {
-  "CPY001": 1,
   "I001": 1
  },
- "services/content-service/tests/test_content_creator.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
  "services/content-service/tests/test_content_extra.py": {
-  "COM812": 36,
-  "CPY001": 1,
   "I001": 2
  },
  "services/content-service/tests/test_content_httpx.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/content-service/tests/test_content_jwks_verification.py": {
-  "COM812": 6,
-  "CPY001": 1,
   "I001": 1,
   "N818": 1,
   "PLR0402": 1,
@@ -3120,24 +1700,13 @@
   "RUF059": 1,
   "SIM117": 1
  },
- "services/content-service/tests/test_content_remaining.py": {
-  "CPY001": 1
- },
- "services/content-service/tests/test_content_service.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
  "services/content-service/tests/test_content_service_coverage.py": {
-  "COM812": 6,
-  "CPY001": 1,
   "RUF059": 1
  },
  "services/content-service/tests/test_core_database.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/content-service/tests/test_core_logging.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT018": 1,
   "PTH110": 1,
@@ -3145,185 +1714,98 @@
   "PTH119": 1
  },
  "services/content-service/tests/test_cov2.py": {
-  "CPY001": 1,
   "PLR0133": 1
  },
  "services/content-service/tests/test_episode_availability_hardening.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "I001": 1,
   "PT006": 1
  },
- "services/content-service/tests/test_final.py": {
-  "CPY001": 1
- },
- "services/content-service/tests/test_final15.py": {
-  "CPY001": 1
- },
  "services/content-service/tests/test_genre_content_many_to_many.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/content-service/tests/test_integration.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1
  },
  "services/content-service/tests/test_metrics_guard.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/content-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/content-service/tests/test_models.py": {
   "A001": 2,
-  "COM812": 1,
-  "CPY001": 1,
   "ERA001": 1,
   "N806": 1
  },
  "services/content-service/tests/test_outbox_events.py": {
-  "COM812": 8,
-  "CPY001": 1,
-  "EM101": 1,
-  "I001": 1,
-  "TRY003": 1
+  "I001": 1
  },
  "services/content-service/tests/test_production_auth_surface.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/content-service/tests/test_reindex_auth.py": {
-  "CPY001": 1,
   "I001": 1,
   "PLR0402": 1,
   "SIM117": 1
  },
  "services/content-service/tests/test_removed_content_hidden.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "I001": 1,
   "PLW0108": 1,
   "PT018": 1
  },
  "services/content-service/tests/test_repositories.py": {
   "A001": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 2,
   "RUF001": 1
  },
  "services/content-service/tests/test_rights.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
- "services/content-service/tests/test_rights_integration.py": {
-  "CPY001": 1
- },
  "services/content-service/tests/test_routes.py": {
-  "COM812": 18,
-  "CPY001": 1,
   "I001": 1
  },
  "services/content-service/tests/test_schema_bootstrap.py": {
-  "CPY001": 1,
   "I001": 1,
   "PLW1510": 1,
   "PT011": 1,
   "PT018": 1
  },
  "services/content-service/tests/test_settings_validation.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 1
  },
  "services/content-service/tests/test_stars_only.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/content-service/tests/test_unmounted_routers.py": {
-  "COM812": 11,
-  "CPY001": 1,
   "I001": 1
  },
- "services/creators-service/app/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
  "services/creators-service/app/access.py": {
-  "ANN001": 2,
-  "COM812": 3,
-  "CPY001": 1,
-  "D401": 1
- },
- "services/creators-service/app/api/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
+  "ANN001": 2
  },
  "services/creators-service/app/api/creators_routes.py": {
   "ANN001": 8,
   "ANN201": 16,
   "ANN202": 1,
   "ARG001": 6,
-  "COM812": 7,
-  "CPY001": 1,
-  "D103": 10,
-  "D205": 2,
-  "D209": 2,
-  "D401": 3,
-  "EM101": 1,
   "FAST002": 4,
   "I001": 1,
   "PLC0415": 2,
   "PLR2004": 3,
   "PYI041": 1,
-  "TRY003": 1,
   "TRY301": 1
  },
- "services/creators-service/app/api/routes/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
  "services/creators-service/app/api/routes/onboarding.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D103": 1,
   "FAST001": 1
  },
- "services/creators-service/app/api/routes/payout.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D103": 1
- },
- "services/creators-service/app/core/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
  "services/creators-service/app/core/database.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
-  "TRY003": 1,
   "TRY300": 1
  },
- "services/creators-service/app/core/logging.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D401": 1
- },
  "services/creators-service/app/core/settings.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "D102": 2,
-  "EM101": 7,
   "I001": 1,
-  "PLR2004": 1,
-  "TRY003": 7
+  "PLR2004": 1
  },
  "services/creators-service/app/main.py": {
   "ANN001": 2,
@@ -3331,9 +1813,6 @@
   "ANN202": 4,
   "ARG001": 1,
   "C901": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "EM101": 1,
   "G004": 3,
   "I001": 2,
   "N806": 1,
@@ -3342,15 +1821,10 @@
   "PLW0603": 4,
   "RET504": 1,
   "SIM105": 1,
-  "TRY003": 1,
   "TRY400": 1,
   "UP041": 1
  },
  "services/creators-service/app/models.py": {
-  "COM812": 23,
-  "CPY001": 1,
-  "D100": 1,
-  "E402": 8,
   "I001": 1,
   "UP042": 6
  },
@@ -3358,147 +1832,72 @@
   "ANN003": 1,
   "ANN204": 6,
   "ARG002": 1,
-  "COM812": 9,
-  "CPY001": 1,
-  "D101": 6,
-  "D102": 16,
-  "D107": 6,
-  "D205": 1,
-  "EM101": 4,
-  "EM102": 2,
   "PLR0913": 1,
   "PLR0917": 1,
-  "TRY003": 6,
   "TRY300": 1,
   "TRY301": 1
  },
  "services/creators-service/app/schemas/__init__.py": {
-  "CPY001": 1,
   "I001": 1,
   "RUF022": 1
  },
  "services/creators-service/app/schemas/creator.py": {
-  "CPY001": 1,
-  "D101": 18,
   "I001": 1,
   "UP045": 18
- },
- "services/creators-service/app/schemas/onboarding.py": {
-  "CPY001": 1,
-  "D101": 2,
-  "D106": 1
- },
- "services/creators-service/app/schemas/payout.py": {
-  "CPY001": 1,
-  "D101": 1
  },
  "services/creators-service/app/services.py": {
   "ANN003": 1,
   "ANN201": 10,
   "ANN204": 1,
-  "COM812": 4,
-  "CPY001": 1,
-  "D102": 9,
-  "D107": 1,
-  "D205": 1,
-  "EM101": 3,
-  "EM102": 2,
   "PLR0913": 2,
   "PLR0917": 2,
-  "RUF002": 5,
-  "TRY003": 5
- },
- "services/creators-service/tests/__init__.py": {
-  "CPY001": 1
- },
- "services/creators-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
+  "RUF002": 5
  },
  "services/creators-service/tests/test_app_lifecycle.py": {
-  "COM812": 4,
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 1,
   "PLR0402": 1,
-  "SIM117": 1,
-  "TRY003": 1
+  "SIM117": 1
  },
  "services/creators-service/tests/test_contracted_creators.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "PLW0108": 1,
   "PT006": 5
  },
  "services/creators-service/tests/test_core_database.py": {
-  "CPY001": 1,
-  "EM101": 1,
-  "I001": 1,
-  "TRY003": 1
+  "I001": 1
  },
  "services/creators-service/tests/test_core_logging.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "PTH109": 1
  },
  "services/creators-service/tests/test_creators_extra.py": {
-  "CPY001": 1,
   "I001": 1
  },
- "services/creators-service/tests/test_creators_final2.py": {
-  "CPY001": 1
- },
- "services/creators-service/tests/test_creators_final3.py": {
-  "CPY001": 1
- },
  "services/creators-service/tests/test_creators_jwks_verification.py": {
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1
  },
- "services/creators-service/tests/test_creators_service.py": {
-  "CPY001": 1
- },
  "services/creators-service/tests/test_metrics_guard.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/creators-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/creators-service/tests/test_models.py": {
-  "CPY001": 1,
   "I001": 2,
   "RUF003": 1
  },
- "services/creators-service/tests/test_onboarding.py": {
-  "CPY001": 1
- },
- "services/creators-service/tests/test_ready_schema.py": {
-  "CPY001": 1
- },
  "services/creators-service/tests/test_redis_timeouts.py": {
-  "CPY001": 1,
   "SIM300": 1
  },
  "services/creators-service/tests/test_remaining_final.py": {
-  "COM812": 9,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 2,
-  "RET504": 1,
-  "TRY003": 1
+  "RET504": 1
  },
  "services/creators-service/tests/test_repositories.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/creators-service/tests/test_review_findings.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1,
   "PLR0917": 1,
@@ -3506,92 +1905,38 @@
   "PT018": 1
  },
  "services/creators-service/tests/test_routes.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 3,
   "PT022": 1
  },
  "services/creators-service/tests/test_schemas_creator.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1
  },
  "services/creators-service/tests/test_settings_validation.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 2
  },
  "services/creators-service/tests/test_unmounted_routers.py": {
-  "COM812": 15,
-  "CPY001": 1,
   "I001": 1,
   "PLW0108": 1,
   "PT011": 13
  },
- "services/creators-service/wildframe_compliance/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/creators-service/wildframe_compliance/jurisdiction.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1
- },
- "services/creators-service/wildframe_compliance/settings.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1
- },
- "services/media-pipeline/app/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/media-pipeline/app/api/__init__.py": {
-  "CPY001": 1
- },
  "services/media-pipeline/app/api/media_pipeline_routes.py": {
   "ANN001": 1,
   "ANN201": 4,
-  "COM812": 1,
-  "CPY001": 1,
-  "D101": 4,
-  "D103": 1,
   "I001": 1
  },
- "services/media-pipeline/app/core/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
  "services/media-pipeline/app/core/database.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
-  "TRY003": 1,
   "TRY300": 1
  },
  "services/media-pipeline/app/core/events.py": {
   "ANN204": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D102": 6,
-  "D107": 2,
-  "EM101": 1,
   "I001": 1,
   "PLC0415": 1,
-  "PLW0603": 2,
-  "TRY003": 1
+  "PLW0603": 2
  },
  "services/media-pipeline/app/core/ffmpeg.py": {
   "ANN202": 1,
-  "ASYNC109": 7,
   "C901": 1,
-  "COM812": 11,
-  "CPY001": 1,
-  "D102": 4,
-  "D107": 4,
-  "EM101": 7,
-  "EM102": 13,
   "N818": 1,
   "PLC0415": 3,
   "PLR0913": 5,
@@ -3603,20 +1948,9 @@
   "PTH123": 1,
   "PTH202": 6,
   "PTH206": 1,
-  "S101": 1,
-  "TRY003": 20
- },
- "services/media-pipeline/app/core/logging.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D401": 1
+  "S101": 1
  },
  "services/media-pipeline/app/core/security.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "D401": 1,
-  "EM101": 4,
-  "EM102": 6,
   "N818": 1,
   "PLC0415": 1,
   "PTH113": 1,
@@ -3624,28 +1958,15 @@
   "PTH202": 1,
   "SIM103": 1,
   "SIM114": 1,
-  "TRY003": 10,
   "UP015": 1
  },
  "services/media-pipeline/app/core/settings.py": {
-  "COM812": 7,
-  "CPY001": 1,
-  "D102": 1,
-  "EM101": 8,
   "I001": 1,
-  "PLR2004": 1,
-  "TRY003": 8
+  "PLR2004": 1
  },
  "services/media-pipeline/app/core/stages.py": {
   "ANN204": 1,
   "ARG002": 14,
-  "ASYNC109": 10,
-  "COM812": 4,
-  "CPY001": 1,
-  "D101": 5,
-  "D102": 18,
-  "D107": 3,
-  "EM102": 5,
   "FBT001": 2,
   "FBT002": 1,
   "I001": 1,
@@ -3656,7 +1977,6 @@
   "PTH118": 3,
   "PTH119": 1,
   "TC003": 2,
-  "TRY003": 5,
   "TRY401": 1
  },
  "services/media-pipeline/app/main.py": {
@@ -3664,8 +1984,6 @@
   "ANN202": 4,
   "ARG001": 1,
   "C901": 1,
-  "COM812": 1,
-  "CPY001": 1,
   "G004": 2,
   "I001": 2,
   "N806": 1,
@@ -3679,37 +1997,18 @@
   "UP041": 1
  },
  "services/media-pipeline/app/models.py": {
-  "COM812": 4,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 3,
-  "E402": 4,
   "I001": 2,
   "RUF001": 1,
   "RUF002": 1,
   "UP042": 5
  },
  "services/media-pipeline/app/repositories.py": {
-  "ANN204": 3,
-  "COM812": 9,
-  "CPY001": 1,
-  "D101": 1,
-  "D102": 14,
-  "D107": 3,
-  "E402": 1
+  "ANN204": 3
  },
  "services/media-pipeline/app/services.py": {
   "ANN201": 2,
   "ANN401": 1,
   "C901": 1,
-  "COM812": 20,
-  "CPY001": 1,
-  "D100": 1,
-  "D107": 1,
-  "D401": 2,
-  "E402": 14,
-  "EM101": 1,
-  "EM102": 13,
   "ERA001": 1,
   "I001": 1,
   "N818": 7,
@@ -3726,41 +2025,23 @@
   "RUF012": 3,
   "SIM102": 3,
   "SIM105": 1,
-  "TC001": 2,
-  "TRY003": 14
+  "TC001": 2
  },
  "services/media-pipeline/tests/__init__.py": {
-  "CPY001": 1,
   "I001": 1,
   "PTH100": 1,
   "PTH118": 1,
   "PTH120": 1
  },
- "services/media-pipeline/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
- "services/media-pipeline/tests/conftest.py": {
-  "CPY001": 1
- },
  "services/media-pipeline/tests/test_app_lifecycle.py": {
-  "COM812": 13,
-  "CPY001": 1,
   "I001": 1,
   "PLR0402": 2,
   "PT018": 1
  },
  "services/media-pipeline/tests/test_core_logging.py": {
-  "CPY001": 1,
   "I001": 1
  },
- "services/media-pipeline/tests/test_events_and_db.py": {
-  "CPY001": 1
- },
  "services/media-pipeline/tests/test_ffmpeg_package.py": {
-  "ASYNC109": 1,
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 4,
   "PTH103": 2,
@@ -3770,8 +2051,6 @@
   "SIM117": 18
  },
  "services/media-pipeline/tests/test_ffmpeg_probes.py": {
-  "COM812": 14,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 3,
   "RUF001": 2,
@@ -3779,50 +2058,29 @@
   "SIM117": 3
  },
  "services/media-pipeline/tests/test_infrastructure_branches.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/media-pipeline/tests/test_integration.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/media-pipeline/tests/test_lease_idle_timeout.py": {
-  "COM812": 10,
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 1,
-  "PT018": 2,
-  "TRY003": 2
- },
- "services/media-pipeline/tests/test_media_compliance.py": {
-  "CPY001": 1
+  "PT018": 2
  },
  "services/media-pipeline/tests/test_media_jwks_verification.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1
  },
  "services/media-pipeline/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/media-pipeline/tests/test_models.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/media-pipeline/tests/test_orchestrator_defensive_paths.py": {
-  "COM812": 10,
-  "CPY001": 1,
-  "EM102": 1,
-  "I001": 1,
-  "TRY003": 1
+  "I001": 1
  },
  "services/media-pipeline/tests/test_pipeline_security_hardening.py": {
-  "COM812": 15,
-  "CPY001": 1,
   "I001": 1,
   "PTH103": 11,
   "PTH110": 3,
@@ -3833,74 +2091,45 @@
   "SIM117": 1
  },
  "services/media-pipeline/tests/test_pipeline_state_machine.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "E402": 7,
-  "EM101": 1,
-  "EM102": 2,
-  "I001": 1,
-  "TRY003": 3
+  "I001": 1
  },
  "services/media-pipeline/tests/test_pipeline_token_auth.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT011": 5
  },
  "services/media-pipeline/tests/test_production_adapter_validation.py": {
-  "CPY001": 1,
   "I001": 1
  },
- "services/media-pipeline/tests/test_ready_schema.py": {
-  "CPY001": 1
- },
  "services/media-pipeline/tests/test_redis_timeouts.py": {
-  "CPY001": 1,
   "SIM300": 1
  },
  "services/media-pipeline/tests/test_repositories.py": {
-  "CPY001": 1,
   "I001": 1,
   "RUF003": 1
  },
  "services/media-pipeline/tests/test_repositories_coverage.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/media-pipeline/tests/test_repositories_queries.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 1
  },
  "services/media-pipeline/tests/test_routes.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "PLC0414": 1,
   "UP017": 1
  },
- "services/media-pipeline/tests/test_service.py": {
-  "CPY001": 1
- },
  "services/media-pipeline/tests/test_services_gaps.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "EM102": 1,
   "I001": 1,
   "PT018": 3,
   "SIM117": 5,
-  "TRY003": 1,
   "W605": 2
  },
  "services/media-pipeline/tests/test_settings_validation.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 1
  },
  "services/media-pipeline/tests/test_stages_ports.py": {
-  "ASYNC109": 2,
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1,
   "PTH110": 1,
   "PTH118": 1,
@@ -3908,99 +2137,45 @@
   "SIM117": 1
  },
  "services/media-pipeline/tests/test_storage_durability.py": {
-  "COM812": 7,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "PT017": 1,
   "PTH103": 1,
   "PTH110": 2,
   "PTH113": 3,
   "PTH118": 2,
-  "PTH123": 1,
-  "TRY003": 1
- },
- "services/moderation-service/app/__init__.py": {
-  "CPY001": 1
- },
- "services/moderation-service/app/api/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
+  "PTH123": 1
  },
  "services/moderation-service/app/api/moderation_routes.py": {
   "ANN001": 3,
   "ANN201": 4,
   "ARG001": 2,
   "C901": 1,
-  "CPY001": 1,
-  "D103": 2,
-  "D205": 1,
   "I001": 1,
   "PLR2004": 1
  },
  "services/moderation-service/app/api/routes/dmca.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D103": 1,
   "I001": 1,
   "INP001": 1,
   "PLC0415": 1
  },
- "services/moderation-service/app/core/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
  "services/moderation-service/app/core/content_client.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM102": 3,
   "PLR2004": 2,
-  "PLW0603": 2,
-  "TRY003": 3
+  "PLW0603": 2
  },
  "services/moderation-service/app/core/database.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
-  "TRY003": 1,
   "TRY300": 1
  },
  "services/moderation-service/app/core/enforcement.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D101": 1,
-  "D107": 1,
-  "D401": 1,
-  "EM101": 1,
-  "PLR2004": 1,
-  "TRY003": 1
+  "PLR2004": 1
  },
  "services/moderation-service/app/core/events.py": {
   "ANN202": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D102": 4,
-  "D107": 2,
-  "E402": 6,
-  "EM101": 1,
   "PLC0415": 2,
-  "PLW0603": 2,
-  "TRY003": 1
- },
- "services/moderation-service/app/core/logging.py": {
-  "CPY001": 1,
-  "D401": 1
+  "PLW0603": 2
  },
  "services/moderation-service/app/core/settings.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "D101": 1,
-  "D102": 1,
-  "D106": 1,
-  "EM101": 7,
   "I001": 1,
-  "PLR2004": 1,
-  "TRY003": 7
+  "PLR2004": 1
  },
  "services/moderation-service/app/main.py": {
   "ANN001": 1,
@@ -4008,141 +2183,70 @@
   "ANN202": 3,
   "ARG001": 1,
   "C901": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "EM101": 1,
   "G004": 3,
   "I001": 1,
   "N806": 1,
   "PLC0415": 6,
   "S101": 1,
-  "SIM105": 1,
-  "TRY003": 1
+  "SIM105": 1
  },
  "services/moderation-service/app/models/__init__.py": {
-  "CPY001": 1,
-  "D104": 1,
-  "E402": 8,
   "I001": 1,
   "UP042": 5
  },
- "services/moderation-service/app/models/dmca.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D101": 2
- },
- "services/moderation-service/app/models/review_queue.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D101": 2
- },
  "services/moderation-service/app/repositories.py": {
   "ANN204": 3,
-  "COM812": 12,
-  "CPY001": 1,
-  "D102": 6,
-  "D107": 3,
-  "EM101": 1,
-  "N818": 1,
-  "TRY003": 1
+  "N818": 1
  },
  "services/moderation-service/app/schemas/__init__.py": {
-  "CPY001": 1,
-  "D101": 1,
-  "D106": 3,
   "TC003": 2
- },
- "services/moderation-service/app/schemas/dmca.py": {
-  "CPY001": 1,
-  "D101": 2
  },
  "services/moderation-service/app/services.py": {
   "ARG002": 1,
-  "COM812": 2,
-  "CPY001": 1,
-  "D107": 1,
-  "D401": 1,
-  "D404": 1,
-  "EM101": 1,
-  "EM102": 2,
-  "ERA001": 1,
-  "TRY003": 3
- },
- "services/moderation-service/tests/__init__.py": {
-  "CPY001": 1
- },
- "services/moderation-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
+  "ERA001": 1
  },
  "services/moderation-service/tests/conftest.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM117": 1
  },
  "services/moderation-service/tests/test_app_lifecycle.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "EM101": 3,
   "I001": 1,
   "PLR1711": 1,
-  "RET501": 1,
-  "TRY003": 3
+  "RET501": 1
  },
  "services/moderation-service/tests/test_auth_version.py": {
-  "CPY001": 1,
   "I001": 1,
   "PLC0414": 1
  },
  "services/moderation-service/tests/test_core_database.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "EM101": 2,
-  "I001": 1,
-  "TRY003": 2
+  "I001": 1
  },
  "services/moderation-service/tests/test_core_events.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/moderation-service/tests/test_core_logging.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/moderation-service/tests/test_decision_effects.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/moderation-service/tests/test_dmca.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/moderation-service/tests/test_metrics_guard.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/moderation-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/moderation-service/tests/test_models.py": {
-  "CPY001": 1,
   "I001": 2
  },
  "services/moderation-service/tests/test_moderation.py": {
   "B007": 1,
-  "COM812": 8,
-  "CPY001": 1,
-  "EM101": 2,
-  "I001": 1,
-  "TRY003": 2
+  "I001": 1
  },
  "services/moderation-service/tests/test_moderation_extra.py": {
-  "COM812": 7,
-  "CPY001": 1,
   "I001": 1,
   "PT011": 1,
   "RET504": 1,
@@ -4150,56 +2254,34 @@
   "SIM300": 1
  },
  "services/moderation-service/tests/test_moderation_jwks_verification.py": {
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1,
   "SIM117": 1
  },
  "services/moderation-service/tests/test_outbox_claim.py": {
-  "COM812": 8,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 3
  },
  "services/moderation-service/tests/test_repositories_flat.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1,
   "N817": 1
  },
  "services/moderation-service/tests/test_routes.py": {
-  "COM812": 6,
-  "CPY001": 1,
   "I001": 1,
   "PLC0414": 1
  },
  "services/moderation-service/tests/test_settings_validation.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 2
  },
  "services/moderation-service/tests/test_titles_without_creator.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/moderation-service/tests/test_unmounted_routers.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
- },
- "services/notification-service/app/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/notification-service/app/api/__init__.py": {
-  "CPY001": 1
  },
  "services/notification-service/app/api/notification_routes.py": {
   "ANN201": 8,
-  "COM812": 6,
-  "CPY001": 1,
-  "D101": 1,
-  "D103": 1,
   "FAST002": 18,
   "I001": 1,
   "PLR0913": 1,
@@ -4210,44 +2292,18 @@
   "ANN201": 4,
   "ANN204": 1,
   "ARG002": 9,
-  "COM812": 2,
-  "CPY001": 1,
-  "D102": 4,
-  "D107": 1,
-  "EM101": 5,
-  "EM102": 2,
   "I001": 1,
   "N818": 1,
-  "TRY003": 7,
   "TRY300": 1
- },
- "services/notification-service/app/core/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
  },
  "services/notification-service/app/core/database.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
   "ERA001": 1,
   "PLC0415": 1,
-  "TRY003": 1,
   "TRY300": 1
  },
- "services/notification-service/app/core/logging.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D401": 1
- },
  "services/notification-service/app/core/settings.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "D102": 2,
-  "D106": 1,
-  "EM101": 7,
   "I001": 1,
-  "PLR2004": 1,
-  "TRY003": 7
+  "PLR2004": 1
  },
  "services/notification-service/app/main.py": {
   "ANN001": 2,
@@ -4255,8 +2311,6 @@
   "ANN202": 4,
   "ARG001": 1,
   "C901": 1,
-  "CPY001": 1,
-  "D100": 1,
   "G004": 3,
   "I001": 2,
   "N806": 1,
@@ -4268,56 +2322,27 @@
   "TRY400": 1,
   "UP041": 1
  },
- "services/notification-service/app/models.py": {
-  "CPY001": 1
- },
  "services/notification-service/app/repositories.py": {
   "ANN204": 1,
-  "COM812": 6,
-  "CPY001": 1,
-  "D101": 1,
-  "D102": 5,
-  "D107": 1,
-  "EM102": 1,
   "S101": 1,
-  "TC006": 2,
-  "TRY003": 1
+  "TC006": 2
  },
  "services/notification-service/app/services.py": {
   "ANN001": 2,
   "ANN201": 1,
   "ANN204": 1,
-  "COM812": 4,
-  "CPY001": 1,
-  "D101": 1,
-  "D102": 2,
-  "D107": 1,
   "FURB110": 1,
   "I001": 1,
   "PLR0913": 1,
   "PLR0917": 1,
   "RUF059": 1
  },
- "services/notification-service/app/templates.py": {
-  "CPY001": 1
- },
- "services/notification-service/tests/__init__.py": {
-  "CPY001": 1
- },
- "services/notification-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
  "services/notification-service/tests/test_app_lifecycle.py": {
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 2,
   "PT006": 2,
-  "SIM117": 6,
-  "TRY003": 1
+  "SIM117": 6
  },
  "services/notification-service/tests/test_channels.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT006": 1,
   "PT018": 1,
@@ -4325,143 +2350,79 @@
   "SIM117": 6
  },
  "services/notification-service/tests/test_core_database.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/notification-service/tests/test_core_logging.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/notification-service/tests/test_db.py": {
-  "COM812": 15,
-  "CPY001": 1,
   "I001": 1,
   "RUF059": 1
  },
  "services/notification-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/notification-service/tests/test_models.py": {
-  "CPY001": 1,
   "I001": 2,
   "PT011": 1,
   "PT018": 1
  },
  "services/notification-service/tests/test_notification_compliance.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/notification-service/tests/test_notification_routes_auth.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "SIM117": 1
  },
  "services/notification-service/tests/test_notification_routes_http.py": {
-  "COM812": 7,
-  "CPY001": 1,
   "I001": 1,
   "RUF059": 1,
   "SIM117": 1
  },
- "services/notification-service/tests/test_ready_schema.py": {
-  "CPY001": 1
- },
  "services/notification-service/tests/test_redis_timeouts.py": {
-  "CPY001": 1,
   "SIM300": 1
  },
  "services/notification-service/tests/test_repositories.py": {
-  "CPY001": 1,
   "PT011": 1,
   "PT018": 2
  },
  "services/notification-service/tests/test_repository_edge_cases.py": {
-  "CPY001": 1,
-  "I001": 1,
-  "ISC001": 1
+  "I001": 1
  },
  "services/notification-service/tests/test_routes.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1
  },
  "services/notification-service/tests/test_sanitization.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 2,
   "SIM300": 1
  },
- "services/notification-service/tests/test_service.py": {
-  "CPY001": 1
- },
  "services/notification-service/tests/test_services_dispatch.py": {
-  "COM812": 13,
-  "CPY001": 1,
   "I001": 1,
   "RET501": 1
  },
  "services/notification-service/tests/test_settings_validation.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 4
  },
  "services/notification-service/tests/test_truncation_limits.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
- },
- "services/recommendation-service/app/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/recommendation-service/app/api/__init__.py": {
-  "CPY001": 1
  },
  "services/recommendation-service/app/api/recommendation_routes.py": {
   "ANN201": 2,
-  "COM812": 3,
-  "CPY001": 1,
-  "D103": 1,
   "FAST002": 3,
   "I001": 1
  },
- "services/recommendation-service/app/core/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
  "services/recommendation-service/app/core/database.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
-  "TRY003": 1,
   "TRY300": 1
  },
  "services/recommendation-service/app/core/events.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "EM101": 1,
   "PLC0415": 1,
-  "PLW0603": 3,
-  "TRY003": 1
- },
- "services/recommendation-service/app/core/logging.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D401": 1
+  "PLW0603": 3
  },
  "services/recommendation-service/app/core/settings.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "D102": 1,
-  "D106": 1,
-  "EM101": 7,
   "I001": 1,
-  "PLR2004": 1,
-  "TRY003": 7
+  "PLR2004": 1
  },
  "services/recommendation-service/app/main.py": {
   "ANN001": 2,
@@ -4469,10 +2430,6 @@
   "ANN202": 4,
   "ARG001": 1,
   "C901": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "EM101": 1,
   "G004": 3,
   "I001": 1,
   "N806": 1,
@@ -4480,187 +2437,104 @@
   "PLR0915": 1,
   "PLW0603": 5,
   "RET504": 1,
-  "TRY003": 1,
   "TRY400": 1,
   "UP041": 1
  },
  "services/recommendation-service/app/models.py": {
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1
  },
  "services/recommendation-service/app/repositories.py": {
   "ANN201": 1,
   "ANN204": 2,
-  "COM812": 2,
-  "CPY001": 1,
-  "D101": 2,
-  "D102": 4,
-  "D107": 2,
-  "EM101": 1,
   "I001": 1,
-  "PLC0415": 1,
-  "TRY003": 1
+  "PLC0415": 1
  },
  "services/recommendation-service/app/services.py": {
   "ANN001": 2,
   "ANN201": 1,
   "ANN204": 2,
   "C901": 1,
-  "COM812": 6,
-  "CPY001": 1,
-  "D101": 1,
-  "D102": 4,
-  "D107": 2,
-  "D401": 1,
   "PLR0915": 1,
   "PLW0603": 5,
   "UP017": 1
  },
- "services/recommendation-service/tests/__init__.py": {
-  "CPY001": 1
- },
- "services/recommendation-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
  "services/recommendation-service/tests/conftest.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/recommendation-service/tests/test_app_lifecycle.py": {
-  "COM812": 14,
-  "CPY001": 1,
-  "EM101": 4,
-  "I001": 3,
-  "TRY003": 4
+  "I001": 3
  },
  "services/recommendation-service/tests/test_cache.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 2
  },
  "services/recommendation-service/tests/test_catalog_client.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 1,
-  "PT018": 1,
-  "TRY003": 2
+  "PT018": 1
  },
  "services/recommendation-service/tests/test_core_database.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1
  },
  "services/recommendation-service/tests/test_core_events_gaps.py": {
-  "COM812": 10,
-  "CPY001": 1,
   "I001": 1
- },
- "services/recommendation-service/tests/test_core_logging.py": {
-  "CPY001": 1
  },
  "services/recommendation-service/tests/test_events.py": {
   "B017": 1,
-  "COM812": 7,
-  "CPY001": 1,
   "I001": 2,
   "PT011": 1,
   "RUF012": 1
  },
  "services/recommendation-service/tests/test_generation.py": {
-  "COM812": 8,
-  "CPY001": 1,
   "I001": 1
  },
  "services/recommendation-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/recommendation-service/tests/test_models.py": {
-  "CPY001": 1,
   "I001": 1,
   "N806": 1,
   "PT003": 1,
   "RUF003": 1,
   "UP017": 7
  },
- "services/recommendation-service/tests/test_ready_schema.py": {
-  "CPY001": 1
- },
  "services/recommendation-service/tests/test_rec_extra.py": {
-  "CPY001": 1,
   "PLR0133": 1
  },
  "services/recommendation-service/tests/test_recommendation_compliance.py": {
-  "CPY001": 1,
   "PLR0133": 1
  },
  "services/recommendation-service/tests/test_recommendation_jwks_verification.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1
  },
  "services/recommendation-service/tests/test_redis_timeouts.py": {
-  "CPY001": 1,
   "SIM300": 1
  },
  "services/recommendation-service/tests/test_repositories.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "PLW0108": 2
  },
  "services/recommendation-service/tests/test_routes.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT022": 1
  },
- "services/recommendation-service/tests/test_service.py": {
-  "CPY001": 1
- },
  "services/recommendation-service/tests/test_settings_validation.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 5
  },
- "services/search-service/app/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
- "services/search-service/app/api/__init__.py": {
-  "CPY001": 1
- },
  "services/search-service/app/api/search_routes.py": {
   "ANN201": 5,
-  "CPY001": 1,
-  "D103": 3,
   "FBT002": 1,
   "I001": 1,
   "PLR0913": 1,
   "PLR0917": 1,
   "PLW0603": 2
  },
- "services/search-service/app/core/__init__.py": {
-  "CPY001": 1,
-  "D104": 1
- },
  "services/search-service/app/core/database.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
-  "TRY003": 1,
   "TRY300": 1
  },
  "services/search-service/app/core/event_consumer.py": {
   "ANN001": 14,
   "C901": 1,
-  "COM812": 4,
-  "CPY001": 1,
   "PLC0415": 13,
   "PLR0915": 1,
   "S101": 1,
@@ -4668,42 +2542,21 @@
   "TRY400": 3
  },
  "services/search-service/app/core/events.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
   "PLC0415": 2,
   "PLW0603": 3,
-  "S101": 1,
-  "TRY003": 1
- },
- "services/search-service/app/core/logging.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D401": 1
+  "S101": 1
  },
  "services/search-service/app/core/security.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D102": 1,
-  "D401": 2,
-  "EM101": 4,
   "I001": 1,
   "PLW0603": 1,
-  "TRY003": 4,
   "TRY004": 1,
   "TRY300": 1,
   "TRY301": 3
  },
  "services/search-service/app/core/settings.py": {
   "C901": 1,
-  "COM812": 10,
-  "CPY001": 1,
-  "D102": 2,
-  "D106": 1,
-  "EM101": 11,
   "I001": 1,
-  "PLR2004": 2,
-  "TRY003": 11
+  "PLR2004": 2
  },
  "services/search-service/app/main.py": {
   "ANN001": 1,
@@ -4711,31 +2564,15 @@
   "ANN202": 3,
   "ARG001": 1,
   "C901": 1,
-  "COM812": 2,
-  "CPY001": 1,
-  "D100": 1,
-  "EM101": 1,
   "G004": 3,
   "I001": 3,
   "N806": 1,
-  "PLC0415": 6,
-  "TRY003": 1
- },
- "services/search-service/app/models.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D100": 1,
-  "E402": 5
+  "PLC0415": 6
  },
  "services/search-service/app/repositories.py": {
   "ANN001": 1,
   "ANN202": 1,
   "ANN204": 4,
-  "COM812": 8,
-  "CPY001": 1,
-  "D101": 4,
-  "D102": 7,
-  "D107": 4,
   "I001": 1,
   "PLR0913": 1
  },
@@ -4743,150 +2580,82 @@
   "ANN003": 1,
   "ANN202": 1,
   "ANN204": 4,
-  "COM812": 13,
-  "CPY001": 1,
-  "D101": 3,
-  "D102": 2,
-  "D107": 4,
-  "EM101": 7,
-  "EM102": 11,
   "FURB192": 1,
   "I001": 1,
   "N818": 2,
   "PLC0415": 1,
   "PLR2004": 5,
-  "TRY003": 18,
   "TRY300": 1
  },
- "services/search-service/tests/__init__.py": {
-  "CPY001": 1
- },
- "services/search-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
- "services/search-service/tests/conftest.py": {
-  "CPY001": 1
- },
  "services/search-service/tests/test_app_lifecycle.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 2,
   "I001": 1,
   "PLW0108": 3,
-  "RUF059": 6,
-  "TRY003": 2
+  "RUF059": 6
  },
  "services/search-service/tests/test_core_database.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1
  },
  "services/search-service/tests/test_core_events.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PLW0108": 1
  },
- "services/search-service/tests/test_core_logging.py": {
-  "CPY001": 1
- },
  "services/search-service/tests/test_es_lifecycle.py": {
-  "COM812": 24,
-  "CPY001": 1,
-  "E402": 2,
-  "EM101": 1,
   "I001": 6,
   "PLR0402": 2,
   "PT011": 4,
   "RUF059": 1,
-  "SIM300": 1,
-  "TRY003": 1
+  "SIM300": 1
  },
  "services/search-service/tests/test_event_consumer.py": {
-  "COM812": 22,
-  "CPY001": 1,
-  "EM101": 4,
   "I001": 2,
   "RUF012": 1,
-  "RUF015": 3,
-  "TRY003": 2
+  "RUF015": 3
  },
  "services/search-service/tests/test_events.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM117": 1
  },
  "services/search-service/tests/test_metrics_guard.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/search-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/search-service/tests/test_models.py": {
   "B017": 1,
-  "CPY001": 1,
   "I001": 1,
   "N806": 1,
   "PT011": 1,
   "RUF003": 1
  },
  "services/search-service/tests/test_parked_events.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/search-service/tests/test_repositories.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT003": 1
  },
  "services/search-service/tests/test_routes.py": {
-  "COM812": 16,
-  "CPY001": 1,
   "I001": 2,
   "PLR0402": 1
  },
- "services/search-service/tests/test_search_compliance.py": {
-  "CPY001": 1
- },
- "services/search-service/tests/test_search_compliance_extra.py": {
-  "CPY001": 1
- },
  "services/search-service/tests/test_search_jwks_verification.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1,
   "PLR0402": 1,
   "PLR0913": 1,
   "SIM300": 1
  },
  "services/search-service/tests/test_service.py": {
-  "COM812": 48,
-  "CPY001": 1,
-  "E402": 1,
-  "EM101": 2,
   "I001": 2,
-  "RET504": 1,
-  "TRY003": 2
+  "RET504": 1
  },
  "services/search-service/tests/test_settings_validation.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 7
- },
- "services/streaming-service/app/__init__.py": {
-  "CPY001": 1
- },
- "services/streaming-service/app/api/__init__.py": {
-  "CPY001": 1
  },
  "services/streaming-service/app/api/routes/__init__.py": {
   "ANN201": 23,
   "ARG001": 7,
-  "COM812": 8,
-  "CPY001": 1,
   "FAST002": 4,
   "I001": 1,
   "PLR0913": 1,
@@ -4895,61 +2664,33 @@
   "PLR5501": 1
  },
  "services/streaming-service/app/api/routes/drm.py": {
-  "CPY001": 1,
-  "D103": 2,
   "PLC0415": 1
  },
  "services/streaming-service/app/api/routes/maturity.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D103": 3,
   "FAST001": 3
  },
- "services/streaming-service/app/core/__init__.py": {
-  "CPY001": 1
- },
  "services/streaming-service/app/core/catalog.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "PLR2004": 2
  },
  "services/streaming-service/app/core/database.py": {
-  "CPY001": 1,
-  "D102": 1,
-  "D413": 1,
-  "EM101": 1,
   "G004": 1,
   "I001": 1,
   "PYI034": 1,
-  "TRY003": 1,
   "TRY300": 1,
   "TRY400": 1
  },
  "services/streaming-service/app/core/logging.py": {
   "ANN001": 1,
-  "ANN201": 4,
-  "COM812": 3,
-  "CPY001": 1,
-  "D102": 1,
-  "D103": 4
+  "ANN201": 4
  },
  "services/streaming-service/app/core/settings.py": {
-  "COM812": 4,
-  "CPY001": 1,
-  "D106": 1,
-  "EM101": 5,
-  "I001": 1,
-  "TRY003": 5
+  "I001": 1
  },
  "services/streaming-service/app/main.py": {
   "ANN001": 1,
   "ANN202": 4,
   "ARG001": 2,
   "C901": 1,
-  "CPY001": 1,
-  "D205": 1,
-  "D212": 1,
-  "D413": 1,
   "FAST001": 1,
   "G004": 2,
   "I001": 2,
@@ -4957,71 +2698,25 @@
   "PLC0415": 3
  },
  "services/streaming-service/app/models/__init__.py": {
-  "COM812": 5,
-  "CPY001": 1,
-  "D205": 1,
-  "D212": 1,
   "UP042": 3
- },
- "services/streaming-service/app/models/accessibility.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 2
- },
- "services/streaming-service/app/models/drm.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D101": 1
- },
- "services/streaming-service/app/models/maturity.py": {
-  "COM812": 3,
-  "CPY001": 1
  },
  "services/streaming-service/app/repositories/__init__.py": {
   "ANN003": 5,
   "ANN201": 3,
   "ANN204": 1,
   "ARG002": 2,
-  "COM812": 15,
-  "CPY001": 1,
-  "D102": 3,
-  "D107": 1,
-  "D200": 1,
-  "D212": 1,
   "I001": 1,
   "PLC0415": 3,
   "PLR0913": 4,
   "PLR0917": 4,
   "UP035": 1
  },
- "services/streaming-service/app/schemas/__init__.py": {
-  "CPY001": 1,
-  "D200": 1,
-  "D212": 1
- },
  "services/streaming-service/app/schemas/accessibility.py": {
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1,
   "I001": 1
- },
- "services/streaming-service/app/schemas/drm.py": {
-  "CPY001": 1,
-  "D101": 1
- },
- "services/streaming-service/app/schemas/maturity.py": {
-  "CPY001": 1,
-  "D101": 4
  },
  "services/streaming-service/app/services/__init__.py": {
   "ANN201": 23,
   "ANN204": 1,
-  "COM812": 10,
-  "CPY001": 1,
-  "D107": 1,
-  "D200": 1,
-  "D212": 1,
   "G004": 11,
   "I001": 1,
   "SIM102": 2,
@@ -5030,216 +2725,117 @@
   "TRY301": 3,
   "TRY400": 11
  },
- "services/streaming-service/tests/_pg_fixtures.py": {
-  "CPY001": 1
- },
- "services/streaming-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
  "services/streaming-service/tests/conftest.py": {
-  "CPY001": 1,
   "I001": 1,
   "PTH100": 1,
   "PTH118": 1,
   "PTH120": 1
  },
  "services/streaming-service/tests/test_app_lifecycle.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "EM101": 2,
-  "I001": 1,
-  "TRY003": 2
+  "I001": 1
  },
  "services/streaming-service/tests/test_config_and_db.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/streaming-service/tests/test_core_database.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT011": 1
  },
  "services/streaming-service/tests/test_core_logging.py": {
-  "CPY001": 1,
   "I001": 1
  },
- "services/streaming-service/tests/test_extra2.py": {
-  "CPY001": 1
- },
  "services/streaming-service/tests/test_integration.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/streaming-service/tests/test_maturity.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/streaming-service/tests/test_metrics_guard.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/streaming-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/streaming-service/tests/test_models.py": {
-  "CPY001": 1,
   "I001": 2
  },
  "services/streaming-service/tests/test_regression_survivors.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/streaming-service/tests/test_remaining_final.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/streaming-service/tests/test_removed_content_blocked.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/streaming-service/tests/test_repositories.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 4
  },
  "services/streaming-service/tests/test_repositories_gaps.py": {
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 4
  },
  "services/streaming-service/tests/test_routes.py": {
-  "COM812": 21,
-  "CPY001": 1,
   "I001": 2,
   "UP012": 2
  },
  "services/streaming-service/tests/test_routes_gaps.py": {
-  "COM812": 13,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "PLR0402": 1,
-  "PT006": 5,
-  "TRY003": 1
+  "PT006": 5
  },
  "services/streaming-service/tests/test_services_gaps.py": {
-  "COM812": 26,
-  "CPY001": 1,
   "I001": 1
  },
  "services/streaming-service/tests/test_settings_validation.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 4
  },
  "services/streaming-service/tests/test_streaming_extra.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/streaming-service/tests/test_streaming_jwks_verification.py": {
-  "CPY001": 1,
   "I001": 1,
   "PLR0402": 1,
   "PLR0913": 1,
   "PLW0108": 1
  },
- "services/streaming-service/tests/test_streaming_service.py": {
-  "COM812": 4,
-  "CPY001": 1
- },
  "services/streaming-service/tests/test_streaming_service_edges.py": {
-  "COM812": 16,
-  "CPY001": 1,
   "I001": 2,
   "RUF059": 1,
   "UP012": 2
  },
  "services/streaming-service/tests/test_unmounted_routers.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1
- },
- "services/uploads-service/app/__init__.py": {
-  "CPY001": 1
- },
- "services/uploads-service/app/api/__init__.py": {
-  "CPY001": 1
  },
  "services/uploads-service/app/api/uploads_routes.py": {
   "ANN001": 2,
   "ANN201": 5,
   "ANN202": 1,
-  "COM812": 3,
-  "CPY001": 1,
-  "D101": 5,
-  "D103": 1,
   "I001": 1,
   "PLC0415": 1
  },
- "services/uploads-service/app/core/__init__.py": {
-  "CPY001": 1
- },
- "services/uploads-service/app/core/creator_access.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D103": 1
- },
  "services/uploads-service/app/core/database.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
-  "TRY003": 1,
   "TRY300": 1
  },
  "services/uploads-service/app/core/events.py": {
   "ANN202": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D102": 4,
-  "D107": 2,
-  "E402": 7,
-  "EM101": 1,
   "PLC0415": 2,
   "PLW0603": 2,
-  "TRY003": 1,
   "UP037": 1
  },
- "services/uploads-service/app/core/logging.py": {
-  "CPY001": 1,
-  "D401": 1
- },
  "services/uploads-service/app/core/settings.py": {
-  "COM812": 7,
-  "CPY001": 1,
-  "D102": 2,
-  "D106": 1,
-  "EM101": 8,
   "I001": 1,
-  "PLR2004": 1,
-  "TRY003": 8
+  "PLR2004": 1
  },
  "services/uploads-service/app/core/storage.py": {
   "ARG002": 12,
-  "COM812": 9,
-  "CPY001": 1,
-  "D102": 9,
-  "D107": 2,
-  "D401": 5,
-  "EM102": 7,
   "PLC0415": 2,
   "PLR0913": 4,
   "PLR2004": 1,
   "PLW0108": 1,
-  "PLW0603": 2,
-  "TRY003": 7
+  "PLW0603": 2
  },
  "services/uploads-service/app/main.py": {
   "ANN001": 5,
@@ -5248,12 +2844,6 @@
   "ANN204": 2,
   "ARG001": 1,
   "C901": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D102": 1,
-  "D107": 1,
-  "EM101": 1,
   "G004": 3,
   "I001": 2,
   "PLC0415": 7,
@@ -5262,93 +2852,51 @@
   "RET504": 1,
   "S101": 1,
   "SIM105": 1,
-  "TRY003": 1,
   "TRY400": 1,
   "UP041": 1
  },
  "services/uploads-service/app/models.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "D101": 1,
-  "D205": 1,
-  "E402": 8,
   "UP042": 2
  },
  "services/uploads-service/app/repositories.py": {
-  "ANN204": 1,
-  "COM812": 11,
-  "CPY001": 1,
-  "D102": 8,
-  "D107": 1
+  "ANN204": 1
  },
  "services/uploads-service/app/services.py": {
   "ARG002": 1,
   "C901": 2,
-  "COM812": 9,
-  "CPY001": 1,
-  "D107": 1,
-  "D401": 1,
-  "EM101": 7,
-  "EM102": 20,
   "PERF401": 1,
   "PLR0913": 1,
-  "TC001": 1,
-  "TRY003": 27
- },
- "services/uploads-service/tests/__init__.py": {
-  "CPY001": 1
- },
- "services/uploads-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
+  "TC001": 1
  },
  "services/uploads-service/tests/conftest.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/uploads-service/tests/test_app_lifecycle.py": {
-  "COM812": 11,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "PLR0402": 2,
   "PT018": 1,
-  "SIM117": 1,
-  "TRY003": 1
+  "SIM117": 1
  },
  "services/uploads-service/tests/test_contracted_creators.py": {
-  "CPY001": 1,
   "I001": 1,
   "RUF059": 1
  },
  "services/uploads-service/tests/test_core_database.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/uploads-service/tests/test_core_events.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "RUF012": 1,
-  "SIM117": 1,
-  "TRY003": 1
+  "SIM117": 1
  },
  "services/uploads-service/tests/test_core_logging.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT018": 1
  },
  "services/uploads-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/uploads-service/tests/test_models.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "E402": 8,
   "I001": 2,
   "N806": 1,
   "PT003": 1,
@@ -5358,34 +2906,19 @@
   "RUF002": 1
  },
  "services/uploads-service/tests/test_outbox_claim.py": {
-  "COM812": 9,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 3
  },
  "services/uploads-service/tests/test_outbox_drain_and_repo.py": {
-  "COM812": 5,
-  "CPY001": 1,
-  "EM101": 2,
-  "I001": 1,
-  "TRY003": 2
- },
- "services/uploads-service/tests/test_ready_schema.py": {
-  "CPY001": 1
+  "I001": 1
  },
  "services/uploads-service/tests/test_redis_timeouts.py": {
-  "CPY001": 1,
   "SIM300": 1
  },
  "services/uploads-service/tests/test_regression_survivors.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/uploads-service/tests/test_repositories.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "E402": 2,
   "I001": 3,
   "PT003": 1,
   "PTH100": 1,
@@ -5394,144 +2927,83 @@
   "RUF002": 1
  },
  "services/uploads-service/tests/test_routes_auth.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PLW0108": 1
  },
  "services/uploads-service/tests/test_service.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/uploads-service/tests/test_settings_validation.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 1
  },
  "services/uploads-service/tests/test_storage_ports.py": {
-  "COM812": 28,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "N803": 6,
   "PT018": 1
  },
  "services/uploads-service/tests/test_upload_failure_paths.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 5,
   "I001": 1,
   "RUF059": 1,
-  "SIM117": 1,
-  "TRY003": 5
+  "SIM117": 1
  },
  "services/uploads-service/tests/test_upload_lifecycle_security.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
-  "RUF059": 1,
-  "TRY003": 1
+  "RUF059": 1
  },
  "services/uploads-service/tests/test_upload_state_machine.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/uploads-service/tests/test_upload_validation_guards.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT006": 2,
   "RUF001": 4
  },
  "services/uploads-service/tests/test_uploads_compliance.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/uploads-service/tests/test_uploads_jwks_verification.py": {
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1
  },
  "services/uploads-service/tests/test_uploads_route_surface.py": {
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1,
   "PT006": 2,
   "PT011": 9
  },
- "services/user-service/app/__init__.py": {
-  "CPY001": 1
- },
- "services/user-service/app/api/__init__.py": {
-  "CPY001": 1,
-  "E402": 1
- },
  "services/user-service/app/api/routes/__init__.py": {
   "C901": 1,
-  "CPY001": 1,
-  "D103": 1,
-  "D104": 1,
-  "E402": 13,
   "FAST001": 11,
   "I001": 1,
   "PLR2004": 1
  },
  "services/user-service/app/api/routes/child.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "D103": 3,
   "FAST001": 3,
   "G004": 1
  },
  "services/user-service/app/api/routes/dsar.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D103": 3,
   "ERA001": 1,
   "FAST001": 2
  },
  "services/user-service/app/api/routes/privacy.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "D103": 4,
   "FAST001": 3
  },
- "services/user-service/app/core/__init__.py": {
-  "CPY001": 1
- },
  "services/user-service/app/core/database.py": {
-  "CPY001": 1,
-  "EM101": 1,
   "G004": 2,
-  "TRY003": 1,
   "TRY300": 1,
   "TRY400": 2
  },
  "services/user-service/app/core/event_consumer.py": {
   "ANN001": 2,
-  "COM812": 1,
-  "CPY001": 1,
   "PLC0415": 4
  },
  "services/user-service/app/core/logging.py": {
   "ANN001": 1,
-  "ANN201": 2,
-  "CPY001": 1,
-  "D102": 1,
-  "D401": 1
+  "ANN201": 2
  },
  "services/user-service/app/core/settings.py": {
-  "COM812": 6,
-  "CPY001": 1,
-  "D102": 1,
-  "D106": 1,
-  "EM101": 7,
   "I001": 1,
-  "PLR2004": 1,
-  "TRY003": 7
+  "PLR2004": 1
  },
  "services/user-service/app/main.py": {
   "ANN001": 2,
@@ -5539,44 +3011,16 @@
   "ANN401": 2,
   "ARG001": 3,
   "C901": 1,
-  "COM812": 2,
-  "CPY001": 1,
-  "D205": 1,
-  "D401": 1,
-  "EM101": 1,
   "G004": 4,
   "I001": 1,
   "N806": 1,
   "PLC0415": 6,
   "PLR0915": 1,
-  "PLW2901": 1,
-  "TRY003": 1
- },
- "services/user-service/app/models/__init__.py": {
-  "COM812": 8,
-  "CPY001": 1,
-  "D104": 1,
-  "E402": 7
- },
- "services/user-service/app/models/child_account.py": {
-  "COM812": 5,
-  "CPY001": 1
- },
- "services/user-service/app/models/dsar.py": {
-  "COM812": 4,
-  "CPY001": 1
- },
- "services/user-service/app/models/privacy.py": {
-  "COM812": 1,
-  "CPY001": 1
+  "PLW2901": 1
  },
  "services/user-service/app/repositories/__init__.py": {
   "ANN003": 5,
   "ANN204": 1,
-  "COM812": 2,
-  "CPY001": 1,
-  "D107": 1,
-  "E402": 1,
   "FBT001": 1,
   "FBT002": 1,
   "G004": 20,
@@ -5585,480 +3029,261 @@
  },
  "services/user-service/app/repositories/dsar.py": {
   "ANN204": 1,
-  "CPY001": 1,
-  "D101": 1,
-  "D102": 2,
-  "D107": 1,
   "G004": 1
  },
  "services/user-service/app/repositories/privacy.py": {
   "ANN204": 1,
-  "COM812": 1,
-  "CPY001": 1,
-  "D102": 4,
-  "D107": 1,
   "G004": 1
  },
  "services/user-service/app/schemas/__init__.py": {
   "ANN001": 1,
-  "ANN206": 1,
-  "COM812": 9,
-  "CPY001": 1,
-  "D102": 1,
-  "EM101": 1,
-  "TRY003": 1
- },
- "services/user-service/app/schemas/child.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D101": 2
- },
- "services/user-service/app/schemas/dsar.py": {
-  "CPY001": 1,
-  "D101": 2
- },
- "services/user-service/app/schemas/privacy.py": {
-  "CPY001": 1
- },
- "services/user-service/app/security/__init__.py": {
-  "CPY001": 1
+  "ANN206": 1
  },
  "services/user-service/app/security/manager.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "D100": 1,
-  "E402": 6,
-  "EM102": 1,
   "ERA001": 1,
   "G004": 1,
-  "I001": 1,
-  "TRY003": 1
+  "I001": 1
  },
  "services/user-service/app/services/__init__.py": {
   "ANN204": 1,
-  "CPY001": 1,
-  "D107": 1,
   "G004": 11,
   "TRY400": 2
  },
- "services/user-service/tests/__init__.py": {
-  "CPY001": 1
- },
- "services/user-service/tests/_test_jwks.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
  "services/user-service/tests/conftest.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM117": 1
  },
  "services/user-service/tests/test_app_lifecycle.py": {
-  "CPY001": 1,
-  "EM101": 3,
   "I001": 1,
   "PLW0108": 1,
   "PT019": 2,
-  "SIM117": 5,
-  "TRY003": 2
+  "SIM117": 5
  },
  "services/user-service/tests/test_auth_dependencies.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_auth_version.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_client_address.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_core_database.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM117": 3
  },
  "services/user-service/tests/test_core_logging.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_core_repositories.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1,
   "PLR0917": 1,
   "PT006": 1,
   "SIM117": 2
  },
- "services/user-service/tests/test_cov2.py": {
-  "CPY001": 1
- },
  "services/user-service/tests/test_database.py": {
-  "CPY001": 1,
   "I001": 1
  },
- "services/user-service/tests/test_dsar_integration.py": {
-  "CPY001": 1
- },
  "services/user-service/tests/test_event_consumer.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "EM101": 1,
   "I001": 1,
   "PLW0108": 4,
   "RUF012": 1,
-  "SIM117": 2,
-  "TRY003": 1
+  "SIM117": 2
  },
  "services/user-service/tests/test_final.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 1
  },
- "services/user-service/tests/test_final15.py": {
-  "CPY001": 1
- },
  "services/user-service/tests/test_integration.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_metrics_guard.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_migrations.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "services/user-service/tests/test_models.py": {
-  "CPY001": 1,
   "I001": 1,
   "N806": 1,
   "PT003": 1
  },
  "services/user-service/tests/test_models_extended.py": {
   "B017": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT011": 1
  },
  "services/user-service/tests/test_plan_follows_billing.py": {
-  "CPY001": 1,
   "I001": 1,
   "PT006": 1
  },
  "services/user-service/tests/test_privacy.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_privacy_repositories.py": {
-  "COM812": 7,
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_profile_provisioning_idempotency.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_registered_consumer.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_repositories.py": {
   "B017": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT011": 1,
   "PT012": 1
  },
  "services/user-service/tests/test_routes.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1,
   "PLW0108": 1,
   "PT022": 1
  },
  "services/user-service/tests/test_row_locks.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 4
  },
  "services/user-service/tests/test_security_manager.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PLR0913": 1,
   "SIM117": 7,
   "UP012": 1
  },
  "services/user-service/tests/test_service_layer.py": {
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1,
   "PT006": 1
  },
  "services/user-service/tests/test_settings_validation.py": {
-  "CPY001": 1,
   "I001": 1,
   "SIM300": 5
  },
  "services/user-service/tests/test_unmounted_routers.py": {
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1,
   "PT006": 1
  },
  "services/user-service/tests/test_user_cov.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
- "services/user-service/tests/test_user_final2.py": {
-  "CPY001": 1
- },
- "services/user-service/tests/test_user_final3.py": {
-  "CPY001": 1
- },
  "services/user-service/tests/test_user_httpx.py": {
-  "CPY001": 1,
   "I001": 1
  },
  "services/user-service/tests/test_user_jwks_verification.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM101": 3,
   "I001": 1,
   "PLR0402": 2,
   "PLR0913": 1,
-  "PT018": 1,
-  "TRY003": 3
- },
- "services/user-service/tests/test_user_remaining.py": {
-  "CPY001": 1
+  "PT018": 1
  },
  "services/user-service/tests/test_user_service.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "RET504": 1
  },
  "services/user-service/tests/test_user_service_edges.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "RET504": 1
  },
  "services/user-service/tests/test_validation_error_handling.py": {
-  "COM812": 6,
-  "CPY001": 1,
   "I001": 1
  },
  "test_auth_service.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "I001": 1
  },
  "test_user_service.py": {
-  "CPY001": 1,
   "I001": 2
  },
  "tests/contract/conftest.py": {
-  "CPY001": 1,
-  "EM102": 1,
   "PERF401": 2,
-  "PLW2901": 1,
-  "TRY003": 1
+  "PLW2901": 1
  },
  "tests/contract/test_alembic_scaffold.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "tests/contract/test_archive_sandbox.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "PERF401": 1
  },
- "tests/contract/test_caddy_plaintext_listener.py": {
-  "CPY001": 1
- },
- "tests/contract/test_ci_venv_cache_invalidation.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "ISC001": 1
- },
- "tests/contract/test_compose_smoke_budget.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "ISC001": 1
- },
  "tests/contract/test_compose_smoke_contract.py": {
-  "CPY001": 1,
   "PLW1510": 1
  },
  "tests/contract/test_deploy_pipeline_contract.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "EM102": 1,
   "PLW1510": 3,
   "PT018": 17,
-  "RUF100": 3,
-  "TRY003": 1
- },
- "tests/contract/test_dev_cert_sans.py": {
-  "COM812": 1,
-  "CPY001": 1,
-  "ISC001": 2
+  "RUF100": 3
  },
  "tests/contract/test_env_reference_complete.py": {
-  "CPY001": 1,
   "PT018": 1
  },
  "tests/contract/test_grafana_dashboard_queries.py": {
-  "CPY001": 1,
   "TC003": 1
  },
  "tests/contract/test_grafana_log_trace_link.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "PT018": 1
  },
- "tests/contract/test_helm_probe_contract.py": {
-  "CPY001": 1
- },
- "tests/contract/test_jose_ecdsa_stay_removed.py": {
-  "COM812": 2,
-  "CPY001": 1
- },
  "tests/contract/test_jwt_errors_via_sdk.py": {
-  "CPY001": 1,
   "FURB167": 1,
-  "ISC001": 1,
   "PT018": 1
  },
  "tests/contract/test_main_health_gate.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "PLW1510": 1,
   "PT018": 5,
   "PTH116": 1
  },
- "tests/contract/test_message_board_integrity.py": {
-  "COM812": 3,
-  "CPY001": 1
- },
  "tests/contract/test_metrics_scrape_credentials.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "PLW1510": 1,
   "SIM300": 1
  },
  "tests/contract/test_mypy_policy_findings.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "ISC001": 1,
   "PT018": 2
  },
  "tests/contract/test_no_committed_private_key.py": {
-  "CPY001": 1,
   "I001": 1,
   "PLW1510": 3,
   "PT018": 1
  },
  "tests/contract/test_no_shared_secret_jwt_verification.py": {
-  "COM812": 2,
-  "CPY001": 1,
   "PLW1510": 2,
   "SIM102": 1
  },
  "tests/contract/test_no_vacuous_tests.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "PT018": 1
  },
- "tests/contract/test_observability_doc_metrics.py": {
-  "CPY001": 1
- },
- "tests/contract/test_otel_fastapi_constraint_alignment.py": {
-  "CPY001": 1
- },
  "tests/contract/test_production_readiness.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "PLW1510": 1
  },
  "tests/contract/test_prometheus_alert_rules.py": {
-  "COM812": 2,
-  "CPY001": 1,
-  "ISC001": 1,
   "PERF401": 1,
   "SIM300": 1
  },
- "tests/contract/test_prometheus_scrape_targets.py": {
-  "CPY001": 1,
-  "ISC001": 1
- },
  "tests/contract/test_redis_auth_tls_contract.py": {
-  "CPY001": 1,
   "FURB167": 1,
   "PT018": 1
  },
  "tests/contract/test_route_drift.py": {
-  "B007": 1,
-  "COM812": 1,
-  "CPY001": 1
- },
- "tests/contract/test_services_install_otel.py": {
-  "CPY001": 1
- },
- "tests/contract/test_shipped_images_patch_os_packages.py": {
-  "CPY001": 1
+  "B007": 1
  },
  "tests/contract/test_terraform_ci_gate.py": {
-  "CPY001": 1,
   "PT018": 2
  },
  "tests/contract/test_terraform_disaster_recovery.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 5
  },
  "tests/contract/test_terraform_state_per_env.py": {
-  "CPY001": 1,
   "FURB167": 1
  },
- "tests/integration/conftest.py": {
-  "COM812": 1,
-  "CPY001": 1
- },
  "tests/integration/test_auth_token_lifecycle.py": {
-  "COM812": 6,
-  "CPY001": 1,
   "I001": 1,
   "TC002": 1
  },
  "tests/integration/test_authorization_cross_service.py": {
-  "COM812": 19,
-  "CPY001": 1,
   "I001": 1,
   "PT001": 3,
   "TC002": 1
  },
  "tests/integration/test_billing_webhook_idempotency.py": {
-  "COM812": 4,
-  "CPY001": 1,
   "I001": 1,
   "TC002": 1
  },
  "tests/integration/test_contract_schemas.py": {
-  "COM812": 5,
-  "CPY001": 1,
   "I001": 1,
   "PT001": 2,
   "PT006": 2,
@@ -6068,50 +3293,33 @@
   "TC002": 1
  },
  "tests/integration/test_gateway_auth.py": {
-  "COM812": 3,
-  "CPY001": 1,
   "I001": 1,
   "TC002": 1
  },
  "tests/integration/test_health_readiness.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1
  },
  "tests/integration/test_pipeline_idempotency.py": {
-  "COM812": 7,
-  "CPY001": 1,
   "I001": 1,
   "PT001": 1,
   "TC002": 1
  },
  "tests/integration/test_token_type_separation.py": {
-  "COM812": 7,
-  "CPY001": 1,
   "I001": 1,
   "TC002": 1
  },
- "tests/test_audit_reachability_guard.py": {
-  "CPY001": 1
- },
  "tests/test_kafka_init.py": {
-  "COM812": 3,
-  "CPY001": 1,
-  "EM101": 1,
   "PT018": 2,
   "RUF012": 1,
   "RUF059": 1
  },
  "tests/test_service_images_copy_shared_packages.py": {
-  "CPY001": 1,
   "FURB167": 3,
   "PERF401": 1,
   "PLW2901": 1,
   "PT018": 1
  },
  "tests/test_supply_chain_guard.py": {
-  "COM812": 1,
-  "CPY001": 1,
   "I001": 1,
   "PT018": 1
  }

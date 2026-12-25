@@ -41,10 +41,8 @@ def findings() -> list[dict]:
         ".",
         "--no-cache",
         "--output-format=json",
-        "--config",
-        "lint.select=['ALL']",
-        "--config",
-        f"lint.ignore={list(NEVER)}",
+        "--select=ALL",
+        f"--ignore={','.join(NEVER)}",
         "--config",
         "lint.external=[]",
     ]
