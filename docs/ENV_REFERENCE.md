@@ -193,7 +193,7 @@ Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (87 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
