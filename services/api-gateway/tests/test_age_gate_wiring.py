@@ -256,3 +256,11 @@ def test_a_verified_claim_on_an_unrestricted_path_injects_nothing(gateway, monke
 
     assert client.get("/content/catalog", headers=_auth()).status_code == 200
     assert "x-age-verified" not in captured["headers"]
+
+
+def test_a_client_supplied_viewer_country_is_never_forwarded_upstream(gateway):
+    """Services trust X-Viewer-Country, so a client's copy must not reach them."""
+    client, captured = gateway
+
+    assert client.get("/content/films", headers={"X-Viewer-Country": "GB"}).status_code == 200
+    assert "x-viewer-country" not in captured["headers"]
