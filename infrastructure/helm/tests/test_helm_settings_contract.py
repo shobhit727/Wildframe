@@ -196,3 +196,30 @@ def test_migration_jobs_run_on_install_and_upgrade(name):
             for e in job["spec"]["template"]["spec"]["containers"][0]["env"]
         }
         assert env["ENVIRONMENT"] == VALUES_FILES[name][2], job["metadata"]["name"]
+
+
+# Without these a service sees the load balancer or the gateway as the client:
+# one shared rate limit for every user, and proxy addresses in audit records.
+CLIENT_ADDRESS_ENV = {
+    "api-gateway": {"TRUST_PROXY": "true", "TRUSTED_PROXIES": "10.0.0.0/16"},
+    "auth-service": {"TRUSTED_PROXIES": "10.0.0.0/16"},
+    "user-service": {"TRUSTED_PROXIES": "10.0.0.0/16"},
+    "admin-service": {"TRUSTED_PROXIES": "10.0.0.0/16"},
+}
+
+
+@pytest.mark.parametrize("name", ["staging", "production"])
+def test_client_address_settings_reach_every_container_that_needs_them(name):
+    values_file, namespace, _ = VALUES_FILES[name]
+    found = set()
+    for doc in render(values_file, namespace):
+        if doc.get("kind") != "Deployment":
+            continue
+        for container in doc["spec"]["template"]["spec"]["containers"]:
+            expected = CLIENT_ADDRESS_ENV.get(container["name"])
+            if expected is None:
+                continue
+            env = {e["name"]: e.get("value") for e in container["env"]}
+            assert {k: env.get(k) for k in expected} == expected, container["name"]
+            found.add(container["name"])
+    assert found == set(CLIENT_ADDRESS_ENV), f"{name}: containers missing from render"

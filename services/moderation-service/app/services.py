@@ -18,6 +18,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+from app.core.enforcement import EnforcementError, HttpEnforcer
 from app.core.events import Event, EventPublisher, get_event_publisher
 from app.core.settings import settings
 from app.models import (
@@ -152,6 +153,7 @@ class ModerationService:
         flag_id: UUID,
         decision: DecisionType,
         moderator_id: UUID,
+        enforcer: HttpEnforcer,
         notes: str | None = None,
     ) -> ModerationDecision:
         """Record a moderator's decision on a flag.
@@ -159,9 +161,11 @@ class ModerationService:
         Side effects:
             * Persists a ``ModerationDecision`` row (audit trail).
             * Updates the flag's status (resolved or escalated).
-            * On **reject**: creates a ``CreatorStrike`` against the
-              content's creator. If this is the 3rd active strike, also
-              emits a ``creator.suspended`` event.
+            * On **reject**: hides the title and creates a ``CreatorStrike``
+              against the content's creator. At the 3rd active strike the
+              creator is suspended and ``creator.suspended`` is emitted.
+              If either cannot be applied, raises ``EnforcementError`` and
+              records nothing.
             * Emits a ``moderation.decision_made`` event.
 
         Raises ``ModerationError`` if the flag doesn't exist or has already
@@ -198,8 +202,21 @@ class ModerationService:
         # ``_issue_strike`` skips strike creation (and logs) when
         # ``flag.content_creator_id`` is missing — we never infer creator
         # identity from ``content_id``.
+        title_hidden = creator_suspended = False
         if decision == DecisionType.REJECT:
-            await self._issue_strike(flag, moderator_id)
+            strike = await self._issue_strike(flag, moderator_id)
+            try:
+                title_hidden = await enforcer.hide_title(flag.content_id)
+                if strike is not None and (
+                    await self.strike_repo.count_active_for_update(strike.creator_id)
+                    >= settings.STRIKES_BEFORE_SUSPENSION
+                ):
+                    creator_suspended = await enforcer.suspend_creator(
+                        strike.creator_id, f"moderation strikes, flag {flag.id}"
+                    )
+            except EnforcementError:
+                await self.flag_repo.session.rollback()
+                raise
 
         # Emit decision event via the transactional outbox (same DB
         # transaction as the decision + flag-status change).
@@ -212,6 +229,8 @@ class ModerationService:
                 "decision": decision.value,
                 "moderator_id": str(moderator_id),
                 "notes": notes,
+                "title_hidden": title_hidden,
+                "creator_suspended": creator_suspended,
             },
         )
         logger.info(

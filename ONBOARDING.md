@@ -21,7 +21,7 @@ apps/web/           Next.js frontend
 packages/sdk/       wildframe_auth, _events, _observability, _compliance
 deployments/        docker-compose.dev.yml — the local stack
 infrastructure/     Caddy, Helm, Terraform, DB bootstrap SQL, monitoring
-scripts/            init_schemas.py (schema authority), verification helpers
+scripts/            init_schemas.py (dev database bootstrap), verification helpers
 tests/              cross-service integration + contract tests
 ```
 
@@ -175,9 +175,8 @@ iterates** before trusting its silence.
 
 `create_all` is `checkfirst`: it creates missing *tables*, never touches existing ones.
 In content-service that meant **9 of 20 tables were never created on a fresh volume**.
-`scripts/init_schemas.py` is the schema authority and now has an additive reconcile
-pass — but it only *adds* columns. Removals, retypes and `NOT NULL` without a default
-still need a human `ALTER TABLE`.
+Schema changes are Alembic revisions (`services/<svc>/migrations/`).
+`scripts/init_schemas.py` only builds dev and compose databases, and only *adds*.
 
 ---
 

@@ -34,10 +34,14 @@ zone (or Cloudflare DNS as the Terraform assumes).
 
 Set in AWS Secrets Manager and wire to EKS (ExternalSecrets or SSM):
 
-- `JWT_SECRET_KEY` (32+ random bytes — never the dev value)
+- the application secrets listed in
+  [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) "Runtime secrets", including
+  `JWT_PRIVATE_KEY`, `MFA_ENCRYPTION_KEY` and `REDIS_URL`
 - Postgres master password (RDS-managed)
-- `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` (live mode)
+- `STRIPE_API_KEY` / `STRIPE_WEBHOOK_SECRET` (live mode)
 - SMTP/notification creds
+
+The owner's steps are in [`oner-task.md`](../oner-task.md).
 
 CI already refuses images built with dev defaults; services refuse to boot in
 `ENVIRONMENT=production` with known-insecure secrets.

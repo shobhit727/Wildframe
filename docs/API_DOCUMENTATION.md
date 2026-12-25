@@ -265,6 +265,10 @@ POST /auth/logout
 Authorization: Bearer <access_token>
 ```
 
+A JSON body with `refresh_token` may be sent too; every credential supplied is
+revoked and repeating the call succeeds. Services that only check the token's
+signature locally can still accept the access token until it expires (#1346).
+
 **Response** (204 No Content):
 ```
 (empty body)
@@ -512,6 +516,12 @@ Authorization: Bearer <access_token>
 }
 ```
 
+#### Removed content
+
+When an admin marks content `removed` (`POST /content/flag` or `/content/resolve`
+on admin-service), the title is archived: users can no longer list, search or play
+it. Database rows and stored files are kept.
+
 #### Ratings (stars only)
 
 ```http
@@ -613,6 +623,29 @@ Authorization: Bearer <access_token>
 ```
 (empty body)
 ```
+
+---
+
+## Creators, uploads and moderation decisions
+
+Content comes only from studios and professional creators under contract
+([ADR-0017](adr/0017-contracted-creators-only.md)). All routes need a Bearer
+access token; the ones under `/admin` need the admin role. The creator access
+routes also check the admin role version and auth version, and granting or
+ending needs a step-up token (`X-Admin-Reauth`, from `POST /auth/step-up`).
+
+| Service | Route | Notes |
+|---|---|---|
+| creators | `GET /api/v1/creators/me/access` | `{"allowed": bool, "status": "active" \| "suspended" \| "ended" \| "not_invited"}` |
+| creators | `POST /api/v1/creators/onboard` | `403` without an active invitation |
+| creators | `POST /api/v1/admin/creators/invitations` | `{"user_id", "contract_reference"}`; also restores a stopped account; step-up |
+| creators | `POST /api/v1/admin/creators/invitations/{user_id}/suspend` | `{"reason"}`; any account, invited or not; stops new uploads and payout accrual, keeps what was accrued; no step-up |
+| creators | `POST /api/v1/admin/creators/invitations/{user_id}/end` | `{"reason"}`; stops new uploads; step-up |
+| creators | `GET /api/v1/admin/creators/uninvited` | creators who cannot upload until invited |
+| uploads | `POST /api/v1/uploads/sessions`, `.../{id}/complete` | `403` without an active contract, `503` if it cannot be checked |
+| moderation | `POST /api/v1/moderation/decisions` | `reject` archives the title and, at the strike threshold, suspends the creator; `502` if either fails, and nothing is recorded |
+
+Suspending or ending never changes published titles.
 
 ---
 

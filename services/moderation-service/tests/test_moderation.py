@@ -9,6 +9,7 @@ for the event publisher and fake repositories.
 from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -320,7 +321,9 @@ async def test_a_strike_takes_the_creator_lock_before_the_insert():
     creator_id = uuid4()
     flag = _seed_flag(flag_repo, creator_id=creator_id)
 
-    await service.make_decision(flag_id=flag.id, decision=DecisionType.REJECT, moderator_id=uuid4())
+    await service.make_decision(
+        enforcer=AsyncMock(), flag_id=flag.id, decision=DecisionType.REJECT, moderator_id=uuid4()
+    )
 
     assert strike_repo.locked == [creator_id]
     assert strike_repo.create_calls == [creator_id]
@@ -379,6 +382,7 @@ async def test_make_decision_approve_resolves_flag_without_strike():
     moderator_id = uuid4()
 
     decision = await service.make_decision(
+        enforcer=AsyncMock(),
         flag_id=flag.id,
         decision=DecisionType.APPROVE,
         moderator_id=moderator_id,
@@ -419,6 +423,7 @@ async def test_make_decision_reject_creates_strike():
     moderator_id = uuid4()
 
     await service.make_decision(
+        enforcer=AsyncMock(),
         flag_id=flag.id,
         decision=DecisionType.REJECT,
         moderator_id=moderator_id,
@@ -452,6 +457,7 @@ async def test_three_strikes_triggers_suspension():
             reporter_id=uuid4(),
         )
         await service.make_decision(
+            enforcer=AsyncMock(),
             flag_id=flag.id,
             decision=DecisionType.REJECT,
             moderator_id=moderator_id,
@@ -485,6 +491,7 @@ async def test_two_strikes_does_not_trigger_suspension():
             reporter_id=uuid4(),
         )
         await service.make_decision(
+            enforcer=AsyncMock(),
             flag_id=flag.id,
             decision=DecisionType.REJECT,
             moderator_id=moderator_id,
@@ -509,6 +516,7 @@ async def test_make_decision_on_already_resolved_flag_raises():
     moderator_id = uuid4()
 
     await service.make_decision(
+        enforcer=AsyncMock(),
         flag_id=flag.id,
         decision=DecisionType.APPROVE,
         moderator_id=moderator_id,
@@ -516,6 +524,7 @@ async def test_make_decision_on_already_resolved_flag_raises():
 
     with pytest.raises(ModerationError) as exc:
         await service.make_decision(
+            enforcer=AsyncMock(),
             flag_id=flag.id,
             decision=DecisionType.REJECT,
             moderator_id=moderator_id,
@@ -529,6 +538,7 @@ async def test_make_decision_on_missing_flag_raises():
     service, _, _, _ = make_service()
     with pytest.raises(ModerationError) as exc:
         await service.make_decision(
+            enforcer=AsyncMock(),
             flag_id=uuid4(),
             decision=DecisionType.APPROVE,
             moderator_id=uuid4(),
@@ -548,6 +558,7 @@ async def test_escalate_does_not_create_strike():
     moderator_id = uuid4()
 
     await service.make_decision(
+        enforcer=AsyncMock(),
         flag_id=flag.id,
         decision=DecisionType.ESCALATE,
         moderator_id=moderator_id,
@@ -575,6 +586,7 @@ async def test_get_strikes_returns_all_strikes_for_creator():
             reporter_id=uuid4(),
         )
         await service.make_decision(
+            enforcer=AsyncMock(),
             flag_id=flag.id,
             decision=DecisionType.REJECT,
             moderator_id=moderator_id,
@@ -597,6 +609,7 @@ async def test_copyright_flag_creates_copyright_strike():
         reporter_id=uuid4(),
     )
     await service.make_decision(
+        enforcer=AsyncMock(),
         flag_id=flag.id,
         decision=DecisionType.REJECT,
         moderator_id=uuid4(),
@@ -620,6 +633,7 @@ async def test_issue_strike_targets_real_creator_not_content_id():
         reporter_id=uuid4(),
     )
     await service.make_decision(
+        enforcer=AsyncMock(),
         flag_id=flag.id,
         decision=DecisionType.REJECT,
         moderator_id=uuid4(),
@@ -642,6 +656,7 @@ async def test_reject_without_content_creator_id_skips_strike():
         reporter_id=uuid4(),
     )
     await service.make_decision(
+        enforcer=AsyncMock(),
         flag_id=flag.id,
         decision=DecisionType.REJECT,
         moderator_id=uuid4(),
@@ -864,10 +879,16 @@ async def test_concurrent_decisions_same_flag_one_succeeds():
 
     results = await asyncio.gather(
         services[0].make_decision(
-            flag_id=flag.id, decision=DecisionType.APPROVE, moderator_id=moderator_a
+            enforcer=AsyncMock(),
+            flag_id=flag.id,
+            decision=DecisionType.APPROVE,
+            moderator_id=moderator_a,
         ),
         services[1].make_decision(
-            flag_id=flag.id, decision=DecisionType.REJECT, moderator_id=moderator_b
+            enforcer=AsyncMock(),
+            flag_id=flag.id,
+            decision=DecisionType.REJECT,
+            moderator_id=moderator_b,
         ),
         return_exceptions=True,
     )
@@ -902,7 +923,10 @@ async def test_concurrent_rejects_same_creator_one_suspension():
     results = await asyncio.gather(
         *[
             services[i].make_decision(
-                flag_id=flag_ids[i], decision=DecisionType.REJECT, moderator_id=uuid4()
+                enforcer=AsyncMock(),
+                flag_id=flag_ids[i],
+                decision=DecisionType.REJECT,
+                moderator_id=uuid4(),
             )
             for i in range(3)
         ],

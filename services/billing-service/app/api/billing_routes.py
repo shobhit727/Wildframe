@@ -9,6 +9,7 @@ Exposes the Sustenance Engine endpoints:
   - Payout ledger history
 """
 
+from datetime import datetime
 from decimal import Decimal
 from http import HTTPStatus as http_status
 from typing import Annotated
@@ -25,7 +26,7 @@ from app.core.jwt_verifier import verify_token as verify_jwt_token
 from app.core.money import CurrencyError, validate_currency
 from app.core.settings import settings
 from app.core.stripe_client import StripeClient, StripeError
-from app.models import RevenueTier
+from app.models import RevenueTier, SubscriptionStatus
 from app.repositories import (
     CreatorPoolRepository,
     InvoiceRepository,
@@ -37,7 +38,14 @@ from app.repositories import (
     SubscriptionRepository,
     WebhookEventRepository,
 )
-from app.services import BillingError, BillingService, MilestoneAuthorizationError, TierInvalidError
+from app.services import (
+    BillingError,
+    BillingService,
+    MilestoneAuthorizationError,
+    TierInvalidError,
+    CancellationFailed,
+    AlreadySubscribed,
+)
 
 router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
@@ -235,6 +243,35 @@ class SubscriptionResponse(BaseModel):
     tier: str
     monthly_price: str
     is_active: bool
+    cancel_at_period_end: bool = False
+    access_ends_at: str | None = None
+    billed_after_cancel: bool = False
+    """Has access because Stripe still charges, though a cancel was recorded here."""
+
+
+def _iso_utc(value: datetime | None) -> str | None:
+    return value.isoformat() + "Z" if value else None
+
+
+async def _cancel(user_id: UUID, service: BillingService) -> dict:
+    try:
+        sub = await service.cancel_subscription(user_id)
+    except CancellationFailed as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if not sub:
+        raise HTTPException(status_code=404, detail="Subscription not found")
+    if sub.cancel_at_period_end:
+        outcome = "cancellation_pending"
+    elif getattr(sub, "status", None) == SubscriptionStatus.CANCELLED:
+        outcome = "cancelled"  # ended at once: a payment was failing
+    else:
+        outcome = "not_subscribed"
+    return {
+        "status": outcome,
+        "tier": sub.tier.value,
+        "cancel_at_period_end": sub.cancel_at_period_end,
+        "access_ends_at": _iso_utc(sub.access_ends_at),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -256,6 +293,11 @@ async def get_subscription(
         tier=sub.tier.value,
         monthly_price=str(sub.monthly_price),
         is_active=sub.is_active,
+        cancel_at_period_end=sub.cancel_at_period_end,
+        access_ends_at=_iso_utc(sub.access_ends_at),
+        billed_after_cancel=(
+            sub.legacy_cancel_suspect and sub.is_active and not sub.cancel_at_period_end
+        ),
     )
 
 
@@ -281,7 +323,12 @@ async def subscribe(
             status_code=400,
             detail="TVOD titles are purchased per title via POST /api/v1/billing/purchase",
         )
+    current = await service.get_subscription(user_id)
+    paid = current is not None and current.is_active and current.tier != RevenueTier.AVOD
     if tier == RevenueTier.AVOD.value:
+        if paid:
+            # Downgrading a paying user is a cancellation: Stripe must stop billing.
+            return await _cancel(user_id, service)
         try:
             sub = await service.subscribe(user_id, tier)
         except TierInvalidError as exc:
@@ -292,17 +339,32 @@ async def subscribe(
             "monthly_price": str(sub.monthly_price),
         }
 
+    if paid and current is not None and current.cancel_at_period_end:
+        # A new checkout would bill a second subscription; keep the current one.
+        try:
+            resumed = await service.resume_subscription(user_id)
+        except StripeError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="Your subscription was NOT resumed. Please try again.",
+            ) from exc
+        if resumed:
+            return {
+                "status": "resumed",
+                "tier": resumed.tier.value,
+                "cancel_at_period_end": False,
+                "access_ends_at": None,
+            }
+    elif paid:
+        raise HTTPException(status_code=409, detail="You already have a subscription.")
+
     try:
-        session = StripeClient.create_checkout_session(
-            user_id=user_id,
-            price_id=settings.STRIPE_SVOD_PRICE_ID,
-            tier=tier,
-            success_url=settings.STRIPE_SUCCESS_URL,
-            cancel_url=settings.STRIPE_CANCEL_URL,
-        )
+        url = await service.start_checkout(user_id, tier)
+    except AlreadySubscribed as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except StripeError as exc:
         raise HTTPException(status_code=502, detail="Payment provider unavailable") from exc
-    return {"status": "checkout_required", "tier": tier, "checkout_url": session.url}
+    return {"status": "checkout_required", "tier": tier, "checkout_url": url}
 
 
 @router.post("/cancel/{user_id}")
@@ -310,11 +372,8 @@ async def cancel_subscription(
     user_id: Annotated[UUID, Depends(require_self)],
     service: Annotated[BillingService, Depends(get_billing_service)],
 ):
-    """Cancel a subscription (reverts to AVOD free tier)."""
-    sub = await service.cancel_subscription(user_id)
-    if not sub:
-        raise HTTPException(status_code=404, detail="Subscription not found")
-    return {"status": "cancelled", "tier": sub.tier.value}
+    """Cancel at the end of the paid period; 502 means it was NOT cancelled."""
+    return await _cancel(user_id, service)
 
 
 # ---------------------------------------------------------------------------

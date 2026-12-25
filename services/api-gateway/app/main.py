@@ -22,6 +22,7 @@ from app.middleware import (
     RateLimiter,
     install_header_redaction,
     shared_client_lifespan,
+    warn_if_no_trusted_proxy,
 )
 from wildframe_observability.wire import wire_observability
 
@@ -62,6 +63,7 @@ async def lifespan(app: FastAPI):
     )
     app.state.redis_client = redis_client
     rate_limiter = RateLimiter(redis_client)
+    warn_if_no_trusted_proxy()
 
     # Start shared AsyncClient lifespan (#123)
     client_cm = shared_client_lifespan()

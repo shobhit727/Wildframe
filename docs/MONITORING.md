@@ -71,7 +71,7 @@ These are tracked and in flight; the doc describes `main` as it is, not as plann
 
 - **Alerting** — no Prometheus `rule_files`, no Alertmanager, no receivers: [#1117](https://github.com/shobhit727/Wildframe/issues/1117).
 - **Log shipping** — Loki runs and is a Grafana datasource, but no Promtail/Alloy/collector or Docker logging driver sends it anything: [#1118](https://github.com/shobhit727/Wildframe/issues/1118).
-- **Tracing coverage** — only 5 of 15 services set `JAEGER_ENABLED` in compose, and Helm sets it for none: [#1129](https://github.com/shobhit727/Wildframe/issues/1129). No trace context is propagated between services, so each service's spans form separate traces.
+- **Tracing coverage** — only 5 of 15 services set `JAEGER_ENABLED` in compose.
 - **Helm metrics scraping** — `METRICS_TOKEN` is not set by the chart, so `/metrics` returns 401 in Kubernetes: [#1133](https://github.com/shobhit727/Wildframe/issues/1133).
 
 ---
@@ -238,9 +238,9 @@ Once a shipper lands, query Loki from Grafana Explore with a parser stage, e.g. 
 
 `wire_observability` (`packages/sdk/wildframe_observability/wire.py`) enables OpenTelemetry tracing only when `JAEGER_ENABLED=true`, exporting OTLP gRPC to `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://jaeger:4317` in compose; Jaeger runs with `COLLECTOR_OTLP_ENABLED=true`).
 
-In compose, `JAEGER_ENABLED: 'true'` is set only for **api-gateway, auth-service, user-service, content-service, admin-service**. The other 10 services emit no spans. The Helm chart sets neither `JAEGER_ENABLED` nor `OTEL_EXPORTER_OTLP_ENDPOINT`, so tracing is off in Kubernetes ([#1129](https://github.com/shobhit727/Wildframe/issues/1129)).
+In compose, `JAEGER_ENABLED: 'true'` is set for **api-gateway, auth-service, user-service, content-service, admin-service** only. In Kubernetes, `tracing.enabled` sets it: off by default, on in the staging and production values.
 
-Spans come only from FastAPI auto-instrumentation of incoming requests. Outgoing HTTP calls are not instrumented and no trace context is injected, so a request through api-gateway and a backend produces separate traces. auth-service has a `setup_tracing()` helper for Redis/SQLAlchemy in `app/telemetry/__init__.py`, but nothing in `app/` calls it. There are no hand-written business spans.
+Trace context passes between services and Kafka consumers. The public edge ignores trace headers sent by clients, and exported spans carry no URL, query string, client address, user agent or exception text. See [OBSERVABILITY.md](OBSERVABILITY.md).
 
 ### Accessing Jaeger
 

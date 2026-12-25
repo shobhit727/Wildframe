@@ -21,6 +21,7 @@ from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 
 from app.core.database import get_db
 from app.core.content_client import (
+    ContentNotFoundError,
     ContentServiceUnavailableError,
     resolve_content_owner,
 )
@@ -39,6 +40,7 @@ from app.schemas import (
     StrikeResponse,
     StrikesResponse,
 )
+from app.core.enforcement import EnforcementError, HttpEnforcer
 from app.services import DuplicateFlagError, ModerationError, ModerationService
 
 router = APIRouter(prefix="/api/v1/moderation", tags=["moderation"])
@@ -172,8 +174,8 @@ async def flag_content(
         content_creator_id = await resolve_content_owner(request.content_id)
     except ContentServiceUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    if content_creator_id is None:
-        raise HTTPException(status_code=404, detail="Content not found")
+    except ContentNotFoundError as exc:
+        raise HTTPException(status_code=404, detail="Content not found") from exc
     try:
         flag = await service.flag_content(
             content_id=request.content_id,
@@ -207,8 +209,10 @@ async def make_decision(
     request: MakeDecisionRequest,
     moderator_id: Annotated[str, Depends(get_current_admin_id)],
     service: Annotated[ModerationService, Depends(get_moderation_service)],
+    authorization: Annotated[str, Header(alias="Authorization")] = "",
 ):
     """Make a moderation decision (approve / reject / escalate) on a flag.
+    A rejection takes the title down.
 
     Admin only; the moderator identity is the verified token subject, never
     a caller-supplied body field.
@@ -219,7 +223,10 @@ async def make_decision(
             decision=request.decision,
             moderator_id=UUID(moderator_id),
             notes=request.notes,
+            enforcer=HttpEnforcer(authorization),
         )
+    except EnforcementError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     except ModerationError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _decision_to_response(decision)

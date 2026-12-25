@@ -71,6 +71,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     compliance_dpo_email: str = "dpo@wildframe.com"
     compliance_grievance_officer_email: str = "grievance@wildframe.com"
     compliance_allowed_data_regions: list[str] = ["US", "EU", "IN", "SG"]
+    # Asked before every upload session: is the caller a contracted creator?
+    CREATORS_SERVICE_URL: str = "http://creators-service:8000"
+    CREATORS_SERVICE_TIMEOUT_SECONDS: float = 3.0
     DEFAULT_CHUNK_SIZE_BYTES: int = 5 * 1024 * 1024
     MAX_CHUNKS_PER_SESSION: int = 10_000
     MAX_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024 * 1024
