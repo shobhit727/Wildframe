@@ -27,7 +27,7 @@ async def verified_email(
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     if account.get("email_verified") is not True or not account.get("email"):
         raise HTTPException(status_code=403, detail="confirm your e-mail address first")
-    return account["email"]
+    return str(account["email"])
 
 
 class StepUp:

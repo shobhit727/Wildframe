@@ -7,7 +7,6 @@ import sys
 from pathlib import Path
 from uuid import UUID
 
-import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 

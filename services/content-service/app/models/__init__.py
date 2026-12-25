@@ -115,6 +115,8 @@ class Content(Base):
     creator_id = Column(
         UUID(as_uuid=True), nullable=True, index=True
     )  # FK to creators-service (external)
+    # The studio that owns the title (creators-service). Set by the server only.
+    studio_id = Column(UUID(as_uuid=True), nullable=True, index=True)
     is_original = Column(
         Boolean, default=False, nullable=False
     )  # True if original IP, False if licensed

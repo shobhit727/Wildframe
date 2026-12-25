@@ -159,7 +159,7 @@ async def current_account(authorization: str) -> dict:
     if response.status_code != 200:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     try:
-        account = response.json()
+        account: dict = response.json()
         account["auth_version"] = int(account["auth_version"])
     except (ValueError, KeyError, TypeError) as exc:
         raise HTTPException(status_code=401, detail="Invalid or expired token") from exc
@@ -168,7 +168,7 @@ async def current_account(authorization: str) -> dict:
 
 async def _current_auth_version(authorization: str) -> int:
     """The account's auth version now."""
-    return (await current_account(authorization))["auth_version"]
+    return int((await current_account(authorization))["auth_version"])
 
 
 async def verified_admin(
