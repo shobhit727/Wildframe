@@ -12,7 +12,7 @@ from fastapi import APIRouter, Body, Depends, Header, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 
-from app import access
+from app import access, studio_access
 from app.core.database import get_db
 from app.core.settings import settings
 from app.models import CreatorSuspendedError, InvitationStatus
@@ -144,8 +144,8 @@ async def current_admin(
     return _subject(payload)
 
 
-async def _current_auth_version(authorization: str) -> int:
-    """The account's auth version now, asked from auth-service (fail closed)."""
+async def current_account(authorization: str) -> dict:
+    """The caller's account as auth-service has it now (fail closed)."""
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
             response = await client.get(
@@ -159,9 +159,16 @@ async def _current_auth_version(authorization: str) -> int:
     if response.status_code != 200:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     try:
-        return int(response.json()["auth_version"])
+        account = response.json()
+        account["auth_version"] = int(account["auth_version"])
     except (ValueError, KeyError, TypeError) as exc:
         raise HTTPException(status_code=401, detail="Invalid or expired token") from exc
+    return account
+
+
+async def _current_auth_version(authorization: str) -> int:
+    """The account's auth version now."""
+    return (await current_account(authorization))["auth_version"]
 
 
 async def verified_admin(
@@ -200,11 +207,11 @@ async def _consume_step_up(jti: str, exp: int | float | None) -> bool:
         await client.aclose()
 
 
-async def step_up_admin(
-    admin_id: Annotated[UUID, Depends(verified_admin)],
-    x_admin_reauth: Annotated[str | None, Header(alias="X-Admin-Reauth")] = None,
-) -> UUID:
-    """A verified admin who has just re-entered their password (single use)."""
+async def redeem_step_up(user_id: UUID, x_admin_reauth: str | None) -> None:
+    """Accept a password confirmation made just now by this user, once.
+
+    auth-service issues it at ``POST /api/v1/auth/step-up``.
+    """
     refused = HTTPException(status_code=403, detail="Step-up authentication required")
     if not x_admin_reauth:
         raise refused
@@ -216,7 +223,7 @@ async def step_up_admin(
         raise
     jti = grant.get("jti")
     if (
-        _subject(grant) != admin_id
+        _subject(grant) != user_id
         or grant.get("role") != "admin"
         or grant.get("arv") != settings.ADMIN_ROLE_VERSION
         or grant.get("scope") != "admin:destructive"
@@ -230,6 +237,14 @@ async def step_up_admin(
         raise HTTPException(status_code=503, detail="Step-up is unavailable") from exc
     if used:
         raise refused
+
+
+async def step_up_admin(
+    admin_id: Annotated[UUID, Depends(verified_admin)],
+    x_admin_reauth: Annotated[str | None, Header(alias="X-Admin-Reauth")] = None,
+) -> UUID:
+    """A verified admin who has just re-entered their password (single use)."""
+    await redeem_step_up(admin_id, x_admin_reauth)
     return admin_id
 
 
@@ -306,6 +321,9 @@ async def onboard(
         bio=payload.bio,
         region_code=payload.region_code,
         currency=payload.currency,
+    )
+    await studio_access.name_studio(
+        service.acct_repo.session, user_id, payload.display_name, payload.region_code
     )
     return CreatorAccountResponse(
         id=acct.id,
@@ -587,7 +605,14 @@ async def admin_invite_creator(
     db: Annotated[AsyncSession, Depends(get_db)],
 ):
     """Invite an account under a contract; also restores a stopped one."""
-    return await access.invite(db, payload.user_id, payload.contract_reference, admin_id)
+    return await access.invite(
+        db,
+        payload.user_id,
+        payload.contract_reference,
+        admin_id,
+        payload.studio_name,
+        payload.country,
+    )
 
 
 async def _stop(db, user_id, new_status, admin_id, reason):

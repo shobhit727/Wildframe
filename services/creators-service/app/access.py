@@ -6,7 +6,15 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import CreatorAccessEvent, CreatorAccount, CreatorInvitation, InvitationStatus
+from app import studio_access
+from app.models import (
+    CreatorAccessEvent,
+    CreatorAccount,
+    CreatorInvitation,
+    InvitationStatus,
+    Studio,
+    StudioStatus,
+)
 
 NOT_INVITED = "not_invited"
 
@@ -17,7 +25,11 @@ async def _account(db: AsyncSession, user_id: UUID) -> CreatorAccount | None:
 
 
 async def access_status(db: AsyncSession, user_id: UUID) -> str:
-    """``active``, ``suspended``, ``ended`` or ``not_invited``."""
+    """``active``, ``suspended``, ``ended`` or ``not_invited``.
+
+    ``active`` also needs the studio of the invitation to be active and the user
+    still to be one of its members who may upload.
+    """
     invitation = await db.get(CreatorInvitation, user_id)
     if invitation is None:
         return NOT_INVITED
@@ -25,6 +37,11 @@ async def access_status(db: AsyncSession, user_id: UUID) -> str:
         account = await _account(db, user_id)
         if account is not None and not account.is_active:
             return InvitationStatus.SUSPENDED.value
+        studio = await db.get(Studio, user_id, populate_existing=True)
+        if studio is not None and studio.status is StudioStatus.SUSPENDED:
+            return InvitationStatus.SUSPENDED.value
+        if await studio_access.decide(db, user_id, user_id, "edit_content") is None:
+            return InvitationStatus.ENDED.value
     return invitation.status.value
 
 
@@ -61,14 +78,21 @@ async def _insert(db: AsyncSession, invitation: CreatorInvitation) -> bool:
 
 
 async def invite(
-    db: AsyncSession, user_id: UUID, contract_reference: str, actor_id: UUID
+    db: AsyncSession,
+    user_id: UUID,
+    contract_reference: str,
+    actor_id: UUID,
+    studio_name: str = "",
+    country: str = "",
 ) -> CreatorInvitation:
     """Invite an account, or restore it under a (new) contract. Idempotent."""
     invitation = await locked_invitation(db, user_id)
     if invitation is None:
         invitation = CreatorInvitation(user_id=user_id, contract_reference=contract_reference)
         if not await _insert(db, invitation):
-            return await invite(db, user_id, contract_reference, actor_id)
+            return await invite(
+                db, user_id, contract_reference, actor_id, studio_name, country
+            )
     elif (
         invitation.status is InvitationStatus.ACTIVE
         and invitation.contract_reference == contract_reference
@@ -80,6 +104,11 @@ async def invite(
     account = await _account(db, user_id)
     if account is not None:
         account.is_active = True
+        studio_name = studio_name or account.display_name
+        country = country or account.region_code
+    await studio_access.found_studio(
+        db, user_id, contract_reference, actor_id, studio_name, country
+    )
     _record(db, invitation, "invited", actor_id)
     await db.commit()
     return invitation
@@ -111,6 +140,8 @@ async def stop(
         if account is not None and account.is_active:
             account.is_active = False
             changed = True
+    if await studio_access.stop_studio(db, user_id, StudioStatus(status.value), actor_id):
+        changed = True
     if changed:
         _record(db, invitation, status.value, actor_id, reason)
     await db.commit()

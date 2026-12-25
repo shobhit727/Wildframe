@@ -48,6 +48,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # Admin actions on creator access are checked against auth-service.
     AUTH_SERVICE_URL: str = "http://auth-service:8000"
     ADMIN_ROLE_VERSION: int = 0
+    # IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed
+    # (see wildframe_observability.client_ip). Empty trusts nobody.
+    TRUSTED_PROXIES: str = ""
     # Bound every Redis round trip so a hung Redis cannot hang requests or /ready.
     REDIS_SOCKET_TIMEOUT: float = 2.0
     REDIS_SOCKET_CONNECT_TIMEOUT: float = 2.0

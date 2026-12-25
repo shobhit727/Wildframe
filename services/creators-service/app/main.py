@@ -10,6 +10,8 @@ from wildframe_observability.wire import wire_observability
 
 from app.api.creators_routes import admin_router as creators_admin_router
 from app.api.creators_routes import router as creators_router
+from app.api.studio_routes import internal_router as studio_internal_router
+from app.api.studio_routes import router as studio_router
 from app.core.database import DatabaseManager, get_db
 from app.core.settings import settings
 from wildframe_observability.schema import schema_ready
@@ -233,6 +235,8 @@ def create_app() -> FastAPI:
 
     app.include_router(creators_router)
     app.include_router(creators_admin_router)
+    app.include_router(studio_router)
+    app.include_router(studio_internal_router)
 
     # Wire observability (structured JSON logs, correlation IDs, Prometheus metrics + /metrics).
 

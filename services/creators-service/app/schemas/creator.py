@@ -138,6 +138,8 @@ class CreatorInvitationCreate(BaseModel):
 
     user_id: UUID
     contract_reference: str = Field(..., min_length=1, max_length=255)
+    studio_name: str = Field("", max_length=255)
+    country: str = Field("", max_length=8)
 
 
 class CreatorAccessChange(BaseModel):

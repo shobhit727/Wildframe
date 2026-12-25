@@ -8,14 +8,17 @@ from enum import Enum
 from uuid import uuid4
 
 from sqlalchemy import (
+    DDL,
     Boolean,
     CheckConstraint,
     DateTime,
+    ForeignKey,
     Numeric,
     Index,
     Integer,
     String,
     UniqueConstraint,
+    event,
 )
 from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.dialects.postgresql import JSON, UUID
@@ -390,4 +393,135 @@ class CreatorAccessEvent(Base):
     reason: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
+    )
+
+
+def _now() -> datetime:
+    return datetime.now(UTC).replace(tzinfo=None)
+
+
+class StudioStatus(str, Enum):
+    """``pending`` has no contract yet; only ``active`` may change titles or money."""
+
+    PENDING = "pending"
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    ENDED = "ended"
+
+
+class StudioRole(str, Enum):
+    OWNER = "owner"
+    PUBLISHER = "publisher"
+    UPLOADER = "uploader"
+    ANALYST = "analyst"
+    FINANCE = "finance"
+
+
+class MemberStatus(str, Enum):
+    ACTIVE = "active"
+    REMOVED = "removed"
+
+
+class Studio(Base):
+    """The contract party. A professional working alone is a studio of one.
+
+    The id of the studio a staff invitation creates is its first owner's user id.
+    """
+
+    __tablename__ = "studios"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    name: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    country: Mapped[str] = mapped_column(String(8), nullable=False, default="")
+    status: Mapped[StudioStatus] = mapped_column(
+        SQLEnum(StudioStatus), default=StudioStatus.PENDING, nullable=False
+    )
+    contract_reference: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    kms_key_arn: Mapped[str | None] = mapped_column(String(2048), nullable=True)
+    #: The studio's own choice to require a second approval for release and bank changes.
+    two_person_approval: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+class StudioMember(Base):
+    __tablename__ = "studio_members"
+
+    studio_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("studios.id"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, index=True)
+    role: Mapped[StudioRole] = mapped_column(SQLEnum(StudioRole), nullable=False)
+    all_titles: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    status: Mapped[MemberStatus] = mapped_column(
+        SQLEnum(MemberStatus), default=MemberStatus.ACTIVE, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=_now, onupdate=_now)
+
+
+class StudioTitleGrant(Base):
+    """One title a member without ``all_titles`` may work on."""
+
+    __tablename__ = "studio_title_grants"
+
+    studio_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("studios.id"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    content_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+
+
+class StudioInvitation(Base):
+    """An owner's invitation of one address. Only hashes are stored."""
+
+    __tablename__ = "studio_invitations"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    studio_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("studios.id"), nullable=False, index=True
+    )
+    email_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    role: Mapped[StudioRole] = mapped_column(SQLEnum(StudioRole), nullable=False)
+    all_titles: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    invited_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+
+class StudioAuditEvent(Base):
+    """What happened in a studio. Rows are only ever added."""
+
+    __tablename__ = "studio_audit_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    studio_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    actor_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    object_type: Mapped[str] = mapped_column(String(32), nullable=False, default="")
+    object_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False, default="ok")
+    source_ip: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
+
+    __table_args__ = (Index("ix_studio_audit_studio_created", "studio_id", "created_at"),)
+
+
+AUDIT_APPEND_ONLY_DDL = (
+    """CREATE OR REPLACE FUNCTION studio_audit_events_append_only() RETURNS trigger
+    LANGUAGE plpgsql AS $$ BEGIN
+    RAISE EXCEPTION 'studio_audit_events is append only';
+    END $$""",
+    """CREATE TRIGGER studio_audit_events_append_only
+    BEFORE UPDATE OR DELETE ON studio_audit_events
+    FOR EACH ROW EXECUTE FUNCTION studio_audit_events_append_only()""",
+)
+for _statement in AUDIT_APPEND_ONLY_DDL:
+    event.listen(
+        StudioAuditEvent.__table__,
+        "after_create",
+        DDL(_statement).execute_if(dialect="postgresql"),
     )
