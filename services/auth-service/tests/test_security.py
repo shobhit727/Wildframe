@@ -424,7 +424,7 @@ class _AnonymousTokenManager(TokenManager):
 
     @staticmethod
     def _mint(token_type: str) -> str:
-        from jose import jwt
+        import jwt
 
         from app.core.settings import settings
         from app.security.jwks import get_private_key_pem
@@ -470,7 +470,7 @@ class TestTokensWithoutASubject:
         assert TokenManager().verify_refresh_token(token) is None
 
     def test_verify_token_returns_none_for_an_expired_token(self):
-        from jose import jwt
+        import jwt
 
         from app.core.settings import settings
         from app.security.jwks import get_private_key_pem
@@ -499,7 +499,7 @@ class TestTokensWithoutASubject:
             TokenManager.verify_token(refresh, token_type="access")
 
     def test_verify_token_returns_none_for_an_unsupported_alg(self):
-        from jose import jwt
+        import jwt
 
         now = datetime.now(UTC)
         token = jwt.encode(
@@ -516,7 +516,7 @@ class TestTokensWithoutASubject:
         assert TokenManager.verify_token(token, token_type="access") is None
 
     def test_verify_token_returns_none_when_the_header_has_no_kid(self):
-        from jose import jwt
+        import jwt
 
         from app.core.settings import settings
         from app.security.jwks import get_private_key_pem
@@ -538,7 +538,7 @@ class TestTokensWithoutASubject:
         assert TokenManager.verify_token(token, token_type="access") is None
 
     def test_verify_token_returns_none_for_an_unknown_kid(self):
-        from jose import jwt
+        import jwt
 
         from app.core.settings import settings
         from app.security.jwks import get_private_key_pem, reset_cache

@@ -183,7 +183,7 @@ def _static_jwt_algorithm(service: str) -> str | None:
 
     Importing ``app.core.settings`` needs that service's whole dependency tree
     (fastapi, pydantic-settings, the compliance SDK, ...). The contract job
-    installs only pytest, cryptography and python-jose, so the dynamic probe
+    installs only pytest, cryptography and PyJWT, so the dynamic probe
     cannot import any service there and every one of them lands in
     ``unprobeable`` -- which fails the test for a reason that has nothing to do
     with the bypass.
@@ -288,12 +288,11 @@ def test_hs256_tokens_are_rejected_by_the_sdk_verifier() -> None:
         import json
         from datetime import datetime, timedelta, timezone
         from cryptography.hazmat.primitives.asymmetric import rsa
-        from jose import jwt as jose_jwt
-        from jose.jwk import construct as jwk_construct
+        import jwt
         from wildframe_auth.verifier import ALLOWED_ALGORITHMS, JWTError, verify_token
 
         private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-        pub = jwk_construct(private.public_key(), algorithm="RS256").to_dict()
+        pub = jwt.algorithms.RSAAlgorithm.to_jwk(private.public_key(), as_dict=True)
         pub["kid"] = "k1"
         jwks = {"keys": [pub]}
 
@@ -310,7 +309,7 @@ def test_hs256_tokens_are_rejected_by_the_sdk_verifier() -> None:
         }
 
         # 1. The symmetric forgery, signed with the committed dev secret.
-        forged = jose_jwt.encode(claims, "dev-secret-key", algorithm="HS256")
+        forged = jwt.encode(claims, "dev-secret-key", algorithm="HS256")
         try:
             verify_token(forged, jwks, "wildframe-api", "wildframe-auth")
             print(json.dumps({"hs256_accepted": True}))
@@ -319,7 +318,7 @@ def test_hs256_tokens_are_rejected_by_the_sdk_verifier() -> None:
 
         # 2. The genuine RS256 token must still be accepted -- otherwise the
         #    check above would pass for the wrong reason.
-        good = jose_jwt.encode(claims, private, algorithm="RS256", headers={"kid": "k1"})
+        good = jwt.encode(claims, private, algorithm="RS256", headers={"kid": "k1"})
         try:
             payload = verify_token(good, jwks, "wildframe-api", "wildframe-auth")
             print(json.dumps({"rs256_accepted": True, "sub": payload.get("sub")}))

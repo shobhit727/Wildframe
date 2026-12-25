@@ -15,7 +15,6 @@ sqlalchemy = { version = "^2.0.20", extras = ["asyncio"] }
 alembic = "^1.12.0"
 asyncpg = "^0.30.0"
 redis = "^5.0.1"
-python-jose = {version = "^3.3.0", extras = ["cryptography"]}
 pyjwt = {extras = ["crypto"], version = ">=2.14.0,<3.0.0"}
 python-json-logger = "^2.0.7"
 email-validator = "^2.1.0"
@@ -52,7 +51,6 @@ setuptools = ">=84,<86"
 cryptography = ">=41.0.7,<51.0.0"
 
 [tool.poetry.group.dev.dependencies]
-types-python-jose = "^3.3.4"
 mypy = "^1.7.0"
 aiosqlite = "^0.19.0"
 pytest = ">=7.4.3,<10.0.0"
@@ -118,7 +116,3 @@ module = ["deprecated.*"]
 follow_imports = "skip"
 ignore_errors = true
 
-[[tool.mypy.overrides]]
-module = "jose.*"
-ignore_missing_imports = true
-ignore_errors = true
