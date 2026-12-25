@@ -106,9 +106,7 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("token_hash"),
     )
-    op.create_index(
-        op.f("ix_studio_invitations_studio_id"), "studio_invitations", ["studio_id"]
-    )
+    op.create_index(op.f("ix_studio_invitations_studio_id"), "studio_invitations", ["studio_id"])
     op.create_table(
         "studio_audit_events",
         sa.Column("id", sa.UUID(), nullable=False),

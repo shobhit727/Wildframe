@@ -90,9 +90,7 @@ async def invite(
     if invitation is None:
         invitation = CreatorInvitation(user_id=user_id, contract_reference=contract_reference)
         if not await _insert(db, invitation):
-            return await invite(
-                db, user_id, contract_reference, actor_id, studio_name, country
-            )
+            return await invite(db, user_id, contract_reference, actor_id, studio_name, country)
     elif (
         invitation.status is InvitationStatus.ACTIVE
         and invitation.contract_reference == contract_reference

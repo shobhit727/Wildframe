@@ -5,9 +5,8 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
-from app import studio_access
 from app.core.settings import settings
-from app.models import CreatorSuspendedError, StudioStatus
+from app.models import CreatorSuspendedError
 from app.repositories import (
     CreatorAccountRepository,
     CreatorPoolBalanceRepository,
@@ -18,9 +17,6 @@ from app.repositories import (
 )
 
 logger = logging.getLogger(__name__)
-
-#: The actor recorded when an inbound event, not a person, changed something.
-SYSTEM_ACTOR = UUID(int=0)
 
 
 class CreatorService:
@@ -210,9 +206,6 @@ class CreatorService:
         acct = await self.acct_repo.get(creator_id)
         if acct is None:
             raise CreatorSuspendedError(f"Creator {creator_id} does not exist")
-        await studio_access.stop_studio(
-            self.acct_repo.session, acct.user_id, StudioStatus.SUSPENDED, SYSTEM_ACTOR
-        )
         await self.acct_repo.update(acct, is_active=False, kyc_status="suspended")
         await self.inbound_repo.mark_processed(event_id)
 

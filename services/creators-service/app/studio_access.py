@@ -136,7 +136,9 @@ async def found_studio(
     record(db, user_id, actor_id, "studio.invited", "studio", user_id)
 
 
-async def stop_studio(db: AsyncSession, user_id: UUID, status: StudioStatus, actor_id: UUID) -> bool:
+async def stop_studio(
+    db: AsyncSession, user_id: UUID, status: StudioStatus, actor_id: UUID
+) -> bool:
     """Suspend or end the studio this user's invitation created. True if changed."""
     studio = await locked_studio(db, user_id)
     if studio is None or studio.status is status:
@@ -152,4 +154,3 @@ async def name_studio(db: AsyncSession, user_id: UUID, name: str, country: str) 
     if studio is not None:
         studio.name = studio.name or name
         studio.country = studio.country or country
-        await db.commit()

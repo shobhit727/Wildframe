@@ -287,6 +287,7 @@ def _to_t_response(t) -> MilestoneTrancheResponse:
 
 # ---------------------------------------------------------------- onboarding
 async def require_invitation(
+    payload: CreatorAccountCreate,
     user_id: Annotated[UUID, Depends(current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
@@ -298,6 +299,8 @@ async def require_invitation(
     await access.locked_invitation(db, user_id)
     if await access.access_status(db, user_id) != InvitationStatus.ACTIVE.value:
         raise HTTPException(status_code=403, detail="an invitation is required")
+    # Committed with the account: the first owner's profile names a nameless studio.
+    await studio_access.name_studio(db, user_id, payload.display_name, payload.region_code)
 
 
 @router.post(
@@ -321,9 +324,6 @@ async def onboard(
         bio=payload.bio,
         region_code=payload.region_code,
         currency=payload.currency,
-    )
-    await studio_access.name_studio(
-        service.acct_repo.session, user_id, payload.display_name, payload.region_code
     )
     return CreatorAccountResponse(
         id=acct.id,

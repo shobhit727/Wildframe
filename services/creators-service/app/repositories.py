@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import studio_access
 from app.models import (
     CreatorAccount,
     CreatorPoolBalance,
@@ -21,8 +22,12 @@ from app.models import (
     MilestoneTranche,
     PayoutLedger,
     PayoutStatus,
+    StudioStatus,
     TrancheStatus,
 )
+
+#: The actor recorded when an inbound event, not a person, changed something.
+SYSTEM_ACTOR = UUID(int=0)
 
 
 def utc_naive(value: datetime) -> datetime:
@@ -66,6 +71,11 @@ class CreatorAccountRepository:
         return acct
 
     async def update(self, acct: CreatorAccount, **fields) -> CreatorAccount:
+        if fields.get("is_active") is False:
+            # Suspending a creator suspends their studio, in the same commit.
+            await studio_access.stop_studio(
+                self.session, acct.user_id, StudioStatus.SUSPENDED, SYSTEM_ACTOR
+            )
         for k, v in fields.items():
             if v is not None:
                 setattr(acct, k, v)
