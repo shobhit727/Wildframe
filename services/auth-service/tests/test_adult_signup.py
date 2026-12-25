@@ -15,6 +15,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select
 from wildframe_compliance.ages import today_utc
 
+# covers: auth-service | POST /api/v1/auth/step-up/account | authn,authz,contract,fuzz,ratelimit
+STEP_UP = "/api/v1/auth/step-up/account"
 PASSWORD = "correct-horse-battery-staple-42!"
 
 
@@ -138,3 +140,38 @@ async def test_step_up_attempts_are_limited(client):
         )
 
     assert response.status_code == 429
+
+
+def test_the_schema_declares_the_step_up_route():
+    assert list(app.openapi()["paths"][STEP_UP]) == ["post"]
+
+
+async def test_step_up_needs_a_token(client):
+    response = await client.post(STEP_UP, json={"password": PASSWORD})
+
+    assert response.status_code in (401, 403)
+
+
+async def test_step_up_cannot_use_another_accounts_password(client):
+    first = (await register(client, "one@example.com", born(40))).json()["access_token"]
+    body = {"email": "two@example.com", "birth_date": born(40)}
+    await client.post("/api/v1/auth/register", json={**body, "password": "another-" + PASSWORD})
+
+    with patch("app.api.routes.auth.allow", new=AsyncMock(return_value=True)):
+        response = await client.post(
+            STEP_UP,
+            json={"password": "another-" + PASSWORD},
+            headers={"Authorization": f"Bearer {first}"},
+        )
+
+    assert response.status_code == 401
+
+
+async def test_step_up_refuses_junk_without_a_server_error(client):
+    access = (await register(client, "junk@example.com", born(40))).json()["access_token"]
+    headers = {"Authorization": f"Bearer {access}", "Content-Type": "application/json"}
+
+    with patch("app.api.routes.auth.allow", new=AsyncMock(return_value=True)):
+        for body in (b"", b"{", b"[]", b'{"password": 1}', b'{"password": ""}', b"\xff"):
+            response = await client.post(STEP_UP, content=body, headers=headers)
+            assert 400 <= response.status_code < 500, body
