@@ -1,7 +1,6 @@
 """The personal data moderation-service holds, and what account deletion does to it."""
 
-from uuid import UUID
-
+from sqlalchemy import func
 from wildframe_compliance.erasure import Anonymise, Keep, PrivacyMap
 
 from app.models import ContentFlag, CreatorStrike
@@ -11,7 +10,7 @@ PRIVACY = PrivacyMap(
     rules=(
         Anonymise(
             ContentFlag,
-            {"reported_by": UUID(int=0)},
+            {"reported_by": func.gen_random_uuid()},
             reason="the report stays for the moderation history",
             column="reported_by",
         ),

@@ -87,9 +87,7 @@ async def parent_of(db, column):
     values = {}
     for other in target.table.columns:
         if other is target or required(other):
-            values[other.name] = (
-                await parent_of(db, other) if other.foreign_keys else filler(other)
-            )
+            values[other.name] = await parent_of(db, other) if other.foreign_keys else filler(other)
     await db.execute(target.table.insert().values(**values))
     return values[target.name]
 

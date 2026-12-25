@@ -25,7 +25,7 @@ would keep charging.
 | content | reviews and star ratings | studio titles and credits |
 | creators | | creator contract and payment records |
 | uploads | | upload records of studio content |
-| moderation | reporter id replaced by a zero id | strikes |
+| moderation | reporter id replaced by a random one | strikes |
 | admin | | moderation decisions |
 
 Staff identifiers in moderation and admin logs are kept. Redis holds only

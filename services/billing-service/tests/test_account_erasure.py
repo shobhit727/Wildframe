@@ -83,9 +83,7 @@ async def parent_of(db, column):
     values = {}
     for other in target.table.columns:
         if other is target or required(other):
-            values[other.name] = (
-                await parent_of(db, other) if other.foreign_keys else filler(other)
-            )
+            values[other.name] = await parent_of(db, other) if other.foreign_keys else filler(other)
     await db.execute(target.table.insert().values(**values))
     return values[target.name]
 
@@ -201,3 +199,31 @@ async def test_the_subscription_is_cancelled_first_and_a_failure_withholds_the_a
     stripe_up[0] = True
     await handle_deletion(event, PRIVACY, sessions, publish)
     assert calls == [user_id, user_id] and answers[0]["service"] == "billing-service"
+
+
+async def test_the_real_cancellation_copes_with_no_one_to_cancel_and_redelivery(sessions):
+    import json
+
+    from wildframe_compliance.erasure import handle_deletion
+
+    from app.models import RevenueTier, Subscription, SubscriptionStatus
+
+    answers = []
+
+    async def publish(service, topic, key, payload):
+        answers.append(payload["summary"]["remaining"])
+
+    never, subscriber = uuid.uuid4(), uuid.uuid4()
+    async with sessions() as db:
+        sub = await row(db, PRIVACY.rules[0], subscriber)
+        sub.status, sub.is_active = SubscriptionStatus.ACTIVE, True
+        sub.tier = RevenueTier.SVOD
+        db.add(sub)
+        await db.commit()
+    for user_id in (never, subscriber, subscriber):
+        payload = {"request_id": str(uuid.uuid4()), "user_id": str(user_id)}
+        await handle_deletion(json.dumps({"payload": payload}).encode(), PRIVACY, sessions, publish)
+    assert answers == [0, 0, 0]
+    async with sessions() as db:
+        rows = (await db.execute(select(Subscription))).scalars().all()
+    assert [(r.user_id, r.status) for r in rows] == [(subscriber, SubscriptionStatus.CANCELLED)]

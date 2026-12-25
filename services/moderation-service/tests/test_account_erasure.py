@@ -83,9 +83,7 @@ async def parent_of(db, column):
     values = {}
     for other in target.table.columns:
         if other is target or required(other):
-            values[other.name] = (
-                await parent_of(db, other) if other.foreign_keys else filler(other)
-            )
+            values[other.name] = await parent_of(db, other) if other.foreign_keys else filler(other)
     await db.execute(target.table.insert().values(**values))
     return values[target.name]
 
@@ -170,3 +168,18 @@ def test_export_route_needs_sign_in():
 
     response = TestClient(app, base_url="http://localhost").get("/api/v1/privacy-export/mine")
     assert response.status_code == 401
+
+
+async def test_two_deleted_reporters_of_the_same_title_are_both_erased(sessions):
+    first, second = uuid.uuid4(), uuid.uuid4()
+    async with sessions() as db:
+        flags = [await row(db, PRIVACY.rules[0], user_id) for user_id in (first, second)]
+        flags[1].content_id = flags[0].content_id = uuid.uuid4()
+        db.add_all(flags)
+        await db.commit()
+    for user_id in (first, second):
+        async with sessions() as db:
+            assert (await erase(db, PRIVACY, user_id))["remaining"] == 0
+            await db.commit()
+    async with sessions() as db:
+        assert await count(db, PRIVACY.rules[0]) == 2
