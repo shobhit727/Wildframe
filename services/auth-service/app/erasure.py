@@ -93,7 +93,9 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
-async def schedule(db: AsyncSession, user_id: uuid.UUID, now: datetime | None = None) -> ErasureRequest:
+async def schedule(
+    db: AsyncSession, user_id: uuid.UUID, now: datetime | None = None
+) -> ErasureRequest:
     """Start the grace period, or return the request already under way."""
     now = now or utcnow()
     row = (
