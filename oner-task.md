@@ -68,6 +68,11 @@ Last updated: 24 December 2026.
 - **Steps:** ask the developer who runs Kafka to check after rollout.
 - **Needed by:** #1289 (merged).
 
+### Check the trusted proxies on the real cluster
+- **What:** staging and production trust `10.0.0.0/16` and expect an AWS load balancer directly in front of the gateway.
+- **Why:** with another range or set-up all users share one rate limit (#130).
+- **Steps:** have a developer compare both with the settings listed under `TRUSTED_PROXY_HOPS` in `docs/ENV_REFERENCE.md`.
+
 ## Before charging anyone (launch is paid only, so this comes before launch)
 
 ### 8. Get cancellation working first

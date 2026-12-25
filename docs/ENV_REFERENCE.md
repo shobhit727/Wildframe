@@ -63,7 +63,7 @@ Source: `services/admin-service/app/core/settings.py` (37 settings, case-sensiti
 | `compliance_allowed_data_regions` | `list[str]` | `['US', 'EU', 'IN', 'SG']` | no | - |
 | `EVENT_PUBLISHER` | `str` | `'memory'` | no | - |
 | `KAFKA_BOOTSTRAP_SERVERS` | `str \| None` | `None` | yes | - |
-| `TRUST_PROXY` | `bool` | `False` | no | - |
+| `TRUSTED_PROXIES` | `str` | `''` | no | IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed (see wildframe_observability.client_ip). Empty trusts nobody. |
 | `OUTBOX_BATCH_SIZE` | `int` | `100` | no | - |
 | `OUTBOX_POLL_INTERVAL_SECONDS` | `float` | `5.0` | no | - |
 | `OUTBOX_CLAIM_TTL_SECONDS` | `int` | `60` | no | A drain's claim on a row expires after this long (crashed drain); each publish is bounded by half of it. |
@@ -117,7 +117,7 @@ Source: `services/analytics-service/app/core/settings.py` (34 settings, case-ins
 
 ## api-gateway
 
-Source: `services/api-gateway/app/core/settings.py` (68 settings, case-insensitive).
+Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -181,8 +181,9 @@ Source: `services/api-gateway/app/core/settings.py` (68 settings, case-insensiti
 | `RATE_LIMIT_CONCURRENCY_UPLOAD_FINALIZE` | `int` | `2` | no | - |
 | `RATE_LIMIT_CONCURRENCY_REINDEX` | `int` | `2` | no | - |
 | `RATE_LIMIT_CONCURRENCY_DEFAULT` | `int` | `20` | no | - |
-| `TRUST_PROXY` | `bool` | `False` | no | - |
-| `TRUSTED_PROXIES` | `str` | `''` | no | - |
+| `TRUST_PROXY` | `bool` | `False` | no | Read the client's address from X-Forwarded-For. Leave off only when clients connect to the gateway with no proxy in between. |
+| `TRUSTED_PROXIES` | `str` | `''` | no | Comma-separated ranges of every proxy named below: the gateway's direct peer and any hop between it and the client. |
+| `TRUSTED_PROXY_HOPS` | `int` | `1` | no | Entries counted from the right of X-Forwarded-For. Per set-up (TRUST_PROXY=true in all of them): AWS ALB straight to the gateway: 1; the ALB's subnets (e.g. the VPC range). CDN, then ALB: 2; the ALB's subnets and the CDN's ranges. ingress-nginx facing clients directly (the client address must survive the Service: externalTrafficPolicy Local or PROXY protocol): 1; the ingress controller pods' range. Load balancer, then ingress-nginx: nginx replaces the header with its own peer by default, so all users would share one limit. Set use-forwarded-headers "true" and proxy-real-ip-cidr to the balancer's range in its ConfigMap: then 1; the controller pods' range. With compute-full-forwarded-for "true" as well: 2; the controller pods' and the balancer's ranges. |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
@@ -192,7 +193,7 @@ Source: `services/api-gateway/app/core/settings.py` (68 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (85 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -207,6 +208,7 @@ Source: `services/auth-service/app/core/settings.py` (85 settings, case-sensitiv
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
 | `REDIS_SOCKET_CONNECT_TIMEOUT` | `float` | `2.0` | no | - |
 | `REDIS_TIMEOUT` | `int` | `5` | no | - |
+| `TRUSTED_PROXIES` | `str` | `''` | no | IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed (see wildframe_observability.client_ip). Comma-separated; empty trusts nobody. |
 | `JWT_SECRET_KEY` | `str \| None` | `None` | no | - |
 | `JWT_ALGORITHM` | `str` | `'RS256'` | no | - |
 | `JWT_ISSUER` | `str` | `'wildframe-auth'` | no | - |
@@ -774,7 +776,7 @@ Source: `services/uploads-service/app/core/settings.py` (54 settings, case-insen
 
 ## user-service
 
-Source: `services/user-service/app/core/settings.py` (41 settings, case-sensitive).
+Source: `services/user-service/app/core/settings.py` (42 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -782,6 +784,7 @@ Source: `services/user-service/app/core/settings.py` (41 settings, case-sensitiv
 | `SERVICE_VERSION` | `str` | `'1.0.0'` | no | - |
 | `ENVIRONMENT` | `str` | `'development'` | no | - |
 | `DEBUG` | `bool` | `False` | no | - |
+| `TRUSTED_PROXIES` | `str` | `''` | no | IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed (see wildframe_observability.client_ip). Empty trusts nobody. |
 | `DATABASE_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
