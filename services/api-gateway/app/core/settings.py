@@ -139,11 +139,24 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     RATE_LIMIT_CONCURRENCY_UPLOAD_FINALIZE: int = 2
     RATE_LIMIT_CONCURRENCY_REINDEX: int = 2
     RATE_LIMIT_CONCURRENCY_DEFAULT: int = 20
+    # Read the client's address from X-Forwarded-For. Leave off only when
+    # clients connect to the gateway with no proxy in between.
     TRUST_PROXY: bool = False
+    # Comma-separated ranges of every proxy named below: the gateway's direct
+    # peer and any hop between it and the client.
     TRUSTED_PROXIES: str = ""
-    # Proxies in front of the gateway that append to X-Forwarded-For: 1 for the
-    # load balancer alone, 2 with a CDN in front of it (add the CDN's ranges to
-    # TRUSTED_PROXIES too).
+    # Entries counted from the right of X-Forwarded-For. Per set-up
+    # (TRUST_PROXY=true in all of them):
+    # AWS ALB straight to the gateway: 1; the ALB's subnets (e.g. the VPC range).
+    # CDN, then ALB: 2; the ALB's subnets and the CDN's ranges.
+    # ingress-nginx facing clients directly (the client address must survive the
+    # Service: externalTrafficPolicy Local or PROXY protocol): 1; the ingress
+    # controller pods' range.
+    # Load balancer, then ingress-nginx: nginx replaces the header with its own
+    # peer by default, so all users would share one limit. Set use-forwarded-headers
+    # "true" and proxy-real-ip-cidr to the balancer's range in its ConfigMap: then 1;
+    # the controller pods' range. With compute-full-forwarded-for "true" as well:
+    # 2; the controller pods' and the balancer's ranges.
     TRUSTED_PROXY_HOPS: int = Field(default=1, ge=1)
     METRICS_TOKEN: str = ""
     # Country gate. Closed by default: an empty list serves no country. The

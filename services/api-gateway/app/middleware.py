@@ -553,6 +553,8 @@ def _is_trusted_ip(ip_str: str, trusted: list[str]) -> bool:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
         return False
+    # A dual-stack socket reports an IPv4 peer as ::ffff:a.b.c.d.
+    ip = getattr(ip, "ipv4_mapped", None) or ip
     for entry in trusted:
         entry = entry.strip()
         if not entry:
@@ -577,6 +579,19 @@ def _is_trusted_ip(ip_str: str, trusted: list[str]) -> bool:
                 # `entry == ip_str` would have parsed too (#886).
                 continue
     return False
+
+
+def warn_if_no_trusted_proxy() -> None:
+    """Say at start that every client behind a proxy would share one limit."""
+    from app.core.settings import settings
+
+    if settings.ENVIRONMENT == "development" or (settings.TRUST_PROXY and _trusted_proxies()):
+        return
+    logger.warning(
+        "TRUST_PROXY is off or TRUSTED_PROXIES is empty: the socket peer is taken as the "
+        "client. Behind a load balancer or ingress all users then share one rate limit; "
+        "see docs/ENV_REFERENCE.md."
+    )
 
 
 def _hop_address(entry: str) -> str | None:

@@ -24,7 +24,7 @@ from fastapi import FastAPI, HTTPException
 from httpx import ASGITransport, AsyncClient
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
-from jose import jwt
+import jwt
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.api.routes.admin import (
@@ -377,7 +377,7 @@ class TestGetCurrentAdminId:
         # only passes while ADMIN_ROLE_VERSION is 0. Pin that documented-by-code
         # behaviour so a future version bump is a conscious decision.
         token = _mint()
-        decoded = jwt.get_unverified_claims(token)
+        decoded = jwt.decode(token, options={"verify_signature": False})
         assert decoded["arv"] == settings.ADMIN_ROLE_VERSION
         if settings.ADMIN_ROLE_VERSION == 0:
             assert await get_current_admin_id(_auth_header(token)) == ADMIN

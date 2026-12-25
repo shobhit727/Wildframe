@@ -284,7 +284,7 @@ def _token(**claims) -> str:
     """
     import time
 
-    from jose import jwt
+    import jwt
 
     base = {
         "sub": str(uuid4()),
@@ -409,7 +409,7 @@ class TestTokenIdentity:
         """Expired by 1h, not 10s: the shared verifier allows ~60s of clock skew."""
         import time
 
-        from jose import jwt
+        import jwt
 
         from app.core.security import verify_token
 
@@ -434,7 +434,7 @@ class TestTokenIdentity:
         """An RS256 token from an RSA key that is not in the JWKS is anonymous."""
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import rsa
-        from jose import jwt
+        import jwt
 
         from app.core.security import verify_token
 
@@ -465,7 +465,7 @@ class TestTokenIdentity:
         """``exp`` is a required claim, replacing the old ``require_exp`` option."""
         import time
 
-        from jose import jwt
+        import jwt
 
         from app.core.security import verify_token
 

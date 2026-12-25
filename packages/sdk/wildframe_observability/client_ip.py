@@ -17,6 +17,8 @@ def _in(address: str, allowlist: str) -> bool:
         ip = ipaddress.ip_address(address)
     except ValueError:
         return False
+    # A dual-stack socket reports an IPv4 peer as ::ffff:a.b.c.d.
+    ip = getattr(ip, "ipv4_mapped", None) or ip
     for entry in allowlist.split(","):
         try:
             if ip in ipaddress.ip_network(entry.strip(), strict=False):

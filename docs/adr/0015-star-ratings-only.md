@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** (owner decision) |
 | Date | 2026-12-23 |
-| Implementation | **Decided, not merged.** Open in #1393. |
+| Implementation | Merged (#1393). |
 
 ## Context
 

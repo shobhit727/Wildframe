@@ -21,7 +21,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from fastapi import HTTPException
-from jose import jwt
+import jwt
 
 from tests._test_jwks import JWKS, PRIVATE_PEM
 from wildframe_auth.verifier import clear_jwks_cache
@@ -650,11 +650,17 @@ class TestServiceInvariants:
             reporter_id=uuid4(),
         )
         await service.make_decision(
-            flag_id=flag.id, decision=DecisionType.ESCALATE, moderator_id=uuid4()
+            enforcer=AsyncMock(),
+            flag_id=flag.id,
+            decision=DecisionType.ESCALATE,
+            moderator_id=uuid4(),
         )
         with pytest.raises(Exception) as exc:
             await service.make_decision(
-                flag_id=flag.id, decision=DecisionType.APPROVE, moderator_id=uuid4()
+                enforcer=AsyncMock(),
+                flag_id=flag.id,
+                decision=DecisionType.APPROVE,
+                moderator_id=uuid4(),
             )
         assert "escalated" in str(exc.value)
 
