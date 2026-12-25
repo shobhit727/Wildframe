@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
 from app.models import (
+    TakedownHold,
     OutboxEvent,
     OutboxEventStatus,
     AnimationStyle,
@@ -134,6 +135,33 @@ class CastMemberRepository(BaseRepository):
             select(CastMember).where(CastMember.name.ilike(f"%{escaped}%", escape="\\")).limit(20)
         )
         return list(result.scalars().all())
+
+
+class TakedownHoldRepository(BaseRepository):
+    """Takedown holds. Lock the title row first: that serialises changes."""
+
+    async def lock_title(self, content_id: UUID) -> Content | None:
+        result = await self.session.execute(
+            select(Content)
+            .where(Content.id == content_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    async def get(self, hold_id: UUID) -> TakedownHold | None:
+        return await self.session.get(TakedownHold, hold_id, populate_existing=True)
+
+    async def active(self, content_id: UUID) -> list[TakedownHold]:
+        result = await self.session.execute(
+            select(TakedownHold).where(
+                TakedownHold.content_id == content_id, TakedownHold.released_at.is_(None)
+            )
+        )
+        return list(result.scalars().all())
+
+    def add(self, hold: TakedownHold) -> None:
+        self.session.add(hold)
 
 
 class ContentRepository(BaseRepository):

@@ -7,7 +7,7 @@ import asyncio
 import logging
 import time
 import uuid as _uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -16,12 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.settings import settings
 from app.models import (
+    TakedownHold,
     AnimationStyle,
     ContentStatus,
     ContentType,
     content_cast_association,
 )
 from app.repositories import (
+    TakedownHoldRepository,
     OutboxRepository,
     CastMemberRepository,
     ContentRatingRepository,
@@ -54,6 +56,10 @@ logger = logging.getLogger(__name__)
 DEFAULT_CAST_ROLE = "cast"
 
 
+class HoldConflict(Exception):
+    """A takedown hold forbids this change."""
+
+
 class ContentService:
     """Service for content management."""
 
@@ -67,6 +73,7 @@ class ContentService:
         self.rating_repo = ContentRatingRepository(session)
         self.recommendation_repo = ContentRecommendationRepository(session)
         self.outbox_repo = OutboxRepository(session)
+        self.hold_repo = TakedownHoldRepository(session)
 
     # Transactional outbox (#1238)
 
@@ -357,6 +364,61 @@ class ContentService:
             logger.error(f"Failed to update content: {e}")
             raise
 
+    # Takedown holds
+
+    async def place_hold(self, content_id: UUID, hold_id: UUID) -> bool:
+        """Hide a title for one takedown. False when there is no such title.
+
+        Repeating a call changes nothing, also after the hold was released.
+        """
+        holds = self.hold_repo
+        title: Any = await holds.lock_title(content_id)
+        if title is None:
+            await holds.rollback()
+            return False
+        existing = await holds.get(hold_id)
+        if existing is not None:
+            matches = existing.content_id == content_id
+            await holds.rollback()
+            if not matches:
+                raise HoldConflict("hold belongs to another title")
+            return True
+        active = await holds.active(content_id)
+        previous = active[0].previous_status if active else title.status.value
+        holds.add(TakedownHold(hold_id=hold_id, content_id=content_id, previous_status=previous))
+        if title.status != ContentStatus.ARCHIVED:
+            await self._set_status(title, ContentStatus.ARCHIVED)
+        await holds.commit()
+        return True
+
+    async def release_hold(self, content_id: UUID, hold_id: UUID) -> bool:
+        """Release one hold; the last one puts the title back. Safe to repeat."""
+        holds = self.hold_repo
+        title: Any = await holds.lock_title(content_id)
+        hold = await holds.get(hold_id)
+        if title is None or hold is None or hold.content_id != content_id:
+            await holds.rollback()
+            return False
+        if hold.released_at is None:
+            hold.released_at = datetime.now(UTC)
+            others = [h for h in await holds.active(content_id) if h.hold_id != hold_id]
+            previous = ContentStatus(hold.previous_status)
+            if not others and title.status == ContentStatus.ARCHIVED and previous != title.status:
+                await self._set_status(title, previous)
+        await holds.commit()
+        return True
+
+    async def _set_status(self, title: Any, status: ContentStatus) -> None:
+        from app.core.events import content_published_event, content_unpublished_event
+
+        title.status = status
+        build = (
+            content_published_event
+            if status == ContentStatus.PUBLISHED
+            else content_unpublished_event
+        )
+        await self._enqueue(build(str(title.id)))
+
     async def publish_content(self, content_id: UUID, request: ContentPublishRequest):
         """Publish or archive content.
 
@@ -370,6 +432,14 @@ class ContentService:
             update_data = {"status": ContentStatus(request.status)}
             if request.status == "published":
                 update_data["published_at"] = datetime.utcnow()  # type: ignore[assignment]
+
+            await self.hold_repo.lock_title(content_id)
+            held = await self.hold_repo.active(content_id)
+            if held and request.status != "archived":
+                raise HoldConflict("this title is under a takedown hold")
+            # An explicit archive outlives the holds: releasing them keeps it.
+            for hold in held:
+                hold.previous_status = ContentStatus.ARCHIVED.value
 
             content = await self.content_repo.update(content_id, **update_data)
             if content is not None:

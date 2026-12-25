@@ -42,6 +42,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     ENVIRONMENT: str = "development"
     DEBUG: bool = False
     DATABASE_URL: str | None = None
+    # Shared with the services allowed to call /api/v1/internal. Empty turns
+    # those routes off.
+    INTERNAL_API_TOKEN: str = ""
     REDIS_URL: str | None = None
     # Bound every Redis round trip so a hung Redis cannot hang requests or /ready.
     REDIS_SOCKET_TIMEOUT: float = 2.0

@@ -93,6 +93,26 @@ class SeriesStatus(str, Enum):
     HIATUS = "hiatus"
 
 
+class TakedownHold(Base):
+    """Keeps a title hidden for one takedown. Nothing is deleted."""
+
+    __tablename__ = "content_takedown_holds"
+
+    hold_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    content_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("content.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # What the title goes back to when its last hold is released.
+    previous_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class Content(Base):
     """Represents movies, series, episodes, and other animation content."""
 

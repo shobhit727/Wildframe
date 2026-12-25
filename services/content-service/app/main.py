@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from wildframe_observability.wire import wire_observability
 
 from app.api.routes import router
+from app.api.routes.holds import router as holds_router
 from app.core.database import db_manager
 from app.core.logging import set_correlation_id, set_request_id, setup_logging
 from app.core.settings import settings
@@ -179,6 +180,7 @@ def create_app() -> FastAPI:
 
     # Include API routes
     app.include_router(router)
+    app.include_router(holds_router)
 
     # Wire observability (structured JSON logs, correlation IDs, Prometheus metrics + /metrics).
 

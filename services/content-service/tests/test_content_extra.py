@@ -158,6 +158,8 @@ def service():
     svc.episode_repo = AsyncMock()
     svc.rating_repo = AsyncMock()
     svc.recommendation_repo = AsyncMock()
+    svc.hold_repo = AsyncMock()
+    svc.hold_repo.active.return_value = []
     return svc
 
 
