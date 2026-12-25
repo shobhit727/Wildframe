@@ -79,7 +79,7 @@ async def verify_token(
     jwks = await get_cached_jwks()
     payload = verify_with_jwks(token, jwks, expected_type=expected_type)
     if expected_type == "access":
-        await ensure_not_revoked(token)
+        await ensure_not_revoked(token, payload)
     return payload
 
 

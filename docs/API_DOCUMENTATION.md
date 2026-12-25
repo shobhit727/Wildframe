@@ -266,15 +266,15 @@ Authorization: Bearer <access_token>
 ```
 
 A JSON body with `refresh_token` may be sent too; every credential supplied is
-revoked and repeating the call succeeds. Services that only check the token's
-signature locally can still accept the access token until it expires (#1346).
+revoked and repeating the call succeeds.
 
 **Response** (204 No Content):
 ```
 (empty body)
 ```
 
-The access token stops working on every service at once. `503` means the shared
+The whole session ends: every access and refresh token of that sign-in stops
+working on every service at once. `503` means the shared
 revocation list could not be written; send the request again. While that list is
 unreachable, authenticated requests answer `503` ([ADR-0004](adr/0004-logout-revokes-at-once.md)).
 

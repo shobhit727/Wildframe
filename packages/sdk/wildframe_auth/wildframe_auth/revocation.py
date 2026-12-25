@@ -24,8 +24,6 @@ import weakref
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-import jwt as pyjwt
-
 KEY_PREFIX = "wildframe:revoked:"
 #: Matches the verifier's default leeway: a token stays acceptable that long past ``exp``.
 EXPIRY_MARGIN_SECONDS = 60
@@ -59,18 +57,6 @@ def session_entry(session_id: str) -> str:
     return f"sid:{session_id}"
 
 
-def _keys(token: str) -> list[str]:
-    """The entries that revoke ``token``. Its signature is the caller's business."""
-    keys = [KEY_PREFIX + token_entry(token)]
-    try:
-        claims = pyjwt.decode(token, options={"verify_signature": False})
-    except pyjwt.PyJWTError:
-        return keys
-    if claims.get("sid"):
-        keys.append(KEY_PREFIX + session_entry(claims["sid"]))
-    return keys
-
-
 def _client() -> Any:
     """The client for this loop, or None when development runs without Redis."""
     url = revocation_url()
@@ -99,10 +85,13 @@ def _client() -> Any:
     return client
 
 
-async def is_revoked(token: str) -> bool:
+async def is_revoked(token: str, session_id: str | None) -> bool:
+    keys = [KEY_PREFIX + token_entry(token)]
+    if session_id:
+        keys.append(KEY_PREFIX + session_entry(session_id))
     try:
         client = _client()
-        return client is not None and bool(await client.exists(*_keys(token)))
+        return client is not None and bool(await client.exists(*keys))
     except RevocationStoreError:
         raise
     except Exception as exc:

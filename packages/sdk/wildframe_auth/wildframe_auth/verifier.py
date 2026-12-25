@@ -350,10 +350,13 @@ async def _jwks_or_unavailable(url: str, ttl: int, *, force: bool) -> dict:
         raise JWKSUnavailableError(f"jwks unavailable for {url}") from exc
 
 
-async def ensure_not_revoked(token: str) -> None:
-    """Raise when ``token`` was logged out, or when that cannot be checked."""
+async def ensure_not_revoked(token: str, claims: dict[str, Any]) -> None:
+    """Raise when ``token`` or its session was logged out, or that cannot be checked.
+
+    ``claims`` are the token's verified claims.
+    """
     try:
-        revoked = await is_revoked(token)
+        revoked = await is_revoked(token, claims.get("sid"))
     except RevocationStoreError as exc:
         raise RevocationUnavailableError(str(exc)) from exc
     if revoked:
@@ -453,7 +456,7 @@ async def verify_token_with_jwks(
         unknown_kid_backoff=unknown_kid_backoff,
     )
     if expected_type == "access":
-        await ensure_not_revoked(token)
+        await ensure_not_revoked(token, payload)
     return payload
 
 

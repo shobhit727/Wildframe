@@ -10,6 +10,11 @@ from wildframe_auth import TokenRevokedError, ensure_not_revoked, revocation
 from app.api.routes.dsar_verify import DSARVerifyRequest, verify_dsar_identity
 from app.core.database import get_db
 from app.main import app
+from app.security import TokenManager
+
+
+def _claims(token):
+    return TokenManager.verify_token(token)
 
 
 class FakeRedis:
@@ -48,7 +53,7 @@ async def test_logout_reaches_the_shared_list(client, monkeypatch):
     store = FakeRedis()
     monkeypatch.setattr(revocation, "_client", lambda: store)
     token = (await _register(client))["access_token"]
-    await ensure_not_revoked(token)
+    await ensure_not_revoked(token, _claims(token))
 
     response = await client.post(
         "/api/v1/auth/logout", headers={"Authorization": f"Bearer {token}"}
@@ -56,7 +61,7 @@ async def test_logout_reaches_the_shared_list(client, monkeypatch):
 
     assert response.status_code == 204
     with pytest.raises(TokenRevokedError):
-        await ensure_not_revoked(token)
+        await ensure_not_revoked(token, _claims(token))
 
 
 async def test_logout_that_cannot_reach_the_list_says_so(client, monkeypatch):

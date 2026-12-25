@@ -8,7 +8,6 @@ import sys
 import time
 from pathlib import Path
 
-import jwt as pyjwt
 import pytest
 
 _AUTH_ROOT = Path(__file__).resolve().parents[1] / "wildframe_auth"
@@ -110,14 +109,12 @@ def test_every_service_shares_one_logical_database(monkeypatch):
 
 
 async def test_a_revoked_session_rejects_every_token_that_carries_it(store):
-    token = pyjwt.encode({"sid": "abc"}, "k" * 32, algorithm="HS256")
-    other = pyjwt.encode({"sid": "xyz"}, "k" * 32, algorithm="HS256")
-
     await revocation.revoke_entry(revocation.session_entry("abc"), time.time() + 900)
 
     with pytest.raises(verifier.TokenRevokedError):
-        await verifier.ensure_not_revoked(token)
-    await verifier.ensure_not_revoked(other)
+        await verifier.ensure_not_revoked("any.token", {"sid": "abc"})
+    await verifier.ensure_not_revoked("any.token", {"sid": "xyz"})
+    await verifier.ensure_not_revoked("any.token", {})
 
 
 async def test_a_dropped_connection_is_retried_once(monkeypatch):
@@ -139,9 +136,9 @@ async def test_a_dropped_connection_is_retried_once(monkeypatch):
     port = server.sockets[0].getsockname()[1]
     monkeypatch.setenv("REDIS_URL", f"redis://127.0.0.1:{port}")
     try:
-        assert await revocation.is_revoked("t") is False
+        assert await revocation.is_revoked("t", None) is False
         drop.append(True)
 
-        assert await revocation.is_revoked("t") is False
+        assert await revocation.is_revoked("t", None) is False
     finally:
         server.close()

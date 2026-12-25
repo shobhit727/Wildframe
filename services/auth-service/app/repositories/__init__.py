@@ -17,7 +17,7 @@ from app.models import (
     User,
 )
 from app.security import normalize_email
-from sqlalchemy import CursorResult, delete, select, update, func, update
+from sqlalchemy import CursorResult, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)

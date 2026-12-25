@@ -385,9 +385,10 @@ Highlights:
   `n.target.id` AST string).
 - **Redis correctness (#214)** — Redis is used only for ephemeral rate
   limiting (gateway `rate_limit:` keys, auth `rl:` hashed keys) and analytics
-  event dedup (`wf:analytics:dedup:`) — no DB state is cached in Redis, and
-  token revocation lives in Postgres (`token_blacklist`), so eviction or
-  restart cannot produce stale authorization state. All keys carry TTLs and
+  event dedup (`wf:analytics:dedup:`) — no DB state is cached in Redis.
+  Logouts are kept in Postgres (`auth_sessions`, `token_blacklist`) and listed
+  in Redis for the other services, so Redis must not evict (`noeviction`,
+  ADR-0004); auth-service refills the list after a restart. All keys carry TTLs and
   are namespaced (separate logical DBs per service in compose). The gateway
   rate limiter previously 500'd every request when Redis was down or held a
   corrupt counter; it now fails open with a logged warning (matching

@@ -15,6 +15,10 @@ from app.repositories import RefreshTokenRepository
 from app.security import TokenManager
 
 
+def _claims(token):
+    return TokenManager.verify_token(token)
+
+
 class FakeRedis:
     def __init__(self):
         self.keys = {}
@@ -72,7 +76,7 @@ async def _assert_ended(client, *access_tokens):
     for token in access_tokens:
         assert (await client.get("/api/v1/auth/me", headers=_bearer(token))).status_code == 401
         with pytest.raises(TokenRevokedError):
-            await ensure_not_revoked(token)
+            await ensure_not_revoked(token, _claims(token))
 
 
 async def test_logout_with_only_the_refresh_token_ends_every_access_token(client, store):
@@ -148,12 +152,12 @@ async def test_an_emptied_list_is_refilled_from_the_database(client, store, db_s
         headers=_bearer(session["access_token"]),
     )
     store.keys.clear()
-    await ensure_not_revoked(session["access_token"])
+    await ensure_not_revoked(session["access_token"], _claims(session["access_token"]))
 
     await refill_once(db_session)
 
     with pytest.raises(TokenRevokedError):
-        await ensure_not_revoked(session["access_token"])
+        await ensure_not_revoked(session["access_token"], _claims(session["access_token"]))
     assert len(store.keys) == 2
     assert max(store.keys.values()) <= 16 * 60
 
@@ -176,9 +180,7 @@ async def test_each_sign_in_is_one_session_row(client, store, db_session):
     )
     await _refresh(client, signed_in.json()["refresh_token"])
 
-    await client.post(
-        "/api/v1/auth/logout", json={"refresh_token": registered["refresh_token"]}
-    )
+    await client.post("/api/v1/auth/logout", json={"refresh_token": registered["refresh_token"]})
 
     rows = (await db_session.execute(select(AuthSession))).scalars().all()
     by_device = {row.device: row for row in rows}
@@ -194,7 +196,7 @@ async def test_changing_the_password_ends_every_session(client, store, db_sessio
 
     response = await client.post(
         "/api/v1/auth/change-password",
-        json={"old_password": "SecurePassword123!", "new_password": "OtherPassword456!"},
+        json={"current_password": "SecurePassword123!", "new_password": "OtherPassword456!"},
         headers=_bearer(registered["access_token"]),
     )
 

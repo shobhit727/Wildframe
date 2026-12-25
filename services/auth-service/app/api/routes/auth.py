@@ -9,7 +9,14 @@ from typing import Annotated
 from uuid import UUID, uuid4
 
 import pyotp
-from wildframe_auth import JWTError, RevocationStoreError, revoke_entry, revoke_token, session_entry, token_entry
+from wildframe_auth import (
+    JWTError,
+    RevocationStoreError,
+    revoke_entry,
+    revoke_token,
+    session_entry,
+    token_entry,
+)
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -169,6 +176,7 @@ async def get_current_user(
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def register(
     request: UserRegisterRequest,
+    http_request: Request,
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:

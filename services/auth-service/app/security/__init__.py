@@ -358,12 +358,12 @@ class TokenManager:
 
     @staticmethod
     def session_id(refresh_token: str) -> str:
-        """The session of an already verified refresh token.
+        """The session of a valid refresh token.
 
         Tokens issued before sessions had ids get one derived from themselves, so
         that logging out with such a token still reaches its successors.
         """
-        claims = jwt.decode(refresh_token, options={"verify_signature": False})
+        claims = TokenManager.verify_token(refresh_token, token_type="refresh") or {}
         return claims.get("sid") or f"legacy-{TokenManager.hash_token(refresh_token)[:32]}"
 
     def create_refresh_token_for_user(

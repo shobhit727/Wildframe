@@ -192,7 +192,7 @@ Source: `services/api-gateway/app/core/settings.py` (68 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (85 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -219,6 +219,7 @@ Source: `services/auth-service/app/core/settings.py` (85 settings, case-sensitiv
 | `JWT_PREVIOUS_JWKS` | `str` | `''` | no | - |
 | `JWT_EXPIRATION_MINUTES` | `int` | `15` | no | - |
 | `REFRESH_TOKEN_EXPIRATION_DAYS` | `int` | `7` | no | - |
+| `REVOCATION_REFILL_SECONDS` | `int` | `60` | no | How often the logouts kept in PostgreSQL are written to the shared Redis list again, in case Redis lost them. |
 | `TOKEN_BLACKLIST_ENABLED` | `bool` | `True` | no | - |
 | `ADMIN_EMAILS` | `str` | `''` | no | - |
 | `ADMIN_ROLE_VERSION` | `int` | `0` | no | - |

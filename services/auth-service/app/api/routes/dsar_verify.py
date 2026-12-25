@@ -35,7 +35,7 @@ async def verify_dsar_identity(
     # other call site wraps it; this one now does too.
     try:
         payload = TokenManager.verify_token(token, token_type="access")
-        await ensure_not_revoked(token)
+        await ensure_not_revoked(token, payload or {})
     except RevocationUnavailableError:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,

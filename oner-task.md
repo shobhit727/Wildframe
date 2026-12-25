@@ -68,6 +68,10 @@ Last updated: 24 December 2026.
 - **Steps:** ask the developer who runs Kafka to check after rollout.
 - **Needed by:** #1289 (merged).
 
+### Say who hears the Redis memory alarm
+- **What:** an SNS topic (with your address subscribed) in `redis_alarm_actions`.
+- **Why:** the alarm at 70% memory notifies nobody until then; a full Redis breaks logout and sign-in.
+
 ## Before charging anyone (launch is paid only, so this comes before launch)
 
 ### 8. Get cancellation working first
