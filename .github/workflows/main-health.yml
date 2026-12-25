@@ -60,11 +60,16 @@ jobs:
         run: python -m pip install --quiet -e packages/sdk/wildframe_compliance
 
       - name: Install Poetry
-        uses: snok/install-poetry@a783c322200f0519c7926aa6faa857c4e23e9263 # v1
-        with:
-          version: ${{ env.POETRY_VERSION }}
-          virtualenvs-create: true
-          virtualenvs-in-project: true
+        # Pinned version from PyPI. The installer at install.python-poetry.org answers
+        # 503 under load, so it is not used.
+        run: |
+          pipx install "poetry==${POETRY_VERSION}" --pip-args "--retries 5"
+          BIN_DIR="$(pipx environment --value PIPX_BIN_DIR)"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+          export PATH="$BIN_DIR:$PATH"
+          poetry --version
+          poetry config virtualenvs.create true
+          poetry config virtualenvs.in-project true
 
       - name: Run fast checks
         id: checks

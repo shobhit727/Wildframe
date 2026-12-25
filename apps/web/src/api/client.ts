@@ -3,6 +3,7 @@
 // mounted /api/v1 (or /billing, /search) prefixes).
 import axios, { AxiosInstance } from 'axios';
 import { COUNTRY_UNAVAILABLE_EVENT } from '@/components/common/UnavailableGate';
+import { isLoadFailure } from '@/utils/loadFailure';
 import type {
   AuthTokens,
   BackendContent,
@@ -15,6 +16,7 @@ import type {
   Content,
   PlaybackSession,
   Subscription,
+  SubscriptionChange,
   User,
   UserDevice,
   UserPreferences,
@@ -391,6 +393,10 @@ class APIClient {
     return this.unwrap(this.client.post('/users/api/v1/devices', device));
   }
 
+  async removeDevice(deviceRecordId: string): Promise<void> {
+    await this.client.delete(`/users/api/v1/devices/${deviceRecordId}`);
+  }
+
   async getPreferences(userId: string): Promise<UserPreferences> {
     return this.unwrap(this.client.get(`/users/api/v1/preferences/${userId}`));
   }
@@ -556,29 +562,42 @@ class APIClient {
       this.client.get(`/streaming/api/v1/users/${userId}/playback-sessions`)
     );
     const items: { session: PlaybackSession; content: BackendContent | null }[] = [];
+    let failure: unknown;
     for (const session of sessions) {
       if (session.status === 'ended') continue;
       try {
         const content = await this.getContentById(session.content_id);
         items.push({ session, content });
-      } catch {
-        // orphaned session - skip
+      } catch (error) {
+        // An orphaned session (404) is skipped.
+        if (isLoadFailure(error)) failure = error;
       }
     }
+    // Nothing resolved and not because it is gone: the history was not read.
+    if (failure && items.length === 0) throw failure;
     return items;
   }
 
   // ---- Billing ----
 
+  /** The service answers 404 for an account with no record: no paid plan, which is tier 'avod'. */
   async getSubscription(userId: string): Promise<Subscription> {
-    return this.unwrap(this.client.get(`/billing/api/v1/billing/subscription/${userId}`));
+    try {
+      return await this.unwrap<Subscription>(this.client.get(`/billing/api/v1/billing/subscription/${userId}`));
+    } catch (error) {
+      if ((error as { response?: { status?: number } }).response?.status !== 404) throw error;
+      return { id: '', tier: 'avod', monthly_price: '0', is_active: true };
+    }
   }
 
-  async subscribe(userId: string, tier: 'avod' | 'svod' | 'tvod') {
+  async subscribe(
+    userId: string,
+    tier: 'avod' | 'svod' | 'tvod'
+  ): Promise<SubscriptionChange> {
     return this.unwrap(this.client.post(`/billing/api/v1/billing/subscribe/${userId}`, { tier }));
   }
 
-  async cancelSubscription(userId: string) {
+  async cancelSubscription(userId: string): Promise<SubscriptionChange> {
     return this.unwrap(this.client.post(`/billing/api/v1/billing/cancel/${userId}`));
   }
 

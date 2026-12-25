@@ -1,60 +1,31 @@
 /**
- * StatCard — KPI tile used on the dashboard top bar.
- * Shows a label, a large value, an optional trend, and an icon slot.
+ * StatCard: one figure from the stats API, with an optional line of context.
+ * It takes no trend: the API reports current totals only, so there is nothing
+ * to compare them with.
  */
-import clsx from 'clsx';
 import { ReactNode } from 'react';
+import Link from 'next/link';
 
 interface StatCardProps {
   label: string;
   value: ReactNode;
   hint?: string;
-  trend?: { value: number; positive?: boolean };
-  icon?: ReactNode;
-  accent?: 'red' | 'sky' | 'green' | 'amber' | 'purple';
+  /** Where the figure can be acted on. */
+  href?: string;
 }
 
-const ACCENT: Record<NonNullable<StatCardProps['accent']>, string> = {
-  red: 'from-red-500/20 to-red-500/0 text-red-400',
-  sky: 'from-sky-500/20 to-sky-500/0 text-sky-400',
-  green: 'from-green-500/20 to-green-500/0 text-green-400',
-  amber: 'from-amber-500/20 to-amber-500/0 text-amber-400',
-  purple: 'from-purple-500/20 to-purple-500/0 text-purple-400',
-};
-
-export function StatCard({
-  label,
-  value,
-  hint,
-  trend,
-  icon,
-  accent = 'sky',
-}: StatCardProps) {
-  return (
-    <div className="relative overflow-hidden rounded-xl border border-white/10 bg-zinc-900/60 p-5 backdrop-blur transition hover:border-white/20 hover:bg-zinc-900/80">
-      <div className={clsx('pointer-events-none absolute -right-6 -top-6 h-24 w-24 rounded-full bg-gradient-to-br opacity-40', ACCENT[accent])} />
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-xs font-medium uppercase tracking-wider text-zinc-400">{label}</p>
-          <p className="mt-2 text-3xl font-bold tabular-nums text-white">{value}</p>
-        </div>
-        {icon && (
-          <div className={clsx('rounded-lg bg-white/5 p-2', ACCENT[accent])}>{icon}</div>
-        )}
-      </div>
-      <div className="mt-3 flex items-center gap-2 text-xs">
-        {trend && (
-          <span
-            className={clsx(
-              'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium',
-              trend.positive ? 'bg-green-500/15 text-green-400' : 'bg-red-500/15 text-red-400',
-            )}
-          >
-            {trend.positive ? '↑' : '↓'} {Math.abs(trend.value)}%
-          </span>
-        )}
-        {hint && <span className="text-muted">{hint}</span>}
-      </div>
-    </div>
+export function StatCard({ label, value, hint, href }: StatCardProps) {
+  const body = (
+    <>
+      <p className="text-sm font-medium text-dark-100">{label}</p>
+      <p className="wf-display mt-2 text-4xl tabular-nums text-white">{value}</p>
+      {hint && <p className="mt-2 text-sm text-muted">{hint}</p>}
+    </>
+  );
+  const box = 'block rounded-xl bg-zinc-900 p-5';
+  return href ? (
+    <Link href={href} className={`${box} transition-colors hover:bg-zinc-800`}>{body}</Link>
+  ) : (
+    <div className={box}>{body}</div>
   );
 }

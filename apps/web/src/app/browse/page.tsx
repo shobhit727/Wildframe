@@ -7,24 +7,26 @@ import { HomeShell } from '@/components/layout/HomeShell';
 import { HeroBanner } from '@/components/browse/HeroBanner';
 import { Row } from '@/components/browse/Row';
 import { MediaCard } from '@/components/browse/MediaCard';
-import { HeroSkeleton, RowSkeleton, ContentGridSkeleton } from '@/components/common/Skeleton';
+import { EmptyState } from '@/components/common/EmptyState';
+import { HeroSkeleton, RowSkeleton, ContentGridSkeleton, POSTER_GRID } from '@/components/common/Skeleton';
 import { useIsAuthenticated, useUser } from '@/hooks';
 import { Content } from '@/types';
+import { genreLabel } from '@/utils/contentMeta';
 
 export default function BrowsePage() {
   const isAuthenticated = useIsAuthenticated();
   const user = useUser();
   const [searchQuery, setSearchQuery] = useState('');
 
-  const { data: moviesData, isLoading: moviesLoading } = useQuery({
+  const { data: moviesData, isLoading: moviesLoading, isError: moviesError, refetch: refetchMovies } = useQuery({
     queryKey: ['movies'],
-    queryFn: () => apiClient.getContentList({ content_type: 'movie', page_size: 30 }),
+    queryFn: () => apiClient.getContentList({ content_type: 'movie', page_size: 30, status: 'published' }),
     enabled: isAuthenticated,
   });
 
-  const { data: showsData, isLoading: showsLoading } = useQuery({
+  const { data: showsData, isLoading: showsLoading, isError: showsError, refetch: refetchShows } = useQuery({
     queryKey: ['shows'],
-    queryFn: () => apiClient.getContentList({ content_type: 'series', page_size: 30 }),
+    queryFn: () => apiClient.getContentList({ content_type: 'series', page_size: 30, status: 'published' }),
     enabled: isAuthenticated,
   });
 
@@ -58,7 +60,8 @@ export default function BrowsePage() {
   const genreRows: Record<string, Content[]> = useMemo(() => {
     const rows: Record<string, Content[]> = {};
     for (const item of [...movies, ...shows]) {
-      const genre = item.genre || 'Other';
+      const genre = genreLabel(item);
+      if (!genre) continue;
       if (!rows[genre]) rows[genre] = [];
       rows[genre].push(item);
     }
@@ -67,84 +70,89 @@ export default function BrowsePage() {
 
   const isSearchActive = searchQuery.length >= 2;
 
+  const loadFailed = moviesError && showsError;
+  const catalogueEmpty =
+    !moviesLoading && !showsLoading && !trendingLoading && !loadFailed &&
+    movies.length + shows.length + trending.length === 0;
+
   return (
     <HomeShell onSearchChange={setSearchQuery}>
-      <div className="pt-0">
-        {isSearchActive ? (
-          /* Search Results View */
-          <div className="pt-24 pb-10 px-8">
-            <h2 className="text-2xl font-bold text-white mb-6">
-              Results for &ldquo;{searchQuery}&rdquo;
-            </h2>
-            {searchLoading ? (
-              <ContentGridSkeleton count={12} />
-            ) : searchResults.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-3">
-                {searchResults.map((item: Content) => (
-                  <MediaCard key={item.id} content={item} showCaption />
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-20">
-                <svg className="w-8 h-8 mx-auto text-muted mb-4" fill="none" viewBox="0 0 24 24" strokeWidth={1} stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-                </svg>
-                <h3 className="text-lg font-medium text-gray-400 mb-1">No results found</h3>
-                <p className="text-sm text-muted">Try searching for a different title.</p>
-              </div>
-            )}
-          </div>
-        ) : (
-          /* Browse View */
-          <>
-            {/* Billboard Hero */}
-            {trendingLoading ? (
-              <HeroSkeleton />
-            ) : (
-              <HeroBanner items={trending.slice(0, 5)} />
-            )}
-
-            {/* Rows overlay the billboard bottom. The pull-up is smaller on a
-                phone: the hero is only 380px tall there (min-h-[380px]) against
-                760px on a desktop, so a fixed -mt-10 puts the first row's
-                heading on top of the hero's action buttons — measured, they
-                overlapped by 2px at 390px wide. */}
-            <div className="relative z-10 -mt-4 sm:-mt-10 space-y-10 pb-16">
-              {/* Trending Row */}
-              <Row title="Trending Now" items={trending} variant="backdrop" />
-
-              {/* Recommended For You */}
-              {user && (recommendedLoading ? (
-                <RowSkeleton />
-              ) : recommended.length > 0 ? (
-                <Row title="Recommended For You" items={recommended} />
-              ) : null)}
-
-              {/* Movies Row */}
-              {moviesLoading ? (
-                <RowSkeleton />
-              ) : (
-                <Row title="Popular Movies" items={movies} />
-              )}
-
-              {/* Shows Row */}
-              {showsLoading ? (
-                <RowSkeleton />
-              ) : (
-                <Row title="TV Shows" items={shows} variant="backdrop" />
-              )}
-
-              {/* Genre Rows */}
-              {Object.entries(genreRows)
-                .filter(([, items]) => items.length >= 3)
-                .sort(([a], [b]) => a.localeCompare(b))
-                .map(([genre, items]) => (
-                  <Row key={genre} title={genre} items={items} />
-                ))}
+      {isSearchActive ? (
+        <div className="wf-gutter pb-16 pt-28">
+          <h1 className="wf-heading mb-8 text-3xl text-white sm:text-4xl">
+            Results for &ldquo;{searchQuery}&rdquo;
+          </h1>
+          {searchLoading ? (
+            <ContentGridSkeleton count={12} />
+          ) : searchResults.length > 0 ? (
+            <div className={POSTER_GRID}>
+              {searchResults.map((item: Content) => (
+                <MediaCard key={item.id} content={item} showCaption />
+              ))}
             </div>
-          </>
-        )}
-      </div>
+          ) : (
+            <EmptyState title="No titles match">
+              Check the spelling, or search for a genre such as comedy.
+            </EmptyState>
+          )}
+        </div>
+      ) : loadFailed ? (
+        <div className="wf-gutter pt-28">
+          <EmptyState
+            title="The catalogue didn’t load"
+            action={
+              <button
+                type="button"
+                className="wf-btn wf-btn-primary"
+                onClick={() => {
+                  refetchMovies();
+                  refetchShows();
+                }}
+              >
+                Try again
+              </button>
+            }
+          >
+            Wildframe couldn’t reach the server. Check your connection and try again.
+          </EmptyState>
+        </div>
+      ) : catalogueEmpty ? (
+        <div className="wf-gutter pt-28">
+          <EmptyState title="Nothing to watch yet">
+            Films and series appear here as soon as they are published.
+          </EmptyState>
+        </div>
+      ) : (
+        <>
+          {trendingLoading ? (
+            <HeroSkeleton />
+          ) : trending.length > 0 ? (
+            <HeroBanner items={trending} />
+          ) : (
+            <h1 className="wf-gutter wf-display pt-32 text-5xl text-white sm:text-7xl">Browse</h1>
+          )}
+
+          <div className="space-y-12 pb-20 pt-12">
+            <Row title="Trending" items={trending} variant="backdrop" />
+
+            {user && (recommendedLoading ? (
+              <RowSkeleton />
+            ) : recommended.length > 0 ? (
+              <Row title="Recommended for you" items={recommended} />
+            ) : null)}
+
+            {moviesLoading ? <RowSkeleton /> : <Row title="Films" items={movies} />}
+            {showsLoading ? <RowSkeleton /> : <Row title="Series" items={shows} variant="backdrop" />}
+
+            {Object.entries(genreRows)
+              .filter(([, items]) => items.length >= 3)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([genre, items]) => (
+                <Row key={genre} title={genre} items={items} />
+              ))}
+          </div>
+        </>
+      )}
     </HomeShell>
   );
 }

@@ -37,8 +37,12 @@ from app.models import (
     RegionFloor,
     RevenueTier,
     StripeWebhookEvent,
+    PendingCheckout,
+    StripeCustomer,
     StripeSubscriptionState,
+    StripeSyncTicket,
     Subscription,
+    SubscriptionStatus,
     WebhookEventStatus,
 )
 
@@ -210,9 +214,109 @@ class SubscriptionRepository:
         self.session = session
 
     async def get_by_user(self, user_id: UUID) -> Subscription | None:
-        stmt = select(Subscription).where(Subscription.user_id == user_id)
+        stmt = (
+            select(Subscription)
+            .where(Subscription.user_id == user_id)
+            .execution_options(populate_existing=True)
+        )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def get_pending_checkout(self, user_id: UUID) -> tuple[str | None, int]:
+        row = (
+            await self.session.execute(
+                select(PendingCheckout.session_id, PendingCheckout.generation).where(
+                    PendingCheckout.user_id == user_id
+                )
+            )
+        ).first()
+        return (row.session_id, row.generation) if row else (None, 0)
+
+    async def save_pending_checkout(
+        self, user_id: UUID, session_id: str | None, generation: int
+    ) -> None:
+        values = {"session_id": session_id, "generation": generation}
+        await self.session.execute(
+            pg_insert(PendingCheckout)
+            .values(user_id=user_id, **values)
+            .on_conflict_do_update(index_elements=["user_id"], set_=values)
+        )
+
+    async def get_customer_ids(self, user_id: UUID) -> list[str]:
+        stmt = select(StripeCustomer.stripe_customer_id).where(StripeCustomer.user_id == user_id)
+        return list((await self.session.execute(stmt)).scalars().all())
+
+    async def add_customer_id(self, user_id: UUID, stripe_customer_id: str) -> None:
+        await self.session.execute(
+            pg_insert(StripeCustomer)
+            .values(stripe_customer_id=stripe_customer_id, user_id=user_id)
+            .on_conflict_do_nothing(index_elements=["stripe_customer_id"])
+        )
+
+    async def expire_if_over(self, user_id: UUID) -> None:
+        """End access whose paid period is over, even if ``deleted`` never came."""
+        await self.session.execute(
+            update(Subscription)
+            .where(
+                Subscription.user_id == user_id,
+                Subscription.cancel_at_period_end.is_(True),
+                Subscription.access_ends_at <= naive_utc_now(),
+                Subscription.status == SubscriptionStatus.ACTIVE,
+            )
+            .values(
+                status=SubscriptionStatus.CANCELLED,
+                is_active=False,
+                tier=RevenueTier.AVOD,
+                monthly_price=Decimal("0.00"),
+                cancelled_at=naive_utc_now(),
+                cancel_at_period_end=False,
+                access_ends_at=None,
+            )
+            .execution_options(synchronize_session="fetch")
+        )
+
+    async def lock_user(self, user_id: UUID) -> None:
+        """Serialise access changes of one user, with or without a row, until commit."""
+        await self.session.execute(
+            select(func.pg_advisory_xact_lock(func.hashtextextended(f"user:{user_id}", 0)))
+        )
+
+    async def take_ticket(self, user_id: UUID) -> int:
+        """A number for a read of Stripe about to start. Commit before reading."""
+        table = StripeSyncTicket
+        insert = pg_insert(table).values(user_id=user_id, issued=1, applied=0)
+        stmt = insert.on_conflict_do_update(
+            index_elements=["user_id"], set_={"issued": table.issued + 1}
+        ).returning(table.issued)
+        return int((await self.session.execute(stmt)).scalar_one())
+
+    async def claim_ticket(self, user_id: UUID, ticket: int) -> bool:
+        """False when a read that started later has been written already."""
+        stmt = (
+            update(StripeSyncTicket)
+            .where(StripeSyncTicket.user_id == user_id, StripeSyncTicket.applied < ticket)
+            .values(applied=ticket)
+            .returning(StripeSyncTicket.user_id)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none() is not None
+
+    async def invalidate_reads(self, user_id: UUID) -> None:
+        """A write of our own: what is being read right now is already old."""
+        await self.claim_ticket(user_id, await self.take_ticket(user_id))
+
+    async def mark_cancel_sent(self, stripe_subscription_id: str) -> None:
+        await self.save_stripe_state(stripe_subscription_id, None, False)
+        await self.session.execute(
+            update(StripeSubscriptionState)
+            .where(StripeSubscriptionState.stripe_subscription_id == stripe_subscription_id)
+            .values(cancel_sent=True)
+        )
+
+    async def get_customer_owner(self, stripe_customer_id: str) -> UUID | None:
+        stmt = select(StripeCustomer.user_id).where(
+            StripeCustomer.stripe_customer_id == stripe_customer_id
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
 
     async def lock_stripe_subscription(self, stripe_subscription_id: str) -> None:
         """Serialise "it ended" and "grant it" until this transaction ends."""
@@ -261,10 +365,7 @@ class SubscriptionRepository:
     async def get_by_user_for_update(self, user_id: UUID) -> Subscription | None:
         """Read the subscription and lock its row until the transaction ends.
 
-        Stripe webhooks for different events of one subscription can run on
-        different workers (READ COMMITTED). With a plain SELECT both read the
-        same pre-update row, both pass the monotonic ``last_stripe_event_ts``
-        guard, and a stale event can overwrite a newer one.
+        Writers of one user's access run one at a time from here.
         ``populate_existing`` makes a row already in the identity map reflect
         what was committed while we waited for the lock.
         """
@@ -367,6 +468,15 @@ class InvoiceRepository:
         stmt = select(Invoice).where(Invoice.id == invoice_id)
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def stripe_invoice_ids(self, user_id: UUID) -> list[str]:
+        stmt = (
+            select(Invoice.stripe_invoice_id)
+            .where(Invoice.user_id == user_id, Invoice.stripe_invoice_id.is_not(None))
+            .order_by(Invoice.issued_at.desc())
+        )
+        found = (await self.session.execute(stmt)).scalars().all()
+        return [i for i in found if i]
 
     async def get_by_stripe_invoice_id(self, stripe_invoice_id: str) -> Invoice | None:
         stmt = select(Invoice).where(Invoice.stripe_invoice_id == stripe_invoice_id)
