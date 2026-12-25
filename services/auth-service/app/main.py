@@ -67,9 +67,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         run_user_moderation_consumer(DatabaseManager.get_session_factory())
     )
 
+    from app.erasure import start_tasks
+
+    erasure_tasks = start_tasks(DatabaseManager.get_session_factory())
+
     yield
 
     consumer_task.cancel()
+    for task in erasure_tasks:
+        task.cancel()
+    await asyncio.gather(*erasure_tasks, return_exceptions=True)
     logger.info(f"Shutting down {settings.SERVICE_NAME}")
 
     # Shutdown
@@ -266,6 +273,9 @@ def create_app() -> FastAPI:
     from app.api.routes import router as api_router
 
     app.include_router(api_router, prefix="/api/v1")
+    from app.api.routes.account import router as account_router
+
+    app.include_router(account_router, prefix="/api/v1")
 
     logger.info(f"FastAPI app created: {settings.SERVICE_NAME} v{settings.SERVICE_VERSION}")
 

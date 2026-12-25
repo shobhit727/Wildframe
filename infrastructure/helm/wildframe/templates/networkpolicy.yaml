@@ -10,6 +10,7 @@
 # Service-to-service calls, caller to targets. Each entry opens the caller's
 # egress and the target's ingress.
 {{- $calls := dict
+  "auth-service" (list "user-service")
   "analytics-service" (list "content-service")
   "billing-service" (list "content-service")
   "recommendation-service" (list "content-service")

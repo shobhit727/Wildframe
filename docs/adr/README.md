@@ -26,6 +26,7 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0016](0016-contracted-studios-and-creators-only.md) | Content only from contracted studios and creators | Accepted |
 | [0017](0017-contracted-creators-only.md) | Only contracted creators upload; decisions take effect directly | Accepted |
 | [0021](0021-paid-only-at-launch.md) | Paid plan only at launch, free plan with ads later | Accepted |
+| [0023](0023-account-deletion-and-export.md) | Account deletion and data export are coordinated by auth-service | Accepted |
 
-ADR-0002 (post-quantum cryptography) is in #1383. Numbers 0017 to 0020 and
-0022 to 0025 are taken by open or planned pull requests.
+ADR-0002 (post-quantum cryptography) is in #1383. Numbers 0018 to 0020,
+0022, 0024 and 0025 are taken by open or planned pull requests.

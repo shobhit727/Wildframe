@@ -193,7 +193,7 @@ Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (95 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -278,6 +278,15 @@ Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitiv
 | `MFA_ENCRYPTION_KEY` | `str` | `''` | no | - |
 | `MFA_ENCRYPTION_KEY_PREVIOUS` | `list[str]` | `[]` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `ACCOUNT_DATA_ROUTES_ENABLED` | `bool` | `False` | no | Account deletion and data export (docs/runbooks/account-deletion.md) Off until every service that holds personal data is in ERASURE_SERVICES: deleting with billing missing would leave a subscription charging. |
+| `ERASURE_GRACE_DAYS` | `int` | `14` | no | the user can cancel during this time |
+| `ERASURE_SERVICES` | `list[str]` | `['user-service']` | no | each must answer |
+| `ERASURE_PROPAGATION_DELAY_MINUTES` | `int` | `16` | no | longer than an access token lives |
+| `ERASURE_POLL_SECONDS` | `int` | `30` | no | - |
+| `ERASURE_RETRY_SECONDS` | `int` | `300` | no | first wait; doubles each time, at most a day |
+| `ERASURE_MAX_ATTEMPTS` | `int` | `12` | no | then only the overdue alert until replayed |
+| `ERASURE_DEADLINE_HOURS` | `int` | `24` | no | alert when an answer is still missing |
+| `EXPORT_TTL_HOURS` | `int` | `24` | no | - |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |

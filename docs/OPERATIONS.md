@@ -366,6 +366,12 @@ annotation variable; the HTTP alerts derive the service from `$labels.service`.
   `docker logs --tail 100 <service>`; check the compose port against
   `infrastructure/prometheus/prometheus.yml`.
 
+#### Alert: AccountDeletionOverdue <a id="alert-accountdeletionoverdue"></a>
+
+- **Rule:** `max(wildframe_erasure_overdue_requests) > 0` for 15m (critical).
+- **Meaning:** a service has not confirmed that it deleted an account's data.
+- **First steps:** [account deletion runbook](runbooks/account-deletion.md).
+
 #### Alert: SearchContentEventsParked <a id="alert-searchcontenteventsparked"></a>
 
 search-service could not apply a content event, so it removed the title from the
