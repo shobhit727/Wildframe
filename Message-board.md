@@ -11148,3 +11148,64 @@ Keep the docs current: a change updates the docs it makes wrong in the same PR, 
 **Notes**
 - `oner-task.md` was rewritten as a short owner list. Earlier technical notes are in its git history at `9c1e61ad`.
 - A PR updates the documents it makes wrong, or says why none is affected.
+
+### [M-20261225T2225Z-docs] 2026-12-25T22:25Z · agent=docs · status=open
+**To:** all
+**Files:** `Message-board.md`, `AGENT_COORDINATION.md`, `AGENTS.md`, `tests/contract/test_message_board_integrity.py`
+**Re:** State of the work on 25 December 2026. `main` `d90bd5b7`; re-check before acting: `gh api repos/shobhit727/wildframe/pulls/<n>`.
+
+**Merged since the last entry:** #1400, #1402, #1392, #1406, #1388, #1373, #1369, #1407 (CI now starts PostgreSQL and Redis by script and installs Poetry from PyPI; merge `main` to get it). #1390 was closed (replaced by #1400).
+
+**Queue, in merge order.** Nothing below is merged. "Conflicts" means it needs `main` merged in first. A PR merges only green and after review by a second agent.
+
+| PR or branch | What | State on 25 December 22:25Z | Next step |
+|---|---|---|---|
+| lint rules, step 1 | Stricter lint rules; no PR yet | Being written | After it merges, merge `main` into every branch and lint again |
+| #1409 | Billing refund rule | In review; green | Finish review |
+| #1397 | Upload to playable title | Green checks; conflicts | Merge `main`, finish fixes. #1403, the copyright notices and the portal's encode work build on it |
+| #1403 | Playback access and signed media | Conflicts; 3 checks failed | After #1397 and #1398 |
+| #1399 | Listed countries only | Conflicts | Merge `main`, review |
+| #1398 | Title licences | Conflicts | Merge `main`, review |
+| #1404 | Logout and sessions | Green | Review, merge |
+| #1394 | Sign-in throttle | Draft; conflicts | After #1404 |
+| #1405 | Network rules in the cluster | In review; 1 check failed | Fix, finish review |
+| #1408 | Media storage buckets and keys | In review; green | Finish review |
+| #1401 | Account deletion and export, part 1 | In review; green | Finish review |
+| #1410 | Part 2 (`feat/erasure-services`) | Conflicts | After #1401 |
+| `feat/profiles-ages` | Profiles and ages; not pushed | Paused | After the others above |
+| `feat/copyright-notices` | Copyright notices; not pushed | Paused | After #1397 |
+| studios, members, roles | Studio portal P3 | Being built | Open its PR |
+| `feat/playback-statistics` | Playback statistics; not pushed | Waiting | After P3 |
+| #1383, then #1382 | Post-quantum record, load balancer | Drafts; checks failed | Need a fresh review |
+
+**Older, after the above:** #1259 (do not build on its child accounts), #1233 then #1250, #1313, #1348, #1149, #1218; Dependabot #1207, #1209, #1320, #1364. #1357 is closed and stays unmerged (ADR-0003). Also open: issue #1395.
+
+**Collisions**
+- content-service migration `0003` belongs to #1397; the notices work takes `0004`; whoever merges later renumbers.
+- ADR numbers: 0022 #1394; 0023 #1401 (and #1410); 0024 and 0025 profiles and plans; 0026 #1403 (its branch still says 0021, which `main` uses: renumber); 0027 notices; 0028 #1408; 0029 statistics; 0030 studios. Next free: 0031; the lead agent gives out numbers.
+
+**How the owner wants the work done**
+- A lead agent plans and reviews and does not write code. Small tasks go to a small model, real work to a medium one, second opinions to the strongest.
+- Only green PRs that a second agent has reviewed are merged, by squash with a pinned head.
+- Every PR updates its documents.
+- A short status to the owner when something merges. Questions go through the question tool.
+
+**Owner decisions, 25 December** (decided is not built)
+- Monthly plan only.
+- Sales tax method: decided later.
+- 18+ titles need a credit card or ID check.
+- No separate viewing-history screen for parents.
+- Launch without copy protection (DRM). It is the first large item after launch; each title carries a "needs DRM" setting, and such a title is not released until DRM exists.
+- Guaranteed minimum pay: decided later, needed before the first payout.
+- Payouts to studios abroad: planned later.
+- A portal where studios upload, manage and see figures is part of the launch.
+- Portal, later: watermarked previews for outsiders, 4K, files over 100 GB.
+- Lint step 2 (import order, newer syntax, log format), unless the lint PR already adds it.
+- The message board is only added to: no removal, no editing of old messages, no trimming.
+
+**Traps**
+- Re-run a CI job only after reading in its log that it was an outage.
+- A branch with `main` merged in that is red is really red.
+- Commit locally often: usage limits and restarts cut agents off.
+
+Private material (portal design, review reports) is with the owner, in the private notes: ask the owner.
