@@ -598,6 +598,10 @@ must decide. It was extracted from this file when it reached 378 lines, because
 everything below is engineering guidance you need whether or not other agents are
 active.
 
+**The message board is only added to.** New messages go at the end. Existing text
+is never removed, edited, moved, trimmed, archived or replaced, whatever the
+reason; a correction is a new message.
+
 ## 24. Security
 
 Never commit real credentials, tokens, private keys, production connection strings, or unnecessary personal data.
@@ -615,8 +619,10 @@ If you find a credential in the repository, an agent, or a log:
 - **Redaction is not remediation.** A credential that was ever committed must be
   treated as compromised and **rotated**. Rewriting history does not un-clone anything.
 - **Do not quote the value**, not even into a board entry. A previous agent re-quoted a
-  fragment into the board to make a point, and the entry had to be removed. Refer to
-  it by location, not content.
+  fragment into the board to make a point. Refer to it by location, not content.
+- **A secret that slipped into the message board:** revoke or change it at once and
+  tell the owner. The board text stays as it is: removing it would not help, the
+  history is public.
 - **Scratch files are not a safe place for it either.** `/tmp` is world-readable on most
   systems and `.gitignore` does not cover it. See AGENT_COORDINATION.md 23.6.
 
@@ -798,7 +804,7 @@ probably two sections, or it belongs in another file.
 
 | Concern | Location |
 |---|---|
-| Agent coordination | `Message-board.md` (claims, notices, recipes) |
+| Agent coordination | `Message-board.md` (claims, notices, recipes; add at the end only, never change old text) |
 | Human-only tasks | `oner-task.md` (decisions, review, blocked work) |
 | New agent start here | `ONBOARDING.md` (path, traps, current state) |
 | Multi-agent / shared tree | `AGENT_COORDINATION.md` (claims, /tmp, subagents) |
