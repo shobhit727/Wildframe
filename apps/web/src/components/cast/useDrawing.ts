@@ -48,13 +48,14 @@ export function useMotion() {
 /**
  * Counts drawings at twelve a second while `playing`. It holds still for
  * visitors who ask for less motion or press pause, while the tab is hidden, and
- * while `stage` is out of view or not displayed.
+ * while `stage` is out of view or not displayed. A drawing with `ownControl`
+ * carries its own pause button and does not call up the page-wide one.
  */
-export function useDrawing(playing: boolean, stage?: RefObject<Element | null>): number {
+export function useDrawing(playing: boolean, stage?: RefObject<Element | null>, ownControl = false): number {
   const [count, setCount] = useState(0);
   const held = useSyncExternalStore(subscribe, isPaused, () => false);
   useEffect(() => {
-    if (!playing) return;
+    if (!playing || ownControl) return;
     // Counted only while on screen, so that no control shows for a hidden figure.
     let counted = false;
     const count = (seen: boolean) => {
@@ -72,7 +73,7 @@ export function useDrawing(playing: boolean, stage?: RefObject<Element | null>):
       observer?.disconnect();
       count(false);
     };
-  }, [playing, stage]);
+  }, [playing, stage, ownControl]);
   useEffect(() => {
     if (!playing || held) return;
     const reduced = typeof window.matchMedia === 'function' ? window.matchMedia(REDUCED) : null;

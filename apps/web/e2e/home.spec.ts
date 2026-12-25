@@ -85,3 +85,23 @@ test.describe('Home page — catalogue strip', () => {
     await expect(page.getByRole('heading', { name: 'On Wildframe now' })).toHaveCount(0);
   });
 });
+
+test.describe('Home page — pause control on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('sits on the strip of figures and stays there when the page scrolls', async ({ page }) => {
+    await page.goto('/');
+    const strip = page.locator('canvas:visible');
+    const button = page.getByRole('button', { name: 'Pause animation' });
+
+    for (const scroll of [0, 250]) {
+      await page.evaluate((y) => window.scrollTo(0, y), scroll);
+      await expect(async () => {
+        const outer = (await strip.boundingBox())!;
+        const inner = (await button.boundingBox())!;
+        expect(inner.y).toBeGreaterThanOrEqual(outer.y);
+        expect(inner.y + inner.height).toBeLessThanOrEqual(outer.y + outer.height);
+      }).toPass({ timeout: 5000 });
+    }
+  });
+});

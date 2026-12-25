@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { castFigure, drawing, type Mark } from './figures';
 import { COBALT, INK, INK_SETS, lineOnly, painted } from './inks';
 import { useDrawing } from './useDrawing';
+import { PauseButton } from './MotionToggle';
 
 const HEIGHT = 300;
 const FLOOR = 268;
@@ -27,7 +28,7 @@ const shapesOf = (marks: Mark[]) => {
  */
 export function Parade({ width = 1440, className = '' }: { width?: number; className?: string }) {
   const stage = useRef<HTMLCanvasElement>(null);
-  const tick = useDrawing(true, stage);
+  const tick = useDrawing(true, stage, true);
   const count = Math.ceil(width / SPACING) + 2;
   const loop = count * SPACING;
   const cast = useMemo(
@@ -95,6 +96,9 @@ export function Parade({ width = 1440, className = '' }: { width?: number; class
   });
 
   return (
-    <canvas ref={stage} className={`block w-full ${className}`} style={{ aspectRatio: `${width} / ${HEIGHT}` }} aria-hidden="true" />
+    <div className={`relative ${className}`}>
+      <canvas ref={stage} className="block w-full" style={{ aspectRatio: `${width} / ${HEIGHT}` }} aria-hidden="true" />
+      <PauseButton className="absolute bottom-3 right-3" />
+    </div>
   );
 }

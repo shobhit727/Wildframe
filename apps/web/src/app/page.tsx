@@ -15,7 +15,7 @@ export default function HomePage() {
   const free = freePlanOffered();
   return (
     <main className="overflow-x-clip bg-night">
-      <section className="flex min-h-[100svh] flex-col bg-violet lg:min-h-screen">
+      <section className="flex flex-col bg-violet lg:min-h-screen">
         <header className="wf-gutter flex h-20 items-center justify-between gap-4">
           <Link href="/" className="py-2 text-xl sm:text-2xl" aria-label="Wildframe home">
             <Logo />

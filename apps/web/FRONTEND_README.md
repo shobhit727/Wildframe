@@ -144,8 +144,9 @@ behaviour only: playback has to be refused by the API as well.
 ## Moving characters
 
 The cast is drawn twelve times a second. Drawing stops off screen, in a hidden
-tab and under reduced motion, and a pause button shows whenever something on the
-page moves. The landing parade is painted on a canvas because the same paths as
+tab and under reduced motion. The landing parade carries its own pause button on
+the strip; other moving figures bring up one fixed in the corner. Either button
+stops them all. The parade is painted on a canvas because the same paths as
 SVG elements cost several times the main-thread time.
 
 ## Video Player
