@@ -10,7 +10,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_compliance.ages import ADULT_AGE, age_from_month, today_utc
-from wildframe_compliance.launch_regions import ID_CHECK, SELF_DECLARED, launch_region
+from wildframe_compliance.launch_regions import (
+    ID_CHECK,
+    SELF_DECLARED,
+    TEEN_MIN_AGE,
+    launch_region,
+)
 
 from app.models import AccountPin, AdultEvidence, GuardianDeclaration, ViewingProfile
 from app.models.viewing import MAX_PROFILES
@@ -46,13 +51,51 @@ def max_age(profile: ViewingProfile) -> int:
     return age if profile.age_limit is None else min(profile.age_limit, age)
 
 
-def view(profile: ViewingProfile) -> ViewingProfileResponse:
+async def evidence_methods(db: AsyncSession, user_id: UUID) -> set[str]:
+    rows = await db.execute(
+        select(AdultEvidence.method).where(
+            AdultEvidence.account_user_id == user_id, AdultEvidence.revoked_at.is_(None)
+        )
+    )
+    return set(rows.scalars())
+
+
+def id_check_missing(country: str | None, evidence: set[str]) -> bool:
+    """A teen profile here now needs an identity check that has not happened."""
+    region = launch_region(country)
+    since = region.teen_needs_id_check_from if region else None
+    return since is not None and today_utc() >= since and ID_CHECK not in evidence
+
+
+def effective_status(profile: ViewingProfile, evidence: set[str]) -> str:
+    """The stored status, or ``locked`` while a required identity check is missing.
+
+    Anything that lets a profile be used must ask this, not ``profile.status``.
+    """
+    if (
+        profile.status == "active"
+        and profile.kind == "teen"
+        and id_check_missing(profile.created_country, evidence)
+    ):
+        return "locked"
+    return profile.status
+
+
+async def present(
+    db: AsyncSession, user_id: UUID, profile: ViewingProfile
+) -> ViewingProfileResponse:
+    return view(profile, await evidence_methods(db, user_id))
+
+
+def view(profile: ViewingProfile, evidence: set[str]) -> ViewingProfileResponse:
     return ViewingProfileResponse(
         id=profile.id,
         kind=profile.kind,
         name=profile.name,
         avatar_key=profile.avatar_key,
-        status=profile.status,
+        status=effective_status(profile, evidence),
+        id_check_required=profile.kind == "teen"
+        and id_check_missing(profile.created_country, evidence),
         max_age=max_age(profile),
         age_limit=profile.age_limit,
         needs_adult_confirmation=profile.kind == "teen" and _age(profile) >= ADULT_AGE,
@@ -224,13 +267,16 @@ async def create_adult_profile(
     return profile
 
 
-def teen_birth_month(request: ViewingProfileCreate) -> tuple[int, int]:
+def teen_birth_month(request: ViewingProfileCreate, min_age: int = TEEN_MIN_AGE) -> tuple[int, int]:
     """The month of birth of a teen profile, refused unless it gives a teen."""
     if not request.birth_month:
         raise _refuse(status.HTTP_422_UNPROCESSABLE_ENTITY, "A teen profile needs a birth month")
     year, month = (int(part) for part in request.birth_month.split("-"))
-    if not 1 <= year or not 13 <= age_from_month(year, month) < ADULT_AGE:
-        raise _refuse(status.HTTP_422_UNPROCESSABLE_ENTITY, "A teen profile is for ages 13 to 17")
+    if not 1 <= year or not min_age <= age_from_month(year, month) < ADULT_AGE:
+        raise _refuse(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"A teen profile is for ages {min_age} to {ADULT_AGE - 1}",
+        )
     if request.guardian_declaration_version != GUARDIAN_DECLARATION_VERSION:
         raise _refuse(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -243,24 +289,15 @@ async def create_teen_profile(
     db: AsyncSession, user_id: UUID, request: ViewingProfileCreate, country: str | None
 ) -> ViewingProfile:
     """The caller has proved they hold the account and that it has a paid plan."""
-    year, month = teen_birth_month(request)
     region = launch_region(country)
     if region is None or country is None:
         raise _refuse(status.HTTP_403_FORBIDDEN, "Teen profiles are not offered in this country")
+    year, month = teen_birth_month(request, region.teen_min_age)
     await ensure_adult_profile(db, user_id)
     if (await lock_account(db, user_id)).pin_hash is None:
         raise _refuse(status.HTTP_409_CONFLICT, "Set an account PIN first")
-    evidence = set(
-        (
-            await db.execute(
-                select(AdultEvidence.method).where(
-                    AdultEvidence.account_user_id == user_id, AdultEvidence.revoked_at.is_(None)
-                )
-            )
-        ).scalars()
-    )
-    check_from = region.teen_needs_id_check_from
-    if check_from is not None and today_utc() >= check_from and ID_CHECK not in evidence:
+    evidence = await evidence_methods(db, user_id)
+    if id_check_missing(country, evidence):
         raise _refuse(status.HTTP_403_FORBIDDEN, "An identity check is needed first")
     profile = await _insert(
         db,
@@ -317,6 +354,9 @@ async def set_locked(
     profile = await get_profile(db, user_id, profile_id)
     if locked and profile.kind == "adult":
         await _keep_one_adult(db, user_id, profile)
+    if not locked and profile.kind == "teen":
+        if id_check_missing(profile.created_country, await evidence_methods(db, user_id)):
+            raise _refuse(status.HTTP_403_FORBIDDEN, "An identity check is needed first")
     profile.status = "locked" if locked else "active"
     profile.token_version += 1
     await db.commit()

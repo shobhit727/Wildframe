@@ -126,6 +126,8 @@ services:
     containerPort: 8002
     replicas: 1
     db: users_db
+    env:
+      BILLING_SERVICE_URL: http://billing-service:8000
     probes:
       readinessProbe:
         path: /ready

@@ -630,6 +630,9 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       LOG_LEVEL: DEBUG
       ENVIRONMENT: development
+      BILLING_SERVICE_URL: http://billing-service:8000
+      # No edge locally, so this is the country teen profiles are created in.
+      DEV_VIEWER_COUNTRY: ${DEV_VIEWER_COUNTRY:-US}
       JWT_SECRET_KEY: dev-secret-key
       JAEGER_ENABLED: 'true'
       JAEGER_AGENT_HOST: jaeger

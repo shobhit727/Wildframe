@@ -17,6 +17,7 @@
   "moderation-service" (list "auth-service" "content-service" "creators-service")
   "uploads-service" (list "creators-service")
   "creators-service" (list "auth-service")
+  "user-service" (list "billing-service")
 }}
 {{- range $name, $svc := .Values.services }}
 ---

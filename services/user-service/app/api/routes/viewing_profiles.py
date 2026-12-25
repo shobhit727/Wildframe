@@ -80,8 +80,9 @@ Holder = Annotated[bool, Depends(holder_proof)]
 @router.get("", response_model=ViewingProfileList)
 async def list_viewing_profiles(user_id: UserId, db: Db) -> ViewingProfileList:
     profiles = await viewing.list_profiles(db, user_id)
+    evidence = await viewing.evidence_methods(db, user_id)
     return ViewingProfileList(
-        profiles=[viewing.view(p) for p in profiles],
+        profiles=[viewing.view(p, evidence) for p in profiles],
         max_profiles=MAX_PROFILES,
         has_pin=await viewing.has_pin(db, user_id),
         guardian_declaration_version=viewing.GUARDIAN_DECLARATION_VERSION,
@@ -98,13 +99,17 @@ async def create_viewing_profile(
     authorization: str = Header(..., alias="Authorization"),
 ) -> ViewingProfileResponse:
     if request.kind == "adult":
-        return viewing.view(await viewing.create_adult_profile(db, user_id, request, country))
+        return await viewing.present(
+            db, user_id, await viewing.create_adult_profile(db, user_id, request, country)
+        )
     viewing.teen_birth_month(request)
     if not proved:
         raise HTTPException(status_code=409, detail="Set an account PIN first")
     if not await has_paid_plan(user_id, authorization):
         raise HTTPException(status_code=402, detail="A teen profile needs a paid plan")
-    return viewing.view(await viewing.create_teen_profile(db, user_id, request, country))
+    return await viewing.present(
+        db, user_id, await viewing.create_teen_profile(db, user_id, request, country)
+    )
 
 
 @router.put("/pin", status_code=status.HTTP_204_NO_CONTENT)
@@ -121,7 +126,9 @@ async def remove_account_pin(user_id: UserId, proved: Holder, db: Db) -> None:
 async def update_viewing_profile(
     profile_id: UUID, request: ViewingProfileUpdate, user_id: UserId, proved: Holder, db: Db
 ) -> ViewingProfileResponse:
-    return viewing.view(await viewing.update_profile(db, user_id, profile_id, request))
+    return await viewing.present(
+        db, user_id, await viewing.update_profile(db, user_id, profile_id, request)
+    )
 
 
 @router.delete("/{profile_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -133,18 +140,24 @@ async def delete_viewing_profile(profile_id: UUID, user_id: UserId, proved: Hold
 async def lock_viewing_profile(
     profile_id: UUID, user_id: UserId, proved: Holder, db: Db
 ) -> ViewingProfileResponse:
-    return viewing.view(await viewing.set_locked(db, user_id, profile_id, True))
+    return await viewing.present(
+        db, user_id, await viewing.set_locked(db, user_id, profile_id, True)
+    )
 
 
 @router.post("/{profile_id}/unlock", response_model=ViewingProfileResponse)
 async def unlock_viewing_profile(
     profile_id: UUID, user_id: UserId, proved: Holder, db: Db
 ) -> ViewingProfileResponse:
-    return viewing.view(await viewing.set_locked(db, user_id, profile_id, False))
+    return await viewing.present(
+        db, user_id, await viewing.set_locked(db, user_id, profile_id, False)
+    )
 
 
 @router.post("/{profile_id}/convert-to-adult", response_model=ViewingProfileResponse)
 async def convert_viewing_profile(
     profile_id: UUID, user_id: UserId, proved: Holder, db: Db
 ) -> ViewingProfileResponse:
-    return viewing.view(await viewing.convert_to_adult(db, user_id, profile_id))
+    return await viewing.present(
+        db, user_id, await viewing.convert_to_adult(db, user_id, profile_id)
+    )

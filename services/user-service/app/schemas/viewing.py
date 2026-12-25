@@ -40,6 +40,8 @@ class ViewingProfileResponse(BaseModel):
     status: str
     max_age: int
     age_limit: int | None
+    # Teen profiles where the country now asks for one: locked until it is done.
+    id_check_required: bool
     # A teen profile whose person is now an adult, waiting for the holder.
     needs_adult_confirmation: bool
 
