@@ -7,8 +7,18 @@
 # External RDS/ElastiCache egress (issues #347/#348): when
 # external.postgres/redis.enabled with cidrs, ipBlock rules are added.
 # FQDNs require Cilium/Calico FQDN policy support (not in vanilla k8s).
-{{- /* Who calls whom inside the namespace, besides api-gateway. */}}
-{{- $callers := dict "content-service" (list "analytics-service" "billing-service" "recommendation-service" "search-service" "media-pipeline") "streaming-service" (list "media-pipeline") "auth-service" (list "media-pipeline") }}
+# Service-to-service calls, caller to targets. Each entry opens the caller's
+# egress and the target's ingress.
+{{- $calls := dict
+  "analytics-service" (list "content-service")
+  "billing-service" (list "content-service")
+  "recommendation-service" (list "content-service")
+  "search-service" (list "content-service")
+  "moderation-service" (list "auth-service" "content-service" "creators-service")
+  "uploads-service" (list "creators-service")
+  "creators-service" (list "auth-service")
+  "media-pipeline" (list "content-service" "streaming-service" "auth-service")
+}}
 {{- range $name, $svc := .Values.services }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -39,10 +49,12 @@ spec:
     - podSelector:
         matchLabels:
           app: api-gateway
-    {{- range (get $callers $name | default (list)) }}
+    {{- range $caller, $targets := $calls }}
+    {{- if has $name $targets }}
     - podSelector:
         matchLabels:
-          app: {{ . }}
+          app: {{ $caller }}
+    {{- end }}
     {{- end }}
     ports:
     - protocol: TCP
@@ -139,7 +151,7 @@ spec:
   {{- end }}
   # NetworkPolicy matches destination pod ports, not the Service's port.
   {{- range $target, $targetSvc := $.Values.services }}
-  {{- if or (eq $name "api-gateway") (has $name (get $callers $target | default (list))) }}
+  {{- if or (eq $name "api-gateway") (has $target (get $calls $name | default list)) }}
   - to:
     - podSelector:
         matchLabels:

@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 
+from app.core import creator_access
 from app.core.database import get_db
 from app.core.settings import settings
 from app.repositories import UploadChunkRepository
@@ -90,6 +91,24 @@ async def get_current_user_id(
         )
 
 
+async def require_contracted_creator(
+    authorization: Annotated[str | None, Header(alias="Authorization")] = None,
+) -> None:
+    """403 unless creators-service says the caller has an active contract."""
+    try:
+        allowed = await creator_access.fetch_creator_access(authorization or "")
+    except creator_access.CreatorAccessUnavailableError as exc:
+        raise HTTPException(
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Creator access cannot be checked",
+        ) from exc
+    if not allowed:
+        raise HTTPException(
+            status_code=http_status.HTTP_403_FORBIDDEN,
+            detail="An active creator contract is required to upload",
+        )
+
+
 async def get_upload_service(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> UploadService:
@@ -156,7 +175,11 @@ class SessionResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 
-@router.post("/sessions", response_model=CreateSessionResponse)
+@router.post(
+    "/sessions",
+    response_model=CreateSessionResponse,
+    dependencies=[Depends(get_current_user_id), Depends(require_contracted_creator)],
+)
 async def create_session(
     request: CreateSessionRequest,
     service: Annotated[UploadService, Depends(get_upload_service)],
@@ -239,7 +262,11 @@ async def register_chunk(
     }
 
 
-@router.post("/sessions/{session_id}/complete", response_model=SessionResponse)
+@router.post(
+    "/sessions/{session_id}/complete",
+    response_model=SessionResponse,
+    dependencies=[Depends(get_current_user_id), Depends(require_contracted_creator)],
+)
 async def complete_session(
     session_id: UUID,
     service: Annotated[UploadService, Depends(get_upload_service)],

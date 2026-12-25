@@ -26,7 +26,7 @@ import pytest_asyncio
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from pydantic import ValidationError
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
@@ -1208,3 +1208,57 @@ class TestRepositoryQueries:
         genre = await repo.create(name=committed, slug=f"ok-{uuid4().hex[:8]}")
         await repo.commit()
         assert (await repo.get_by_id(genre.id)).name == committed
+
+
+class TestMissingAudienceScoreOverHttp:
+    """``audience_score`` is a nullable column, so a row without one is valid data."""
+
+    @pytest.fixture
+    async def http_client(self, db_session):
+        application = FastAPI()
+        application.include_router(router)
+
+        async def _override_service():
+            return ContentService(db_session)
+
+        application.dependency_overrides[get_content_service] = _override_service
+        async with AsyncClient(
+            transport=ASGITransport(app=application), base_url="http://test"
+        ) as ac:
+            yield ac
+
+    async def test_a_null_score_is_served_as_null(self, http_client, db_session):
+        service = ContentService(db_session)
+        content = await service.create_content(
+            _content_request(
+                slug=f"unscored-{uuid4().hex[:8]}", content_type="series", duration_minutes=None
+            )
+        )
+        season = await service.create_season(
+            content.id, SeasonCreateRequest(season_number=1, title="Season 1")
+        )
+        episode = await service.create_episode(
+            content.id,
+            season.id,
+            EpisodeCreateRequest(episode_number=1, title="Pilot", duration_minutes=45),
+        )
+        await service.publish_content(content.id, ContentPublishRequest(status="published"))
+        await db_session.execute(text("UPDATE content SET audience_score = NULL"))
+        await db_session.execute(text("UPDATE episode SET audience_score = NULL"))
+        content_id, episode_id = content.id, episode.id
+        await db_session.commit()
+        db_session.expire_all()
+
+        seasons = await http_client.get(f"/api/v1/content/{content_id}/seasons")
+        assert seasons.status_code == 200
+        [served] = seasons.json()[0]["episodes"]
+        assert served["id"] == str(episode_id)
+        assert served["audience_score"] is None
+
+        detail = await http_client.get(f"/api/v1/content/{content_id}")
+        assert detail.status_code == 200
+        assert detail.json()["audience_score"] is None
+
+        listing = await http_client.get("/api/v1/content")
+        assert listing.status_code == 200
+        assert [item["audience_score"] for item in listing.json()] == [None]
