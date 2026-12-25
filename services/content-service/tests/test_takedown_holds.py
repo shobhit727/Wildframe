@@ -103,13 +103,15 @@ async def test_release_never_publishes_a_draft(factory):
     assert await _status(factory, title) == ContentStatus.DRAFT
 
 
-async def test_a_replayed_place_does_not_hide_a_restored_title(factory):
+async def test_repeats_are_safe_and_a_released_hold_can_be_placed_again(factory):
     title, hold = await _title(factory), uuid4()
     await _do(factory, "place_hold", title, hold)
-    await _do(factory, "release_hold", title, hold)
-    await _do(factory, "release_hold", title, hold)
     await _do(factory, "place_hold", title, hold)
+    await _do(factory, "release_hold", title, hold)
+    await _do(factory, "release_hold", title, hold)
     assert await _status(factory, title) == ContentStatus.PUBLISHED
+    await _do(factory, "place_hold", title, hold)
+    assert await _status(factory, title) == ContentStatus.ARCHIVED
 
 
 @pytest.mark.parametrize(

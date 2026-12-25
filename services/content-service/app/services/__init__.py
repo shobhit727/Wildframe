@@ -369,7 +369,7 @@ class ContentService:
     async def place_hold(self, content_id: UUID, hold_id: UUID) -> bool:
         """Hide a title for one takedown. False when there is no such title.
 
-        Repeating a call changes nothing, also after the hold was released.
+        Repeating the call changes nothing.
         """
         holds = self.hold_repo
         title: Any = await holds.lock_title(content_id)
@@ -377,7 +377,9 @@ class ContentService:
             await holds.rollback()
             return False
         existing = await holds.get(hold_id)
-        if existing is not None:
+        if existing is not None and (
+            existing.content_id != content_id or existing.released_at is None
+        ):
             matches = existing.content_id == content_id
             await holds.rollback()
             if not matches:
@@ -385,7 +387,12 @@ class ContentService:
             return True
         active = await holds.active(content_id)
         previous = active[0].previous_status if active else title.status.value
-        holds.add(TakedownHold(hold_id=hold_id, content_id=content_id, previous_status=previous))
+        if existing is None:
+            holds.add(
+                TakedownHold(hold_id=hold_id, content_id=content_id, previous_status=previous)
+            )
+        else:
+            existing.released_at, existing.previous_status = None, previous
         if title.status != ContentStatus.ARCHIVED:
             await self._set_status(title, ContentStatus.ARCHIVED)
         await holds.commit()

@@ -228,6 +228,8 @@ class CreatorStrike(Base):
         ForeignKey("content_flags.id", ondelete="SET NULL"),
         nullable=True,
     )
+    # The copyright notice behind the strike (dmca_takedowns.id).
+    related_notice_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False, index=True)
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(

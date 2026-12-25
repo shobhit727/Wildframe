@@ -1,6 +1,6 @@
 """Configuration settings for the Moderation Service."""
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings
 
 from wildframe_compliance.jurisdiction import Jurisdiction
@@ -63,6 +63,28 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     CONTENT_SERVICE_URL: str = "http://content-service:8003"
     CONTENT_SERVICE_TIMEOUT_SECONDS: float = 3.0
     CONTENT_SERVICE_MAX_CONNECTIONS: int = 10
+
+    # Copyright notices and official orders.
+    # Callers of the internal routes; empty means titles cannot be hidden and
+    # messages wait.
+    CONTENT_INTERNAL_TOKEN: str = ""
+    NOTIFICATION_INTERNAL_TOKEN: str = ""
+    NOTIFICATION_SERVICE_URL: str = "http://notification-service:8000"
+    # Base address of the website, for links in messages.
+    WEB_BASE_URL: str = "http://localhost:3000"
+    # Business days (Monday to Friday) between a counter-notice and the title
+    # coming back, by the notice's country.
+    COUNTER_NOTICE_WAIT_BUSINESS_DAYS: dict[str, int] = {"US": 12, "default": 14}
+    NOTICES_PER_EMAIL_PER_DAY: int = 5
+    NOTICE_JOB_INTERVAL_SECONDS: int = 60
+
+    @field_validator("COUNTER_NOTICE_WAIT_BUSINESS_DAYS")
+    @classmethod
+    def _check_waits(cls, waits: dict[str, int]) -> dict[str, int]:
+        waits = {"US": 12, "default": 14} | waits
+        if not 10 <= waits["US"] <= 14 or min(waits.values()) < 1:
+            raise ValueError("US must wait 10 to 14 business days; others at least 1")
+        return waits
 
     # Logging
     LOG_LEVEL: str = "INFO"
