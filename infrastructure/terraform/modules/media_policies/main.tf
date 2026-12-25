@@ -25,7 +25,7 @@ locals {
   # KMS administration only: no Encrypt, Decrypt, GenerateDataKey, ReEncrypt or
   # CreateGrant, so an IAM policy cannot grant use of the key either.
   key_admin_actions = [
-    "kms:CancelKeyDeletion", "kms:Create*", "kms:Delete*", "kms:Describe*", "kms:Disable*",
+    "kms:CancelKeyDeletion", "kms:CreateAlias", "kms:Delete*", "kms:Describe*", "kms:Disable*",
     "kms:Enable*", "kms:Get*", "kms:List*", "kms:Put*", "kms:Revoke*",
     "kms:ScheduleKeyDeletion", "kms:TagResource", "kms:UntagResource", "kms:Update*",
   ]
@@ -197,7 +197,9 @@ locals {
       Principal = "*"
       Action    = ["s3:ListBucket", "s3:ListBucketVersions", "s3:ListBucketMultipartUploads"]
       Resource  = var.bucket_arns[name]
-      Condition = local.vpc_condition
+      Condition = merge(local.vpc_condition, {
+        ArnNotLike = { (local.principal) = concat(local.vpc_exempt, var.owner_role_arns) }
+      })
     },
   ] }
 
@@ -327,16 +329,16 @@ locals {
     }],
   )
 
-  # With an owner role configured, only it (and the account root) may disable or
-  # delete a key.
-  key_stop_rules = [for arn in var.owner_role_arns : {
+  # Only the account root and the platform owner's role may disable or delete a
+  # key; other administrators may not.
+  key_stop_rules = { for name, root in { media = local.media_root, backup = local.backup_root } : name => {
     Sid       = "DenyKeyStopExceptOwner"
     Effect    = "Deny"
     Principal = "*"
     Action    = ["kms:DisableKey", "kms:ScheduleKeyDeletion"]
     Resource  = "*"
-    Condition = { ArnNotLike = { (local.principal) = [arn, local.media_root] } }
-  }]
+    Condition = { ArnNotLike = { (local.principal) = concat([root], var.owner_role_arns) } }
+  } }
 
   deletion_window_rule = {
     Sid       = "DenyShortDeletionWindow"
@@ -357,8 +359,8 @@ locals {
         Resource  = "*"
       },
       local.deletion_window_rule,
+      local.key_stop_rules.media,
     ],
-    local.key_stop_rules,
     [for use in local.key_uses : {
       Sid       = use.sid
       Effect    = "Allow"
@@ -383,6 +385,7 @@ locals {
       Resource  = "*"
     },
     local.deletion_window_rule,
+    local.key_stop_rules.backup,
     {
       Sid       = "Replication"
       Effect    = "Allow"

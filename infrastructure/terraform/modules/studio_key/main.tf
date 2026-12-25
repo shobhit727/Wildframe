@@ -49,8 +49,12 @@ resource "aws_kms_key" "this" {
   }
 
   # The emergency script disables keys; an apply must not enable them again.
+  # The emergency script disables keys; an apply must not enable them again. A
+  # deleted key makes its files unreadable for ever, so removing a studio id from
+  # studio_ids must not schedule one.
   lifecycle {
-    ignore_changes = [is_enabled]
+    ignore_changes  = [is_enabled]
+    prevent_destroy = true
   }
 }
 
@@ -67,6 +71,10 @@ resource "aws_kms_key" "replica" {
   deletion_window_in_days = 30
   enable_key_rotation     = true
   policy                  = var.replica_policy
+
+  lifecycle {
+    prevent_destroy = true
+  }
 
   tags = {
     Name   = "${var.name}-studio-${var.studio_id}-replica"

@@ -268,6 +268,19 @@ resource "aws_iam_role_policy" "media_owner" {
         Resource = [for name, arn in local.bucket_arn : arn]
       },
       {
+        # Object names and version ids for a manifest; no contents.
+        Sid      = "ListVersions"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucketVersions"]
+        Resource = [for name, arn in local.bucket_arn : arn]
+      },
+      {
+        Sid      = "Manifests"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject", "s3:GetObject"]
+        Resource = ["${aws_s3_bucket.media_logs.arn}/rekey/*"]
+      },
+      {
         Sid      = "RevokeSessions"
         Effect   = "Allow"
         Action   = ["iam:PutRolePolicy", "iam:DeleteRolePolicy", "iam:GetRolePolicy"]

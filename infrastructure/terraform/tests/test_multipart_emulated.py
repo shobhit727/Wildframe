@@ -9,12 +9,11 @@ fills condition keys, or that a signed length is enforced.
 from __future__ import annotations
 
 import boto3
+import moto
 import pytest
 from conftest import BUCKETS, KEYS, ROLES
 from policy_eval import denied_by
 from test_media_policies import ctx
-
-moto = pytest.importorskip("moto")  # CI installs it; see the terraform job
 
 PART = b"x" * (5 * 1024 * 1024)
 HEADERS = {

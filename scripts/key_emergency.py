@@ -5,7 +5,7 @@ Run it with the owner-emergency role (docs/runbooks/key-emergency.md). Nothing
 here waits or asks for approval; CloudTrail records every call. No command
 deletes a key.
 
-    key_emergency.py --env production disable-key --studio ID
+    key_emergency.py --env production disable-key --studio ID | --key ARN
     key_emergency.py --env production revoke-sessions
     key_emergency.py --env production block-bucket --bucket NAME
     key_emergency.py --env production unblock-bucket --bucket NAME
@@ -33,8 +33,9 @@ def current_key(kms, env: str, studio: str) -> str:
     return kms.describe_key(KeyId=alias_name(env, studio))["KeyMetadata"]["Arn"]
 
 
-def disable_key(kms, env: str, studio: str) -> str:
-    arn = current_key(kms, env, studio)
+def disable_key(kms, env: str, studio: str | None, key: str | None = None) -> str:
+    """Disable the studio's current key, or the given key (the one replaced)."""
+    arn = key or current_key(kms, env, studio)
     kms.disable_key(KeyId=arn.split("/")[-1])
     return arn
 
@@ -122,7 +123,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--env", required=True)
     parser.add_argument("--region", default="us-east-1")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("disable-key").add_argument("--studio", required=True)
+    target = commands.add_parser("disable-key").add_mutually_exclusive_group(required=True)
+    target.add_argument("--studio", help="the studio's current key")
+    target.add_argument("--key", help="a key ARN, e.g. the old key after replace-key")
     commands.add_parser("revoke-sessions")
     for name in ("block-bucket", "unblock-bucket"):
         commands.add_parser(name).add_argument("--bucket", required=True)
@@ -133,7 +136,7 @@ def main(argv: list[str] | None = None) -> None:
 
     session = boto3.session.Session(region_name=args.region)
     if args.command == "disable-key":
-        print("disabled", disable_key(session.client("kms"), args.env, args.studio))
+        print("disabled", disable_key(session.client("kms"), args.env, args.studio, args.key))
     elif args.command == "revoke-sessions":
         print("revoked", *revoke_sessions(session.client("iam"), args.env))
     elif args.command == "replace-key":

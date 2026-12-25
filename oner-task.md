@@ -117,3 +117,8 @@ Last updated: 24 December 2026.
 - **What:** confirm that the development certificate key and the development password that appear in old commits are not used anywhere real.
 - **Why:** anything committed to a public repository must be treated as known (#788).
 - **Steps:** change any that is in real use. Rewriting history is your call and is not automated.
+
+### 16. Media storage (ADR-0028)
+- **What:** before the first apply, name the accounts (`media_account_enabled`, the two role ARNs) and your own IAM principal (`owner_principal_arns`, with MFA); decide ADR-0028.
+- **Why:** without your principal there is no emergency role. The 30-day key deletion window can be lowered to AWS's minimum of 7.
+- **Steps:** follow `docs/runbooks/key-emergency.md`; rehearse it, step 3 included, in staging.

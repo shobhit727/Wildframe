@@ -47,7 +47,8 @@ The same approach elsewhere:
 - A bucket policy is limited to 20 KB, which is some tens of studios. A plan fails above the limit; the next step is S3 access points per studio.
 - Adding a studio is a Terraform change.
 - `UpdateObjectEncryption` is denied except to the emergency batch role.
-- The deletion window of a studio key must be 30 days (AWS allows 7 to 30).
+- Only the account root and the owner role may disable or delete a studio key, and the deletion window must be 30 days (AWS allows 7 to 30). Terraform refuses to destroy a studio key, so removing a studio is a deliberate manual step.
+- Key administrators can still rewrite a key policy; CloudTrail records it.
 - Not proven without an AWS account: S3's handling of these conditions across a real multipart upload, the closed default key refusing a header-less upload, replication with the VPC rule, enforcement of a signed `Content-Length`, cross-account KMS and Pod Identity.
 
 ## Rejected

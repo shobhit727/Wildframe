@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
+
 import pytest
 from conftest import (
     BUCKETS,
@@ -72,6 +74,12 @@ class TestUploads:
     def test_wrong_encryption_is_refused(self, media, bucket, headers, sid):
         assert sid in put(media, bucket, self.base(bucket) | headers)
 
+    def test_each_studio_prefix_takes_only_its_own_key(self, media, bucket):
+        key = "studio-b/title/master.mov"
+        context = self.base(bucket) | kms(KEYS["studio-a"])
+        assert put(media, bucket, context, key) == ["DenyForeignKey1"]
+        assert put(media, bucket, self.base(bucket) | kms(KEYS["studio-b"]), key) == []
+
     def test_prefix_without_a_key_is_refused(self, media, bucket):
         context = self.base(bucket) | kms(KEYS["studio-a"])
         assert "DenyUnknownPrefix" in put(media, bucket, context, "other/x")
@@ -136,6 +144,8 @@ def test_vpc_only_with_replication_exempt(media, bucket):
     # Terraform, outside the VPC, must still manage the bucket itself.
     for action in ("s3:PutBucketPolicy", "s3:GetObjectLockConfiguration"):
         assert denied_by(statements, action, BUCKETS[bucket], ctx(ADMIN) | outside) == []
+    owner = ctx(OWNER) | outside
+    assert denied_by(statements, "s3:ListBucketVersions", BUCKETS[bucket], owner) == []
     if bucket == "vault":
         replication = ctx(ROLES["replication"]) | outside
         action = "s3:GetObjectVersionForReplication"
@@ -169,6 +179,33 @@ def test_replica_is_not_readable(media):
         assert "DenyRead" in denied_by(statements, "s3:GetObject", obj("replica"), ctx(role))
 
 
+USE_ACTIONS = (
+    "kms:Decrypt",
+    "kms:Encrypt",
+    "kms:ReEncryptFrom",
+    "kms:ReEncryptTo",
+    "kms:GenerateDataKey",
+    "kms:GenerateDataKeyWithoutPlaintext",
+    "kms:CreateGrant",
+)
+
+
+@pytest.mark.parametrize(
+    "kind", ["studio_key_policies", "replica_key_policies", "closed_key_policies"]
+)
+def test_administration_cannot_use_or_grant_a_key(media, kind):
+    for statements in media[kind].values():
+        for statement in statements:
+            if statement["Sid"] != "Administration":
+                continue
+            granted = [
+                use
+                for use in USE_ACTIONS
+                if any(fnmatchcase(use, pattern) for pattern in statement["Action"])
+            ]
+            assert granted == []
+
+
 def test_studio_key_use_is_narrow(media):
     statements = media["studio_key_policies"]["studio-a"]
     for statement in statements:
@@ -176,8 +213,6 @@ def test_studio_key_use_is_narrow(media):
             continue
         principal = statement["Principal"]["AWS"]
         if statement["Sid"] == "Administration":
-            uses = ("kms:Decrypt", "kms:Encrypt", "kms:GenerateDataKey", "kms:CreateGrant")
-            assert not any(a.startswith(uses) or a == "kms:*" for a in statement["Action"])
             continue
         assert principal in [*ROLES.values(), REKEY]  # no person, no CloudFront
         condition = statement["Condition"]
@@ -189,7 +224,8 @@ def test_studio_key_use_is_narrow(media):
 def test_only_the_owner_stops_a_key_and_deletion_waits_30_days(media):
     statements = media["studio_key_policies"]["studio-a"]
     for action in ("kms:DisableKey", "kms:ScheduleKeyDeletion"):
-        assert "DenyKeyStopExceptOwner" in denied_by(statements, action, "*", ctx(ADMIN))
+        for each in (statements, media["replica_key_policies"]["studio-a"]):
+            assert "DenyKeyStopExceptOwner" in denied_by(each, action, "*", ctx(ADMIN))
     assert denied_by(statements, "kms:DisableKey", "*", ctx(OWNER)) == []
     short = ctx(OWNER) | {"kms:ScheduleKeyDeletionPendingWindowInDays": "7"}
     assert denied_by(statements, "kms:ScheduleKeyDeletion", "*", short) == [

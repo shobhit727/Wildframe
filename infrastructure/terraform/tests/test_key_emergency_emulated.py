@@ -11,9 +11,9 @@ import sys
 from pathlib import Path
 
 import boto3
+import moto
 import pytest
 
-moto = pytest.importorskip("moto")
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 import key_emergency  # noqa: E402
 
@@ -84,5 +84,9 @@ def test_replace_key(world):
     new = kms.describe_key(KeyId="alias/wildframe-test-studio/a")["KeyMetadata"]["Arn"]
     assert new != old
     assert statements(s3)[0]["Condition"]["StringNotEquals"]["x"] == new
-    # The old key stays usable until someone disables it.
+    # The old key stays usable until someone disables it, by ARN: the alias has
+    # already moved to the new key.
     assert kms.describe_key(KeyId=old)["KeyMetadata"]["KeyState"] == "Enabled"
+    key_emergency.main([*ARGS, "disable-key", "--key", old])
+    assert kms.describe_key(KeyId=old)["KeyMetadata"]["KeyState"] == "Disabled"
+    assert kms.describe_key(KeyId=new)["KeyMetadata"]["KeyState"] == "Enabled"

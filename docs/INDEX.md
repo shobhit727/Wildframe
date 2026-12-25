@@ -42,7 +42,8 @@ canonical source; link to it instead of repeating a number.
 - [`SERVICE_ARCHITECTURE_PATTERN.md`](SERVICE_ARCHITECTURE_PATTERN.md) — service structure.
 - [`DATABASE_SCHEMA.md`](DATABASE_SCHEMA.md) — database design.
 - [`API_DOCUMENTATION.md`](API_DOCUMENTATION.md) — API reference.
-- [`adr/`](adr/README.md) — architecture decision records (0001, 0003 to 0016 and 0021; status and state of each in the index).
+- [`runbooks/key-emergency.md`](runbooks/key-emergency.md) — cut off, replace and re-encrypt after a key or media role is compromised.
+- [`adr/`](adr/README.md) — architecture decision records (0001, 0003 to 0017, 0021 and 0028; status and state of each in the index).
 
 ## Operations and deployment
 
