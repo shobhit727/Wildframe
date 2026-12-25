@@ -195,6 +195,7 @@ def tokens(privacy_client, monkeypatch, privacy_app):
             "/api/v1/auth/register",
             json={
                 "email": email,
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "Privacy",
                 "last_name": "Tester",
@@ -1083,6 +1084,7 @@ class TestPreferenceCenter:
             "/api/v1/auth/register",
             json={
                 "email": "other@wildframe.com",
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
             },
         ).json()["access_token"]

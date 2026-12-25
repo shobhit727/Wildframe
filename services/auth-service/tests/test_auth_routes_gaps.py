@@ -120,6 +120,7 @@ def _register(client, email="gaps@example.com", password=GOOD_PASSWORD):
         "/api/v1/auth/register",
         json={
             "email": email,
+            "birth_date": "1990-01-31",
             "password": password,
             "first_name": "Gap",
             "last_name": "Filler",
@@ -543,7 +544,11 @@ class TestRegisterFailurePaths:
 
         again = client.post(
             "/api/v1/auth/register",
-            json={"email": "gaps@example.com", "password": GOOD_PASSWORD},
+            json={
+                "email": "gaps@example.com",
+                "birth_date": "1990-01-31",
+                "password": GOOD_PASSWORD,
+            },
         )
 
         assert again.status_code == 409
@@ -557,7 +562,11 @@ class TestRegisterFailurePaths:
         ):
             response = client.post(
                 "/api/v1/auth/register",
-                json={"email": "value-error@example.com", "password": GOOD_PASSWORD},
+                json={
+                    "email": "value-error@example.com",
+                    "birth_date": "1990-01-31",
+                    "password": GOOD_PASSWORD,
+                },
             )
 
         assert response.status_code == 400
@@ -571,7 +580,11 @@ class TestRegisterFailurePaths:
         ):
             response = client.post(
                 "/api/v1/auth/register",
-                json={"email": "boom@example.com", "password": GOOD_PASSWORD},
+                json={
+                    "email": "boom@example.com",
+                    "birth_date": "1990-01-31",
+                    "password": GOOD_PASSWORD,
+                },
             )
 
         assert response.status_code == 500
@@ -599,7 +612,11 @@ class TestRegisterFailurePaths:
         ):
             response = client.post(
                 "/api/v1/auth/register",
-                json={"email": "rollback@example.com", "password": GOOD_PASSWORD},
+                json={
+                    "email": "rollback@example.com",
+                    "birth_date": "1990-01-31",
+                    "password": GOOD_PASSWORD,
+                },
             )
 
         assert response.status_code == 400
@@ -622,7 +639,11 @@ class TestRegisterFailurePaths:
         ):
             response = client.post(
                 "/api/v1/auth/register",
-                json={"email": "rollback-500@example.com", "password": GOOD_PASSWORD},
+                json={
+                    "email": "rollback-500@example.com",
+                    "birth_date": "1990-01-31",
+                    "password": GOOD_PASSWORD,
+                },
             )
 
         assert response.status_code == 500

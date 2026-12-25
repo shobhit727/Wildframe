@@ -165,6 +165,7 @@ def register_user(client: httpx.Client, email: str | None = None) -> dict[str, A
         f"{AUTH_SERVICE}/register",
         json={
             "email": email,
+            "birth_date": "1990-01-31",
             "password": REGISTER_PASSWORD,
             "first_name": "Integration",
             "last_name": "Tester",

@@ -73,7 +73,11 @@ class TestRegisterBranches:
         repos["user_repo"].get_by_email.return_value = mock_user
 
         with pytest.raises(HTTPException) as exc:
-            await service.register(UserRegisterRequest(email="a@b.com", password="PasSword123!"))
+            await service.register(
+                UserRegisterRequest(
+                    birth_date="1990-01-31", email="a@b.com", password="PasSword123!"
+                )
+            )
 
         assert exc.value.status_code == 409
 
@@ -82,7 +86,11 @@ class TestRegisterBranches:
         repos["user_repo"].create.side_effect = RuntimeError("boom")
 
         with pytest.raises(HTTPException) as exc:
-            await service.register(UserRegisterRequest(email="a@b.com", password="PasSword123!"))
+            await service.register(
+                UserRegisterRequest(
+                    birth_date="1990-01-31", email="a@b.com", password="PasSword123!"
+                )
+            )
 
         assert exc.value.status_code == 500
 

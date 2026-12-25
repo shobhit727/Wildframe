@@ -59,6 +59,7 @@ def registered(client):
         "/api/v1/auth/register",
         json={
             "email": "gapfill@example.com",
+            "birth_date": "1990-01-31",
             "password": "SecurePass123!",
             "first_name": "Gap",
             "last_name": "Fill",
@@ -370,12 +371,16 @@ class TestValidatePasswordStrength:
         from app.schemas import UserRegisterRequest
 
         with pytest.raises(ValueError):
-            UserRegisterRequest(email="a@example.com", password="short")
+            UserRegisterRequest(birth_date="1990-01-31", email="a@example.com", password="short")
 
         with pytest.raises(ValueError):
-            UserRegisterRequest(email="a@example.com", password="Password1234")
+            UserRegisterRequest(
+                birth_date="1990-01-31", email="a@example.com", password="Password1234"
+            )
 
-        ok = UserRegisterRequest(email="a@example.com", password="correct-horse-battery-staple")
+        ok = UserRegisterRequest(
+            birth_date="1990-01-31", email="a@example.com", password="correct-horse-battery-staple"
+        )
         assert ok.password == "correct-horse-battery-staple"
 
     def test_change_password_schema_enforces_the_same_rules(self):

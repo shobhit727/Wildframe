@@ -60,6 +60,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "newuser@example.com",
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "John",
                 "last_name": "Doe",
@@ -79,6 +80,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "test@example.com",
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "Test",
                 "last_name": "User",
@@ -90,6 +92,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "test@example.com",
+                "birth_date": "1990-01-31",
                 "password": "DifferentPass456!",
                 "first_name": "Another",
                 "last_name": "User",
@@ -104,6 +107,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "user@example.com",
+                "birth_date": "1990-01-31",
                 "password": "weak",  # Too short and missing requirements
                 "first_name": "John",
                 "last_name": "Doe",
@@ -118,6 +122,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "invalid-email",
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "John",
                 "last_name": "Doe",
@@ -155,7 +160,7 @@ class TestAuthEndpoints:
 
         response = client.post(
             "/api/v1/auth/register",
-            json={"email": f"{why}@example.com", "password": password},
+            json={"email": f"{why}@example.com", "birth_date": "1990-01-31", "password": password},
         )
 
         assert response.status_code == 422, response.text
@@ -169,7 +174,11 @@ class TestAuthEndpoints:
 
         response = client.post(
             "/api/v1/auth/register",
-            json={"email": "exactcap@example.com", "password": password},
+            json={
+                "email": "exactcap@example.com",
+                "birth_date": "1990-01-31",
+                "password": password,
+            },
         )
 
         assert response.status_code == 201, response.text
@@ -181,6 +190,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "test@example.com",
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "Test",
                 "last_name": "User",
@@ -222,6 +232,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "test@example.com",
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "Test",
                 "last_name": "User",
@@ -246,6 +257,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "test@example.com",
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "Test",
                 "last_name": "User",
@@ -295,6 +307,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "test@example.com",
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "Test",
                 "last_name": "User",
@@ -331,6 +344,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "test@example.com",
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "Test",
                 "last_name": "User",
@@ -362,6 +376,7 @@ class TestAuthEndpoints:
             "/api/v1/auth/register",
             json={
                 "email": "test@example.com",
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "Test",
                 "last_name": "User",
@@ -415,7 +430,7 @@ class TestAuthEndpoints:
         email = "verify@example.com"
         client.post(
             "/api/v1/auth/register",
-            json={"email": email, "password": "SecurePass123!"},
+            json={"email": email, "birth_date": "1990-01-31", "password": "SecurePass123!"},
         )
 
         resend = client.post("/api/v1/auth/resend-verification", json={"email": email})
@@ -432,7 +447,11 @@ class TestAuthEndpoints:
     def test_verify_email_rejects_wrong_email(self, client):
         client.post(
             "/api/v1/auth/register",
-            json={"email": "a@example.com", "password": "SecurePass123!"},
+            json={
+                "email": "a@example.com",
+                "birth_date": "1990-01-31",
+                "password": "SecurePass123!",
+            },
         )
         res = client.post("/api/v1/auth/resend-verification", json={"email": "a@example.com"})
         token = res.json()["verification_token"]
@@ -448,7 +467,11 @@ class TestAuthEndpoints:
 
         client.post(
             "/api/v1/auth/register",
-            json={"email": "mfa@example.com", "password": "SecurePass123!"},
+            json={
+                "email": "mfa@example.com",
+                "birth_date": "1990-01-31",
+                "password": "SecurePass123!",
+            },
         )
         login = client.post(
             "/api/v1/auth/login",

@@ -42,7 +42,8 @@ async def client(db_session):
 
 async def _register(client, email: str) -> dict:
     response = await client.post(
-        "/api/v1/auth/register", json={"email": email, "password": PASSWORD}
+        "/api/v1/auth/register",
+        json={"email": email, "birth_date": "1990-01-31", "password": PASSWORD},
     )
     assert response.status_code == 201, response.text
     return response.json()

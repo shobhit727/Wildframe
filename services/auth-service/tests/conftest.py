@@ -31,7 +31,10 @@ def _no_redis_rate_limit():
     """
     # Skip patching if the module doesn't exist (e.g., during model tests)
     try:
-        with patch("app.api.routes.auth.allow", new=AsyncMock(return_value=True)):
+        with (
+            patch("app.api.routes.auth.allow", new=AsyncMock(return_value=True)),
+            patch("app.api.routes.auth.has_flag", new=AsyncMock(return_value=False)),
+        ):
             yield
     except (ImportError, AttributeError):
         yield

@@ -146,7 +146,7 @@ class TestValidationErrorHandler:
         """
         response = client.post(
             "/api/v1/auth/register",
-            json={"email": {"nested": "object"}, "password": 12345},
+            json={"email": {"nested": "object"}, "birth_date": "1990-01-31", "password": 12345},
         )
 
         assert response.status_code == 422

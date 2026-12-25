@@ -102,7 +102,11 @@ class TestPublicPaths:
             client,
             "post",
             f"{AUTH_SERVICE}/login",
-            json={"email": "nobody@wildframe-test.example", "password": "wrong"},
+            json={
+                "email": "nobody@wildframe-test.example",
+                "birth_date": "1990-01-31",
+                "password": "wrong",
+            },
         )
         assert response.status_code == 401
         assert "email or password" in response.json().get("detail", "").lower()

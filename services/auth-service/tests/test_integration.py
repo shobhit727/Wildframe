@@ -66,6 +66,7 @@ async def test_register_then_login_integration(pg):
 
         user = await svc.register(
             UserRegisterRequest(
+                birth_date="1990-01-31",
                 email="integ@example.com",
                 password="SecurePass123!",
                 first_name="Int",

@@ -268,6 +268,7 @@ def _register(client, email: str) -> str:
         "/api/v1/auth/register",
         json={
             "email": email,
+            "birth_date": "1990-01-31",
             "password": "SecurePass123!",
             "first_name": "Env",
             "last_name": "Gate",

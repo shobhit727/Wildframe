@@ -646,7 +646,9 @@ def test_registration_email_has_exactly_one_caller_and_it_is_schema_validated():
     )
     # The behaviour, not the spelling: a non-address still cannot get through.
     with pytest.raises(ValidationError) as excinfo:
-        UserRegisterRequest(email="not-an-address", password="SecurePass123!")
+        UserRegisterRequest(
+            birth_date="1990-01-31", email="not-an-address", password="SecurePass123!"
+        )
     assert any(
         "email" in str(error["loc"]) for error in excinfo.value.errors()
     ), "the address was not the field that failed validation"

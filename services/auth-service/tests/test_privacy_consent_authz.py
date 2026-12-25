@@ -77,6 +77,7 @@ def actors(consent_client, monkeypatch):
             "/api/v1/auth/register",
             json={
                 "email": email,
+                "birth_date": "1990-01-31",
                 "password": "SecurePass123!",
                 "first_name": "Consent",
                 "last_name": "Tester",

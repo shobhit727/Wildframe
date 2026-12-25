@@ -253,7 +253,11 @@ class TestAuthServiceRegister:
         mock_repositories["user_repo"].get_by_email.return_value = None
 
         request = UserRegisterRequest(
-            email=email, password=password, first_name="Test", last_name="User"
+            birth_date="1990-01-31",
+            email=email,
+            password=password,
+            first_name="Test",
+            last_name="User",
         )
         result = await auth_service.register(request)
 
@@ -280,6 +284,7 @@ class TestAuthServiceRegister:
         mock_repositories["user_repo"].create.return_value = mock_user
         mock_repositories["user_repo"].get_by_email.return_value = None
         request = UserRegisterRequest(
+            birth_date="1990-01-31",
             email="test@example.com",
             password="SecurePassword123!",
             first_name="Test",
@@ -513,7 +518,10 @@ class TestRegistrationEventFanOut:
         from app.core import events
 
         request = UserRegisterRequest(
-            email="fanout@example.com", password="SecurePass123!", first_name="A"
+            birth_date="1990-01-31",
+            email="fanout@example.com",
+            password="SecurePass123!",
+            first_name="A",
         )
 
         publisher = __import__(
@@ -532,7 +540,9 @@ class TestRegistrationEventFanOut:
     async def test_publish_failure_does_not_roll_back_registration(self, service, test_session):
         from app.core import events
 
-        request = UserRegisterRequest(email="fanout-fail@example.com", password="SecurePass123!")
+        request = UserRegisterRequest(
+            birth_date="1990-01-31", email="fanout-fail@example.com", password="SecurePass123!"
+        )
         exploding = AsyncMock()
         exploding.publish = unittest_mock.AsyncMock(side_effect=RuntimeError("broker down"))
         events.reset_event_publisher()
@@ -1124,7 +1134,9 @@ class TestRegistrationFailurePaths:
     async def test_duplicate_email_is_409(self, service, test_user):
         with pytest.raises(HTTPException) as exc_info:
             await service.register(
-                UserRegisterRequest(email=test_user.email, password="SecurePass123!")
+                UserRegisterRequest(
+                    birth_date="1990-01-31", email=test_user.email, password="SecurePass123!"
+                )
             )
 
         assert exc_info.value.status_code == 409
@@ -1136,7 +1148,11 @@ class TestRegistrationFailurePaths:
         ):
             with pytest.raises(HTTPException) as exc_info:
                 await service.register(
-                    UserRegisterRequest(email="pgdown@example.com", password="SecurePass123!")
+                    UserRegisterRequest(
+                        birth_date="1990-01-31",
+                        email="pgdown@example.com",
+                        password="SecurePass123!",
+                    )
                 )
 
         assert exc_info.value.status_code == 500

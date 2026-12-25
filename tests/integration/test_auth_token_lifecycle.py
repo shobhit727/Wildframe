@@ -36,6 +36,7 @@ class TestIssuance:
             f"{AUTH_SERVICE}/register",
             json={
                 "email": user_a["email"],
+                "birth_date": "1990-01-31",
                 "password": REGISTER_PASSWORD,
                 "first_name": "Again",
                 "last_name": "Again",

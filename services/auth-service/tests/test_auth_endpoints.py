@@ -34,7 +34,11 @@ class TestAuthEndpoints:
         """Test user registration endpoint."""
         response = await client.post(
             "/api/v1/auth/register",
-            json={"email": "newuser@example.com", "password": "SecurePassword123!"},
+            json={
+                "email": "newuser@example.com",
+                "birth_date": "1990-01-31",
+                "password": "SecurePassword123!",
+            },
         )
 
         assert response.status_code == 201
@@ -49,12 +53,14 @@ class TestAuthEndpoints:
 
         # First registration
         await client.post(
-            "/api/v1/auth/register", json={"email": email, "password": "SecurePassword123!"}
+            "/api/v1/auth/register",
+            json={"email": email, "birth_date": "1990-01-31", "password": "SecurePassword123!"},
         )
 
         # Second registration with same email
         response = await client.post(
-            "/api/v1/auth/register", json={"email": email, "password": "DifferentPassword456!"}
+            "/api/v1/auth/register",
+            json={"email": email, "birth_date": "1990-01-31", "password": "DifferentPassword456!"},
         )
 
         assert response.status_code == 409
@@ -65,7 +71,10 @@ class TestAuthEndpoints:
         password = "SecurePassword123!"
 
         # Register user
-        await client.post("/api/v1/auth/register", json={"email": email, "password": password})
+        await client.post(
+            "/api/v1/auth/register",
+            json={"email": email, "birth_date": "1990-01-31", "password": password},
+        )
 
         # Login
         response = await client.post(
@@ -93,7 +102,8 @@ class TestAuthEndpoints:
 
         # Register and login
         register_response = await client.post(
-            "/api/v1/auth/register", json={"email": email, "password": password}
+            "/api/v1/auth/register",
+            json={"email": email, "birth_date": "1990-01-31", "password": password},
         )
         token = register_response.json()["access_token"]
 
@@ -111,7 +121,8 @@ class TestAuthEndpoints:
 
         # Register and login
         register_response = await client.post(
-            "/api/v1/auth/register", json={"email": email, "password": password}
+            "/api/v1/auth/register",
+            json={"email": email, "birth_date": "1990-01-31", "password": password},
         )
         token = register_response.json()["access_token"]
 
@@ -135,7 +146,8 @@ class TestAuthEndpoints:
 
         # Register and login
         register_response = await client.post(
-            "/api/v1/auth/register", json={"email": email, "password": old_password}
+            "/api/v1/auth/register",
+            json={"email": email, "birth_date": "1990-01-31", "password": old_password},
         )
         token = register_response.json()["access_token"]
 
@@ -167,7 +179,8 @@ class TestAuthEndpoints:
 
         # Register
         register_response = await client.post(
-            "/api/v1/auth/register", json={"email": email, "password": password}
+            "/api/v1/auth/register",
+            json={"email": email, "birth_date": "1990-01-31", "password": password},
         )
         refresh_token = register_response.json()["refresh_token"]
 
