@@ -222,12 +222,17 @@ describe('MyListPage (/my-list)', () => {
       await waitFor(() => expect(watchHrefs()).toEqual(['/watch/m-2', '/watch/m-1']));
     });
 
-    it('surfaces the empty state when the history request fails', async () => {
-      apiClient.getWatchHistory.mockRejectedValue(new Error('streaming 503'));
+    it('shows an error with a retry, not an empty state, when the history request fails', async () => {
+      apiClient.getWatchHistory.mockRejectedValueOnce(new Error('streaming 503'));
 
       renderWithQuery(<MyListPage />);
 
-      expect(await screen.findByText('Nothing in progress')).toBeInTheDocument();
+      const retry = await screen.findByRole('button', { name: /try again/i });
+      expect(screen.queryByText('Nothing in progress')).not.toBeInTheDocument();
+
+      apiClient.getWatchHistory.mockResolvedValue([historyItem(500, 1000)]);
+      fireEvent.click(retry);
+      expect(await screen.findByText('Neon Drift')).toBeInTheDocument();
     });
   });
 
@@ -244,6 +249,18 @@ describe('MyListPage (/my-list)', () => {
       ).toBeInTheDocument();
       // Nothing is saved, so no per-id lookups should be issued.
       expect(apiClient.getContentById).not.toHaveBeenCalled();
+    });
+
+    it('shows an error, not an empty list, when the saved titles cannot be loaded', async () => {
+      localStorage.setItem(LIST_KEY, JSON.stringify(['m-1']));
+      apiClient.getContentById.mockRejectedValue(new Error('content 500'));
+
+      renderWithQuery(<MyListPage />);
+      await screen.findByText('Nothing in progress');
+      openWatchlistTab();
+
+      expect(await screen.findByRole('button', { name: /try again/i })).toBeInTheDocument();
+      expect(screen.queryByText('Your list is empty')).not.toBeInTheDocument();
     });
 
     it('resolves every saved id from the local watchlist', async () => {

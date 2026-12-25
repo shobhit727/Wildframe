@@ -11,6 +11,8 @@ import { Content } from '@/types';
 import { readMyList, removeFromMyList } from '@/utils/myList';
 import { EmptyState } from '@/components/common/EmptyState';
 import { CloseIcon } from '@/components/common/icons';
+import { LoadError } from '@/components/common/LoadError';
+import { isLoadFailure } from '@/utils/loadFailure';
 import Link from 'next/link';
 import { toast } from 'sonner';
 
@@ -22,7 +24,7 @@ export default function MyListPage() {
   const [listVersion, setListVersion] = useState(0);
 
   // Continue Watching — real playback sessions from streaming-service
-  const { data: historyData, isLoading: historyLoading } = useQuery({
+  const { data: historyData, isLoading: historyLoading, error: historyError, refetch: refetchHistory } = useQuery({
     queryKey: ['watch-history', user?.id],
     queryFn: () => (user ? apiClient.getWatchHistory(user.id) : Promise.resolve([])),
     enabled: isAuthenticated && !!user,
@@ -30,19 +32,24 @@ export default function MyListPage() {
 
   // My List — local watchlist (no backend watchlist endpoint yet)
   const cached = readMyList(user?.id);
-  const { data: myListData, isLoading: myListLoading } = useQuery({
+  const { data: myListData, isLoading: myListLoading, error: myListError, refetch: refetchMyList } = useQuery({
     queryKey: ['my-list', user?.id, cached.join(','), listVersion],
     queryFn: async () => {
       const ids = readMyList(user?.id);
+      // A title that is gone (404) is skipped. If nothing resolves for any
+      // other reason, the list has not been read and must not look empty.
+      let failure: unknown;
       const items = await Promise.all(
         ids.map(async (id) => {
           try {
             return await apiClient.getContentById(id);
-          } catch {
+          } catch (error) {
+            if (isLoadFailure(error)) failure = error;
             return null;
           }
         })
       );
+      if (failure && items.every((item) => item === null)) throw failure;
       return items.filter((item): item is Awaited<ReturnType<typeof apiClient.getContentById>> => item !== null);
     },
     enabled: isAuthenticated && !!user && cached.length > 0,
@@ -116,6 +123,8 @@ export default function MyListPage() {
         {activeTab === 'history' ? (
           historyLoading ? (
             <ContentGridSkeleton count={8} wide />
+          ) : historyError && !historyData ? (
+            <LoadError what="what you were watching" onRetry={() => refetchHistory()} />
           ) : continueWatching.length > 0 ? (
             <div className={STILL_GRID}>
               {continueWatching.map(({ content, progress }) => (
@@ -135,6 +144,8 @@ export default function MyListPage() {
           )
         ) : myListLoading ? (
           <ContentGridSkeleton count={12} />
+        ) : myListError && !myListData ? (
+          <LoadError what="your list" onRetry={() => refetchMyList()} />
         ) : myList.length > 0 ? (
           <>
             <div className={POSTER_GRID}>
