@@ -57,13 +57,9 @@ function adminUser(overrides: Partial<AdminUser> = {}): AdminUser {
   };
 }
 
-/**
- * The whole StatCard tile for a label. StatCard nests the label/value pair in
- * an inner flex row and puts the trend/hint row outside it, so two levels above
- * the label <p> is the card itself.
- */
+/** The whole StatCard tile (a link or a div) for a label. */
 function statCard(label: string): HTMLElement {
-  return screen.getByText(label).closest('div')?.parentElement?.parentElement as HTMLElement;
+  return screen.getByText(label).parentElement as HTMLElement;
 }
 
 beforeEach(() => {
@@ -81,61 +77,76 @@ describe('AdminDashboardPage (/admin)', () => {
     // Reporting "0 users" before the response arrives would be a false claim
     // about the platform; placeholders must stand in.
     expect(container.querySelectorAll('.animate-pulse').length).toBeGreaterThan(0);
-    expect(screen.queryByText('Total Users')).toBeNull();
+    expect(screen.queryByText('Total users')).toBeNull();
   });
 
   it('formats the headline user counts for an operator', async () => {
     renderWithQuery(<AdminDashboardPage />);
 
-    expect(await screen.findByText('Total Users')).toBeInTheDocument();
-    expect(statCard('Total Users')).toHaveTextContent('12,345');
-    expect(statCard('Total Users')).toHaveTextContent('1,000 active');
+    expect(await screen.findByText('Total users')).toBeInTheDocument();
+    expect(statCard('Total users')).toHaveTextContent('12,345');
+    expect(statCard('Total users')).toHaveTextContent('1,000 active');
+    expect(statCard('Total users')).toHaveAttribute('href', '/admin/users');
   });
 
-  it('derives active streams from the active user count', async () => {
+  it('shows the real counts for flags, alerts and restricted accounts, each linking to its section', async () => {
     renderWithQuery(<AdminDashboardPage />);
 
-    await screen.findByText('Total Users');
-    // 1000 * 0.32 = 320.
-    expect(statCard('Active Streams')).toHaveTextContent('320');
+    await screen.findByText('Total users');
+    expect(statCard('Open flags')).toHaveTextContent('7');
+    expect(statCard('Open flags')).toHaveAttribute('href', '/admin/flags');
+    expect(statCard('Active alerts')).toHaveTextContent('3');
+    expect(statCard('Active alerts')).toHaveAttribute('href', '/admin/alerts');
+    expect(statCard('Restricted accounts')).toHaveTextContent('12');
+    expect(statCard('Restricted accounts')).toHaveAttribute('href', '/admin/users');
   });
 
-  it('rounds the derived active-stream figure', async () => {
-    adminApi.getSystemStats.mockResolvedValue({ ...STATS, active_users: 101 });
-
+  it('formats uptime in hours, then days past 48 hours', async () => {
     renderWithQuery(<AdminDashboardPage />);
-
-    await screen.findByText('Total Users');
-    // 101 * 0.32 = 32.32, displayed as 32.
-    expect(statCard('Active Streams')).toHaveTextContent('32');
+    await screen.findByText('Total users');
+    expect(statCard('Uptime')).toHaveTextContent('30h');
   });
 
-  it('pairs open flags with the unacknowledged alert count', async () => {
+  it('shows no user-total card and no "0" when the service reports null totals', async () => {
+    adminApi.getSystemStats.mockResolvedValue({ ...STATS, total_users: null, active_users: null });
+
     renderWithQuery(<AdminDashboardPage />);
 
-    await screen.findByText('Total Users');
-    expect(statCard('Open Flags')).toHaveTextContent('7');
-    expect(statCard('Open Flags')).toHaveTextContent('3 alerts');
+    await screen.findByText('Open flags');
+    expect(screen.queryByText('Total users')).toBeNull();
+    const totals = screen.getByRole('region', { name: 'Totals' });
+    expect(totals.textContent).not.toMatch(/(^|[^\d,])0($|[^\d,])/);
+    expect(within(totals).queryByText('0')).toBeNull();
   });
 
-  it('shows MRR as unavailable instead of fabricated financial data', async () => {
+  it('shows the total without an "active" hint when only active_users is null', async () => {
+    adminApi.getSystemStats.mockResolvedValue({ ...STATS, active_users: null });
+
     renderWithQuery(<AdminDashboardPage />);
 
-    await screen.findByText('Total Users');
-    const mrr = statCard('MRR');
-
-    expect(mrr).toHaveTextContent('Not available');
-    expect(mrr).toHaveTextContent('Not reported by admin stats');
-    expect(mrr).not.toHaveTextContent('$48,250');
-    expect(mrr).not.toHaveTextContent('6.8%');
+    expect(await screen.findByText('Total users')).toBeInTheDocument();
+    expect(statCard('Total users')).toHaveTextContent('12,345');
+    expect(statCard('Total users')).not.toHaveTextContent('active');
   });
 
-  it('describes the traffic chart for screen readers', async () => {
+  it('does not draw a traffic chart or invented figures', async () => {
     renderWithQuery(<AdminDashboardPage />);
 
-    expect(
-      await screen.findByRole('img', { name: /relative traffic activity over fourteen days/i }),
-    ).toBeInTheDocument();
+    await screen.findByText('Total users');
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByText(/active streams/i)).toBeNull();
+    expect(screen.queryByText(/mrr/i)).toBeNull();
+  });
+
+  it('shows an error state, not zeros, when the first stats request fails', async () => {
+    adminApi.getSystemStats.mockRejectedValue(new Error('admin 503'));
+
+    renderWithQuery(<AdminDashboardPage />);
+
+    expect(await screen.findByText('The figures didn’t load')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Totals' })).toBeNull();
+    expect(screen.queryByText('Total users')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh data' })).toBeInTheDocument();
   });
 
   describe('new users', () => {
@@ -145,6 +156,18 @@ describe('AdminDashboardPage (/admin)', () => {
       expect(await screen.findByText('Ada Lovelace')).toBeInTheDocument();
       expect(screen.getByText('ada@wildframe.test')).toBeInTheDocument();
       expect(adminApi.listUsers).toHaveBeenCalledWith({ limit: 6 });
+    });
+
+    it('identifies a moderation record that carries only the account ID', async () => {
+      // The shape admin-service really sends: no name, no email.
+      adminApi.listUsers.mockResolvedValue([
+        adminUser({ first_name: undefined, last_name: undefined, email: undefined, user_id: '265a05d0-6b22' }),
+      ]);
+
+      renderWithQuery(<AdminDashboardPage />);
+
+      expect(await screen.findByText('265a05d0-6b22')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Recently moderated accounts' })).toBeInTheDocument();
     });
 
     it('handles a registrant with no name', async () => {
@@ -162,16 +185,16 @@ describe('AdminDashboardPage (/admin)', () => {
 
       renderWithQuery(<AdminDashboardPage />);
 
-      expect(await screen.findByText('No users yet')).toBeInTheDocument();
+      expect(await screen.findByText('No moderated accounts')).toBeInTheDocument();
       expect(
-        screen.getByText('User accounts will appear here as they register.'),
+        screen.getByText('Accounts appear here once an admin suspends, bans or reactivates them.'),
       ).toBeInTheDocument();
     });
 
     it('links onward to the full user list', async () => {
       renderWithQuery(<AdminDashboardPage />);
 
-      const viewAll = await screen.findByRole('link', { name: 'View all' });
+      const viewAll = await screen.findByRole('link', { name: 'View moderated accounts' });
       expect(viewAll).toHaveAttribute('href', '/admin/users');
     });
   });
@@ -179,7 +202,7 @@ describe('AdminDashboardPage (/admin)', () => {
   describe('refresh', () => {
     it('re-requests the stats on demand', async () => {
       renderWithQuery(<AdminDashboardPage />);
-      await screen.findByText('Total Users');
+      await screen.findByText('Total users');
       expect(adminApi.getSystemStats).toHaveBeenCalledTimes(1);
 
       fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }));
@@ -189,7 +212,7 @@ describe('AdminDashboardPage (/admin)', () => {
 
     it('reports that a refresh is in flight', async () => {
       renderWithQuery(<AdminDashboardPage />);
-      await screen.findByText('Total Users');
+      await screen.findByText('Total users');
 
       let release: (() => void) | undefined;
       adminApi.getSystemStats.mockImplementationOnce(
@@ -209,7 +232,7 @@ describe('AdminDashboardPage (/admin)', () => {
 
     it('leaves the previous figures on screen when a refresh fails', async () => {
       renderWithQuery(<AdminDashboardPage />);
-      await screen.findByText('Total Users');
+      await screen.findByText('Total users');
 
       adminApi.getSystemStats.mockRejectedValue(new Error('admin 503'));
       fireEvent.click(screen.getByRole('button', { name: 'Refresh data' }));
@@ -219,18 +242,7 @@ describe('AdminDashboardPage (/admin)', () => {
       await waitFor(() =>
         expect(screen.getByRole('button', { name: 'Refresh data' })).toBeEnabled(),
       );
-      expect(within(statCard('Total Users')).getByText('12,345')).toBeInTheDocument();
+      expect(within(statCard('Total users')).getByText('12,345')).toBeInTheDocument();
     });
-  });
-
-  it('keeps the stat grid empty when the very first stats request fails', async () => {
-    adminApi.getSystemStats.mockRejectedValue(new Error('admin 503'));
-
-    renderWithQuery(<AdminDashboardPage />);
-
-    // `!s` holds the skeletons on forever, so the section shows placeholders
-    // rather than a misleading set of zeros.
-    expect(await screen.findByRole('button', { name: 'Refresh data' })).toBeInTheDocument();
-    expect(screen.queryByText('Total Users')).toBeNull();
   });
 });

@@ -1,47 +1,24 @@
 'use client';
 
+import { isLoadFailure } from '@/utils/loadFailure';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
 import { HomeShell } from '@/components/layout/HomeShell';
 import { useIsAuthenticated, useUser } from '@/hooks';
 import { useRouter } from 'next/navigation';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { Subscription } from '@/types';
-
-interface Plan {
-  id: 'avod' | 'svod' | 'tvod';
-  name: string;
-  price: string;
-  tagline: string;
-  features: string[];
-  highlighted?: boolean;
-}
-
-const PLANS: Plan[] = [
-  {
-    id: 'avod',
-    name: 'Free',
-    price: '$0',
-    tagline: 'Watch with ads',
-    features: ['Unlimited movies & shows', 'SD quality', '1 stream', 'Watch on 1 device'],
-  },
-  {
-    id: 'svod',
-    name: 'Premium',
-    price: '$7.99',
-    tagline: 'Ad-free, on every screen',
-    features: ['Ad-free streaming', 'Full HD quality', '2 streams', 'Download offline', 'Cancel anytime'],
-    highlighted: true,
-  },
-  {
-    id: 'tvod',
-    name: 'Pay-Per-View',
-    price: 'From $3.99',
-    tagline: 'Rent the latest releases',
-    features: ['Rent or buy', 'Latest blockbusters', 'HD quality', '48h rental window'],
-  },
-];
+import { PlanId, offeredPlans, planName } from '@/constants/plans';
+import { freePlanOffered } from '@/constants/freePlan';
+import { Subscription, SubscriptionChange } from '@/types';
+import {
+  NOT_CANCELLED_MESSAGE,
+  formatAccessEnd,
+  hasPaidPlan,
+  noPlanText,
+  isCancellationPending,
+  pendingCancellationText,
+} from '@/utils/billing';
 
 export default function BillingPage() {
   const isAuthenticated = useIsAuthenticated();
@@ -53,120 +30,213 @@ export default function BillingPage() {
     if (!isAuthenticated) router.push('/login');
   }, [isAuthenticated, router]);
 
-  const { data: subscription } = useQuery({
+  const { data: subscription, error: subscriptionError } = useQuery({
     queryKey: ['billing-subscription', user?.id],
     queryFn: () => (user ? apiClient.getSubscription(user.id) : Promise.reject(new Error('no user'))),
     enabled: isAuthenticated && !!user,
   });
 
+  // A failed cancel or resume stays on screen: a passing toast is not enough
+  // when the viewer is still being charged, or is about to lose the plan.
+  const [problem, setProblem] = useState<string | null>(null);
+  const statusOf = (error: unknown) => (error as { response?: { status?: number } })?.response?.status;
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['billing-subscription'] });
+
+  // One request at a time. The lock is a ref so that a second click in the same
+  // frame is refused too, and it is kept while the browser leaves for checkout.
+  const lock = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+  useEffect(() => {
+    // Back from checkout out of the page cache: the buttons work again.
+    const restored = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      lock.current = false;
+      setLeaving(false);
+    };
+    window.addEventListener('pageshow', restored);
+    return () => window.removeEventListener('pageshow', restored);
+  }, []);
+
+  const report = (result: SubscriptionChange, tier: PlanId) => {
+    switch (result.status) {
+      case 'checkout_required':
+        // A paid plan starts at the payment provider, and only its webhook
+        // switches the plan, so nothing has changed yet at this point.
+        if (result.checkout_url) {
+          setLeaving(true);
+          window.location.assign(result.checkout_url);
+        } else toast.error('Could not open the payment page');
+        return;
+      case 'cancellation_pending':
+        toast.success(pendingCancellationText(result.access_ends_at));
+        break;
+      case 'cancelled':
+        toast.success('Subscription cancelled');
+        break;
+      case 'not_subscribed':
+        toast.info('You have no paid subscription to cancel.');
+        break;
+      case 'resumed':
+        toast.success('You’re keeping Premium. It renews as before.');
+        break;
+      case 'subscribed':
+        toast.success(`Your plan is now ${planName(tier)}`);
+        break;
+      default:
+        // Say nothing the answer did not say.
+        toast.info('Your plan below shows where things stand.');
+    }
+    refresh();
+  };
+
   const subscribeMutation = useMutation({
-    mutationFn: (tier: 'avod' | 'svod' | 'tvod') => apiClient.subscribe(user!.id, tier),
-    onSuccess: (_data, tier) => {
-      toast.success(
-        tier === 'svod' ? 'Welcome to Premium!' : tier === 'tvod' ? 'Pay-per-view enabled' : 'Switched to the free plan'
-      );
-      queryClient.invalidateQueries({ queryKey: ['billing-subscription'] });
+    mutationFn: (tier: PlanId) => apiClient.subscribe(user!.id, tier),
+    onMutate: () => setProblem(null),
+    onSuccess: (result, tier) => {
+      report(result, tier);
+      lock.current = result.status === 'checkout_required' && !!result.checkout_url;
     },
-    onError: () => toast.error('Could not update your plan'),
+    onError: (error, tier) => {
+      lock.current = false;
+      const status = statusOf(error);
+      const current = queryClient.getQueryData<Subscription>(['billing-subscription', user?.id]);
+      if (status === 409) {
+        toast.info('You already have Premium. No second payment was started.');
+        refresh();
+      } else if (status === 502 && tier === 'avod' && current?.tier && current.tier !== 'avod') {
+        setProblem(NOT_CANCELLED_MESSAGE);
+      } else if (status === 502 && tier === 'svod' && isCancellationPending(current)) {
+        const date = formatAccessEnd(current?.access_ends_at);
+        setProblem(
+          `Premium was not resumed. It still ends ${date ? `on ${date}` : 'with the period you have paid for'}. Try again.`,
+        );
+      } else {
+        toast.error('Could not update your plan');
+      }
+    },
   });
 
   const cancelMutation = useMutation({
     mutationFn: () => apiClient.cancelSubscription(user!.id),
-    onSuccess: () => {
-      toast.success('Subscription cancelled — you are back on the free plan');
-      queryClient.invalidateQueries({ queryKey: ['billing-subscription'] });
+    onMutate: () => setProblem(null),
+    onSuccess: (result) => {
+      lock.current = false;
+      report(result, 'avod');
     },
-    onError: () => toast.error('Could not cancel the subscription'),
+    onError: (error) => {
+      lock.current = false;
+      if (statusOf(error) === 502) setProblem(NOT_CANCELLED_MESSAGE);
+      else toast.error('Could not cancel the subscription');
+    },
   });
 
   const current: Subscription | null = subscription ?? null;
+  const pending = isCancellationPending(current);
+  const free = freePlanOffered();
+  // Nothing can be bought or cancelled until the current plan is known.
+  const ready = !!current && !subscriptionError;
+  const busy = leaving || subscribeMutation.isPending || cancelMutation.isPending;
+  const choose = (tier: PlanId) => {
+    if (lock.current) return;
+    lock.current = true;
+    subscribeMutation.mutate(tier);
+  };
+  const cancel = () => {
+    if (lock.current) return;
+    lock.current = true;
+    cancelMutation.mutate();
+  };
 
   return (
     <HomeShell>
-      <div className="pt-24 pb-10 px-4 sm:px-6 lg:px-8">
-        <div className="max-w-5xl mx-auto">
-          <h1 className="text-3xl font-bold text-white mb-2">Choose your plan</h1>
-          <p className="text-gray-400 mb-8">
-            {current?.tier
-              ? <>You are currently on the <span className="uppercase text-white font-medium">{current.tier}</span> plan.</>
-              : 'Pick the plan that fits how you watch.'}
-          </p>
+      <div className="wf-gutter pb-20 pt-28">
+        <h1 className="wf-display text-4xl text-white sm:text-5xl">Choose your plan</h1>
+        <p className="mt-4 text-lg text-muted">
+          {!current?.tier
+            ? 'Pick the plan that fits how you watch.'
+            : !free && !hasPaidPlan(current)
+              ? noPlanText(current)
+              : <>You are on the <span className="font-semibold text-white">{planName(current.tier)}</span> plan.</>}
+        </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
-            {PLANS.map((plan) => {
-              const isCurrent = current?.tier === plan.id;
-              return (
-                <div
-                  key={plan.id}
-                  className={`relative rounded-xl border p-6 flex flex-col ${
-                    plan.highlighted
-                      ? 'border-red-600 bg-gradient-to-b from-red-600/10 to-dark-900'
-                      : 'border-dark-700 bg-dark-900'
-                  }`}
-                >
-                  {plan.highlighted && (
-                    <span className="absolute -top-3 left-6 bg-red-600 text-white text-[10px] font-bold uppercase tracking-wider px-3 py-1 rounded-full">
-                      Most popular
-                    </span>
-                  )}
-                  <h2 className="text-lg font-bold text-white">{plan.name}</h2>
-                  <p className="text-xs text-muted mb-4">{plan.tagline}</p>
-                  <p className="text-3xl font-bold text-white mb-6">
-                    {plan.price}
-                    {plan.id !== 'avod' && plan.id !== 'tvod' && (
-                      <span className="text-sm text-gray-400 font-normal">/mo</span>
-                    )}
-                  </p>
-                  <ul className="space-y-2 mb-8 flex-1">
-                    {plan.features.map((f) => (
-                      <li key={f} className="flex items-start gap-2 text-sm text-gray-300">
-                        <svg className="w-4 h-4 text-brand-400 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
-                          <path strokeLinecap="round" strokeLinejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-                        </svg>
-                        {f}
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    onClick={() => subscribeMutation.mutate(plan.id)}
-                    disabled={isCurrent || subscribeMutation.isPending}
-                    className={`w-full py-2.5 rounded-lg text-sm font-semibold transition-colors ${
-                      isCurrent
-                        ? 'bg-dark-800 text-muted cursor-default'
-                        : plan.highlighted
-                          ? 'bg-red-600 hover:bg-red-700 text-white'
-                          : 'bg-dark-800 hover:bg-dark-700 text-white'
-                    }`}
-                  >
-                    {isCurrent ? 'Current plan' : subscribeMutation.isPending ? 'Updating...' : plan.id === 'avod' ? 'Switch to Free' : 'Choose'}
-                  </button>
-                </div>
-              );
-            })}
+        {isLoadFailure(subscriptionError) && (
+          <p role="alert" className="mt-4 text-lg text-red-400">
+            We couldn’t load your current plan. Reload the page before changing it.
+          </p>
+        )}
+
+        {problem && (
+          <p role="alert" className="mt-4 max-w-2xl text-lg text-red-400">
+            {problem}
+          </p>
+        )}
+
+        {pending && (
+          <div className="mt-6 max-w-2xl">
+            <p role="status" className="text-lg text-white">
+              {pendingCancellationText(current?.access_ends_at)}
+            </p>
+            <button
+              type="button"
+              onClick={() => choose('svod')}
+              disabled={!ready || busy}
+              className="wf-btn wf-btn-primary mt-4"
+            >
+              {subscribeMutation.isPending ? 'Updating...' : 'Keep Premium'}
+            </button>
           </div>
+        )}
 
-          {current?.tier && current.tier !== 'avod' && (
-            <div className="flex items-center justify-between bg-dark-900 border border-dark-800 rounded-xl p-5">
-              <div>
-                <p className="text-sm font-medium text-white">Cancel Premium</p>
-                <p className="text-xs text-muted">
-                  Your access stays active until the end of the current period, then you return to the free plan.
-                </p>
-              </div>
-              <button
-                onClick={() => cancelMutation.mutate()}
-                disabled={cancelMutation.isPending}
-                className="text-sm text-red-400 hover:text-red-300 py-1.5 transition-colors disabled:opacity-50 flex-shrink-0 ml-4"
+        <ul className="mt-10 max-w-5xl divide-y divide-dark-700 border-y border-dark-700">
+          {offeredPlans().map((plan) => {
+            const isCurrent = current?.tier === plan.id && (free || current.is_active);
+            const isPending = subscribeMutation.isPending && subscribeMutation.variables === plan.id;
+            return (
+              <li
+                key={plan.id}
+                className="grid gap-x-8 gap-y-4 py-7 md:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_12rem] md:items-center"
               >
-                {cancelMutation.isPending ? 'Cancelling...' : 'Cancel subscription'}
-              </button>
-            </div>
-          )}
+                <div>
+                  <h2 className="wf-heading text-2xl text-white">{plan.name}</h2>
+                  <p className="mt-1 text-lg text-dark-100">
+                    {plan.price}
+                    {plan.period && <span className="text-muted"> {plan.period}</span>}
+                  </p>
+                </div>
+                <p className="max-w-md text-base leading-relaxed text-muted">{plan.summary}</p>
+                <button
+                  type="button"
+                  onClick={() => choose(plan.id)}
+                  disabled={!ready || busy || isCurrent || (pending && plan.id === 'avod')}
+                  className={`wf-btn w-full ${isCurrent || plan.id !== 'svod' ? 'wf-btn-quiet' : 'wf-btn-primary'}`}
+                >
+                  {pending && plan.id === 'avod' ? 'Starts after Premium' : isCurrent ? 'Current plan' : isPending || (leaving && plan.id === 'svod') ? plan.id === 'svod' ? 'Opening payment...' : 'Updating...' : `Choose ${plan.name}`}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
 
-          <p className="text-xs text-muted mt-8">
-            Payments are processed securely. Free plan is ad-supported. Prices may vary by region.
-          </p>
-        </div>
+        {current?.tier && current.tier !== 'avod' && !pending && (
+          <div className="mt-10 max-w-2xl">
+            <h2 className="wf-heading text-xl text-white">Cancel {planName(current.tier)}</h2>
+            {(free || current.cancel_at_period_end !== undefined) && (
+              <p className="mt-2 text-base leading-relaxed text-muted">
+                {current.cancel_at_period_end === undefined
+                  ? 'You move to the free plan as soon as you cancel.'
+                  : 'You keep Premium until the end of the period you have paid for.'}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={cancel}
+              disabled={!ready || busy}
+              className="wf-btn mt-4 border border-red-400 text-red-400 hover:bg-red-400/10"
+            >
+              {cancelMutation.isPending ? 'Cancelling...' : 'Cancel subscription'}
+            </button>
+          </div>
+        )}
       </div>
     </HomeShell>
   );

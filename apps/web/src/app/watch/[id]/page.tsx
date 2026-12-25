@@ -5,27 +5,25 @@ import { useParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, normalizeContent, DEMO_HLS_URL } from '@/api/client';
 import { useIsAuthenticated, useUser } from '@/hooks';
-import { MediaCard } from '@/components/browse/MediaCard';
+import { Row } from '@/components/browse/Row';
+import { Loading } from '@/components/common/Loading';
+import { TitleArt } from '@/components/cast/TitleArt';
+import { ArrowLeftIcon, CheckIcon, PlusIcon } from '@/components/common/icons';
+import { audienceScore, formatDuration, releaseYear } from '@/utils/contentMeta';
+import { readMyList, toggleMyList as toggleSaved } from '@/utils/myList';
 import { Content } from '@/types';
 import { toast } from 'sonner';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { LoadError } from '@/components/common/LoadError';
+import { freePlanOffered } from '@/constants/freePlan';
+import { hasPaidPlan, noPlanText } from '@/utils/billing';
 
 // Dynamically import VideoPlayer to avoid SSR issues with hls.js/dashjs
 const VideoPlayer = dynamic(
   () => import('@/components/player/VideoPlayer').then((mod) => mod.VideoPlayer),
   { ssr: false }
 );
-
-function isInMyList(contentId: string, userId: string): boolean {
-  if (typeof window === 'undefined') return false;
-  try {
-    const list: unknown = JSON.parse(localStorage.getItem(`wildframe_my_list:${userId}`) || '[]');
-    return Array.isArray(list) && list.includes(contentId);
-  } catch {
-    return false;
-  }
-}
 
 export default function WatchPage() {
   const params = useParams();
@@ -38,7 +36,9 @@ function WatchContent({ contentId }: { contentId: string }) {
   const user = useUser();
   const router = useRouter();
   const [sessionId, setSessionId] = useState<string>('');
-  const [selectedEpisode, setSelectedEpisode] = useState<{ id: string; number: number } | null>(null);
+  const [selectedEpisode, setSelectedEpisode] = useState<{ id: string; number: number; season: number } | null>(null);
+  // Set when an episode follows another by itself, so that it also starts by itself.
+  const [continuing, setContinuing] = useState(false);
   const [streamUrl, setStreamUrl] = useState<string | null>(null);
   // Identifies the playback request a resolved session belongs to. The spinner
   // is derived from it during render, so switching episode/content/user starts a
@@ -46,16 +46,30 @@ function WatchContent({ contentId }: { contentId: string }) {
   const sessionKey = `${contentId}:${selectedEpisode?.id ?? ''}:${user?.id ?? ''}`;
   const [startedKey, setStartedKey] = useState<string | null>(null);
   const isStarting = startedKey !== sessionKey;
-  const [inMyList, setInMyList] = useState(() => !!user && isInMyList(contentId, user.id));
+  const [inMyList, setInMyList] = useState(() => readMyList(user?.id).includes(contentId));
+
+  // Without a free plan, only an account with a paid plan may start playback.
+  const free = freePlanOffered();
+  const {
+    data: subscription,
+    isError: planFailed,
+    refetch: refetchPlan,
+  } = useQuery({
+    queryKey: ['billing-subscription', user?.id],
+    queryFn: () => apiClient.getSubscription(user!.id),
+    enabled: isAuthenticated && !!user && !free,
+  });
+  const canPlay = free || hasPaidPlan(subscription);
+  const planUnknown = !free && !subscription;
 
   // Fetch content details
-  const { data: contentData } = useQuery({
+  const { data: contentData, isError: contentFailed, refetch: refetchContent } = useQuery({
     queryKey: ['content', contentId],
     queryFn: () => apiClient.getContentById(contentId),
     enabled: isAuthenticated && !!contentId,
   });
 
-  const { data: seasonsData } = useQuery({
+  const { data: seasonsData, isError: seasonsFailed, refetch: refetchSeasons } = useQuery({
     queryKey: ['seasons', contentId],
     queryFn: () => apiClient.getSeasons(contentId),
     enabled: isAuthenticated && !!contentData && contentData.content_type === 'series',
@@ -63,14 +77,14 @@ function WatchContent({ contentId }: { contentId: string }) {
 
   const { data: similarData } = useQuery({
     queryKey: ['similar', contentId],
-    queryFn: () => apiClient.getContentList({ page_size: 12 }),
+    queryFn: () => apiClient.getContentList({ page_size: 12, status: 'published' }),
     enabled: isAuthenticated,
   });
 
   const content = useMemo<Content | null>(() => (contentData ? normalizeContent(contentData) : null), [contentData]);
-  const genres = useMemo(() => contentData?.genres?.map((g) => g.name).join(', ') || '—', [contentData]);
 
-  const activeSeason = seasonsData?.[0] ?? null;
+  const [seasonIndex, setSeasonIndex] = useState(0);
+  const activeSeason = seasonsData?.[seasonIndex] ?? null;
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -80,7 +94,7 @@ function WatchContent({ contentId }: { contentId: string }) {
 
   // Start a real playback session against streaming-service.
   useEffect(() => {
-    if (!isAuthenticated || !user || !contentId) return;
+    if (!isAuthenticated || !user || !contentId || !canPlay) return;
 
     let cancelled = false;
 
@@ -115,35 +129,43 @@ function WatchContent({ contentId }: { contentId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [contentId, selectedEpisode?.id, user?.id, isAuthenticated, router, sessionKey]);
+  }, [contentId, selectedEpisode?.id, user?.id, isAuthenticated, router, sessionKey, canPlay]);
 
-  const similarContent: Content[] = useMemo(
-    () => (similarData || []).filter((c) => c.id !== contentId).slice(0, 12).map(normalizeContent),
-    [similarData, contentId]
-  );
+  // Titles that share a genre come first; the rest of the catalogue fills in.
+  const similarContent: Content[] = useMemo(() => {
+    const others = (similarData || []).filter((c) => c.id !== contentId).map(normalizeContent);
+    const shares = (c: Content) => (c.genres ?? []).some((g) => content?.genres?.includes(g));
+    return [...others.filter(shares), ...others.filter((c) => !shares(c))].slice(0, 12);
+  }, [similarData, contentId, content]);
 
-  const selectEpisode = (episodeId: string, number: number) => {
+  const selectEpisode = (episodeId: string, number: number, season: number, follows = false) => {
     // sessionKey changes with the episode, which flips isStarting back on.
-    setSelectedEpisode({ id: episodeId, number });
+    setSelectedEpisode({ id: episodeId, number, season });
+    setContinuing(follows);
     setSessionId('');
+  };
+
+  const { data: preferences } = useQuery({
+    queryKey: ['preferences', user?.id],
+    queryFn: () => apiClient.getPreferences(user!.id),
+    enabled: isAuthenticated && !!user,
+  });
+
+  const playNextEpisode = () => {
+    if (!preferences?.autoplay_next_episode || !selectedEpisode) return;
+    const episodes = (seasonsData ?? []).flatMap((season) =>
+      (season.episodes ?? []).map((episode) => ({ episode, season: season.season_number })),
+    );
+    const next = episodes[episodes.findIndex(({ episode }) => episode.id === selectedEpisode.id) + 1];
+    if (next) selectEpisode(next.episode.id, next.episode.episode_number, next.season, true);
   };
 
   const toggleMyList = () => {
     if (!user) return;
     try {
-      const key = `wildframe_my_list:${user.id}`;
-      const stored: unknown = JSON.parse(localStorage.getItem(key) || '[]');
-      const list = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === 'string') : [];
-      const idx = list.indexOf(contentId);
-      if (idx >= 0) {
-        list.splice(idx, 1);
-        toast.success('Removed from My List');
-      } else {
-        list.push(contentId);
-        toast.success('Added to My List');
-      }
-      localStorage.setItem(key, JSON.stringify(list));
-      setInMyList(list.includes(contentId));
+      const saved = toggleSaved(user.id, contentId);
+      toast.success(saved ? 'Added to My List' : 'Removed from My List');
+      setInMyList(saved);
     } catch {
       toast.error('Could not update My List');
     }
@@ -151,182 +173,172 @@ function WatchContent({ contentId }: { contentId: string }) {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-[#141414] text-white flex items-center justify-center px-6">
-        <div className="max-w-md text-center">
-          <h1 className="text-2xl font-bold mb-3">Sign in to watch</h1>
-          <p className="text-gray-400 mb-6">
-            Sign in to start playback and access this title.
-          </p>
-          <Link
-            href="/login"
-            className="inline-flex items-center justify-center rounded-md bg-[#E50914] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#f40612] transition-colors"
-          >
-            Sign in
-          </Link>
-        </div>
+      <div className="wf-gutter flex min-h-screen flex-col items-start justify-center bg-night">
+        <h1 className="wf-display text-4xl text-white sm:text-5xl">Sign in to watch</h1>
+        <p className="mt-4 text-lg text-muted">Sign in to start playback and access this title.</p>
+        <Link href="/login" className="wf-btn wf-btn-primary mt-8">
+          Sign in
+        </Link>
       </div>
     );
   }
 
-  if (isStarting) {
-    return (
-      <div className="min-h-screen bg-[#141414] flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <div className="w-10 h-10 border-2 border-[#E50914] border-t-transparent rounded-full animate-spin" />
-          <p className="text-gray-400 text-sm">Starting playback...</p>
-        </div>
-      </div>
-    );
-  }
+  if (planUnknown && !planFailed) return <Loading label="Loading" />;
+  if (canPlay && isStarting) return <Loading label="Starting playback..." />;
+
+  const facts = content
+    ? [
+        content.type === 'movie' ? 'Film' : 'Series',
+        releaseYear(content),
+        content.type === 'movie' ? formatDuration(content.duration) : '',
+        content.maturityRating ?? '',
+        audienceScore(content),
+      ].filter(Boolean)
+    : [];
 
   return (
-    <div className="min-h-screen bg-[#141414] text-white">
-      {/* Back to Browse */}
-      <div className="px-8 pt-4">
-        <Link
-          href="/browse"
-          className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-white py-3 transition-colors"
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-          </svg>
+    <main className="min-h-screen bg-night text-white">
+      <div className="wf-gutter flex h-[72px] items-center">
+        <Link href="/browse" className="wf-btn -ml-3 !px-3 text-dark-100 hover:text-white">
+          <ArrowLeftIcon />
           Back to Browse
         </Link>
       </div>
 
-      {/* Video Player */}
-      <div className="relative w-full mt-4">
-        <VideoPlayer contentId={contentId} sessionId={sessionId} src={streamUrl || undefined} title={content?.title} />
-        {streamUrl === DEMO_HLS_URL && (
-          <div className="absolute bottom-16 left-4 bg-black/70 text-xs text-gray-300 px-3 py-1.5 border border-white/10">
-            Preview stream — no packaged media for this title yet.
-          </div>
-        )}
-      </div>
-
-      {/* Content Info */}
-      <div className="max-w-6xl mx-auto px-8 py-6">
-        {content && (
-          <div className="mb-8">
-            <div className="flex items-start justify-between gap-4 mb-4">
-              <div>
-                <h1 className="text-2xl sm:text-3xl font-bold text-white mb-2">
-                  {content.title}
-                  {selectedEpisode && content.type === 'show' && (
-                    <>
-                      {' '}
-                      <span className="text-xl text-gray-400">· Ep {selectedEpisode.number}</span>
-                    </>
-                  )}
-                </h1>
-                <div className="flex items-center gap-3 text-sm text-gray-400">
-                  {content.rating > 0 && (
-                    <span className="text-[#46d369] font-semibold">
-                      {Math.round(content.matchPercentage)}% Match
-                    </span>
-                  )}
-                  {content.rating > 0 && (
-                    <span className="text-[#ffd200]">
-                      ★ {content.rating.toFixed(1)}
-                    </span>
-                  )}
-                  <span>{content.releaseDate?.split('-')[0]}</span>
-                  {content.duration > 0 && content.type === 'movie' && (
-                    <span>{Math.floor(content.duration / 60)}h {content.duration % 60}m</span>
-                  )}
-                  {content.maturityRating && (
-                    <span className="uppercase text-xs font-medium px-2 py-0.5 border border-white/20 text-gray-300">
-                      {content.maturityRating}
-                    </span>
-                  )}
-                  {content.isHd && (
-                    <span className="uppercase text-xs font-medium px-2 py-0.5 border border-white/20 text-gray-300">
-                      HD
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
-                <button
-                  onClick={toggleMyList}
-                  className={`p-2 rounded-full bg-[#2f2f2f] hover:bg-[#454545] transition-colors ${inMyList ? 'text-brand-400' : 'text-gray-300 hover:text-white'}`}
-                  aria-label="Toggle my list"
-                >
-                  <svg className="w-5 h-5" fill={inMyList ? 'currentColor' : 'none'} viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                </button>
-              </div>
+      {canPlay ? (
+        <>
+          {/* The picture is as wide as the page, but never taller than the window. */}
+          <div className="bg-black">
+            <div className="mx-auto aspect-video w-full max-w-[calc((100vh-10rem)*16/9)]">
+              <VideoPlayer contentId={contentId} sessionId={sessionId} src={streamUrl || undefined} title={content?.title} autoPlay={continuing} onEnded={playNextEpisode} />
             </div>
-            <p className="text-gray-400 text-sm leading-relaxed max-w-2xl">
-              {content.description}
+          </div>
+          {streamUrl === DEMO_HLS_URL && (
+            <p className="wf-gutter bg-dark-900 py-3 text-sm text-dark-100" role="note">
+              This title’s video isn’t available yet, so a test video is playing in its place.
             </p>
-            <div className="mt-3 text-sm text-muted">
-              <span className="text-gray-400">Genres:</span> {genres}
+          )}
+        </>
+      ) : (
+        <div className="bg-dark-900">
+          <div className="wf-gutter py-12 sm:py-16">
+            {planUnknown ? (
+              <LoadError what="your plan" onRetry={() => refetchPlan()} />
+            ) : (
+              <>
+                <h2 className="wf-heading text-2xl text-white sm:text-3xl">You need a plan to watch this</h2>
+                <p className="mt-3 text-lg text-muted">{noPlanText(subscription)}</p>
+                <Link href="/billing" className="wf-btn wf-btn-primary mt-6">
+                  See plans
+                </Link>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="wf-gutter pb-20 pt-10">
+        {contentFailed && !content && <LoadError what="this title" onRetry={() => refetchContent()} />}
+
+        {content && (
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0 max-w-3xl">
+              <h1 className="wf-display text-3xl text-white [overflow-wrap:anywhere] sm:text-5xl">{content.title}</h1>
+              {selectedEpisode && content.type === 'show' && (
+                <p className="mt-2 text-lg text-dark-100">
+                  Season {selectedEpisode.season}, episode {selectedEpisode.number}
+                </p>
+              )}
+              <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 font-medium text-dark-100">
+                {facts.map((fact) => (
+                  <span key={fact}>{fact}</span>
+                ))}
+              </p>
+              {content.description && (
+                <p className="mt-4 max-w-2xl text-lg leading-relaxed text-dark-100">{content.description}</p>
+              )}
+              {!!content.genres?.length && <p className="mt-3 text-muted">{content.genres.join(', ')}</p>}
             </div>
+            <button
+              type="button"
+              onClick={toggleMyList}
+              aria-pressed={inMyList}
+              className="wf-btn wf-btn-quiet shrink-0 self-start"
+            >
+              {inMyList ? <CheckIcon className="h-4 w-4" /> : <PlusIcon className="h-4 w-4" />}
+              {inMyList ? 'In My List' : 'Add to My List'}
+            </button>
           </div>
         )}
 
-        {/* Episodes / Seasons (for shows) */}
         {contentData?.content_type === 'series' && (
-          <div className="mb-8">
-            <h2 className="text-lg font-bold text-white mb-4">
-              {activeSeason
-                ? `Season ${activeSeason.season_number} · ${activeSeason.episode_count} episodes`
-                : 'Episodes'}
-            </h2>
-            <div className="space-y-2">
-              {(activeSeason?.episodes?.length ? activeSeason.episodes : []).map((ep) => (
-                <button
-                  key={ep.id}
-                  onClick={() => selectEpisode(ep.id, ep.episode_number)}
-                  className="w-full flex items-center gap-4 p-3 rounded-lg hover:transition-colors cursor-pointer group text-left hover:bg-white/5"
+          <section className="mt-14">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <h2 className="wf-heading text-2xl text-white">
+                {seasonsData?.length === 1 && activeSeason ? `Season ${activeSeason.season_number}` : 'Episodes'}
+              </h2>
+              {seasonsData && seasonsData.length > 1 && (
+                <select
+                  aria-label="Season"
+                  value={seasonIndex}
+                  onChange={(e) => setSeasonIndex(Number(e.target.value))}
+                  className="wf-input !w-auto !pr-10"
                 >
-                  <span className={selectedEpisode?.id === ep.id ? 'text-brand-400 w-8 text-center' : 'text-sm text-muted w-8 text-center'}>
-                    {ep.episode_number}
-                  </span>
-                  <div className="w-28 h-16 bg-[#1f1f1f] overflow-hidden flex-shrink-0">
-                    <div className="w-full h-full shimmer" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-white font-medium truncate group-hover:text-brand-400 transition-colors">
-                      Episode {ep.episode_number}: {ep.title}
-                    </p>
-                    <p className="text-xs text-muted">
-                      {ep.duration_minutes}m{ep.release_date ? ` · ${new Date(ep.release_date).getFullYear()}` : ''}
-                    </p>
-                  </div>
-                </button>
-              ))}
+                  {seasonsData.map((season, i) => (
+                    <option key={season.id} value={i}>
+                      Season {season.season_number}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
-          </div>
-        )}
-
-        {/* More Like This */}
-        {similarContent.length > 0 && (
-          <div className="mb-8">
-            <h2 className="text-lg font-bold text-white mb-4">More Like This</h2>
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-              {similarContent.map((item: Content) => (
-                <MediaCard key={item.id} content={item} />
-              ))}
-            </div>
-          </div>
+            {seasonsFailed && !seasonsData ? (
+              <LoadError what="the episodes" onRetry={() => refetchSeasons()} />
+            ) : activeSeason?.episodes?.length ? (
+              <ol className="mt-5 divide-y divide-dark-700 border-y border-dark-700">
+                {activeSeason.episodes.map((ep) => {
+                  const playing = canPlay && selectedEpisode?.id === ep.id;
+                  return (
+                    <li key={ep.id}>
+                      <button
+                        type="button"
+                        onClick={() => selectEpisode(ep.id, ep.episode_number, activeSeason.season_number)}
+                        aria-current={playing}
+                        disabled={!canPlay}
+                        className="group flex w-full items-center gap-4 py-4 text-left sm:gap-6"
+                      >
+                        <span className="relative aspect-video w-28 shrink-0 overflow-hidden bg-dark-900 sm:w-40">
+                          <TitleArt seed={ep.id} title="" genre={content?.genre} variant="backdrop" lettering={false} />
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-semibold text-white group-hover:text-brand-400 sm:text-lg">
+                            Episode {ep.episode_number}: {ep.title}
+                          </span>
+                          <span className="mt-0.5 flex gap-x-3 text-sm text-muted">
+                            {playing && <span className="text-brand-400">Now playing</span>}
+                            <span>{formatDuration(ep.duration_minutes)}</span>
+                            {ep.release_date && <span>{new Date(ep.release_date).getFullYear()}</span>}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : seasonsData ? (
+              <p className="mt-3 text-muted">No episodes have been published yet.</p>
+            ) : (
+              <p className="mt-3 text-muted">Loading episodes...</p>
+            )}
+          </section>
         )}
       </div>
 
-      {/* Back to Browse */}
-      <div className="px-4 sm:px-6 pb-8">
-        <Link
-          href="/browse"
-          className="inline-flex items-center gap-2 text-sm text-gray-400 hover:text-white py-3 transition-colors"
-        >
-          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10.5 19.5L3 12m0 0l7.5-7.5M3 12h18" />
-          </svg>
-          Back to Browse
-        </Link>
-      </div>
-    </div>
+      {similarContent.length > 0 && (
+        <div className="pb-20">
+          <Row title="More to watch" items={similarContent} />
+        </div>
+      )}
+    </main>
   );
 }

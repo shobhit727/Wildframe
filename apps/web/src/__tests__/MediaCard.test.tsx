@@ -29,11 +29,12 @@ describe('MediaCard', () => {
     expect(link).toHaveAttribute('href', '/watch/c1');
   });
 
-  it('labels movies as Film and shows a match percentage on hover', () => {
+  it('labels movies as Film and shows year, length and genre', () => {
     render(<MediaCard content={makeContent({ rating: 8.2 })} />);
 
     expect(screen.getByText('Film')).toBeInTheDocument();
-    expect(screen.getByText('82% Match')).toBeInTheDocument();
+    expect(screen.getByText('1988')).toBeInTheDocument();
+    expect(screen.queryByText(/Match/)).toBeNull();
   });
 
   it('labels shows as Series', () => {
@@ -53,6 +54,7 @@ describe('MediaCard', () => {
     render(<MediaCard content={makeContent()} showCaption />);
 
     expect(screen.getAllByText('Die Hard').length).toBeGreaterThan(0);
-    expect(screen.getByText('1988 · ★ 8.2')).toBeInTheDocument();
+    expect(screen.getByText('1988')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Die Hard' })).toHaveClass('truncate');
   });
 });

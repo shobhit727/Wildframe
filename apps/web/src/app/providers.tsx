@@ -4,6 +4,8 @@ import { ReactNode, useEffect, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/auth';
 import { queryClient } from '@/utils/queryClient';
+import { Loading } from '@/components/common/Loading';
+import { MotionToggle } from '@/components/cast/MotionToggle';
 
 export function Providers({ children }: { children: ReactNode }) {
   const hydrate = useAuthStore((state) => state.hydrate);
@@ -18,16 +20,13 @@ export function Providers({ children }: { children: ReactNode }) {
   }, [hydrate]);
 
   if (!authReady) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0b0b0b]">
-        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-600" aria-hidden />
-      </div>
-    );
+    return <Loading label="Loading" />;
   }
 
   return (
     <QueryClientProvider client={queryClient}>
       {children}
+      <MotionToggle />
     </QueryClientProvider>
   );
 }

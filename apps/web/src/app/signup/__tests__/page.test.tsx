@@ -36,7 +36,7 @@ function fill(overrides: Partial<typeof VALID> & { confirmPassword?: string } = 
 }
 
 function submit() {
-  fireEvent.click(screen.getByRole('button', { name: 'Create Account' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
 }
 
 beforeEach(() => {

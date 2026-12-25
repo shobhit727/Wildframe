@@ -45,7 +45,7 @@ export function ConfirmDialog({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
         <Dialog.Content
           className={clsx(
             'fixed left-1/2 top-1/2 z-50 w-full max-w-md -translate-x-1/2 -translate-y-1/2',
@@ -142,7 +142,7 @@ function ConfirmForm({
             type="button"
             variant="secondary"
             size="sm"
-            className="!border-white/10 !text-zinc-200 hover:!bg-white/5"
+            className="!rounded-lg"
             onClick={() => onOpenChange(false)}
           >
             {cancelLabel}
@@ -151,8 +151,8 @@ function ConfirmForm({
             type="submit"
             disabled={!canConfirm}
             className={clsx(
-              'rounded-lg px-4 py-2 text-sm font-medium text-white transition hover:scale-105 disabled:opacity-50',
-              destructive ? 'bg-red-600 hover:bg-red-500' : 'bg-zinc-700 hover:bg-zinc-600',
+              'rounded-lg px-4 py-2 text-sm font-medium text-white transition disabled:opacity-50',
+              destructive ? 'bg-red-600 hover:bg-red-700' : 'bg-zinc-700 hover:bg-zinc-600',
             )}
           >
             {loading ? 'Working…' : confirmLabel}

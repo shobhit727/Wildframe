@@ -186,7 +186,7 @@ export default function AdminAuditPage() {
       header: 'Action',
       sortable: true,
       render: (r) => (
-        <code className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[11px] text-red-300">
+        <code className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-[11px] text-dark-100">
           {r.action}
         </code>
       ),
@@ -217,8 +217,8 @@ export default function AdminAuditPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-white sm:text-3xl">Audit Log</h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <h1 className="wf-display text-3xl text-white sm:text-4xl">Audit log</h1>
+        <p className="mt-2 text-base text-muted">
           Immutable record of privileged actions across the platform.
         </p>
       </div>
@@ -233,7 +233,7 @@ export default function AdminAuditPage() {
             value={adminId}
             onChange={(e) => { setAdminId(e.target.value); setPage(0); }}
             placeholder="Filter by admin…"
-            className="w-full rounded-lg border border-white/10 bg-zinc-900/70 px-3 py-2 text-sm text-white placeholder:text-muted focus:border-red-500/50 focus:outline-none focus:ring-2 focus:ring-red-500/30"
+            className="w-full rounded-lg border border-white/10 bg-zinc-900/70 px-3 py-2 text-sm text-white placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/40"
           />
         </Field>
         <Field label="Action">

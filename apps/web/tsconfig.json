@@ -50,6 +50,7 @@
   "include": [
     "src/**/*",
     "e2e/**/*",
+    "e2e-real/**/*",
     ".next/types/**/*.ts",
     ".next/dev/types/**/*.ts"
   ],
