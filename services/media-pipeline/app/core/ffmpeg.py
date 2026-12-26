@@ -212,6 +212,20 @@ def _output_job_root(out_dir: str, work_root: str) -> str:
     return job_root
 
 
+def _stream_seconds(stream: dict[str, Any] | None) -> float:
+    """A stream's declared length: "duration", or Matroska's "H:MM:SS" tag. 0 if none."""
+    if stream is None:
+        return 0.0
+    declared = stream.get("duration") or (stream.get("tags") or {}).get("DURATION")
+    seconds = 0.0
+    try:
+        for part in str(declared).split(":"):
+            seconds = seconds * 60 + float(part)
+    except ValueError:
+        return 0.0
+    return seconds if 0 < seconds < float("inf") else 0.0
+
+
 class FFprobeMetadataExtractor(MetadataExtractor):
     """Real ffprobe adapter: fixed argv, hard timeout, sanitized output."""
 
@@ -277,6 +291,10 @@ class FFprobeMetadataExtractor(MetadataExtractor):
         except (TypeError, ValueError):
             duration_seconds = 0.0
 
+        # The picture's own length: a longer sound or subtitle track sets the
+        # container's, and must not make a whole picture look cut short.
+        video_seconds = _stream_seconds(video) or duration_seconds
+
         bitrate = fmt.get("bit_rate")
         try:
             bitrate_kbps = (float(bitrate) / 1000.0) if bitrate else 0.0
@@ -290,6 +308,7 @@ class FFprobeMetadataExtractor(MetadataExtractor):
         # strings are normalized/truncated downstream. Unknown keys dropped.
         raw = {
             "duration_seconds": duration_seconds,
+            "video_duration_seconds": video_seconds,
             "width": width,
             "height": height,
             "container": fmt.get("format_name") or "",

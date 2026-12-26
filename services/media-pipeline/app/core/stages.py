@@ -30,13 +30,17 @@ from typing import Any
 
 import asyncio
 import hashlib
+import io
 import logging
 import os
+import time
+import zipfile
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 from app.core.catalog import Catalog, UploadTargetRefused
+from app.core.metrics import SCANNER_MISCONFIGURED
 from app.core.settings import settings
 from app.core.security import UnsafeInput, sanitize_metadata, validate_manifest_no_origin_urls
 
@@ -56,6 +60,10 @@ class StageInputError(Exception):
     or manifest validation failures that indicate a fundamental contract
     violation rather than a transient infrastructure blip.
     """
+
+
+class ScannerNotSetUp(StageInputError):
+    """The daemon would call a skipped file clean, so no file is scanned."""
 
 
 class Stage(ABC):
@@ -179,43 +187,99 @@ class StubVirusScanner(VirusScanner):
         return True
 
 
+TOO_LARGE = "The file is too large to be scanned"
+NOT_FULLY_SCANNED = "The file could not be scanned completely, so it was refused"
+SCANNER_NOT_SET_UP = "The virus scanner is not set up to report skipped files"
+_LIMIT_HIT = "Heuristics.Limits.Exceeded"
+
+# How long a daemon's proof that it reports skipped files is trusted.
+_PROOF_SECONDS = 300.0
+_proven: dict[str, float] = {}
+
+
+def _over_limit_sample() -> bytes:
+    """A tiny archive nested far deeper than any MaxRecursion in normal use."""
+    data = b"wildframe scanner check"
+    for level in range(100):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:
+            out.writestr(f"{level}.zip", data)
+        data = archive.getvalue()
+    return data
+
+
+_SAMPLE = _over_limit_sample()
+
+
 class ClamavScanner(VirusScanner):
     """Real clamd-backed scanner. Lazy-imports clamd.
 
     ``address`` is ``unix:/path`` (clamd reads the file itself) or
     ``tcp://host:port`` (the bytes are sent to it). Anything that is not an
-    explicit clean verdict raises.
+    explicit clean verdict on the whole file raises.
+
+    clamd answers OK for a file it skipped or cut short at one of its limits
+    unless ``AlertExceedsMax`` is on. So before trusting an OK, the daemon has
+    to prove it is on by flagging a sample that exceeds a limit.
     """
 
     def __init__(
-        self, address: str | None = None, socket_path: str = "/var/run/clamav/clamd.ctl"
+        self,
+        address: str | None = None,
+        socket_path: str = "/var/run/clamav/clamd.ctl",
+        max_bytes: int | None = None,
     ) -> None:
         self.address = f"unix:{socket_path}" if address is None else address
         self.socket_path = self.address.removeprefix("unix:")
+        self.max_bytes = settings.PIPELINE_MAX_SCAN_BYTES if max_bytes is None else max_bytes
 
-    def _scan(self, path: str) -> Any:
+    def _client(self) -> Any:
         import clamd  # type: ignore
 
         if self.address.startswith("unix:"):
-            return clamd.ClamdUnixSocket(self.socket_path).scan(path)
+            return clamd.ClamdUnixSocket(self.socket_path)
         host, _, port = self.address.removeprefix("tcp://").rpartition(":")
         if not self.address.startswith("tcp://") or not host or not port.isdigit():
             raise RuntimeError("CLAMAV_ADDRESS must be unix:/path or tcp://host:port")
+        return clamd.ClamdNetworkSocket(host, int(port))
+
+    def _prove_limits_are_reported(self) -> None:
+        proven = _proven.get(self.address)
+        if proven is not None and time.monotonic() - proven < _PROOF_SECONDS:
+            return
+        result = self._client().instream(io.BytesIO(_SAMPLE)) or {}
+        found = [str(status[1]) for status in result.values() if status[0] == "FOUND"]
+        if not any(name.startswith(_LIMIT_HIT) for name in found):
+            SCANNER_MISCONFIGURED.inc()
+            raise ScannerNotSetUp(SCANNER_NOT_SET_UP)
+        _proven[self.address] = time.monotonic()
+
+    def _scan(self, path: str) -> Any:
+        self._prove_limits_are_reported()
+        if self.address.startswith("unix:"):
+            return self._client().scan(path)
+        client = self._client()
         with open(path, "rb") as stream:
-            return clamd.ClamdNetworkSocket(host, int(port)).instream(stream)
+            return client.instream(stream)
 
     async def scan(self, path: str) -> bool:
-        result = await asyncio.to_thread(self._scan, path)
+        if os.path.getsize(path) > self.max_bytes:
+            raise StageInputError(TOO_LARGE)
+        try:
+            result = await asyncio.to_thread(self._scan, path)
+        except ScannerNotSetUp:
+            raise
+        except Exception:
+            _proven.pop(self.address, None)  # the daemon may come back set up differently
+            raise
         if not result:
-            # clamd returns None when it did not scan the file at all (size /
-            # StreamMaxLength limits). That is indeterminate, not clean: raise
-            # so the orchestrator retries instead of advancing unscanned bytes.
             raise RuntimeError(f"clamd did not scan {path!r}: result is empty")
-        # result == {path: ('FOUND', 'Virus.Name')} when infected,
-        # {path: ('OK', ...)} only when the file was actually scanned.
+        # result == {path: ('FOUND', name)} or {path: ('OK', None)}
         for status in result.values():
             code = status[0] if status else None
             if code == "FOUND":
+                if str(status[1]).startswith(_LIMIT_HIT):
+                    raise StageInputError(NOT_FULLY_SCANNED)
                 return False
             if code != "OK":
                 raise RuntimeError(f"clamd scan of {path!r} returned {status!r}")
@@ -587,13 +651,18 @@ async def ffmpeg_multi_bitrate_encode(ctx: dict[str, Any]) -> dict[str, Any]:
 
 
 async def _require_full_length(ctx: dict[str, Any]) -> None:
-    """Every rendition is as long as the source says it is, or the file is cut short."""
-    expected = (ctx.get("metadata") or {}).get("duration_seconds") or 0.0
+    """Every rendition's picture is as long as the source's, or the file is cut short."""
+
+    def picture_seconds(metadata: dict[str, Any]) -> float:
+        value = metadata.get("video_duration_seconds") or metadata.get("duration_seconds")
+        return float(value or 0.0)
+
+    expected = picture_seconds(ctx.get("metadata") or {})
     extractor: MetadataExtractor = ctx["metadata_extractor"]
     for path in ctx["encoded"].values():
         if not os.path.isfile(path):
             continue
-        found = (await extractor.extract(path)).get("duration_seconds") or 0.0
+        found = picture_seconds(await extractor.extract(path))
         if found < expected - max(2.0, expected * 0.02):
             raise StageInputError(
                 f"The file is incomplete: it declares {expected:.0f}s "

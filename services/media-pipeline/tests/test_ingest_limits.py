@@ -272,11 +272,24 @@ async def test_folders_of_jobs_no_worker_holds_are_removed(sessions, monkeypatch
     assert os.listdir(settings.PIPELINE_WORK_ROOT) == [str(held)]
 
 
+REPORTS_LIMITS = {"stream": ("FOUND", "Heuristics.Limits.Exceeded.MaxRecursion")}
+
+
+def _daemon(reply):
+    """An instream that reports skipped files and answers ``reply`` for a file."""
+
+    def instream(self, stream):
+        return REPORTS_LIMITS if stream.read() == stages._SAMPLE else reply
+
+    return instream
+
+
 @pytest.mark.parametrize("reply", [{}, {"stream": ("ERROR", "size limit exceeded")}])
 async def test_a_scan_without_a_clean_verdict_fails(tmp_path, monkeypatch, reply):
     import clamd
 
-    monkeypatch.setattr(clamd.ClamdNetworkSocket, "instream", lambda self, stream: reply)
+    stages._proven.clear()
+    monkeypatch.setattr(clamd.ClamdNetworkSocket, "instream", _daemon(reply))
     path = tmp_path / "f"
     path.write_bytes(b"x")
     with pytest.raises(RuntimeError):
@@ -288,10 +301,14 @@ async def test_a_scan_without_a_clean_verdict_fails(tmp_path, monkeypatch, reply
 async def test_the_scanner_is_sent_the_file_at_the_configured_address(tmp_path, monkeypatch):
     import clamd
 
+    stages._proven.clear()
     sent = []
 
     def instream(self, stream):
-        sent.append((self.host, self.port, stream.read()))
+        data = stream.read()
+        if data == stages._SAMPLE:
+            return REPORTS_LIMITS
+        sent.append((self.host, self.port, data))
         return {"stream": ("OK", None)}
 
     monkeypatch.setattr(clamd.ClamdNetworkSocket, "instream", instream)
@@ -299,3 +316,19 @@ async def test_the_scanner_is_sent_the_file_at_the_configured_address(tmp_path, 
     path.write_bytes(b"bytes")
     assert await stages.ClamavScanner("tcp://scanner:3310").scan(str(path)) is True
     assert sent == [("scanner", 3310, b"bytes")]
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("name", ["s.mp4", "s.mkv"])
+async def test_a_sound_track_longer_than_the_picture_is_not_a_cut_file(
+    sessions, s3, real_media, tmp_path, name
+):
+    path = tmp_path / name
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-t", "6", "-i", "testsrc=size=160x90:rate=10",
+         "-f", "lavfi", "-t", "6", "-i", "sine", "-f", "lavfi", "-t", "14", "-i", "sine",
+         "-map", "0:v", "-map", "1:a", "-map", "2:a", "-pix_fmt", "yuv420p", str(path)],
+        check=True,
+    )  # fmt: skip
+    job, _ = await _upload_and_run(sessions, s3, path.read_bytes())
+    assert job.status == PipelineJobStatus.COMPLETED, job.error

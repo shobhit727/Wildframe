@@ -90,6 +90,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     PIPELINE_ENCODES_PER_POD: int = 1
     # "unix:/path" or "tcp://host:port". Empty: every scan fails.
     CLAMAV_ADDRESS: str = "unix:/var/run/clamav/clamd.ctl"
+    # A larger file is refused unscanned. Keep it at or below clamd's
+    # MaxFileSize, MaxScanSize and StreamMaxLength (clamd stops at 2 GB).
+    PIPELINE_MAX_SCAN_BYTES: int = 1_900_000_000
     PIPELINE_MAX_DURATION_SECONDS: float = 4 * 3600.0
     # Largest file ffmpeg may write (16 GiB: hours of the highest rendition).
     PIPELINE_MAX_OUTPUT_BYTES: int = 16 * 1024**3

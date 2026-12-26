@@ -101,6 +101,7 @@ def is_local_media_path(path: str, work_root: str, quarantine_root: str) -> bool
 _ALLOWED_METADATA_KEYS = frozenset(
     {
         "duration_seconds",
+        "video_duration_seconds",
         "width",
         "height",
         "codec",
