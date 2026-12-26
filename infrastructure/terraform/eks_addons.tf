@@ -4,7 +4,9 @@ variable "vpc_cni_addon_versions" {
   description = "VPC CNI add-on version per Kubernetes version, from the version list in the EKS user guide (managing-vpc-cni)"
   type        = map(string)
   default = {
-    "1.32" = "v1.23.2-eksbuild.12"
+    "1.35" = "v1.23.2-eksbuild.12"
+    "1.36" = "v1.23.2-eksbuild.12"
+    "1.37" = "v1.23.2-eksbuild.12"
   }
 }
 

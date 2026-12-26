@@ -29,7 +29,7 @@ configuration, and nothing here has been applied to any live account.
 | Region | Single region, `us-east-1` (Terraform default, state backend, CI deploy jobs) | `infrastructure/terraform/variables.tf` (`aws_region`), `main.tf` `backend "s3"`, `.github/workflows/ci-cd.yml` `aws-region: us-east-1` |
 | Compute | EKS cluster `wildframe-<env>` with a managed node group (default 3–20 nodes, `t3.xlarge`/`t3.2xlarge`) | `main.tf` `aws_eks_cluster.main`, `aws_eks_node_group.general` |
 | EKS API | **Private endpoint only**: `endpoint_private_access = true`, `endpoint_public_access = false` | `main.tf` `aws_eks_cluster.main.vpc_config` |
-| EKS version | Default `1.32`; validation allows only `1.30`, `1.31`, `1.32` | `variables.tf` `kubernetes_version` |
+| EKS version | Default `1.36`; validation allows only `1.35`, `1.36`, `1.37` | `variables.tf` `kubernetes_version` |
 | Data | Aurora PostgreSQL cluster (`db.r6g.xlarge` ×2 default), ElastiCache Redis replication group (`cache.r6g.xlarge` ×3 default), KMS keys | `main.tf` `aws_rds_cluster.postgres`, `aws_elasticache_replication_group.redis` |
 | Kafka | **Not provisioned**; production Helm values point at `kafka-prod:9092` | `infrastructure/helm/values-production.yaml` (`kafkaBootstrap`); #1112 |
 | Video edge | S3 bucket (private, OAC) → **CloudFront** distribution → **WAFv2** web ACL (`scope = "CLOUDFRONT"`: AWS Common + Known Bad Inputs managed groups, 10 000-request/IP rate rule) | `main.tf` `aws_s3_bucket.videos`, `aws_cloudfront_distribution.videos`, `aws_wafv2_web_acl.videos` |
@@ -310,8 +310,11 @@ Standard support today covers 1.34–1.37; 1.31–1.33 are in extended support;
 1.32 on 2027-03-23; after extended support ends AWS may upgrade the control
 plane at any time without notification [S44]. The current default (1.31) and
 allow-list (1.30–1.32) therefore cannot produce a standard-support cluster.
-The default has since moved to 1.32, the oldest version with a listed VPC CNI
-add-on version (`eks_addons.tf`); it is still in extended support.
+
+**Note, 2026-12-26** (the text above is the earlier analysis). The default is now
+1.36 and the allow-list 1.35–1.37, all in standard support. 1.36 is supported
+until 2027-08-02; 1.37 was under three months old. Extended support costs $0.60
+instead of $0.10 per cluster hour. The version must be raised once a year.
 
 ## 7. Out of scope
 

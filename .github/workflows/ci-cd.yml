@@ -305,7 +305,7 @@ jobs:
       - name: Set up Helm
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.14.0
+          version: v3.22.2
 
       - name: Lint chart
         run: helm lint infrastructure/helm/wildframe
@@ -1273,10 +1273,12 @@ jobs:
         if: steps.cfg.outputs.configured == 'true'
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.14.0
+          version: v3.22.2
       - name: Set up kubectl
         if: steps.cfg.outputs.configured == 'true'
         uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        with:
+          version: v1.36.8
       - name: Configure AWS credentials with OIDC
         if: steps.cfg.outputs.configured == 'true'
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
@@ -1438,10 +1440,12 @@ jobs:
         if: steps.cfg.outputs.configured == 'true'
         uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
-          version: v3.14.0
+          version: v3.22.2
       - name: Set up kubectl
         if: steps.cfg.outputs.configured == 'true'
         uses: azure/setup-kubectl@bda439f5f36b99b262ebdcd3613869bddb064c8e # v5.2.0
+        with:
+          version: v1.36.8
       - name: Configure AWS credentials with OIDC
         if: steps.cfg.outputs.configured == 'true'
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
