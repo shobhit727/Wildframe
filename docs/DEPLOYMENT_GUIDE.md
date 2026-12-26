@@ -80,6 +80,13 @@ Create the GitHub environments `staging` and `production` and set, in **each**:
 Production's required reviewers are the approval step. The previous repo-level
 `vars.AWS_DEPLOY_ROLE_ARN` is no longer read.
 
+### Service-to-service traffic
+
+Services call each other on `http://<service>:8000` (the Service port). The
+namespace denies traffic by default: a new call needs an entry in `$calls` in
+`templates/networkpolicy.yaml`, and
+`tests/contract/test_network_policy_calls.py` fails until it has one.
+
 ### Smoke test
 
 `scripts/deploy/smoke.sh` (replaces the old placeholder) checks gateway

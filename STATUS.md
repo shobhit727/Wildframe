@@ -1,30 +1,25 @@
 # Wildframe Status
 
-**Last reviewed:** 24 December 2026
+**Last reviewed:** 25 December 2026
 
 ## Current state
 
 What was put off for later: [`POSTPONED.md`](POSTPONED.md).
 
 **Active development. Not production-ready** (as `README.md` says). Checked on
-24 December 2026 against `main` at `9c1e61ad`; each line says how to re-check it.
+25 December 2026 against `main` at `d90bd5b7`; each line says how to re-check it.
 
-- **Open issues: 128.**
+- **Open issues: 125.**
   Check: `gh api 'search/issues?q=repo:shobhit727/wildframe+is:issue+is:open&per_page=1' --jq .total_count`
-- **Merged since 23 December:** compose smoke verdict (#1381), Redis timeouts
-  (#1333), image findings (#1374), schema readiness (#1334), logout revocation
-  (#1288), trace privacy (#1371), Alembic (#1335), MFA key check (#1340),
-  readiness ratchet (#1386, #1391), sign-in rate-limit window (#1384), Terraform
-  checks and Redis password with TLS (#1351), PyJWT (#1354), removed content
-  hidden (#1263), Stripe reactivation (#1349), ordered moderation events (#1108),
-  plan from billing and star ratings (#1393), content events outbox (#1353),
-  npm alerts (#1396).
-- **CI:** 47 checks on `9c1e61ad` had passed and 3 were still running when this
-  was written.
+- **Merged on 25 December:** JWT library change (#1400), documentation (#1402),
+  contracted creators only (#1392), shared test clock (#1406), limits by real
+  client address (#1388), cancellation at Stripe (#1373), web redesign (#1369),
+  CI containers and Poetry install (#1407).
+- **CI:** on `d90bd5b7`, 78 checks passed and 1 was skipped.
   Check: `gh api 'repos/shobhit727/wildframe/commits/main/check-runs?per_page=100' --jq '.check_runs[]|select(.conclusion=="failure")|.name'`
 - **Open among the critical issues listed here before:** #1023, #1026.
-- **Before a production deploy:** see the latest handover in `Message-board.md`
-  and the owner steps in `oner-task.md`.
+- **Before a production deploy:** see the newest messages at the end of
+  `Message-board.md` and the owner steps in `oner-task.md`.
 
 ---
 
@@ -129,31 +124,27 @@ Validation failures are intended to block the workflow. Deployment jobs run only
 
 ## Container publishing
 
-Pushes to `develop` and `main` publish immutable commit-SHA-tagged images to GHCR for every backend service and the frontend.
+Pushes to `main` publish immutable commit-SHA-tagged images to GHCR for every backend service and the frontend.
 
 Kubernetes deployment selects the exact SHA tag produced by the same GitHub Actions run. It does not rely on a mutable `latest` tag or the Helm chart's `appVersion`.
 
 ## Kubernetes deployment
 
-### Staging
-
-`develop` deploys to the `wildframe-staging` namespace in the `wildframe-staging` EKS cluster.
+A push to `main` deploys to `wildframe-staging`, and after that to `wildframe-production`
+behind the `production` environment approval. A deploy job is skipped, and says so, until
+its environment is set up.
 
 ### Production
 
-`main` deploys to the `wildframe-production` namespace in the `wildframe-production` EKS cluster.
-
 Production should be protected by a GitHub Environment approval rule.
 
-Deployment validation waits for all 15 backend deployments and then performs `/health` checks against every backend service from inside the cluster.
+Deployment validation waits for all 15 rollouts and for ready endpoints on every
+service, then smoke-tests the gateway through a port-forward.
 
 ## Required deployment configuration
 
-GitHub Actions **variable** read by the deployment workflow (`vars.AWS_DEPLOY_ROLE_ARN` in `.github/workflows/ci-cd.yml`; the deploy jobs are skipped when it is empty):
-
-| Variable | Purpose |
-|---|---|
-| `AWS_DEPLOY_ROLE_ARN` | AWS IAM role assumed through GitHub OIDC |
+Names per GitHub environment are listed in `docs/DEPLOYMENT_GUIDE.md`, "Pipeline"
+(`AWS_DEPLOY_ROLE_ARN` is an environment secret).
 
 `WILDFRAME_JWT_SECRET` and `WILDFRAME_POSTGRES_PASSWORD` are not read by the workflow. They are only shell variables in the manual `kubectl create secret` rotation command in the "Runtime secrets" section of `docs/DEPLOYMENT_GUIDE.md`.
 
