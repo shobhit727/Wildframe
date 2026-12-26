@@ -33,4 +33,5 @@ def test_routes_are_mounted():
     paths = {(path, verb) for path, item in app.openapi()["paths"].items() for verb in item}
     for verb in ("post", "get", "delete"):
         assert ("/api/v1/auth/account/deletion", verb) in paths
-    assert ("/api/v1/auth/account/export", "get") in paths
+    assert ("/api/v1/auth/account/export/download", "post") in paths
+    assert ("/api/v1/auth/account/export", "get") not in paths

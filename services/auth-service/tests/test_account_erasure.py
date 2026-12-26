@@ -7,13 +7,14 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import httpx
+import jwt
 import pytest
 import pytest_asyncio
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import erasure
-from app.core.settings import settings
+from app.core.settings import Settings, settings
 from app.erasure_ledger import export_ledger, replay_ledger
 from app.models import (
     Base,
@@ -62,6 +63,23 @@ class Bus:
         if self.down:
             raise ConnectionError("broker away")
         self.sent.append((topic, payload))
+
+
+class Billing:
+    def __init__(self):
+        self.calls, self.down = [], False
+
+    async def __call__(self, action, user_id):
+        self.calls.append((action, user_id))
+        if self.down:
+            raise ConnectionError("billing away")
+
+
+@pytest.fixture(autouse=True)
+def billing(monkeypatch):
+    fake = Billing()
+    monkeypatch.setattr(erasure, "call_billing", fake)
+    return fake
 
 
 async def make_user(sessions, email="gone@example.com"):
@@ -197,6 +215,87 @@ async def test_republishing_backs_off_stops_and_can_be_queued_again(sessions, mo
     assert (await get(sessions, ErasureRequest, request.id)).attempts == 0
 
 
+async def test_renewal_is_stopped_with_the_request_and_the_plan_ends_at_deletion(sessions, billing):
+    user_id = await make_user(sessions)
+    request = await ask(sessions, user_id)
+    await erasure.run_once(sessions, NOW, Bus())
+    assert billing.calls == [("cancel-renewal", user_id)]
+    await erasure.run_once(sessions, NOW + timedelta(minutes=5), Bus())
+    assert len(billing.calls) == 1  # only checked again after an hour
+    await erasure.run_once(sessions, AFTER_GRACE, Bus())
+    assert billing.calls[-1] == ("end", user_id)
+    assert (await get(sessions, ErasureRequest, request.id)).billing_ended_at is not None
+
+
+async def test_billing_down_keeps_the_request_retries_alerts_and_blocks_completion(
+    sessions, billing
+):
+    billing.down = True
+    user_id = await make_user(sessions)
+    request = await ask(sessions, user_id)
+    await erasure.run_once(sessions, NOW, Bus())
+    await erasure.run_once(sessions, NOW + timedelta(hours=2), Bus())
+    assert len(billing.calls) == 2
+    assert erasure.BILLING_FAILING._value.get() == 1
+    assert (await get(sessions, ErasureRequest, request.id)).status == "scheduled"
+
+    await erasure.run_once(sessions, AFTER_GRACE, Bus())
+    for service in settings.ERASURE_SERVICES:
+        await erasure.record_answer(sessions, answer(request, service))
+    assert (await get(sessions, ErasureRequest, request.id)).status == "running"
+    billing.down = False
+    await erasure.run_once(sessions, SENDABLE, Bus())
+    assert (await get(sessions, ErasureRequest, request.id)).status == "completed"
+    assert erasure.BILLING_FAILING._value.get() == 0
+
+
+async def test_withdrawing_ends_nothing(sessions, billing):
+    user_id = await make_user(sessions)
+    await ask(sessions, user_id)
+    await erasure.run_once(sessions, NOW, Bus())
+    async with sessions() as db:
+        assert await erasure.cancel(db, user_id, NOW)
+        await db.commit()
+    await erasure.run_once(sessions, AFTER_GRACE, Bus())
+    assert [action for action, _ in billing.calls] == ["cancel-renewal"]
+
+
+async def test_a_deletion_that_cannot_start_alerts_without_logging_the_address(
+    sessions, monkeypatch, caplog
+):
+    async def broken(db, request, now):
+        raise RuntimeError("Key (email)=(gone@example.com) failed")
+
+    monkeypatch.setattr(erasure, "_erase_own_data", broken)
+    await ask(sessions, await make_user(sessions))
+    await erasure.run_once(sessions, AFTER_GRACE + timedelta(hours=25), Bus())
+    assert erasure.OVERDUE._value.get() == 1
+    assert "could not start" in caplog.text
+    assert "gone@example.com" not in caplog.text
+
+
+async def test_a_restore_does_not_delete_an_account_whose_owner_cancelled(sessions):
+    user_id = await make_user(sessions)
+    request = await ask(sessions, user_id)
+    async with sessions() as db:
+        assert await erasure.cancel(db, user_id, NOW)
+        await db.commit()
+    entries = await export_ledger(sessions)
+    async with sessions() as db:  # the backup still holds it as waiting
+        row = await db.get(ErasureRequest, request.id)
+        row.status = "scheduled"
+        await db.commit()
+    await replay_ledger(sessions, entries)
+    await erasure.run_once(sessions, AFTER_GRACE, Bus())
+    assert (await get(sessions, ErasureRequest, request.id)).status == "cancelled"
+    assert await get(sessions, User, user_id) is not None
+
+
+def test_the_routes_cannot_be_switched_on_without_billing():
+    with pytest.raises(ValueError, match="billing-service"):
+        Settings(ACCOUNT_DATA_ROUTES_ENABLED=True, ERASURE_SERVICES=["user-service"])
+
+
 async def test_completion_needs_every_service_and_tolerates_duplicates(sessions):
     user_id = await make_user(sessions)
     request = await ask(sessions, user_id)
@@ -230,6 +329,8 @@ async def test_ledger_replay_deletes_a_restored_account_again(sessions):
 
 
 def client_for(down: set, seen: list):
+    erasure.SERVICE_URLS.setdefault("other-service", "http://other-service:8000")
+
     def reply(request: httpx.Request):
         seen.append(request)
         if request.url.host in down:
@@ -243,16 +344,21 @@ async def test_export_reports_a_service_that_is_down_then_completes(sessions):
     user_id = await make_user(sessions)
     down, seen = {"other-service"}, []
     async with client_for(down, seen) as client, sessions() as db:
-        row, missing = await erasure.build_export(db, user_id, "Bearer t", "api", client)
+        row, missing = await erasure.build_export(db, user_id, client)
         await db.commit()
     assert missing == ["other-service"]
     down.clear()
     seen.clear()
     async with client_for(down, seen) as client, sessions() as db:
-        row, missing = await erasure.build_export(db, user_id, "Bearer t", "api", client)
+        row, missing = await erasure.build_export(db, user_id, client)
         await db.commit()
     assert missing == [] and [r.url.host for r in seen] == ["other-service"]
-    assert seen[0].headers["authorization"] == "Bearer t"
+    assert seen[0].url.path == f"/api/v1/internal/privacy-export/{user_id}"
+    claims = jwt.decode(
+        seen[0].headers["authorization"].removeprefix("Bearer "),
+        options={"verify_signature": False},
+    )
+    assert claims["type"] == "internal" and claims["user_id"] == str(user_id)
     users = row.parts["auth-service"]["users"]
     assert [u["email"] for u in users] == ["gone@example.com"]
     assert "password_hash" not in users[0]
@@ -310,6 +416,7 @@ def sign_in(api, user_id):
 
 DELETION = "/api/v1/auth/account/deletion"
 EXPORT = "/api/v1/auth/account/export"
+DOWNLOAD = EXPORT + "/download"
 RIGHT = {"password": "right"}
 
 
@@ -317,14 +424,14 @@ RIGHT = {"password": "right"}
 # covers: auth-service | GET /api/v1/auth/account/deletion | authn
 # covers: auth-service | DELETE /api/v1/auth/account/deletion | authn
 # covers: auth-service | POST /api/v1/auth/account/export | authn
-# covers: auth-service | GET /api/v1/auth/account/export | authn
+# covers: auth-service | POST /api/v1/auth/account/export/download | authn
 async def test_every_account_route_needs_sign_in(api):
     for verb, path in (
         ("POST", DELETION),
         ("GET", DELETION),
         ("DELETE", DELETION),
         ("POST", EXPORT),
-        ("GET", EXPORT),
+        ("POST", DOWNLOAD),
     ):
         response = await api.request(verb, path, json=RIGHT)
         assert response.status_code == 401, (verb, path)
@@ -351,7 +458,7 @@ async def test_deletion_is_only_ever_the_callers_own(api, sessions):
 
 
 # covers: auth-service | POST /api/v1/auth/account/export | contract
-# covers: auth-service | GET /api/v1/auth/account/export | contract,authz,ratelimit
+# covers: auth-service | POST /api/v1/auth/account/export/download | contract,authz,ratelimit
 async def test_export_is_private_and_expires(api, sessions, monkeypatch):
     monkeypatch.setattr(settings, "ERASURE_SERVICES", [])
     mine = await make_user(sessions)
@@ -360,15 +467,17 @@ async def test_export_is_private_and_expires(api, sessions, monkeypatch):
     headers = {"Authorization": "Bearer t"}
     created = await api.post(EXPORT, json=RIGHT, headers=headers)
     assert created.status_code == 201 and created.json()["complete"] is True
-    body = (await api.get(EXPORT)).json()
+    assert (await api.post(DOWNLOAD, json={"password": "wrong"})).status_code == 401
+    assert (await api.get(EXPORT)).status_code == 405  # a session alone reads nothing
+    body = (await api.post(DOWNLOAD, json=RIGHT)).json()
     assert body["services"]["auth-service"]["users"][0]["email"] == "gone@example.com"
     sign_in(api, other)
-    assert (await api.get(EXPORT)).status_code == 404
+    assert (await api.post(DOWNLOAD, json=RIGHT)).status_code == 404
     sign_in(api, mine)
     async with sessions() as db:
         await db.execute(text("UPDATE data_exports SET expires_at = now() - interval '1 s'"))
         await db.commit()
-    assert (await api.get(EXPORT)).status_code == 404
+    assert (await api.post(DOWNLOAD, json=RIGHT)).status_code == 404
 
 
 # covers: auth-service | POST /api/v1/auth/account/deletion | fuzz,authz,ratelimit
@@ -378,7 +487,7 @@ async def test_password_routes_refuse_bad_input_and_too_many_tries(api, sessions
 
     sign_in(api, await make_user(sessions))
     headers = {"Authorization": "Bearer t"}
-    for path in (DELETION, EXPORT):
+    for path in (DELETION, EXPORT, DOWNLOAD):
         for body in (None, [], {"password": 5}, {"mfa_code": "1"}):
             response = await api.post(path, json=body, headers=headers)
             assert response.status_code == 422, (path, body)
@@ -389,17 +498,17 @@ async def test_password_routes_refuse_bad_input_and_too_many_tries(api, sessions
         return False
 
     monkeypatch.setattr(account, "allow", limited)
-    for path in (DELETION, EXPORT):
+    for path in (DELETION, EXPORT, DOWNLOAD):
         assert (await api.post(path, json=RIGHT, headers=headers)).status_code == 429
     assert await count(sessions, ErasureRequest) == 0
 
 
 # covers: auth-service | GET /api/v1/auth/account/deletion | fuzz
 # covers: auth-service | DELETE /api/v1/auth/account/deletion | fuzz
-# covers: auth-service | GET /api/v1/auth/account/export | fuzz
+# covers: auth-service | POST /api/v1/auth/account/export/download | fuzz
 async def test_routes_without_a_body_ignore_junk(api, sessions):
     sign_in(api, await make_user(sessions))
-    for verb, path in (("GET", DELETION), ("DELETE", DELETION), ("GET", EXPORT)):
+    for verb, path in (("GET", DELETION), ("DELETE", DELETION)):
         response = await api.request(
             verb, path + "?user_id=1%27%20OR%201=1&x=%00", content=b"\xff{not json"
         )
@@ -409,7 +518,7 @@ async def test_routes_without_a_body_ignore_junk(api, sessions):
 async def test_nothing_can_be_started_while_the_routes_are_off(api, sessions, monkeypatch):
     monkeypatch.setattr(settings, "ACCOUNT_DATA_ROUTES_ENABLED", False)
     sign_in(api, await make_user(sessions))
-    for path in (DELETION, EXPORT):
+    for path in (DELETION, EXPORT, DOWNLOAD):
         response = await api.post(path, json=RIGHT, headers={"Authorization": "Bearer t"})
         assert response.status_code == 503, path
     assert await count(sessions, ErasureRequest) == 0

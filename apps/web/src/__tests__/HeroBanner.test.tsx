@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 
 import { HeroBanner } from '@/components/browse/HeroBanner';
 import type { Content } from '@/types';
@@ -33,22 +33,22 @@ describe('HeroBanner', () => {
     render(<HeroBanner items={[makeContent()]} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Die Hard' })).toBeInTheDocument();
-    expect(screen.getByText('82% Match')).toBeInTheDocument();
+    expect(screen.getByText('82% audience score')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Play' })).toHaveAttribute('href', '/watch/c1');
   });
 
-  it('renders dot indicators to switch slides', () => {
+  it('renders a labelled thumbnail button per featured title', () => {
     render(
       <HeroBanner
         items={[makeContent({ id: 'c1', title: 'First' }), makeContent({ id: 'c2', title: 'Second' })]}
       />,
     );
 
-    const dots = screen.getAllByRole('button', { name: /^Go to slide/ });
-    expect(dots).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Show First' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show Second' })).toBeInTheDocument();
   });
 
-  it('formats the first slide but allows switching via dot', () => {
+  it('shows the first title and switches when a thumbnail is chosen', () => {
     render(
       <HeroBanner
         items={[makeContent({ id: 'c1', title: 'First' }), makeContent({ id: 'c2', title: 'Second' })]}
@@ -57,8 +57,36 @@ describe('HeroBanner', () => {
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('First');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Go to slide 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show Second' }));
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Second');
+  });
+
+  it('does not move to another title by itself', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <HeroBanner
+          items={[makeContent({ id: 'c1', title: 'First' }), makeContent({ id: 'c2', title: 'Second' })]}
+        />,
+      );
+      act(() => {
+        vi.advanceTimersByTime(10 * 60 * 1000);
+      });
+      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('First');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('marks the active thumbnail with aria-current', () => {
+    render(
+      <HeroBanner
+        items={[makeContent({ id: 'c1', title: 'First' }), makeContent({ id: 'c2', title: 'Second' })]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Show Second' }));
+    expect(screen.getByRole('button', { name: 'Show Second' })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: 'Show First' })).toHaveAttribute('aria-current', 'false');
   });
 });

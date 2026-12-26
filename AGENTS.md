@@ -55,7 +55,7 @@ stack rather than by reading code:
 - **If `poetry run` fails with `No such file or directory: 'python'`, the venv
   interpreter still works.** A drifted venv has no `python` shim, and a lock from
   a newer Poetry makes `poetry install` refuse. Run the interpreter directly with
-  `PYTHONPATH="$PWD:$PWD/../../packages/sdk/wildframe_{auth,compliance,events}"`
+  `PYTHONPATH="$PWD:$PWD/../../packages/sdk:$(printf '%s:' "$PWD"/../../packages/sdk/wildframe_{auth,compliance,events})"`
   and `"$(cd services/<svc> && poetry env info -p)/bin/python" -m pytest`. Never put
   `packages/sdk/wildframe_observability` on `PYTHONPATH` — its
   `logging.py` shadows stdlib `logging` at startup and breaks pytest and poetry.
@@ -117,23 +117,26 @@ deliberate limitations and anything an agent chose not to fix.
 
 ## 3. Backend services
 
-| Service | Responsibility | Main areas |
+| Service | What it serves today | Main areas |
 |---|---|---|
-| api-gateway | routing, proxying, rate limiting, privacy/age/ads/billing gateway concerns | app/api, app/core, app/middleware.py |
-| auth-service | authentication, JWT/JWKS, refresh lifecycle, privacy and age flows | app/api/routes, app/security, app/core |
-| user-service | users, child accounts, privacy/DSAR and security state | app/api/routes, app/security, app/models |
-| content-service | content metadata, ads, reviews, rights and jurisdiction policy | app/api/routes, app/models, app/schemas |
-| streaming-service | playback, streaming, DRM, maturity and accessibility | app/api/routes, app/models, app/services |
-| search-service | Elasticsearch search and event-driven indexing | app/api, app/services, app/core/events.py |
-| recommendation-service | recommendations, catalog access, caching and events | app/api, app/services, app/core |
-| billing-service | subscriptions, commerce, Stripe, tiers, payouts and refunds | app/api, app/core, app/models, app/services |
-| analytics-service | tracking, analytics and DSAR | app/api, app/core, app/services |
-| notification-service | notification channels, templates and persistence | app/api, app/channels.py, app/templates.py |
-| admin-service | admin actions, documents, processors, compliance and transfers | app/api/routes, app/services |
-| media-pipeline | transcoding/media workflow and state machine | app/core/ffmpeg.py, app/core/stages.py, app/services.py |
-| creators-service | creator profiles, onboarding and payouts | app/api, app/schemas, app/services |
-| moderation-service | moderation queues and DMCA workflows | app/api, app/models, app/services |
-| uploads-service | upload lifecycle, storage and processing events | app/api, app/core/storage.py, app/services |
+| api-gateway | proxying, per-client rate limits, header cleaning, the age check on restricted paths | app/api, app/core, app/middleware.py |
+| auth-service | sign-up, sign-in, two-step sign-in, tokens and JWKS, privacy notices and consent | app/api/routes, app/security, app/core |
+| user-service | profiles, devices, preferences | app/api/routes, app/models |
+| content-service | titles, seasons, episodes, genres, cast, star ratings | app/api/routes, app/models, app/schemas |
+| streaming-service | playback sessions, manifests, transcoding jobs, downloads | app/api/routes, app/models, app/services |
+| search-service | Elasticsearch search and event-driven indexing | app/api, app/services.py, app/core |
+| recommendation-service | recommendations, caching and events | app/api, app/services.py, app/core |
+| billing-service | subscriptions, per-title purchases, Stripe webhooks, floors, pool, milestones, payout records | app/api, app/core, app/models, app/services.py |
+| analytics-service | view and tracking events, creator and title figures | app/api, app/core, app/services.py |
+| notification-service | notifications and preferences | app/api, app/channels.py, app/templates.py |
+| admin-service | user moderation, content flags, alerts, configuration, audit log | app/api/routes, app/services |
+| media-pipeline | transcoding workflow and state machine | app/core/ffmpeg.py, app/core/stages.py, app/services.py |
+| creators-service | creator invitations and accounts, balance, ledger, payouts and milestones | app/access.py, app/api, app/services.py |
+| moderation-service | flags, review queue, decisions, strikes | app/api, app/models, app/services.py |
+| uploads-service | upload sessions, storage and processing events | app/api, app/core, app/services.py |
+
+Some services hold modules and router files that `app/main.py` does not register.
+Check `/openapi.json` before treating a file under `app/api/` as a working route.
 
 Service layout is intentionally not perfectly uniform. Some services use package directories for models/repositories/services; others use flat modules. Do not normalize layouts without checking imports and tests.
 
@@ -182,8 +185,8 @@ services/<service>/app/
    repositories.
 4. **Route** in `app/api/routes/` — parse, authorize, call the service, map errors to
    status codes. No business logic, no queries.
-5. **Register** the route in that service's router aggregation (`api/routes/__init__.py`),
-   and confirm with `curl -sk https://localhost:<port>/openapi.json` that your path
+5. **Register** the router where that service includes its routers (`app/main.py`
+   or `api/routes/__init__.py`), and confirm with `curl -sk https://localhost:<port>/openapi.json` that your path
    actually appears. A route you forget to register returns 404 while the code looks
    correct.
 6. **Test** it against the running service, not just the suite. See 19.2.
@@ -217,6 +220,10 @@ Backend persistence uses SQLAlchemy 2.x and PostgreSQL/asyncpg.
 
 JWT behavior is security-sensitive.
 
+- PyJWT is the JWT library. Do not add `python-jose` back.
+- Services behind the gateway take the client address from
+  `wildframe_observability.client_ip`: `X-Real-IP` is believed only from a peer
+  in the service's `TRUSTED_PROXIES`.
 - Auth-issued tokens use the configured audience, currently wildframe-api in the main code path.
 - Services verifying auth-issued tokens should decode with the configured audience.
 - The shared auth verifier currently restricts signing algorithms to RS256 and expects exp, iat, iss, aud, sub, and type claims.
@@ -277,11 +284,23 @@ aiokafka compatibility matters. Before changing topic/admin behavior, inspect th
 
 Use the official redis package and redis.asyncio. Do not add the obsolete standalone aioredis package.
 
+The gateway counts rate limits in Redis per client address (an IPv6 /64 counts as
+one), per account and per `X-Device-Id`. It reads `X-Forwarded-For` only when
+`TRUST_PROXY` is on and the peer is in `TRUSTED_PROXIES`
+(`TRUSTED_PROXY_HOPS` entries from the right); see `docs/ENV_REFERENCE.md`.
+
 Keep Redis operations asynchronous. Preserve existing failure semantics for rate limiting, caching, and deduplication; do not introduce unbounded retry loops.
 
 ## 11. Billing
 
 Billing code requires stronger review than ordinary CRUD code.
+
+- Launch is paid plan only ([ADR-0021](docs/adr/0021-paid-only-at-launch.md)). The
+  free plan and ads code stays in the repository; do not delete it. The server
+  switch `FREE_PLAN_ENABLED` is not built yet; the web app hides free-plan text
+  (`apps/web/src/constants/freePlan.ts`).
+- Access follows Stripe, and a cancel reaches Stripe. Read
+  [`docs/billing-state.md`](docs/billing-state.md) before changing either.
 
 - Use existing money helpers and explicit currency minor-unit rules. Never assume every currency has two decimal places.
 - Validate client-controlled prices against server-side catalog/tier data.
@@ -298,6 +317,10 @@ media-pipeline is a stateful workflow. Inspect app/core/stages.py, app/core/ffmp
 
 FFmpeg inputs, outputs, filenames, and arguments are security-sensitive. Do not convert user-controlled strings into unrestricted shell commands.
 
+Only contracted creators upload ([ADR-0017](docs/adr/0017-contracted-creators-only.md)):
+starting or completing an upload asks creators-service, and answers `403` without
+an active contract or `503` if it cannot be checked.
+
 uploads-service has an explicit lifecycle and storage abstraction. Preserve authorization, state transitions, storage cleanup, event publication, file validation, and path-traversal protections.
 
 ## 13. Privacy, compliance, moderation
@@ -305,6 +328,10 @@ uploads-service has an explicit lifecycle and storage abstraction. Preserve auth
 Content, user, auth, admin, creators, moderation, and analytics code contains privacy/compliance behavior. Shared compliance code is in packages/sdk/wildframe_compliance.
 
 Preserve explicit authorization, consent, jurisdiction, audit, and error/status semantics. Do not weaken a policy check simply to satisfy a happy-path test.
+
+A moderation `reject` archives the title and, at the strike threshold, suspends
+the creator; if either step fails the request answers `502` and records nothing.
+Copyright notices: see #1026.
 
 Never set `use_enum_values` on a compliance model. It stores the raw value, so a policy re-constructed with an explicit `jurisdiction=` holds a `str` and `self.jurisdiction.regulations` raises `AttributeError` — and because pydantic does not validate defaults, the bug hides until the first re-construction, so a direct `USPrivacyPolicy()` looks fine. Serialize at the boundary (`model_dump(mode="json")` / `json.dumps`).
 
@@ -351,6 +378,17 @@ Important areas:
   or in a test harness. The browser drops it silently and the symptom looks like an
   auth bug. This bit a verification script before it bit anything in `src/`.
 
+### 15.2 Look and content
+
+- Colours and type are tokens in `tailwind.config.ts`, `src/app/globals.css` and
+  `src/components/cast/inks.ts`. Fonts are self-hosted (the CSP allows no other
+  origin). `src/__tests__/color-contrast.test.ts` fails on banned colour pairs.
+- Reuse `src/components/common/` (buttons, loading, empty and error states).
+- Show only what an API returned. No invented titles, figures, plans or artwork
+  presented as real content; use the empty or error state.
+- Check a change with `npm run lint`, `npm run type-check`, `npm test -- --run`
+  and `npm run build`, as CI does.
+
 Keep browser/server boundaries explicit. Note that `apps/web/AGENTS.md` directs agents to
 `node_modules/next/dist/docs/`; that directory is not present in this install, so verify
 Next.js behaviour against the installed source under `node_modules/next/dist/` instead. Never move server-only secrets into client components. The frontend API base URL is environment-driven and normally targets the HTTPS gateway in local development.
@@ -363,7 +401,7 @@ Relevant files include infrastructure/caddy/Caddyfile and scripts/generate-dev-c
 
 Inside the Docker network, service-to-service traffic normally uses container HTTP ports. Host-facing traffic is TLS-aware; do not change this boundary casually.
 
-**Every service container listens on :8000, whatever its Dockerfile declares.** The per-service Dockerfiles each pass their own `--port`, but `deployments/docker-compose.dev.yml` overrides every service with `command: uvicorn app.main:app --host 0.0.0.0 --reload`, which has no `--port` and therefore binds 8000; the shared healthcheck confirms it. So `ServiceRegistry` in `services/api-gateway/app/middleware.py` is correct to point every entry at `:8000`, and rewriting it to match the Dockerfiles' `SERVER_PORT` breaks routing. Only the **host** mapping differs per service, and host ports are not service names. Do not read a port out of this file: read the host port from the service's `ports:` entry in `deployments/docker-compose.dev.yml`, and the container port from that same block's `command:`. Probing a host port that belongs to a different service returns 404 and reads exactly like broken routing.
+**Every service container listens on :8000, whatever its Dockerfile declares.** The per-service Dockerfiles each pass their own `--port`, but `deployments/docker-compose.dev.yml` overrides every service with `command: uvicorn app.main:app --host 0.0.0.0 --reload`, which has no `--port` and therefore binds 8000; the shared healthcheck confirms it. So `ServiceRegistry` in `services/api-gateway/app/middleware.py` is correct to point every entry at `:8000`, and rewriting it to match the Dockerfiles' `SERVER_PORT` breaks routing. Only the **host** mapping differs per service, and host ports are not service names. Do not read a port out of this file: read the host port from `infrastructure/caddy/Caddyfile` (only `caddy` publishes these ports), and the container port from the service's `command:` in `deployments/docker-compose.dev.yml`. Probing a host port that belongs to a different service returns 404 and reads exactly like broken routing.
 
 ## 17. Infrastructure
 
@@ -375,7 +413,28 @@ When changing Terraform, preserve least privilege and never embed credentials.
 
 ## 18. CI and quality gates
 
-The authoritative workflow is .github/workflows/ci-cd.yml. It covers backend lint/type checks/tests, SDK tests, Helm validation, frontend validation, Docker build smoke tests, and security scanning.
+The authoritative workflow is `.github/workflows/ci-cd.yml`. Checks on a pull request:
+
+| Job name | What it runs |
+|---|---|
+| Lockfile Integrity (#977) | `poetry check --lock` in every project with a lockfile |
+| Supply Chain Guard (#809) | `.github/scripts/verify-supply-chain.py` and its tests |
+| Documentation Link Check | `.github/scripts/check_markdown_links.py` |
+| Prometheus rules (promtool) | `promtool check rules` and `test rules` |
+| Backend Lint | `ruff check .`, `black --check .` (versions pinned in the job), mypy per service |
+| Terraform (fmt, validate, tflint, checkov) | as named |
+| Helm Lint | lint, render default, staging and production, chart tests |
+| Backend Test (service) | `alembic upgrade head` and `alembic check`, then pytest with a coverage floor |
+| Backend Test (sdk) | SDK tests |
+| Frontend/backend route contract (#44) | `pytest tests/contract -q` |
+| Compose Runtime Smoke (advisory) | `scripts/compose-smoke.sh` |
+| Frontend CI, Frontend E2E Tests | npm audit, lint, type check, unit tests, build; Playwright |
+| Docker Build Smoke | builds every image |
+| Security Scan | Trivy and Semgrep |
+
+Image build, scan and deploy jobs run on pushes only. `main-health.yml` re-runs a
+fast subset after each push to `main`. Backend test containers come from
+`scripts/ci/start_test_containers.sh`.
 
 Root pyproject.toml defines Black, isort, Ruff, and mypy policy. Do not create a conflicting global style policy in one service.
 
@@ -598,6 +657,10 @@ must decide. It was extracted from this file when it reached 378 lines, because
 everything below is engineering guidance you need whether or not other agents are
 active.
 
+**The message board is only added to.** New messages go at the end. Existing text
+is never removed, edited, moved, trimmed, archived or replaced, whatever the
+reason; a correction is a new message.
+
 ## 24. Security
 
 Never commit real credentials, tokens, private keys, production connection strings, or unnecessary personal data.
@@ -615,8 +678,10 @@ If you find a credential in the repository, an agent, or a log:
 - **Redaction is not remediation.** A credential that was ever committed must be
   treated as compromised and **rotated**. Rewriting history does not un-clone anything.
 - **Do not quote the value**, not even into a board entry. A previous agent re-quoted a
-  fragment into the board to make a point, and the entry had to be removed. Refer to
-  it by location, not content.
+  fragment into the board to make a point. Refer to it by location, not content.
+- **A secret that slipped into the message board:** revoke or change it at once and
+  tell the owner. The board text stays as it is: removing it would not help, the
+  history is public.
 - **Scratch files are not a safe place for it either.** `/tmp` is world-readable on most
   systems and `.gitignore` does not cover it. See AGENT_COORDINATION.md 23.6.
 
@@ -634,7 +699,10 @@ PR descriptions should state what changed, why, tests run, and any security, dat
 the failing output before the fix and the passing output after, and say which command
 produced each. If a check could not be run, say so rather than leaving it implied.
 
-Do not merge a PR unless the task explicitly requires it. The normal agent workflow is branch -> focused commit(s) -> PR -> human review.
+Before a merge: one reviewer other than the author, green checks, and a squash merge
+pinned to the reviewed head commit. Documents change in the same PR.
+
+Do not merge a PR unless the task explicitly requires it. The normal agent workflow is branch -> focused commit(s) -> PR -> review.
 
 ## 26. Troubleshooting: symptom first
 
@@ -651,7 +719,7 @@ Reach for the logs before theorising. Every row here cost real time to derive.
 | `up -d` did not pick up a new image | container was reused, not recreated | `up -d --no-deps --force-recreate` |
 | Register returns 201 but UI says it failed | session rejected after the account was created | `node scripts/auth-flow-check.mjs` |
 | Hard reload bounces to /login | server-side session read failing | `curl -sk https://localhost:3000/auth-session` |
-| Services healthy but Kafka operations fail | `kafka-init` has not completed, or an ACL is missing from `_SERVICE_ACL` | `logs kafka-init`; `kafka-acls --list` inside the broker; `python scripts/kafka_init.py --print-plan` |
+| Services healthy but Kafka operations fail | `kafka-init` has not completed, or an ACL is missing from `_SERVICE_ACL` | `logs kafka-init`; `kafka-acls --list` inside the broker; `python scripts/kafka_init.py --print-plan --topics-registry packages/sdk/wildframe_events/topics.py` |
 | Kafka healthy but `listTopics` times out | healthcheck only proves TLS/SASL, not metadata | `logs kafka \| tail` |
 | `TOPIC_AUTHORIZATION_FAILED` on a topic that exists | no ACL — the authorizer denies everything, and `auto.create.topics.enable=false` means a missing topic is masked by the same error | `docker compose -f deployments/docker-compose.dev.yml up kafka-init`, then re-check |
 | `pip check` reports a transitive conflict | partial upgrade; the family pins each other | `pip check` then align the whole family |
@@ -660,10 +728,11 @@ Reach for the logs before theorising. Every row here cost real time to derive.
 | Push says success, commit is missing | branch moved; check content, not exit code | `git show origin/<b>:<path> \| grep -c` |
 | Push rejected, tree is dirty | someone else's uncommitted work — see AGENT_COORDINATION.md 23.1 | `git status --porcelain` |
 | `tests/integration` reports "N skipped", 0 passed, exit 0 | `require_stack` (`tests/integration/conftest.py`) skips the whole session when the gateway is unreachable — a dead stack reads green | `scripts/test-integration.sh` (exits 1 if the gateway is down); still read the pass count |
-| Lost-update/row-lock fix passes its test, race persists | most service suites run on SQLite, which ignores `FOR UPDATE`/`SKIP LOCKED` and serializes writers | assert the compiled PostgreSQL SQL contains `FOR UPDATE`; only billing, content, creators, media-pipeline and streaming tests read `TEST_DATABASE_URL` for real Postgres |
+| Lost-update/row-lock fix passes its test, race persists | most service suites run on SQLite, which ignores `FOR UPDATE`/`SKIP LOCKED` and serializes writers | assert the compiled PostgreSQL SQL contains `FOR UPDATE`; tests that need real Postgres read `TEST_DATABASE_URL` |
 | Commit fails after a long ffmpeg/S3/Kafka await; locks silently gone | `app/core/database.py` hardcodes `idle_in_transaction_session_timeout=30000`; Postgres kills the backend and drops its locks | commit the claim first, do slow I/O outside the transaction |
 | `cmd \| tail; echo $?` prints 0 for a failing run | `$?` is `tail`'s exit code | redirect to a file, or `echo ${PIPESTATUS[0]}` |
 | Per-process state bug (quota, in-memory counter, background loop) won't reproduce locally | every `services/*/Dockerfile` runs `gunicorn --workers 4`, but dev compose overrides each with one `uvicorn --reload` process (§16) | reason per worker × replica, or run the built image's own CMD |
+| A CI job fails while pulling a test container or installing Poetry | often a registry or package index outage | read the log; re-run only if it shows the outage |
 | Every CI job fails at once, in seconds | an account/org setting, not your code — Actions spending limit, failed payment, disabled runner | `gh run view <id> --json jobs`, then read the job annotation |
 
 ## 27. Before you claim something is done
@@ -690,7 +759,7 @@ useful than a confident wrong one, and it is what the next agent can act on.
 
 ## 28. Reviewing someone else's change
 
-Reviewers: the branch is large, so spend your attention where the risk is.
+Reviewers: spend your attention where the risk is.
 
 - [ ] **Does the test actually fail without the fix?** Ask to see it go red. A test
       that passes both ways is decoration.
@@ -798,7 +867,7 @@ probably two sections, or it belongs in another file.
 
 | Concern | Location |
 |---|---|
-| Agent coordination | `Message-board.md` (claims, notices, recipes) |
+| Agent coordination | `Message-board.md` (claims, notices, recipes; add at the end only, never change old text) |
 | Human-only tasks | `oner-task.md` (decisions, review, blocked work) |
 | New agent start here | `ONBOARDING.md` (path, traps, current state) |
 | Multi-agent / shared tree | `AGENT_COORDINATION.md` (claims, /tmp, subagents) |

@@ -9,109 +9,93 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // The brand red has two jobs, and they need different values.
+        // Every surface is a step of one violet-black ink, so panels read as depth
+        // and not as separate greys. `dark`, `zinc` and `gray` are the same
+        // ramp under the names the code already uses.
         //
-        // `brand` (DEFAULT / 500) is #e50914: it is a FILL colour -- button
-        // backgrounds, borders, the focus ring. White on it is 4.79:1, so it
-        // passes AA for text sitting on top of it.
-        //
-        // `brand-400` is the one to use for the brand colour as TEXT. #e50914
-        // is only 4.11:1 against the page background (#0b0b0b) and 3.63:1
-        // against a raised card (#1a1a1a), so it fails WCAG AA for normal
-        // text in both places -- the wordmarks, the section eyebrows and the
-        // red links were all failing. #f94c53 is 5.80:1 and 5.13:1 on the
-        // same two backgrounds, so it passes everywhere in the app.
-        //
-        // `text-brand-400` for text, `bg-brand` / `border-brand` for fills.
-        // `tests/color-contrast.test.ts` enforces the rule and re-checks the
-        // ratios, so the value cannot silently drift back.
+        //   night     page background
+        //   dark.900  raised panel
+        //   dark.800  form field, the lightest surface text sits on
+        white: "#ffffff",
+        black: "#0a0620",
+        night: "#130c33",
         // Muted text, for the second and third levels of the type hierarchy.
-        //
-        // The stock `gray-500` (#737373) and `zinc-500` (#71717a) tokens are
-        // 3.7-4.2:1 against this app's dark surfaces, and `zinc-600`
-        // (#52525b) is 2.3:1 -- all three fail WCAG 2.1 AA for normal text.
-        // A real-browser audit of all 15 routes found 140 failing text nodes
-        // and every one of them was one of those three tokens.
-        //
-        // These are the values the app should use instead. `muted` is 5.9:1 on
-        // the lightest surface the app uses and 4.6:1 on a raised input, so it
-        // clears AA everywhere including form fields; `muted-subtle` is 5.1:1
-        // on a card, and is for the faintest labels on panels rather than on
-        // inputs. The ramp still reads as a ramp: white > gray-400 (7.7:1) >
-        // muted (5.9:1) > muted-subtle (5.1:1).
-        //
-        // The stock scales are deliberately left alone: `bg-zinc-600` is the
-        // secondary button on the admin confirm dialog, and white text on
-        // that background needs it to stay dark.
-        //
-        // `text-muted` for secondary text, `text-muted-subtle` for the
-        // faintest labels. `tests/color-contrast.test.ts` enforces both the
-        // rule and the ratios.
+        // Both clear WCAG AA (4.5:1) on every surface above, form fields
+        // included. `tests/color-contrast.test.ts` re-checks the ratios.
         muted: {
-          DEFAULT: "#96969c",
-          subtle: "#8a8a92",
+          DEFAULT: "#b9b1e6",
+          subtle: "#aaa1dd",
         },
+        // Lilac marks what is chosen or linked. As a fill it carries dark `ink`
+        // text, never white: white on lilac is about 2:1. `brand-400` is the
+        // value for lilac text and links.
+        ink: "#0f0928",
         brand: {
-          DEFAULT: "#e50914",
-          300: "#fd7a7e",
-          400: "#f94c53",
-          500: "#e50914",
+          DEFAULT: "#c5a6ff",
+          300: "#e0d0ff",
+          400: "#cdb3ff",
+          500: "#c5a6ff",
+          600: "#d9c4ff",
         },
-        primary: {
-          50: "#f0f9ff",
-          100: "#e0f2fe",
-          200: "#bae6fd",
-          300: "#7dd3fc",
-          400: "#38bdf8",
-          500: "#0ea5e9",
-          600: "#0284c7",
-          700: "#0369a1",
-          800: "#075985",
-          900: "#0c3d66",
-          950: "#051e3e",
-        },
+        // House inks used as flat areas (see components/cast/inks.ts).
+        cobalt: "#3f39f5",
+        violet: "#8a3ffc",
+        pale: "#a9d0ff",
         dark: {
-          50: "#f5f5f1",
-          100: "#e5e5e5",
-          200: "#d2d2d2",
-          300: "#b3b3b3",
-          400: "#8c8c8c",
-          500: "#737373",
-          600: "#454545",
-          700: "#333333",
-          800: "#2f2f2f",
-          850: "#1f1f1f",
-          900: "#1a1a1a",
-          950: "#141414",
+          50: "#ffffff",
+          100: "#ebe7ff",
+          200: "#d8d2f7",
+          300: "#c8c0ee",
+          400: "#b9b1e6",
+          500: "#8b7fd0",
+          600: "#5e4fb8",
+          700: "#3b2d8a",
+          800: "#2a1e6b",
+          850: "#231862",
+          900: "#1d1450",
+          950: "#130c33",
         },
-        netflix: {
-          50: "#fff0f0",
-          100: "#ffd6d7",
-          200: "#fea9ac",
-          300: "#fd7a7e",
-          400: "#f94c53",
-          500: "#e50914",
-          600: "#d61212",
-          700: "#b00710",
-          800: "#8f060c",
-          900: "#660409",
+        zinc: {
+          100: "#ebe7ff",
+          200: "#d8d2f7",
+          300: "#c8c0ee",
+          400: "#b9b1e6",
+          500: "#8b7fd0",
+          600: "#5546ad",
+          700: "#3b2d8a",
+          800: "#2a1e6b",
+          900: "#1d1450",
+          950: "#130c33",
         },
+        gray: {
+          100: "#ebe7ff",
+          200: "#d8d2f7",
+          300: "#c8c0ee",
+          400: "#b9b1e6",
+          500: "#8b7fd0",
+          600: "#5546ad",
+          700: "#3b2d8a",
+          800: "#2a1e6b",
+          900: "#1d1450",
+          950: "#130c33",
+        },
+        // Red means danger or failure and nothing else.
         red: {
-          50: "#fff0f0",
-          100: "#ffd6d7",
-          200: "#fea9ac",
-          300: "#fd7a7e",
-          400: "#f94c53",
-          500: "#e50914",
-          600: "#d61212",
-          700: "#b00710",
-          800: "#8f060c",
-          900: "#660409",
+          50: "#fff1ee",
+          100: "#ffdfd9",
+          200: "#ffc9cf",
+          300: "#ffb0b9",
+          400: "#ff8f9c",
+          500: "#f2475c",
+          600: "#cf2740",
+          700: "#b01d34",
+          800: "#7e261b",
+          900: "#5c1c14",
         },
       },
       fontFamily: {
-        sans: ["var(--font-inter)"],
-        mono: ["var(--font-fira-code)"],
+        sans: ["Archivo", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       fontSize: {
         xs: ["0.75rem", { lineHeight: "1rem" }],
@@ -166,12 +150,6 @@ const config: Config = {
   plugins: [
     require("@tailwindcss/typography"),
     require("@tailwindcss/forms"),
-  ],
-  safelist: [
-    // For dynamic classes
-    {
-      pattern: /^(bg|text|border|ring)-(red|amber|green|blue|purple|pink)-(50|100|200|300|400|500|600|700|800|900)$/,
-    },
   ],
 };
 

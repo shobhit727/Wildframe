@@ -90,6 +90,8 @@ class StripeClient:
         tier: str,
         success_url: str,
         cancel_url: str,
+        idempotency_key: str | None = None,
+        customer_id: str | None = None,
     ) -> Any:
         """Create a Stripe Checkout Session for an SVOD subscription.
 
@@ -100,6 +102,10 @@ class StripeClient:
 
         Returns the Stripe Session object (as a dict-like object).
         """
+        existing: dict[str, Any] = {}
+        if customer_id:
+            existing["customer"] = customer_id
+            existing["customer_update"] = {"address": "auto", "name": "auto"}
         try:
             session = stripe.checkout.Session.create(
                 payment_method_types=["card"],
@@ -112,6 +118,12 @@ class StripeClient:
                     "user_id": str(user_id),
                     "tier": tier,
                 },
+                idempotency_key=idempotency_key,
+                # Indian Stripe accounts must hold the name and billing address
+                # of customers abroad, renewals included: collect and keep them
+                # on the Customer (docs.stripe.com/india-exports).
+                billing_address_collection="required",
+                **existing,
                 # Session metadata is NOT copied to the Subscription Stripe
                 # creates. Without this the subscription.updated/deleted events
                 # carry no user_id and are never applied.
@@ -172,6 +184,7 @@ class StripeClient:
                         "quantity": 1,
                     }
                 ],
+                billing_address_collection="required",  # export rule, as above
                 success_url=success_url,
                 cancel_url=cancel_url,
                 client_reference_id=str(user_id),
@@ -336,6 +349,172 @@ class StripeClient:
             raise StripeError(
                 f"Failed to look up checkout session for subscription {subscription_id}: {exc}"
             ) from exc
+
+    @staticmethod
+    def find_subscriptions(
+        customer_ids: list[str], subscription_ids: list[str]
+    ) -> list[dict[str, Any]]:
+        """Stripe's current view of these subscriptions and of every one of these customers.
+
+        No Search API: it is unavailable in some countries and lags. ``retrieve``
+        and listing by customer are consistent. Ended ones are included; a
+        subscription id Stripe does not know is absent.
+        """
+        found: dict[str, Any] = {}
+        customers = list(customer_ids)
+        try:
+            for sub_id in subscription_ids:
+                try:
+                    found[sub_id] = stripe.Subscription.retrieve(sub_id)
+                except stripe.InvalidRequestError as exc:
+                    if exc.code != "resource_missing":
+                        raise
+                    continue
+                customer = found[sub_id].get("customer")
+                if customer and customer not in customers:
+                    customers.append(customer)
+            for customer in customers:
+                try:
+                    page: Any = stripe.Subscription.list(customer=customer, status="all", limit=100)
+                    for item in page.auto_paging_iter():
+                        found[item["id"]] = item
+                except stripe.InvalidRequestError as exc:
+                    if exc.code != "resource_missing":  # a deleted customer
+                        raise
+        except _StripeError as exc:
+            raise StripeError(f"Failed to read subscriptions: {exc}") from exc
+        return [dict(s) for s in found.values()]
+
+    @staticmethod
+    def list_subscriptions() -> list[dict[str, Any]]:
+        """Every subscription Stripe has not cancelled, 100 to a request."""
+        try:
+            page: Any = stripe.Subscription.list(limit=100)
+            return [dict(s) for s in page.auto_paging_iter()]
+        except _StripeError as exc:
+            raise StripeError(f"Failed to list subscriptions: {exc}") from exc
+
+    @staticmethod
+    def customer_user_id(customer_id: str) -> str | None:
+        try:
+            customer: Any = stripe.Customer.retrieve(customer_id)
+        except _StripeError as exc:
+            raise StripeError(f"Failed to read customer {customer_id}: {exc}") from exc
+        metadata = customer.get("metadata") or {}
+        return metadata["user_id"] if "user_id" in metadata else None
+
+    @staticmethod
+    def end_subscription(subscription_id: str) -> dict[str, Any]:
+        """End it now and stop collecting what is still open. Nothing is written off."""
+        try:
+            open_invoices: Any = stripe.Invoice.list(
+                subscription=subscription_id, status="open", limit=100
+            )
+            for invoice in open_invoices.auto_paging_iter():
+                stripe.Invoice.modify(invoice["id"], auto_advance=False)
+            return dict(stripe.Subscription.cancel(subscription_id))
+        except _StripeError as exc:
+            raise StripeError(f"Failed to end subscription {subscription_id}: {exc}") from exc
+
+    @staticmethod
+    def invoice_subscription(invoice_id: str) -> tuple[str | None, int]:
+        """The subscription an invoice billed, and when what it paid for ends."""
+        try:
+            invoice: Any = stripe.Invoice.retrieve(invoice_id)
+        except _StripeError as exc:
+            raise StripeError(f"Failed to read invoice {invoice_id}: {exc}") from exc
+        # Newer API versions keep it under ``parent``.
+        parent = invoice.get("parent") or {}
+        details = parent.get("subscription_details") or {}
+        found = invoice.get("subscription") or details.get("subscription")
+        # The lines carry the service period; the invoice's own period_end does not.
+        lines = (invoice.get("lines") or {}).get("data") or []
+        end = max((line["period"]["end"] for line in lines if line.get("period")), default=0)
+        return (str(found) if found else None), end
+
+    @staticmethod
+    def returned_charges(refunds_since: int, disputes_since: int) -> list[tuple[str, bool, int]]:
+        """(charge id, dispute lost, when last refunded) for recent refunds and lost disputes."""
+        try:
+            refunds: Any = stripe.Refund.list(created={"gte": refunds_since}, limit=100)
+            disputes: Any = stripe.Dispute.list(created={"gte": disputes_since}, limit=100)
+            refunded: dict[str, int] = {}
+            for refund in refunds.auto_paging_iter():
+                if charge := refund.get("charge"):
+                    refunded[charge] = max(refunded.get(charge, 0), refund["created"])
+            found = [(charge, False, at) for charge, at in refunded.items()]
+            found += [
+                (d["charge"], True, 0)
+                for d in disputes.auto_paging_iter()
+                if d.get("status") == "lost" and d.get("charge")
+            ]
+        except _StripeError as exc:
+            raise StripeError(f"Failed to list refunds and disputes: {exc}") from exc
+        return found
+
+    @staticmethod
+    def customer_exists(customer_id: str) -> bool:
+        try:
+            customer: Any = stripe.Customer.retrieve(customer_id)
+        except stripe.InvalidRequestError as exc:
+            if exc.code == "resource_missing":
+                return False
+            raise StripeError(f"Failed to read customer {customer_id}: {exc}") from exc
+        except _StripeError as exc:
+            raise StripeError(f"Failed to read customer {customer_id}: {exc}") from exc
+        return not customer.get("deleted")
+
+    @staticmethod
+    def invoice_customer(invoice_id: str) -> str | None:
+        try:
+            customer = stripe.Invoice.retrieve(invoice_id).get("customer")
+        except stripe.InvalidRequestError as exc:
+            if exc.code == "resource_missing":  # e.g. from an earlier Stripe account
+                return None
+            raise StripeError(f"Failed to read invoice {invoice_id}: {exc}") from exc
+        except _StripeError as exc:
+            raise StripeError(f"Failed to read invoice {invoice_id}: {exc}") from exc
+        return str(customer) if customer else None
+
+    @staticmethod
+    def create_customer(user_id: UUID, replacing: str = "") -> str:
+        try:
+            customer = stripe.Customer.create(
+                metadata={"user_id": str(user_id)}, idempotency_key=f"customer:{user_id}{replacing}"
+            )
+            return str(customer["id"])
+        except _StripeError as exc:
+            raise StripeError(f"Failed to create customer for {user_id}: {exc}") from exc
+
+    @staticmethod
+    def set_cancel_at_period_end(
+        subscription_id: str, cancel: bool, idempotency_key: str
+    ) -> dict[str, Any]:
+        """Stop (or restore) renewal; the paid period itself is untouched."""
+        try:
+            obj = stripe.Subscription.modify(
+                subscription_id,
+                cancel_at_period_end=cancel,
+                idempotency_key=idempotency_key,
+            )
+            return dict(obj)
+        except _StripeError as exc:
+            raise StripeError(f"Failed to update subscription {subscription_id}: {exc}") from exc
+
+    @staticmethod
+    def retrieve_checkout_session(session_id: str) -> dict[str, Any]:
+        try:
+            return dict(stripe.checkout.Session.retrieve(session_id))
+        except _StripeError as exc:
+            raise StripeError(f"Failed to retrieve checkout session {session_id}: {exc}") from exc
+
+    @staticmethod
+    def expire_checkout_session(session_id: str) -> None:
+        """Close an unpaid Checkout Session so it can no longer be paid."""
+        try:
+            stripe.checkout.Session.expire(session_id)
+        except _StripeError as exc:
+            raise StripeError(f"Failed to expire checkout session {session_id}: {exc}") from exc
 
     @staticmethod
     def retrieve_refund(refund_id: str) -> dict[str, Any]:

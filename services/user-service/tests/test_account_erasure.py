@@ -154,10 +154,16 @@ def test_every_table_with_personal_data_is_in_the_map():
     assert personal - handled == set()
 
 
-def test_export_route_is_mounted_and_needs_sign_in():
+def test_export_is_internal_off_by_default_and_needs_the_services_own_sign_in(monkeypatch):
     from fastapi.testclient import TestClient
 
     from app.main import app
 
-    response = TestClient(app, base_url="http://localhost").get("/api/v1/privacy-export/mine")
-    assert response.status_code == 401
+    client = TestClient(app, base_url="http://localhost")
+    path = f"/api/v1/internal/privacy-export/{uuid.uuid4()}"
+    assert client.get("/api/v1/privacy-export/mine").status_code == 404
+    monkeypatch.delenv("ACCOUNT_DATA_ROUTES_ENABLED", raising=False)
+    assert client.get(path).status_code in (401, 404)  # nothing is handed out
+    monkeypatch.setenv("ACCOUNT_DATA_ROUTES_ENABLED", "true")
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers={"Authorization": "Bearer junk"}).status_code in (401, 503)

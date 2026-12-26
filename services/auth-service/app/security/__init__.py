@@ -8,6 +8,8 @@ from uuid import UUID
 
 import bcrypt
 import jwt
+from wildframe_compliance.erasure import INTERNAL_AUDIENCE, INTERNAL_CALLER, INTERNAL_TYPE
+
 from app.core.settings import DEV_ENVIRONMENTS, settings
 from wildframe_auth import ExpiredSignatureError, JWTError
 
@@ -184,6 +186,26 @@ class TokenManager:
             "iss": settings.JWT_ISSUER,
             "aud": settings.JWT_AUDIENCE,
             "jti": f"access_{user_id}_{now.timestamp()}",
+        }
+        return jwt.encode(
+            payload,
+            _get_signing_key(),
+            algorithm=settings.JWT_ALGORITHM,
+            headers={"kid": settings.JWT_KEY_ID},
+        )
+
+    @staticmethod
+    def create_internal_token(user_id: UUID) -> str:
+        """Sign-in of auth-service at another service, about one user, for a minute."""
+        now = datetime.now(UTC)
+        payload = {
+            "sub": INTERNAL_CALLER,
+            "user_id": str(user_id),
+            "type": INTERNAL_TYPE,
+            "iat": now,
+            "exp": now + timedelta(seconds=60),
+            "iss": settings.JWT_ISSUER,
+            "aud": INTERNAL_AUDIENCE,
         }
         return jwt.encode(
             payload,

@@ -1,5 +1,8 @@
 # 🎨 Frontend Architecture
 
+> Parts of this page are older than the code; file names in examples may not exist.
+> Where they differ, `apps/web/src/` is right.
+
 The Wildframe web app is a Next.js 15 application using the App Router, TypeScript, TailwindCSS, and a small set of opinionated client libraries.
 
 **Last Updated**: September 7, 2026
@@ -173,18 +176,19 @@ This gives us: caching, retry, devtools, and the ability to mutate the cache aft
     `@config "../../tailwind.config.ts";` (the legacy `@tailwind base/components/utilities`
     directives are no-ops under v4 and leave the site unstyled).
   - The v3 config still requires `@tailwindcss/forms` and `@tailwindcss/typography`.
-- **shadcn-style primitives** (Radix UI under the hood) in `src/components/ui/`.
+- Shared primitives in `src/components/common/`; Radix UI where used.
 - **clsx** for conditional class names.
 - No inline styles, no CSS modules, no styled-components.
 
-Theme is driven by `next-themes` and exposed via CSS variables so dark mode is a one-line toggle.
+One dark theme: the tokens are in `tailwind.config.ts`, `src/app/globals.css` and
+`src/components/cast/inks.ts`.
 
 ---
 
 ## Auth & Sessions
 
 - Access tokens live in **memory** (Zustand). Never `localStorage`.
-- Refresh tokens live in an **HttpOnly cookie** (`wf_refresh`) written by the
+- Refresh tokens live in an **HttpOnly cookie** (`__Host-wf_refresh`) written by the
   Next route `src/app/auth-session/route.ts` (not by the auth service
   directly). That route also performs refresh: it is single-flight per cookie
   value because auth-service rotates refresh tokens on every use — two

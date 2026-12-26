@@ -31,7 +31,7 @@ test.describe('/browse — rows and hero', () => {
     await page.goto('/browse');
   });
 
-  test('renders the hero for the first trending title with its match score', async ({
+  test('renders the hero for the first trending title with its audience score', async ({
     page,
   }) => {
     // The hero takes the first item of the trending list and owns the only
@@ -39,16 +39,17 @@ test.describe('/browse — rows and hero', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: 'Nightfall Protocol' })
     ).toBeVisible();
-    await expect(page.getByText('84% Match').first()).toBeVisible();
+    await expect(page.getByText('84% audience score').first()).toBeVisible();
+    await expect(page.getByText(/% match/i)).toHaveCount(0);
     // Hero-only marker; the card grid does not render it.
-    await expect(page.getByText('ORIGINAL FILM')).toBeVisible();
+    await expect(page.getByText('Film', { exact: true }).first()).toBeVisible();
     await expect(
       page.getByText('A courier races a dying city to hand off a single reel of film.')
     ).toBeVisible();
   });
 
-  test('renders the Trending Now, Popular Movies and TV Shows rows', async ({ page }) => {
-    for (const row of ['Trending Now', 'Popular Movies', 'TV Shows']) {
+  test('renders the Trending, Films and Series rows', async ({ page }) => {
+    for (const row of ['Trending', 'Films', 'Series']) {
       await expect(page.getByRole('heading', { level: 2, name: row, exact: true })).toBeVisible();
     }
   });
@@ -75,7 +76,22 @@ test.describe('/browse — rows and hero', () => {
     await expect(page.getByRole('link', { name: 'Home' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'My List' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Search' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Notifications' })).toBeVisible();
+    // The notification bell is gone: nothing sends notifications.
+    await expect(page.getByRole('button', { name: 'Notifications' })).toHaveCount(0);
+  });
+
+  test('has no auto-rotating hero: the picture changes only when a title is called up', async ({ page }) => {
+    const hero = page.getByRole('region', { name: 'Featured' });
+    const title = hero.getByRole('heading', { level: 1 });
+    await expect(title).toHaveText('Nightfall Protocol');
+    await page.waitForTimeout(7000);
+    await expect(title).toHaveText('Nightfall Protocol');
+
+    const next = hero.getByRole('button', { name: /^Show / }).nth(1);
+    const name = (await next.getAttribute('aria-label'))!.replace(/^Show /, '');
+    await next.click();
+    await expect(title).toHaveText(name);
+    await expect(hero.getByRole('button', { name: `Show ${name}` })).toHaveAttribute('aria-current', 'true');
   });
 });
 
@@ -84,7 +100,7 @@ test.describe('/browse — search', () => {
     await signedIn(page);
     await page.goto('/browse');
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Trending Now' })
+      page.getByRole('heading', { level: 2, name: 'Trending', exact: true })
     ).toBeVisible();
 
     await page.getByRole('button', { name: 'Search' }).click();
@@ -93,14 +109,14 @@ test.describe('/browse — search', () => {
     await input.fill('Lantern');
 
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Results for “Lantern”' })
+      page.getByRole('heading', { level: 1, name: 'Results for “Lantern”' })
     ).toBeVisible();
     await expect(page.locator(`a[href="/watch/wf-movie-lantern"]`)).toBeVisible();
     // Only the match survives the filter.
     await expect(page.locator(`a[href="/watch/${MOVIE_ID}"]`)).toHaveCount(0);
     // The browse rows are replaced by the results view.
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Trending Now' })
+      page.getByRole('heading', { level: 2, name: 'Trending', exact: true })
     ).toHaveCount(0);
   });
 
@@ -113,7 +129,7 @@ test.describe('/browse — search', () => {
       .fill('lighthouse');
 
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Results for “lighthouse”' })
+      page.getByRole('heading', { level: 1, name: 'Results for “lighthouse”' })
     ).toBeVisible();
     // Matched on the synopsis, so the title itself never contains the query.
     const card = page.locator('a[href="/watch/wf-movie-harbourlights"]').first();
@@ -130,12 +146,12 @@ test.describe('/browse — search', () => {
       .fill('zzzznotatitle');
 
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Results for “zzzznotatitle”' })
+      page.getByRole('heading', { level: 1, name: 'Results for “zzzznotatitle”' })
     ).toBeVisible();
     await expect(
-      page.getByRole('heading', { level: 3, name: 'No results found' })
+      page.getByRole('heading', { level: 3, name: 'No titles match' })
     ).toBeVisible();
-    await expect(page.getByText('Try searching for a different title.')).toBeVisible();
+    await expect(page.getByText('Check the spelling, or search for a genre such as comedy.')).toBeVisible();
   });
 
   test('returns to the browse rows when the query is cleared', async ({ page }) => {
@@ -149,26 +165,23 @@ test.describe('/browse — search', () => {
 
     await input.fill('');
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Trending Now' })
+      page.getByRole('heading', { level: 2, name: 'Trending', exact: true })
     ).toBeVisible();
     await expect(
-      page.getByRole('heading', { level: 2, name: 'Results for “Lantern”' })
+      page.getByRole('heading', { level: 1, name: 'Results for “Lantern”' })
     ).toHaveCount(0);
   });
 });
 
 test.describe('/browse — empty catalog', () => {
-  test('renders no rows and no headings at all when the catalog is empty', async ({
+  test('says there is nothing to watch yet, with no rows, when the catalog is empty', async ({
     page,
   }) => {
     await signedIn(page, { content: [] });
     await page.goto('/browse');
 
-    // HeroBanner returns null on an empty list and Row returns null on an
-    // empty list, so the page ends up with no heading whatsoever. This test
-    // pins that behaviour — and is the reason the missing h1 on /browse is
-    // filed as an accessibility defect rather than a test gap.
-    await expect(page.getByRole('heading')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 3, name: 'Nothing to watch yet' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2 })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Home' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'My List' })).toBeVisible();
   });
@@ -181,6 +194,21 @@ test.describe('/browse — empty catalog', () => {
     // navigable.
     await expect(page.getByRole('link', { name: 'My List' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Search' })).toBeVisible();
-    await expect(page.getByRole('heading')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 3, name: 'The catalogue didn’t load' })).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  });
+
+  test('asks the catalogue only for published titles', async ({ page }) => {
+    const queries: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/content/api/v1/content?')) queries.push(r.url());
+    });
+    await signedIn(page);
+    await page.goto('/browse');
+    await expect(page.getByRole('heading', { level: 2, name: 'Films', exact: true })).toBeVisible();
+
+    const lists = queries.filter((q) => q.includes('content_type='));
+    expect(lists.length).toBeGreaterThanOrEqual(2);
+    for (const q of lists) expect(q).toContain('status=published');
   });
 });

@@ -29,6 +29,7 @@ from decimal import Decimal
 from enum import Enum
 from typing import Any
 
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import delete, func, select, update
 
 logger = logging.getLogger(__name__)
@@ -38,12 +39,22 @@ logger = logging.getLogger(__name__)
 DELETION_TOPIC = "user.deletion_requested"
 ERASED_TOPIC = "user.data_erased"
 
-EXPORT_PATH = "/api/v1/privacy-export/mine"
+EXPORT_PATH = "/api/v1/internal/privacy-export"
 ZERO_UUID = uuid.UUID(int=0)
 
 # Never leave the service, not even in the owner's own export.
 SECRET_COLUMNS = frozenset(
-    {"password_hash", "mfa_secret", "token_hash", "verification_token", "idempotency_key"}
+    {
+        "password_hash",
+        "mfa_secret",
+        "token_hash",
+        "verification_token",
+        "idempotency_key",
+        # internal notes and storage paths, not the person's own data
+        "result_location",
+        "rejection_reason",
+        "verified_by",
+    }
 )
 
 
@@ -290,13 +301,16 @@ async def consume(
             async for message in consumer:
                 try:
                     await handler(message.value)
-                except Exception:  # noqa: BLE001 - the coordinator retries
-                    logger.exception("%s failed at offset %s", topic, message.offset)
+                except Exception as exc:  # noqa: BLE001 - the coordinator retries
+                    # The type only: a database error quotes the statement's values.
+                    logger.error(
+                        "%s failed at offset %s: %s", topic, message.offset, type(exc).__name__
+                    )
                 await consumer.commit()
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001
-            logger.warning("%s consumer stopped; reconnecting", topic, exc_info=True)
+            logger.warning("%s consumer stopped; reconnecting", topic)
         finally:
             if consumer is not None:
                 try:
@@ -318,8 +332,8 @@ async def every(seconds: int, task: Callable[[], Awaitable[Any]]) -> None:
             await task()
         except asyncio.CancelledError:
             raise
-        except Exception:  # noqa: BLE001
-            logger.exception("periodic task failed")
+        except Exception as exc:  # noqa: BLE001
+            logger.error("periodic task failed: %s", type(exc).__name__)
         await asyncio.sleep(seconds)
 
 
@@ -341,26 +355,86 @@ def run_in_lifespan(app: Any, *factories: Callable[[], Awaitable[Any]]) -> None:
     app.router.lifespan_context = lifespan
 
 
+# Sign-in between services: a short-lived token auth-service signs with the key
+# whose public half every service already verifies. A user's token is refused
+# (other type and audience), and this one is refused wherever a user's is asked.
+INTERNAL_AUDIENCE = "wildframe-internal"
+INTERNAL_TYPE = "internal"
+INTERNAL_CALLER = "auth-service"
+INTERNAL_SUBSCRIPTION_PATH = "/api/v1/internal/subscription"
+
+
+def require_internal_caller(jwks_url: str, issuer: str) -> Callable[..., Any]:
+    """Dependency for a route only auth-service may call, about one user."""
+
+    async def check(user_id: uuid.UUID, request: Request) -> uuid.UUID:
+        from wildframe_auth.verifier import (
+            JWKSUnavailableError,
+            JWTError,
+            verify_token_with_jwks,
+        )
+
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        if scheme != "Bearer" or not token:
+            raise HTTPException(401, "Service sign-in required")
+        try:
+            claims = await verify_token_with_jwks(
+                token,
+                audience=INTERNAL_AUDIENCE,
+                issuer=issuer,
+                url=jwks_url,
+                expected_type=INTERNAL_TYPE,
+            )
+        except JWKSUnavailableError as exc:
+            raise HTTPException(503, "Token verification is unavailable") from exc
+        except JWTError as exc:
+            raise HTTPException(401, "Service sign-in required") from exc
+        # The token names one user, so a captured one opens nothing else.
+        if claims.get("sub") != INTERNAL_CALLER or claims.get("user_id") != str(user_id):
+            raise HTTPException(403, "Not allowed")
+        return user_id
+
+    return check
+
+
+def account_data_enabled() -> bool:
+    return os.getenv("ACCOUNT_DATA_ROUTES_ENABLED", "false").lower() in ("true", "1", "yes")
+
+
+def _require_account_data_enabled() -> None:
+    if not account_data_enabled():
+        raise HTTPException(404, "Not Found")
+
+
 def attach_privacy(
     app: Any,
     privacy: PrivacyMap,
     session_scope: Callable[[], Any],
-    current_user_id: Callable[..., Any],
+    jwks_url: str,
+    issuer: str,
 ) -> None:
     """Give a service its deletion consumer, export route and retention purge.
 
-    ``current_user_id`` is the service's own authentication dependency.
+    The export route is internal: the gateway refuses it, only auth-service can
+    call it (after asking the user for the password again), and while account
+    data routes are off it answers 404.
     """
-    from fastapi import Depends
+    check_caller = require_internal_caller(jwks_url, issuer)
 
-    async def export_mine(user_id: Any = Depends(current_user_id)) -> dict:
+    async def export_for(user_id: uuid.UUID = Depends(check_caller)) -> dict:
         async with session_scope() as session:
             return {
                 "service": privacy.service,
-                "data": await export(session, privacy, uuid.UUID(str(user_id))),
+                "data": await export(session, privacy, user_id),
             }
 
-    app.add_api_route(EXPORT_PATH, export_mine, methods=["GET"], tags=["privacy"])
+    app.add_api_route(
+        EXPORT_PATH + "/{user_id}",
+        export_for,
+        methods=["GET"],
+        tags=["internal"],
+        dependencies=[Depends(_require_account_data_enabled)],
+    )
 
     async def handler(raw: bytes) -> None:
         await handle_deletion(raw, privacy, session_scope)

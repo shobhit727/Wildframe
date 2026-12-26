@@ -154,6 +154,20 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     ERASURE_MAX_ATTEMPTS: int = 12  # then only the overdue alert until replayed
     ERASURE_DEADLINE_HOURS: int = 24  # alert when an answer is still missing
     EXPORT_TTL_HOURS: int = 24
+    ERASURE_COORDINATOR_ENABLED: bool = True  # off while a restored ledger is replayed
+    BILLING_SERVICE_URL: str = "http://billing-service:8000"
+    ERASURE_BILLING_RETRY_SECONDS: int = 60  # after a failed call to billing
+    ERASURE_BILLING_RECHECK_SECONDS: int = 3600  # while waiting, stop renewal again
+    ERASURE_BILLING_ALERT_MINUTES: int = 60  # alert when billing keeps failing
+
+    @model_validator(mode="after")
+    def account_data_needs_billing(self) -> "Settings":
+        """Deleting an account without billing would leave a subscription charging."""
+        if self.ACCOUNT_DATA_ROUTES_ENABLED and "billing-service" not in self.ERASURE_SERVICES:
+            raise ValueError(
+                "ACCOUNT_DATA_ROUTES_ENABLED needs billing-service in ERASURE_SERVICES"
+            )
+        return self
 
     @model_validator(mode="before")
     @classmethod

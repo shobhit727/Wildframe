@@ -13,13 +13,14 @@ from typing import Any, cast
 
 import httpx
 from prometheus_client import Gauge
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_compliance.erasure import (
     DELETION_TOPIC,
     ERASED_TOPIC,
     EXPORT_PATH,
+    INTERNAL_SUBSCRIPTION_PATH,
     Anonymise,
     Delete,
     Expire,
@@ -47,14 +48,25 @@ from app.models import (
     UserModerationState,
 )
 from app.models.privacy import ConsentRecordArchive
+from app.security import TokenManager
 
 logger = logging.getLogger(__name__)
 
 SERVICE = "auth-service"
 OVERDUE = Gauge(
     "wildframe_erasure_overdue_requests",
-    "Account deletions still missing a service's answer after the deadline",
+    "Account deletions not started or not completed after the deadline",
 )
+BILLING_FAILING = Gauge(
+    "wildframe_erasure_billing_failing",
+    "Account deletions whose subscription has not been stopped for too long",
+)
+# Where each service listens. Written out so the network-policy test sees each call.
+SERVICE_URLS = {
+    "user-service": "http://user-service:8000",
+}
+# Services accept only their own names in production, or localhost.
+_INTERNAL_HOST = "localhost"
 
 _CONSENT_PROOF = "proof of what was consented to; the id no longer leads to a person"
 _NO_NETWORK_ID = {"ip_address": None, "user_agent": None}
@@ -110,6 +122,7 @@ async def schedule(
     if row is None:
         row = ErasureRequest(user_id=user_id, answers={}, attempts=0)
         db.add(row)
+    row.billing_next_at = row.billing_failing_since = row.billing_ended_at = None
     row.status = "scheduled"
     row.requested_at = now
     row.execute_after = now + timedelta(days=settings.ERASURE_GRACE_DAYS)
@@ -147,9 +160,83 @@ async def _erase_own_data(db, request: ErasureRequest, now: datetime) -> None:
 
 
 def _finish_if_answered(request: ErasureRequest, now: datetime) -> None:
+    if request.billing_ended_at is None:
+        return
     if set(settings.ERASURE_SERVICES) <= set(request.answers):
         request.status = "completed"
         request.completed_at = now
+
+
+async def call_billing(action: str, user_id: uuid.UUID) -> None:
+    """``cancel-renewal`` or ``end``. Raises unless billing did it."""
+    url = f"{settings.BILLING_SERVICE_URL}{INTERNAL_SUBSCRIPTION_PATH}/{user_id}/{action}"
+    headers = {
+        "Authorization": f"Bearer {TokenManager.create_internal_token(user_id)}",
+        "Host": _INTERNAL_HOST,
+    }
+    async with httpx.AsyncClient(timeout=15) as client:
+        (await client.post(url, headers=headers)).raise_for_status()
+
+
+async def sync_billing(
+    db: AsyncSession, request_id: uuid.UUID, now: datetime, billing=None
+) -> None:
+    """Bring the subscription in line with one request, and record how it went.
+
+    Waiting out the grace period, renewal is stopped (again every hour, so a
+    checkout finished meanwhile does not renew); once deletion runs, the
+    subscription ends. A failure is retried for as long as it takes.
+    """
+    request = await db.get(ErasureRequest, request_id, populate_existing=True)
+    if request is None or request.status not in ("scheduled", "running"):
+        return
+    user_id, state = request.user_id, request.status
+    await db.commit()  # nothing stays locked while billing talks to Stripe
+    action = "cancel-renewal" if state == "scheduled" else "end"
+    try:
+        await (billing or call_billing)(action, user_id)
+        error = None
+    except Exception as exc:  # noqa: BLE001 - kept and retried
+        error = type(exc).__name__
+    request = await db.get(ErasureRequest, request_id, with_for_update=True, populate_existing=True)
+    if request is None or request.status != state:
+        await db.commit()
+        return
+    if error:
+        logger.error("erasure %s: billing %s failed (%s); will retry", request_id, action, error)
+        request.billing_failing_since = request.billing_failing_since or now
+        wait = settings.ERASURE_BILLING_RETRY_SECONDS
+    else:
+        request.billing_failing_since = None
+        wait = settings.ERASURE_BILLING_RECHECK_SECONDS
+        if action == "end":
+            request.billing_ended_at = now
+            _finish_if_answered(request, now)
+    request.billing_next_at = now + timedelta(seconds=wait)
+    await db.commit()
+
+
+async def _sync_due_billing(session_factory, now: datetime, billing) -> None:
+    async with session_factory() as db:
+        due = (
+            (
+                await db.execute(
+                    select(ErasureRequest.id).where(
+                        ErasureRequest.status.in_(("scheduled", "running")),
+                        ErasureRequest.billing_ended_at.is_(None),
+                        or_(
+                            ErasureRequest.billing_next_at.is_(None),
+                            ErasureRequest.billing_next_at <= now,
+                        ),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+    for request_id in due:
+        async with session_factory() as db:
+            await sync_billing(db, request_id, now, billing)
 
 
 async def _start_due(session_factory, now: datetime) -> None:
@@ -185,9 +272,13 @@ async def _start_due(session_factory, now: datetime) -> None:
                     minutes=settings.ERASURE_PROPAGATION_DELAY_MINUTES
                 )
                 request.last_published_at = None
+                request.billing_next_at = None  # end the subscription now
                 await db.commit()
-        except Exception:  # noqa: BLE001 - one account must not hold back the rest
-            logger.exception("erasure %s could not start; will retry", request_id)
+        except Exception as exc:  # noqa: BLE001 - one account must not hold back the rest
+            # The type only: a database error quotes the e-mail address.
+            logger.error(
+                "erasure %s could not start (%s); will retry", request_id, type(exc).__name__
+            )
 
 
 async def _publish_pending(session_factory, now: datetime, publish) -> None:
@@ -219,8 +310,8 @@ async def _publish_pending(session_factory, now: datetime, publish) -> None:
                     f"deletion:{request.id}",
                     {"request_id": str(request.id), "user_id": str(request.user_id)},
                 )
-            except Exception:  # noqa: BLE001 - stays unpublished, so it is retried
-                logger.exception("could not publish deletion %s", request.id)
+            except Exception as exc:  # noqa: BLE001 - stays unpublished, so it is retried
+                logger.error("could not publish deletion %s: %s", request.id, type(exc).__name__)
                 continue
             request.last_published_at = now
             request.attempts += 1
@@ -231,12 +322,23 @@ async def _publish_pending(session_factory, now: datetime, publish) -> None:
 
 async def _check_overdue(session_factory, now: datetime) -> None:
     cutoff = now - timedelta(hours=settings.ERASURE_DEADLINE_HOURS)
+    billing_cutoff = now - timedelta(minutes=settings.ERASURE_BILLING_ALERT_MINUTES)
+    open_states = ErasureRequest.status.in_(("scheduled", "running"))
     async with session_factory() as db:
         overdue = (
             (
                 await db.execute(
-                    select(ErasureRequest).where(
-                        ErasureRequest.status == "running", ErasureRequest.execute_after < cutoff
+                    select(ErasureRequest).where(open_states, ErasureRequest.execute_after < cutoff)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        stuck = (
+            (
+                await db.execute(
+                    select(ErasureRequest.id).where(
+                        open_states, ErasureRequest.billing_failing_since <= billing_cutoff
                     )
                 )
             )
@@ -244,14 +346,23 @@ async def _check_overdue(session_factory, now: datetime) -> None:
             .all()
         )
     OVERDUE.set(len(overdue))
+    BILLING_FAILING.set(len(stuck))
     for request in overdue:
+        if request.status == "scheduled":
+            logger.error("erasure %s overdue; it could not start", request.id)
+            continue
         missing = sorted(set(settings.ERASURE_SERVICES) - set(request.answers))
         logger.error("erasure %s overdue; no answer from %s", request.id, missing)
+    for request_id in stuck:
+        logger.error("erasure %s: the subscription is still not stopped", request_id)
 
 
-async def run_once(session_factory, now: datetime | None = None, publish=publish_json) -> None:
+async def run_once(
+    session_factory, now: datetime | None = None, publish=publish_json, billing=None
+) -> None:
     now = now or utcnow()
     await _start_due(session_factory, now)
+    await _sync_due_billing(session_factory, now, billing)
     await _publish_pending(session_factory, now, publish)
     await _check_overdue(session_factory, now)
 
@@ -290,12 +401,11 @@ async def record_answer(session_factory, raw: bytes, now: datetime | None = None
 
 
 async def build_export(
-    db, user_id: uuid.UUID, authorization: str, host: str, client: httpx.AsyncClient
+    db, user_id: uuid.UUID, client: httpx.AsyncClient
 ) -> tuple[DataExport, list[str]]:
     """Collect the parts not yet held. Returns the export and who did not answer.
 
-    Each service is asked with the user's own token, so it can only ever hand
-    out that user's rows.
+    Each service is asked with a token that names this one user.
     """
     now = utcnow()
     row = await db.get(DataExport, user_id, with_for_update=True)
@@ -313,13 +423,16 @@ async def build_export(
     async def fetch(service: str) -> None:
         try:
             response = await client.get(
-                f"http://{service}:8000{EXPORT_PATH}",
-                headers={"Authorization": authorization, "Host": host},
+                f"{SERVICE_URLS[service]}{EXPORT_PATH}/{user_id}",
+                headers={
+                    "Authorization": f"Bearer {TokenManager.create_internal_token(user_id)}",
+                    "Host": _INTERNAL_HOST,
+                },
             )
             response.raise_for_status()
             parts[service] = response.json()["data"]
         except (httpx.HTTPError, ValueError, KeyError):
-            logger.warning("export: no answer from %s", service, exc_info=True)
+            logger.warning("export: no answer from %s", service)
 
     await asyncio.gather(*(fetch(s) for s in settings.ERASURE_SERVICES if s not in parts))
     row.parts = parts
@@ -346,8 +459,10 @@ def start_tasks(session_factory) -> list[asyncio.Task]:
             await db.execute(delete(DataExport).where(DataExport.expires_at < utcnow()))
             await db.commit()
 
-    return [
-        asyncio.create_task(every(settings.ERASURE_POLL_SECONDS, tick)),
+    tasks = [
         asyncio.create_task(consume(ERASED_TOPIC, SERVICE, answers)),
         asyncio.create_task(every(3600, retention)),
     ]
+    if settings.ERASURE_COORDINATOR_ENABLED:
+        tasks.append(asyncio.create_task(every(settings.ERASURE_POLL_SECONDS, tick)))
+    return tasks

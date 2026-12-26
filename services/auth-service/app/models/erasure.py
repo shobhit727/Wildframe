@@ -28,6 +28,10 @@ class ErasureRequest(Base):
     attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     answers: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict, nullable=False)
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The subscription: renewal stopped while scheduled, ended once running.
+    billing_next_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    billing_failing_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    billing_ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (Index("idx_erasure_status_due", "status", "execute_after"),)
 

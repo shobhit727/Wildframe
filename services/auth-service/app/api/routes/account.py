@@ -6,7 +6,7 @@ from uuid import UUID
 
 import httpx
 import pyotp
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -76,6 +76,10 @@ async def request_deletion(
     await _step_up(db, user_id, credentials)
     row = await erasure.schedule(db, user_id)
     await db.commit()
+    # Stop the renewal in the same step. If billing is down the request still
+    # stands: the coordinator retries and alerts.
+    await erasure.sync_billing(db, row.id, erasure.utcnow())
+    await db.refresh(row)
     return row
 
 
@@ -107,25 +111,23 @@ async def cancel_deletion(
 )
 async def create_export(
     credentials: Credentials,
-    request: Request,
     user_id: Annotated[UUID, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    authorization: Annotated[str, Header(alias="Authorization")],
 ) -> dict:
     await _step_up(db, user_id, credentials)
     async with httpx.AsyncClient(timeout=10) as client:
-        row, missing = await erasure.build_export(
-            db, user_id, authorization, request.headers.get("host", "localhost"), client
-        )
+        row, missing = await erasure.build_export(db, user_id, client)
     await db.commit()
     return {"complete": not missing, "missing": missing, "expires_at": row.expires_at}
 
 
-@router.get("/export")
+@router.post("/export/download", dependencies=[Depends(_require_enabled)])
 async def download_export(
+    credentials: Credentials,
     user_id: Annotated[UUID, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
+    await _step_up(db, user_id, credentials)
     row = await db.get(DataExport, user_id)
     if row is None or row.expires_at <= datetime.now(UTC):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "No export; request one first")

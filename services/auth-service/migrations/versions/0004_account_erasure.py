@@ -29,6 +29,9 @@ def upgrade() -> None:
         sa.Column("attempts", sa.Integer(), nullable=False),
         sa.Column("answers", sa.JSON(), nullable=False),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("billing_next_at", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("billing_failing_since", sa.DateTime(timezone=True), nullable=True),
+        sa.Column("billing_ended_at", sa.DateTime(timezone=True), nullable=True),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("user_id"),
     )

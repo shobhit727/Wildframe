@@ -193,7 +193,7 @@ Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (95 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (100 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -287,6 +287,11 @@ Source: `services/auth-service/app/core/settings.py` (95 settings, case-sensitiv
 | `ERASURE_MAX_ATTEMPTS` | `int` | `12` | no | then only the overdue alert until replayed |
 | `ERASURE_DEADLINE_HOURS` | `int` | `24` | no | alert when an answer is still missing |
 | `EXPORT_TTL_HOURS` | `int` | `24` | no | - |
+| `ERASURE_COORDINATOR_ENABLED` | `bool` | `True` | no | off while a restored ledger is replayed |
+| `BILLING_SERVICE_URL` | `str` | `'http://billing-service:8000'` | no | - |
+| `ERASURE_BILLING_RETRY_SECONDS` | `int` | `60` | no | after a failed call to billing |
+| `ERASURE_BILLING_RECHECK_SECONDS` | `int` | `3600` | no | while waiting, stop renewal again |
+| `ERASURE_BILLING_ALERT_MINUTES` | `int` | `60` | no | alert when billing keeps failing |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -295,7 +300,7 @@ Source: `services/auth-service/app/core/settings.py` (95 settings, case-sensitiv
 
 ## billing-service
 
-Source: `services/billing-service/app/core/settings.py` (47 settings, case-insensitive).
+Source: `services/billing-service/app/core/settings.py` (48 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -333,6 +338,7 @@ Source: `services/billing-service/app/core/settings.py` (47 settings, case-insen
 | `STRIPE_API_BASE` | `str \| None` | `None` | no | Optional Stripe API base URL. None (the default) means the real Stripe. Set it to point the SDK at a local stand-in such as stripe-mock (http://stripe-mock:12111) in the compose ``e2e`` profile. |
 | `STRIPE_WEBHOOK_SECRET` | `str` | `<required>` | yes | - |
 | `STRIPE_SVOD_PRICE_ID` | `str` | `'price_default_svod'` | no | - |
+| `CANCELLATION_RECONCILE_INTERVAL_SECONDS` | `int` | `3600` | no | How often users cancelled here are checked against Stripe; 0 disables. |
 | `STRIPE_SUCCESS_URL` | `str` | `'https://wildframe.com/billing/success'` | no | - |
 | `STRIPE_CANCEL_URL` | `str` | `'https://wildframe.com/billing/cancel'` | no | - |
 | `CREATORS_SERVICE_URL` | `str` | `'http://creators-service:8000'` | no | - |

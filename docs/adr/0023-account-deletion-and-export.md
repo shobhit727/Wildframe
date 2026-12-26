@@ -17,9 +17,13 @@ spread over separate service databases, any of which can be down at the time.
   `user.data_erased` with row counts, after their own commit.
 - Each service states its personal data once, in a `PrivacyMap`
   (`wildframe_compliance.erasure`): delete, anonymise or keep with a reason.
-- Export does not travel over Kafka. auth-service calls each service with the
-  user's own access token, so no new service credential exists and personal
-  data does not sit in a topic.
+- Export does not travel over Kafka. auth-service calls an internal route of
+  each service with a token it signs for that one user (the signing key every
+  service already verifies, so there is no new secret). The gateway refuses
+  internal paths, and the user must give the password to build and to download.
+- The subscription is stopped by a direct call to billing-service when deletion
+  is requested and ended when it runs, retried until it succeeds: a charge
+  cannot wait for an event after the grace period.
 - Deletion needs the password (and MFA code) again and has a grace period in
   which it can be cancelled.
 

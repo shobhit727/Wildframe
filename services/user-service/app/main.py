@@ -16,7 +16,6 @@ from wildframe_observability.logging import get_correlation_id as sdk_correlatio
 from wildframe_observability.logging import get_request_id as sdk_request_id
 from wildframe_observability.wire import wire_observability
 
-from app.api.routes import get_current_user_id
 from app.core.database import DatabaseManager
 from app.core.logging import set_correlation_id, set_request_id, setup_logging
 from app.privacy import PRIVACY
@@ -263,7 +262,8 @@ def create_app() -> FastAPI:
         app,
         PRIVACY,
         lambda: DatabaseManager.get_session_factory()(),
-        get_current_user_id,
+        settings.JWT_JWKS_URL,
+        settings.JWT_ISSUER,
     )
 
     return app

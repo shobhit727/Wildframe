@@ -2,13 +2,13 @@
 
 **Version**: 1.1.0  
 **Last Updated**: November 17, 2026  
-**Stability**: Partial — metrics, dashboards and dev tracing work; log shipping and alerting do not exist yet (see [Known gaps](#known-gaps))
+**Stability**: Partial (see [Known gaps](#known-gaps))
 
 ## Overview
 
 Wildframe's observability stack runs in the local compose environment (`deployments/docker-compose.dev.yml`). This guide covers what is actually deployed today: metrics, logging, tracing, dashboards and the current state of alerting.
 
-The Helm chart (`infrastructure/helm/wildframe/`) deploys only the application services. It ships no Prometheus, Grafana, Loki, Jaeger or Alertmanager; pods carry `prometheus.io/scrape` annotations for an externally operated Prometheus (`templates/deployment.yaml`). Note that such scrapes currently fail: the chart defaults each service's `ENVIRONMENT` to `production` but never sets `METRICS_TOKEN`, so the `/metrics` guard returns 401 to every caller (see [Metric Collection](#metric-collection)).
+The Helm chart (`infrastructure/helm/wildframe/`) deploys only the application services. It ships no Prometheus, Grafana, Loki, Jaeger or Alertmanager; pods carry `prometheus.io/scrape` annotations for an externally operated Prometheus (`templates/deployment.yaml`). Scrapes send `METRICS_TOKEN` as a bearer token (`secrets.metricsTokenKey` in the chart).
 
 **Time to read**: 15 minutes  
 **Prerequisites**: Understanding of monitoring concepts, Prometheus/Grafana basics
@@ -37,11 +37,11 @@ What `deployments/docker-compose.dev.yml` runs on current `main`:
 │  - logs to stdout (mostly JSON)            │
 │  - OTLP spans (only where JAEGER_ENABLED)  │
 └──────┬─────────────────┬──────────────┬────┘
-       │ scrape :8000    │ OTLP gRPC    │ stdout only
-       │ (bearer token)  │ jaeger:4317  │ (no shipper)
-       ▼                 ▼              ✕
+       │ scrape :8000    │ OTLP gRPC    │ stdout
+       │ (bearer token)  │ jaeger:4317  │ (Promtail)
+       ▼                 ▼              ▼
 ┌────────────┐     ┌──────────┐    ┌──────────┐
-│ Prometheus │◄─┐  │  Jaeger  │    │   Loki   │ (running, receives nothing)
+│ Prometheus │◄─┐  │  Jaeger  │    │   Loki   │ (fed by Promtail)
 └─────┬──────┘  │  └──────────┘    └────┬─────┘
       │         │                       │
       │   postgres-exporter :9187       │
@@ -51,7 +51,7 @@ What `deployments/docker-compose.dev.yml` runs on current `main`:
 │ Grafana (datasources: Prometheus, Loki)  │
 └──────────────────────────────────────────┘
 
-No Alertmanager, no alert rules, no notification channels.
+Prometheus sends alerts to Alertmanager; its only receiver discards them.
 ```
 
 | Component | Compose service | Host access (dev) |
@@ -67,12 +67,11 @@ Host port 3000 is the web app (Caddy), not Grafana. Certificates are self-signed
 
 ## Known gaps
 
-These are tracked and in flight; the doc describes `main` as it is, not as planned:
+The doc describes `main` as it is:
 
-- **Alerting** — no Prometheus `rule_files`, no Alertmanager, no receivers: [#1117](https://github.com/shobhit727/Wildframe/issues/1117).
-- **Log shipping** — Loki runs and is a Grafana datasource, but no Promtail/Alloy/collector or Docker logging driver sends it anything: [#1118](https://github.com/shobhit727/Wildframe/issues/1118).
-- **Tracing coverage** — only 5 of 15 services set `JAEGER_ENABLED` in compose.
-- **Helm metrics scraping** — `METRICS_TOKEN` is not set by the chart, so `/metrics` returns 401 in Kubernetes: [#1133](https://github.com/shobhit727/Wildframe/issues/1133).
+- **Alerting**: rules are in `infrastructure/prometheus/rules/` and compose runs Alertmanager, but no receiver is chosen.
+- **Tracing coverage**: only 5 of 15 services set `JAEGER_ENABLED` in compose.
+- **Kubernetes**: the chart ships no monitoring stack; it expects an external one.
 
 ---
 
@@ -161,8 +160,8 @@ Prometheus or a ServiceMonitor, so configure whichever scraper you run.
           key: METRICS_TOKEN
   ```
 
-The chart's NetworkPolicies do not currently admit traffic from a monitoring
-namespace, so the scraper also needs an ingress rule to reach the pods.
+The chart's NetworkPolicies admit the scraper from one namespace,
+`monitoringNamespace` (default `monitoring`).
 
 Rotation: update the Secret, run `kubectl rollout restart` on every service
 Deployment, and update the Prometheus credential at the same time. Until both
@@ -222,13 +221,13 @@ Do not log unnecessary personal data such as email addresses (AGENTS.md §14).
 
 ### Accessing logs
 
-There is no log shipper, so Loki holds no service logs ([#1118](https://github.com/shobhit727/Wildframe/issues/1118)). Read logs from the containers:
+Promtail sends logs to Loki in compose. Containers can also be read directly:
 
 ```bash
 docker compose -f deployments/docker-compose.dev.yml logs -f auth-service
 ```
 
-Once a shipper lands, query Loki from Grafana Explore with a parser stage, e.g. `{<stream selector>} | json | level="ERROR"` — the stream labels depend on the shipper's config.
+Query Loki from Grafana Explore with a parser stage, e.g. `{<stream selector>} | json | level="ERROR"`; the stream labels are set in the Promtail config.
 
 ---
 
@@ -295,9 +294,10 @@ sum(pg_stat_activity_count) / max(pg_settings_max_connections)
 
 ## Alerting
 
-**No alerting exists on `main`.** `infrastructure/prometheus/prometheus.yml` has no `rule_files` or `alerting` block, there is no Alertmanager service, Grafana provisions no alert rules or contact points, and no email/Slack/PagerDuty receiver is configured. Adding rules and Alertmanager is tracked in [#1117](https://github.com/shobhit727/Wildframe/issues/1117); see [OPERATIONS.md](OPERATIONS.md) once it lands.
+Prometheus loads `infrastructure/prometheus/rules/` and sends to Alertmanager, whose
+only receiver discards alerts. Grafana has no contact points.
 
-Until then, watch the **Scrape health by target** panel on the Service Health dashboard, or query `count(up{job="wildframe-services"} == 0) or vector(0)` for the number of down targets. (The **Services down** stat panel uses `sum(up{…} == 0)`, which always sums to 0, so it does not show outages: [#1134](https://github.com/shobhit727/Wildframe/issues/1134).)
+For now, watch the **Scrape health by target** panel on the Service Health dashboard, or query `count(up{job="wildframe-services"} == 0) or vector(0)` for the number of down targets. (The **Services down** stat panel uses `sum(up{…} == 0)`, which always sums to 0, so it does not show outages: [#1134](https://github.com/shobhit727/Wildframe/issues/1134).)
 
 The playbooks below are written against the conditions an alert would cover (high error ratio, high latency, service down), using the queries above.
 

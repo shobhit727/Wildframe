@@ -119,7 +119,7 @@ def create_app() -> FastAPI:
     trusted = (
         ["*"]
         if settings.ENVIRONMENT != "production"
-        else getattr(settings, "TRUSTED_HOSTS", ["localhost", "*.wildframe.com"])
+        else getattr(settings, "TRUSTED_HOSTS", ["localhost", "*.wildframe.com", "auth-service"])
     )
     app.add_middleware(
         TrustedHostMiddleware,

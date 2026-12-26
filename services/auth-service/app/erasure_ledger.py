@@ -20,22 +20,25 @@ from app.models import ErasureRequest
 
 
 async def export_ledger(session_factory) -> list[dict]:
+    """Every request with its state, cancelled ones too: a backup may hold one
+    as still waiting."""
     async with session_factory() as db:
-        rows = await db.execute(
-            select(ErasureRequest).where(ErasureRequest.status.in_(("running", "completed")))
-        )
+        rows = await db.execute(select(ErasureRequest))
         return [
             {
                 "request_id": str(r.id),
                 "user_id": str(r.user_id),
+                "status": r.status,
                 "requested_at": r.requested_at.isoformat(),
+                "execute_after": r.execute_after.isoformat(),
             }
             for r in rows.scalars()
         ]
 
 
 async def replay_ledger(session_factory, entries: list[dict]) -> int:
-    """Queue every listed account for deletion, due now. Safe to run twice."""
+    """Restore each request. Deleted accounts are queued again, due now; waiting
+    and cancelled ones stay so. Safe to run twice."""
     now = utcnow()
     async with session_factory() as db:
         for entry in entries:
@@ -46,10 +49,12 @@ async def replay_ledger(session_factory, entries: list[dict]) -> int:
             if row is None:
                 row = ErasureRequest(id=uuid.UUID(entry["request_id"]), user_id=user_id)
                 db.add(row)
-            row.status = "scheduled"
+            gone = entry["status"] in ("running", "completed")
+            row.status = "scheduled" if gone else entry["status"]
             row.requested_at = datetime.fromisoformat(entry["requested_at"])
-            row.execute_after = now
+            row.execute_after = now if gone else datetime.fromisoformat(entry["execute_after"])
             row.completed_at = None
+            row.billing_next_at = row.billing_failing_since = row.billing_ended_at = None
             row.answers = {}
             row.attempts = 0
         await db.commit()
@@ -64,7 +69,7 @@ async def _main(argv: list[str]) -> int:
         elif len(argv) == 2 and argv[0] == "replay":
             with open(argv[1], encoding="utf-8") as handle:
                 entries = json.load(handle)
-            print(f"queued {await replay_ledger(factory, entries)} deletions")
+            print(f"restored {await replay_ledger(factory, entries)} requests")
         else:
             print(__doc__)
             return 2

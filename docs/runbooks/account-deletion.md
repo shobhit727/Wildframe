@@ -4,10 +4,33 @@ Design: [ADR-0023](../adr/0023-account-deletion-and-export.md).
 
 ## Turning it on
 
-`ACCOUNT_DATA_ROUTES_ENABLED` is `false` by default, and starting a deletion or
-an export then answers 503. Set it to `true` once every service that stores
-personal data is listed in `ERASURE_SERVICES`; until billing is one of them, a
-deleted account's subscription would keep charging.
+Off by default: starting a deletion or an export answers 503, and the services'
+internal export answers 404. To turn it on, set both `accountData.enabled: true`
+(chart; `ACCOUNT_DATA_ROUTES_ENABLED`) and list `billing-service` in
+`ERASURE_SERVICES`; auth-service refuses to start without it. Until every listed
+service runs a release that answers, its deletions stay overdue.
+
+## Routes between services
+
+Paths under `/api/v1/internal/` are refused by the gateway. The caller is
+auth-service, with a token it signs for one user that lasts a minute; a user's
+token is refused.
+
+| Route | Service | Does |
+|---|---|---|
+| `GET /api/v1/internal/privacy-export/{user_id}` | each | that user's rows |
+| `POST /api/v1/internal/subscription/{user_id}/cancel-renewal` | billing | cancel at the period end, expire an open checkout |
+| `POST /api/v1/internal/subscription/{user_id}/end` | billing | end now |
+
+## The subscription
+
+Asking for deletion stops the renewal in the same step, so nothing is charged
+during the grace period; it is repeated hourly while waiting. A user who
+withdraws the deletion keeps the paid time and can resume the plan. When the
+deletion runs, the subscription ends at once, and the request cannot complete
+before it has. If billing or Stripe is down the request is still accepted, the
+call is retried every `ERASURE_BILLING_RETRY_SECONDS` without limit, and
+`wildframe_erasure_billing_failing` alerts after `ERASURE_BILLING_ALERT_MINUTES`.
 
 ## API (for the web app)
 
@@ -19,7 +42,7 @@ All under auth-service, all with `Authorization: Bearer <access token>`.
 | `GET /api/v1/auth/account/deletion` | | 200 as above; `status` is `scheduled`, `cancelled` or `running`. 404 none |
 | `DELETE /api/v1/auth/account/deletion` | | 204 cancelled. 404 nothing to cancel |
 | `POST /api/v1/auth/account/export` | `{"password", "mfa_code"?}` | 201 `{"complete", "missing": [services], "expires_at"}` |
-| `GET /api/v1/auth/account/export` | | 200 `{"generated_at", "expires_at", "services": {...}}`. 409 incomplete, 404 none or expired |
+| `POST /api/v1/auth/account/export/download` | `{"password", "mfa_code"?}` | 200 `{"generated_at", "expires_at", "services": {...}}`. 409 incomplete, 404 none or expired |
 
 The user stays signed in during the grace period and can cancel. When
 `complete` is false, repeat the POST: only the missing services are asked again.
@@ -38,8 +61,8 @@ Once the account is deleted, sign-in fails and the address can be used again.
 
 ## Alert: an answer is overdue
 
-`wildframe_erasure_overdue_requests` above 0 means a deletion has been running
-longer than `ERASURE_DEADLINE_HOURS`. The auth-service log line
+`wildframe_erasure_overdue_requests` above 0 means a deletion has not started or
+not completed `ERASURE_DEADLINE_HOURS` after its grace period. The auth-service log line
 `erasure <id> overdue; no answer from [...]` names the service. Check that it
 runs, that its consumer is connected and its Kafka ACLs, and its log for
 `user.deletion_requested failed`. Nothing needs to be re-sent by hand while attempts remain. After the last one,
@@ -49,7 +72,9 @@ account.
 
 ## After restoring a database from a backup
 
-A restore brings deleted rows back. Before serving traffic:
+A restore brings deleted rows back, and can show a cancelled deletion as still
+waiting. Before serving traffic, start auth-service with
+`ERASURE_COORDINATOR_ENABLED=false`, then:
 
 ```bash
 # 1. from the newest auth database available (before restoring it, if it is the one restored)
@@ -58,7 +83,8 @@ python -m app.erasure_ledger export > ledger.json
 python -m app.erasure_ledger replay ledger.json
 ```
 
-Every listed account is queued at once and runs as above. Replaying twice is
+Then turn the coordinator on again. Deleted accounts are queued and run as
+above; waiting and cancelled requests keep their state. Replaying twice is
 harmless. Keep a current export outside the database backups: if the auth
 database itself is lost, that file is the only record. Ledger rows are kept for
 `ERASURE_LEDGER_RETENTION_DAYS` (default 400), which must exceed the oldest

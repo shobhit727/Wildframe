@@ -1,10 +1,16 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 
+import { toast } from 'sonner';
 import AccountPage from '@/app/account/page';
 import { useAuthStore } from '@/stores/auth';
 import { renderWithQuery, makeUser } from '@/__tests__/app-helpers';
 import type { Subscription, UserDevice, UserPreferences, UserProfile } from '@/types';
+
+// Free on: the states the pages had before. The paid-only state is set per test.
+const offer = vi.hoisted(() => ({ free: true }));
+vi.mock('@/constants/freePlan', () => ({ freePlanOffered: () => offer.free }));
+
 
 const { apiClient } = vi.hoisted(() => ({
   apiClient: {
@@ -14,6 +20,7 @@ const { apiClient } = vi.hoisted(() => ({
     getPreferences: vi.fn(),
     updateProfile: vi.fn(),
     updatePreferences: vi.fn(),
+    removeDevice: vi.fn(),
   },
 }));
 
@@ -69,11 +76,14 @@ beforeEach(() => {
   apiClient.getSubscription.mockResolvedValue({
     id: 'sub-1',
     tier: 'svod',
-    subscription_status: 'active',
+    is_active: true,
     monthly_price: '7.99',
   } satisfies Subscription);
   apiClient.getDevices.mockResolvedValue([] as UserDevice[]);
-  apiClient.getPreferences.mockResolvedValue({ autoplay: true } as UserPreferences);
+  apiClient.getPreferences.mockResolvedValue({ autoplay_next_episode: true } as UserPreferences);
+  apiClient.removeDevice.mockResolvedValue(undefined);
+  vi.mocked(toast.success).mockReset();
+  vi.mocked(toast.error).mockReset();
   apiClient.updateProfile.mockResolvedValue(PROFILE);
   apiClient.updatePreferences.mockResolvedValue({} as UserPreferences);
 
@@ -116,7 +126,8 @@ describe('AccountPage (/account)', () => {
 
       expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument();
       expect(screen.getByText('Ada Lovelace')).toBeInTheDocument();
-      expect(screen.getByText(/ada@wildframe\.test/)).toHaveTextContent('✓ verified');
+      expect(screen.getByText('ada@wildframe.test')).toBeInTheDocument();
+      expect(screen.getByText('Email verified')).toBeInTheDocument();
     });
 
     it('omits the verified badge for an unverified account', async () => {
@@ -125,7 +136,7 @@ describe('AccountPage (/account)', () => {
       renderWithQuery(<AccountPage />);
 
       await screen.findByRole('heading', { name: 'Account' });
-      expect(screen.queryByText(/verified/)).toBeNull();
+      expect(screen.queryByText('Email verified')).toBeNull();
     });
 
     it('falls back to initials when the profile has no avatar', async () => {
@@ -140,21 +151,21 @@ describe('AccountPage (/account)', () => {
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
 
-      await waitFor(() => expect(screen.getByText('80%')).toBeInTheDocument());
-      expect(screen.getByText('GB')).toBeInTheDocument();
-      expect(screen.getByText('en')).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByText('GB')).toBeInTheDocument());
+      expect(screen.getByText('English')).toBeInTheDocument();
+      expect(screen.getByText('+44 20 7946 0958')).toBeInTheDocument();
+      expect(screen.getByText('Math and machine learning.')).toBeInTheDocument();
+      expect(screen.getByText(/January 2024/)).toBeInTheDocument();
     });
 
-    it('shows an em dash for profile facts that have not loaded', async () => {
+    it('says "Not added" for profile facts that have not loaded', async () => {
       apiClient.getProfile.mockRejectedValue(new Error('users 500'));
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
 
-      // A failed profile lookup must degrade to placeholders, not blanks that
-      // read as "country: none" when the truth is "unknown".
-      await waitFor(() => expect(screen.getAllByText('—').length).toBeGreaterThan(0));
-      expect(screen.getByText('0%')).toBeInTheDocument();
+      await waitFor(() => expect(screen.getAllByText('Not added').length).toBeGreaterThan(0));
+      expect(screen.queryByText('GB')).toBeNull();
     });
 
     it('replaces the Edit action with Cancel and Save while editing', async () => {
@@ -179,6 +190,19 @@ describe('AccountPage (/account)', () => {
 
       expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
       expect(apiClient.updateProfile).not.toHaveBeenCalled();
+    });
+
+    it('restores the saved values when an edit is cancelled', async () => {
+      renderWithQuery(<AccountPage />);
+      await screen.findByRole('heading', { name: 'Account' });
+      await waitFor(() => expect(screen.getByText('GB')).toBeInTheDocument());
+
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      fireEvent.change(screen.getByRole('textbox', { name: 'Bio' }), { target: { value: 'Typed then abandoned' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+
+      expect(screen.getByRole('textbox', { name: 'Bio' })).toHaveValue('Math and machine learning.');
     });
 
     it('hydrates the editable fields from the loaded profile', async () => {
@@ -229,7 +253,7 @@ describe('AccountPage (/account)', () => {
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
-      await waitFor(() => expect(screen.getAllByText('—').length).toBeGreaterThan(0));
+      await waitFor(() => expect(screen.getAllByText('Not added').length).toBeGreaterThan(0));
 
       expect(screen.getByRole('button', { name: 'Edit' })).toBeDisabled();
       expect(apiClient.updateProfile).not.toHaveBeenCalled();
@@ -267,15 +291,15 @@ describe('AccountPage (/account)', () => {
       );
     });
 
-    it('shows the current tier, status and plan benefits', async () => {
+    it('shows the plan name, status and what the plan does', async () => {
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
 
       openTab('Subscription');
 
-      expect(await screen.findByText('svod')).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'Premium' })).toBeInTheDocument();
       expect(screen.getByText('active')).toBeInTheDocument();
-      expect(screen.getByText('Ad-free streaming')).toBeInTheDocument();
+      expect(screen.getByText(/Watch without ads/)).toBeInTheDocument();
     });
 
     it('shows a monthly price for a paid plan', async () => {
@@ -283,30 +307,30 @@ describe('AccountPage (/account)', () => {
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Subscription');
 
-      expect(await screen.findByText('$7.99')).toBeInTheDocument();
-      expect(screen.getByText('/mo')).toBeInTheDocument();
+      expect(await screen.findByText(/\$7\.99/)).toHaveTextContent('$7.99 a month');
     });
 
-    it('hides the price for the free plan', async () => {
+    it('shows the free price with no monthly suffix for the free plan', async () => {
       apiClient.getSubscription.mockResolvedValue({
         id: 'sub-2',
         tier: 'avod',
-        subscription_status: 'active',
+        is_active: true,
       } satisfies Subscription);
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Subscription');
 
-      expect(await screen.findByText('avod')).toBeInTheDocument();
-      expect(screen.queryByText('/mo')).toBeNull();
+      expect(await screen.findByRole('heading', { name: 'Free' })).toBeInTheDocument();
+      expect(screen.getByText('$0')).toBeInTheDocument();
+      expect(screen.queryByText(/a month/)).toBeNull();
     });
 
-    it('marks a lapsed subscription inactive', async () => {
+    it('marks a lapsed subscription inactive from is_active', async () => {
       apiClient.getSubscription.mockResolvedValue({
         id: 'sub-3',
         tier: 'svod',
-        subscription_status: 'cancelled',
+        is_active: false,
         monthly_price: '7.99',
       } satisfies Subscription);
 
@@ -330,112 +354,134 @@ describe('AccountPage (/account)', () => {
       expect(await screen.findByText('No active subscription')).toBeInTheDocument();
     });
 
-    it('lists no benefits for an unrecognised tier instead of crashing', async () => {
+    it('says until when a cancelled Premium plan lasts', async () => {
+      apiClient.getSubscription.mockResolvedValue({
+        id: 'sub-4',
+        tier: 'svod',
+        is_active: true,
+        cancel_at_period_end: true,
+        access_ends_at: '2033-05-18T12:00:00Z',
+      } satisfies Subscription);
+
+      renderWithQuery(<AccountPage />);
+      await screen.findByRole('heading', { name: 'Account' });
+      openTab('Subscription');
+
+      expect(
+        await screen.findByText('Premium until May 18, 2033. You won’t be charged again.'),
+      ).toBeInTheDocument();
+    });
+
+    it('does not claim there is no subscription when the lookup failed', async () => {
+      apiClient.getSubscription.mockRejectedValue({ response: { status: 500 } });
+
+      renderWithQuery(<AccountPage />);
+      await screen.findByRole('heading', { name: 'Account' });
+      openTab('Subscription');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('couldn’t load your subscription');
+      expect(screen.queryByText('No active subscription')).toBeNull();
+    });
+
+    it('does not crash on an unrecognised tier', async () => {
       apiClient.getSubscription.mockResolvedValue({
         id: 'sub-4',
         tier: 'premium-plus',
-        subscription_status: 'active',
+        is_active: true,
       } as unknown as Subscription);
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Subscription');
 
-      expect(await screen.findByText('premium-plus')).toBeInTheDocument();
+      expect(await screen.findByText('active')).toBeInTheDocument();
     });
   });
 
   describe('preferences tab', () => {
-    it('enables a preference that is currently off', async () => {
+    const toggle = () => screen.findByRole('switch', { name: 'Toggle Autoplay next episode' });
+
+    it('offers only the autoplay-next-episode preference', async () => {
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Preferences');
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Toggle Allow mature content' }));
-
-      await waitFor(() =>
-        expect(apiClient.updatePreferences).toHaveBeenCalledWith('u-1', {
-          allow_explicit_content: true,
-        }),
-      );
+      await toggle();
+      expect(screen.getAllByRole('switch')).toHaveLength(1);
+      expect(screen.queryByText(/mature content|email notifications/i)).toBeNull();
     });
 
-    it('disables a preference that is currently on', async () => {
+    it('turns the preference off when it is on, and confirms once', async () => {
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Preferences');
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Toggle Autoplay next episode' }));
+      const sw = await toggle();
+      await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'true'));
+      fireEvent.click(sw);
 
-      // autoplay came back true, so the click must send false rather than
-      // blindly re-sending the same value.
       await waitFor(() =>
-        expect(apiClient.updatePreferences).toHaveBeenCalledWith('u-1', { autoplay: false }),
+        expect(apiClient.updatePreferences).toHaveBeenCalledWith('u-1', { autoplay_next_episode: false }),
       );
+      await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1));
+      expect(toast.success).toHaveBeenCalledWith('Autoplay next episode turned off');
     });
 
-    it('leaves every toggle off when no preferences are stored', async () => {
+    it('turns the preference on when it is off', async () => {
       apiClient.getPreferences.mockResolvedValue({} as UserPreferences);
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Preferences');
 
-      const toggles = await screen.findAllByRole('button', { name: /^Toggle / });
-      expect(toggles).toHaveLength(5);
-      for (const toggle of toggles) {
-        expect(toggle).toHaveClass('bg-dark-600');
-      }
+      const sw = await toggle();
+      await waitFor(() => expect(sw).toBeEnabled());
+      expect(sw).toHaveAttribute('aria-checked', 'false');
+      fireEvent.click(sw);
+
+      await waitFor(() =>
+        expect(apiClient.updatePreferences).toHaveBeenCalledWith('u-1', { autoplay_next_episode: true }),
+      );
     });
 
-    it('reflects a stored preference in its toggle styling', async () => {
-      renderWithQuery(<AccountPage />);
-      await screen.findByRole('heading', { name: 'Account' });
-      openTab('Preferences');
-
-      const autoplay = await screen.findByRole('button', { name: 'Toggle Autoplay next episode' });
-      await waitFor(() => expect(autoplay).toHaveClass('bg-red-600'));
-    });
-
-    it('reports a failed preference save', async () => {
+    it('reports a failed save with no success toast and leaves the toggle as it was', async () => {
+      apiClient.getPreferences.mockResolvedValue({} as UserPreferences);
       apiClient.updatePreferences.mockRejectedValue(new Error('users 422'));
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Preferences');
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Toggle Email notifications' }));
+      const sw = await toggle();
+      await waitFor(() => expect(sw).toBeEnabled());
+      fireEvent.click(sw);
 
-      await waitFor(() => expect(apiClient.updatePreferences).toHaveBeenCalled());
-      // The toggle must not appear to have changed if the write failed.
-      expect(screen.getByRole('button', { name: 'Toggle Email notifications' })).toHaveClass(
-        'bg-dark-600',
-      );
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to update preference'));
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(sw).toHaveAttribute('aria-checked', 'false');
     });
   });
 
   describe('devices tab', () => {
-    it('explains that devices appear once the viewer streams', async () => {
+    const DEVICE = {
+      id: 'd-1',
+      device_id: 'dev-1',
+      device_name: 'Ada’s Laptop',
+      device_type: 'web',
+      is_active: true,
+      is_trusted: true,
+    } as UserDevice;
+
+    it('explains the empty state', async () => {
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Devices');
 
-      expect(
-        await screen.findByText('No devices registered yet. Devices are added when you stream.'),
-      ).toBeInTheDocument();
+      expect(await screen.findByText(/No devices are registered to this account/)).toBeInTheDocument();
     });
 
-    it('lists a device with its type and trust state', async () => {
-      apiClient.getDevices.mockResolvedValue([
-        {
-          id: 'd-1',
-          device_id: 'dev-1',
-          device_name: 'Ada’s Laptop',
-          device_type: 'web',
-          is_active: true,
-          is_trusted: true,
-        },
-      ] as UserDevice[]);
+    it('lists a device with its name and trust state', async () => {
+      apiClient.getDevices.mockResolvedValue([DEVICE]);
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
@@ -446,55 +492,88 @@ describe('AccountPage (/account)', () => {
       expect(screen.getByText('Trusted')).toBeInTheDocument();
     });
 
-    it('falls back to the device type when the device has no name', async () => {
+    it('falls back to the device type, shown once, when the device has no name', async () => {
       apiClient.getDevices.mockResolvedValue([
-        {
-          id: 'd-2',
-          device_id: 'dev-2',
-          device_name: '',
-          device_type: 'tv',
-        },
-      ] as UserDevice[]);
+        { id: 'd-2', device_id: 'dev-2', device_name: '', device_type: 'tv' } as UserDevice,
+      ]);
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Devices');
 
-      // The name slot falls back to the type and the subtitle also prints the
-      // type, so an unnamed device shows "tv" twice. Documented as a cosmetic
-      // bug; the assertion pins the current behaviour.
-      await waitFor(() => expect(apiClient.getDevices).toHaveBeenCalled());
-      expect(screen.getAllByText('tv')).toHaveLength(2);
+      expect(await screen.findByText('tv')).toBeInTheDocument();
+      expect(screen.getAllByText('tv')).toHaveLength(1);
     });
 
-    it('offers removal only for a device that is already inactive', async () => {
+    it('offers removal for every device, active or not', async () => {
       apiClient.getDevices.mockResolvedValue([
-        {
-          id: 'd-3',
-          device_id: 'dev-3',
-          device_name: 'Old Phone',
-          device_type: 'mobile',
-          is_active: false,
-        },
-      ] as UserDevice[]);
+        DEVICE,
+        { id: 'd-3', device_id: 'dev-3', device_name: 'Old Phone', device_type: 'mobile', is_active: false } as UserDevice,
+      ]);
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Devices');
 
-      expect(await screen.findByRole('button', { name: 'Remove' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Remove Ada’s Laptop' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Remove Old Phone' })).toBeInTheDocument();
     });
 
-    it('shows the empty state when the device lookup fails', async () => {
+    it('calls the delete endpoint with the device record id, then refreshes the list', async () => {
+      apiClient.getDevices.mockResolvedValueOnce([DEVICE]).mockResolvedValue([]);
+
+      renderWithQuery(<AccountPage />);
+      await screen.findByRole('heading', { name: 'Account' });
+      openTab('Devices');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove Ada’s Laptop' }));
+
+      await waitFor(() => expect(apiClient.removeDevice).toHaveBeenCalledWith('d-1'));
+      await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Device removed'));
+      await waitFor(() => expect(screen.queryByText('Ada’s Laptop')).toBeNull());
+    });
+
+    it('keeps the device row and reports the error when removal fails', async () => {
+      apiClient.getDevices.mockResolvedValue([DEVICE]);
+      apiClient.removeDevice.mockRejectedValue(new Error('users 500'));
+
+      renderWithQuery(<AccountPage />);
+      await screen.findByRole('heading', { name: 'Account' });
+      openTab('Devices');
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Remove Ada’s Laptop' }));
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Could not remove the device'));
+      expect(toast.success).not.toHaveBeenCalled();
+      expect(screen.getByText('Ada’s Laptop')).toBeInTheDocument();
+    });
+
+    it('says the devices could not be loaded, not that there are none', async () => {
       apiClient.getDevices.mockRejectedValue(new Error('users 503'));
 
       renderWithQuery(<AccountPage />);
       await screen.findByRole('heading', { name: 'Account' });
       openTab('Devices');
 
-      expect(
-        await screen.findByText('No devices registered yet. Devices are added when you stream.'),
-      ).toBeInTheDocument();
+      expect(await screen.findByText('We couldn’t load your devices.')).toBeInTheDocument();
+      expect(screen.queryByText(/No devices are registered/)).toBeNull();
     });
+
+  });
+});
+
+describe('AccountPage with no free plan', () => {
+  beforeEach(() => void (offer.free = false));
+  afterEach(() => void (offer.free = true));
+
+  it('says there is no plan yet and links to the plans', async () => {
+    apiClient.getSubscription.mockResolvedValue({ id: '', tier: 'avod', is_active: true } satisfies Subscription);
+    renderWithQuery(<AccountPage />);
+    await screen.findByRole('tab', { name: 'Subscription' });
+    openTab('Subscription');
+
+    expect(await screen.findByText('You don’t have a plan yet.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'See plans' })).toHaveAttribute('href', '/billing');
+    expect(screen.queryByText('Free')).toBeNull();
   });
 });

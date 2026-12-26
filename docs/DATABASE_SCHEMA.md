@@ -107,14 +107,14 @@ places.
 
 ## Tables by database
 
-**106 tables total.** Names below are exactly the `__tablename__` values the
+**118 tables total.** Names below are exactly the `__tablename__` values the
 models declare.
 
-### `auth_db` — auth-service (9)
+### `auth_db` — auth-service (10)
 
 `users` · `refresh_tokens` · `token_blacklist` · `login_audit` ·
 `security_audits` · `age_verifications` · `consent_records` · `privacy_notices` ·
-`user_moderation_state`
+`user_moderation_state` · `consent_records_archive`
 
 `user_moderation_state` (revision `0003`) keeps the newest moderation decision
 applied per user (#1108).
@@ -173,12 +173,13 @@ the service can answer "what did we index?" and rebuild.
 
 `recommendations` · `user_preferences`
 
-### `billing_db` — billing-service (15)
+### `billing_db` — billing-service (18)
 
 `subscriptions` · `subscription_tiers` · `purchases` · `invoices` · `refunds` ·
 `stripe_webhook_events` · `billing_audits` · `commerce_records` ·
 `region_floors` · `creator_pool_entries` · `creator_pool_distributions` ·
-`milestones` · `milestone_tranches` · `payout_ledger` · `stripe_subscription_states`
+`milestones` · `milestone_tranches` · `payout_ledger` · `stripe_subscription_states` · `pending_checkouts` · `stripe_customers` ·
+`stripe_sync_tickets`
 
 `subscriptions.stripe_subscription_id` and `stripe_subscription_states` (revision
 `0002`) tie Stripe events to a subscription row (#1349).
@@ -240,7 +241,7 @@ different columns, not a shared table.
 `content_moderations` · `user_moderations` · `outbox_events` ·
 `legal_documents` · `processors` · `transfer_records` · `eu_compliance` · `india_compliance`
 
-### `creators_db` — creators-service (10)
+### `creators_db` — creators-service (12)
 
 `creator_accounts` · `creator_invitations` · `creator_access_events` · `creator_onboarding` · `creator_commerce` ·
 `creator_payouts` · `creator_pool_balances` · `effective_floors` ·
@@ -489,8 +490,8 @@ a production topology that is **not** what this repo deploys.
 
 Scrape targets are defined in `deployments/docker-compose.dev.yml` and pinned by
 `tests/contract/test_prometheus_scrape_targets.py` and
-`tests/contract/test_metrics_scrape_credentials.py`. Grafana dashboards and the
-alerting rules are provisioned under `infrastructure/monitoring/`.
+`tests/contract/test_metrics_scrape_credentials.py`. Grafana dashboards are
+under `infrastructure/grafana/`, alert rules under `infrastructure/prometheus/rules/`.
 
 The alert thresholds listed in earlier revisions (connection count > 90%,
 disk > 80%, replication lag > 1s) are **not** in the repo as alert rules.
