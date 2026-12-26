@@ -159,6 +159,16 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # 2; the controller pods' and the balancer's ranges.
     TRUSTED_PROXY_HOPS: int = Field(default=1, ge=1)
     METRICS_TOKEN: str = ""
+    # Country gate. Closed by default: an empty list serves no country. The
+    # Helm chart fills it from allowed-countries.yaml, which Terraform reads too.
+    ALLOWED_COUNTRIES: str = ""
+    # Countries refused on every route, account management included (sanctions).
+    BLOCKED_COUNTRIES: str = ""
+    # Header the edge puts the viewer's country in, read only from a
+    # TRUSTED_PROXIES peer. Empty means no edge is configured.
+    COUNTRY_HEADER: str = ""
+    # Local development and tests only: serve requests with no known country.
+    ALLOW_UNKNOWN_COUNTRY: bool = False
 
     @model_validator(mode="before")
     @classmethod
@@ -173,6 +183,11 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     def validate_production_secrets(self) -> "Settings":
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:
             return self
+        if self.ALLOW_UNKNOWN_COUNTRY:
+            raise ValueError(
+                "ALLOW_UNKNOWN_COUNTRY is for local development and tests; "
+                "in production an unknown country is refused."
+            )
         if self.REDIS_URL is None:
             raise ValueError(
                 "REDIS_URL must be set explicitly when ENVIRONMENT is not development."

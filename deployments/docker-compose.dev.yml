@@ -778,6 +778,9 @@ services:
       dockerfile: services/api-gateway/Dockerfile
       target: development
     environment:
+      # No load balancer names a country locally, so serve requests without one.
+      # Production refuses to start with this set.
+      ALLOW_UNKNOWN_COUNTRY: "true"
       # RATE_LIMIT_AUTH is deliberately NOT overridden here. The single source of
       # truth is services/api-gateway/app/core/settings.py (RATE_LIMIT_AUTH), and
       # the dev stack must run the same ceiling the rest of the system documents,
