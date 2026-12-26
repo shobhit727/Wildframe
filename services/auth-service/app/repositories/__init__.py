@@ -3,9 +3,12 @@
 import logging
 from datetime import UTC
 from typing import cast
+from datetime import datetime, timedelta
+from typing import Any
 from uuid import UUID
 
 from app.models import (
+    AuthSession,
     ConsentRecord,  # noqa: F401
     LoginAudit,
     PrivacyNotice,  # noqa: F401
@@ -14,7 +17,9 @@ from app.models import (
     User,
 )
 from app.security import normalize_email
-from sqlalchemy import CursorResult, delete, select, update
+from sqlalchemy import CursorResult, delete, func, select, update
+from sqlalchemy.dialects import postgresql as pg
+from sqlalchemy.dialects import sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -214,8 +219,6 @@ class RefreshTokenRepository(BaseRepository):
 
     async def delete_expired(self) -> int:
         """Delete expired refresh tokens."""
-        from datetime import datetime
-
         try:
             stmt = select(RefreshToken).where(RefreshToken.expires_at < datetime.now(UTC))
             result = await self.session.execute(stmt)
@@ -268,8 +271,6 @@ class LoginAuditRepository(BaseRepository):
 
     async def get_recent_failed_attempts(self, user_id: UUID, minutes: int = 5) -> int:
         """Get count of failed login attempts in last N minutes."""
-        from datetime import datetime, timedelta
-
         cutoff = datetime.now(UTC) - timedelta(minutes=minutes)
 
         stmt = select(LoginAudit).where(
@@ -304,11 +305,8 @@ class TokenBlacklistRepository(BaseRepository):
         Safe under concurrent logouts of the same token (no check-then-insert
         race). Returns True when this call inserted the row.
         """
-        from sqlalchemy.dialects.postgresql import insert as pg_insert
-        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-
         dialect = self.session.get_bind().dialect.name
-        insert_fn = pg_insert if dialect == "postgresql" else sqlite_insert
+        insert_fn = pg.insert if dialect == "postgresql" else sqlite.insert
         stmt = (
             insert_fn(TokenBlacklist)
             .values(
@@ -327,10 +325,16 @@ class TokenBlacklistRepository(BaseRepository):
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none() is not None
 
+    async def live_entries(self) -> list[TokenBlacklist]:
+        """Entries that can still cover an unexpired token."""
+        # Verifiers accept a token for 60 seconds past its expiry.
+        stmt = select(TokenBlacklist).where(
+            TokenBlacklist.expires_at > datetime.now(UTC) - timedelta(seconds=60)
+        )
+        return list((await self.session.execute(stmt)).scalars().all())
+
     async def delete_expired(self) -> int:
         """Delete expired blacklist entries."""
-        from datetime import datetime
-
         try:
             stmt = select(TokenBlacklist).where(TokenBlacklist.expires_at < datetime.now(UTC))
             result = await self.session.execute(stmt)
@@ -348,9 +352,73 @@ class TokenBlacklistRepository(BaseRepository):
             raise
 
 
+class AuthSessionRepository(BaseRepository):
+    """Repository for AuthSession model operations."""
+
+    def _insert(self, **values: Any) -> "pg.Insert | sqlite.Insert":  # noqa: ANN401 - column values
+        dialect = self.session.get_bind().dialect.name
+        insert_fn = pg.insert if dialect == "postgresql" else sqlite.insert
+        return insert_fn(AuthSession).values(**values)
+
+    async def start(
+        self, sid: str, user_id: UUID, amr: list[str], device: str | None = None
+    ) -> None:
+        now = datetime.now(UTC)
+        self.session.add(
+            AuthSession(
+                sid=sid,
+                user_id=user_id,
+                amr=amr,
+                auth_time=now,
+                device=device[:255] if device else None,
+                created_at=now,
+                last_seen_at=now,
+            )
+        )
+        await self.flush()
+
+    async def is_ended(self, sid: str) -> bool:
+        stmt = select(AuthSession.ended_at).where(AuthSession.sid == sid)
+        return (await self.session.execute(stmt)).scalar_one_or_none() is not None
+
+    async def touch(self, sid: str, user_id: UUID) -> None:
+        """Note that the session was used, creating it for tokens older than the table."""
+        now = datetime.now(UTC)
+        stmt = self._insert(sid=sid, user_id=user_id, created_at=now, last_seen_at=now)
+        await self.session.execute(
+            stmt.on_conflict_do_update(index_elements=["sid"], set_={"last_seen_at": now})
+        )
+
+    async def end(self, sid: str, user_id: UUID) -> None:
+        """End a session; repeating it keeps the first time."""
+        now = datetime.now(UTC)
+        stmt = self._insert(
+            sid=sid, user_id=user_id, created_at=now, last_seen_at=now, ended_at=now
+        )
+        await self.session.execute(
+            stmt.on_conflict_do_update(
+                index_elements=["sid"],
+                set_={"ended_at": func.coalesce(AuthSession.ended_at, now)},
+            )
+        )
+
+    async def end_all_for_user(self, user_id: UUID) -> None:
+        await self.session.execute(
+            update(AuthSession)
+            .where(AuthSession.user_id == user_id, AuthSession.ended_at.is_(None))
+            .values(ended_at=datetime.now(UTC))
+        )
+
+    async def ended_since(self, cutoff: datetime) -> list[tuple[str, datetime]]:
+        stmt = select(AuthSession.sid, AuthSession.ended_at).where(AuthSession.ended_at > cutoff)
+        rows = (await self.session.execute(stmt)).all()
+        return [(sid, ended) for sid, ended in rows if ended is not None]
+
+
 from app.repositories.privacy_repository import ConsentRecordRepository, PrivacyNoticeRepository
 
 __all__ = [
+    "AuthSessionRepository",
     "BaseRepository",
     "ConsentRecordRepository",
     "LoginAuditRepository",

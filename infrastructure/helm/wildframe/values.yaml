@@ -99,6 +99,14 @@ probes:
     periodSeconds: 15
     timeoutSeconds: 5
     failureThreshold: 5
+# Country gate. The countries are in allowed-countries.yaml.
+countryGate:
+  # Request header in which the edge names the viewer's country. Empty (the
+  # default) trusts none, so production refuses every request. Set it to
+  # x-amzn-waf-viewer-country only once the web ACL from
+  # infrastructure/terraform/country.tf is on the load balancer: without it a
+  # client can send that header itself.
+  header: ""
 services:
   api-gateway:
     containerPort: 8000

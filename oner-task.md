@@ -68,10 +68,21 @@ Last updated: 25 December 2026.
 - **Steps:** ask the developer who runs Kafka to check after rollout.
 - **Needed by:** #1289 (merged).
 
+### Say who hears the Redis memory alarm
+- **What:** an SNS topic (with your address subscribed) in `redis_alarm_actions`.
+- **Why:** the alarm at 70% memory notifies nobody until then; a full Redis breaks logout and sign-in.
+
 ### Check the trusted proxies on the real cluster
 - **What:** staging and production trust `10.0.0.0/16` and expect an AWS load balancer directly in front of the gateway.
 - **Why:** with another range or set-up all users share one rate limit (#130).
 - **Steps:** have a developer compare both with the settings listed under `TRUSTED_PROXY_HOPS` in `docs/ENV_REFERENCE.md`.
+
+### Turn on the country gate
+- **What:** open India, the US, the UK, Australia and the EU, and refuse other countries (account management stays open to existing users).
+- **Why:** once this change is deployed, production refuses every request until the gate is set up.
+- **Steps:** have a developer follow the three steps in `docs/DEPLOYMENT_GUIDE.md`, "Country gate". To hold a region back, remove its name from `open_regions` in `infrastructure/helm/wildframe/allowed-countries.yaml`. Territories with their own country code (for example Puerto Rico or Jersey) stay closed for now.
+- **Lawyer:** fill `blocked_countries` in the same file with the sanctioned countries. They lose account management too.
+- **Needed by:** #1399.
 
 ## Before charging anyone (launch is paid only, so this comes before launch)
 

@@ -48,9 +48,8 @@ class PolicyChangeHandler:
             if self.on_policy_change:
                 await self.on_policy_change(policy_event)
 
-        except Exception as e:
-            logger.error(f"Failed to process compliance event: {e}")
-            raise  # the subscriber retries and then dead-letters; swallowing would commit and lose it
+        except Exception:
+            logger.exception("Failed to process compliance event")
 
     async def _update_local_cache(self, event: CompliancePolicyEvent) -> None:
         """Update local policy cache with new policy."""

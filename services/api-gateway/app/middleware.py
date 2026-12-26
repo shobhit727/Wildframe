@@ -2,12 +2,15 @@
 
 import asyncio
 import ipaddress
+import json
 import logging
+import re
 import time
 import uuid
 import zlib
 from collections.abc import Awaitable
 from contextlib import asynccontextmanager
+from pathlib import Path
 from types import MappingProxyType
 from typing import Any, cast
 
@@ -17,7 +20,7 @@ from fastapi import HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from wildframe_observability.logging import get_request_id
 from wildframe_auth import JWKSUnavailableError, JWTError, verify_token_with_jwks
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from wildframe_observability.httpx_tracing import TracingTransport
 
 logger = logging.getLogger(__name__)
@@ -658,7 +661,7 @@ class HeaderSanitizerMiddleware(BaseHTTPMiddleware):
         # header would lose the client when there is more than one proxy.
         request.scope["wildframe.client_ip"] = real_ip
         if hasattr(request, "_headers"):
-            del request._headers
+            del request._headers  # noqa: SLF001 - drops the cached headers
         response = await call_next(request)
         return response
 
@@ -1324,3 +1327,103 @@ class AgeGateMiddleware(BaseHTTPMiddleware):
         request.scope["headers"] = headers
         if hasattr(request, "_headers"):
             del request._headers
+
+
+# The country the gateway tells the services. A client copy is always dropped.
+_VIEWER_COUNTRY_HEADER = b"x-viewer-country"
+
+# Must answer wherever they are called from: probes, and Stripe's webhook (its
+# signature is the check there). Exact paths only.
+_COUNTRY_EXEMPT_PATHS = frozenset(
+    {
+        "/health",
+        "/ready",
+        "/metrics",
+        "/gateway/health",
+        "/gateway/ready",
+        "/billing/api/v1/billing/webhooks/stripe",
+    }
+)
+
+
+# What stays open from a country Wildframe is not open in, so that someone who
+# already has an account can manage and leave it. Everything else is refused.
+# Terraform reads the same file for the load balancer's rules.
+_ACCOUNT_ROUTES = tuple(
+    (route["method"], re.compile(route["path"]))
+    for route in json.loads(Path(__file__).with_name("account_routes.json").read_text())
+)
+
+
+def _is_account_route(method: str, path: str) -> bool:
+    return any(method == m and pattern.fullmatch(path) for m, pattern in _ACCOUNT_ROUTES)
+
+
+_ALPHA2_LENGTH = 2
+
+
+def _codes(setting: str) -> set[str]:
+    return {c.strip().upper() for c in setting.split(",") if c.strip()}
+
+
+def _viewer_country(request: Request) -> str | None:
+    """The ISO 3166-1 alpha-2 code the edge reported, or None if unknown.
+
+    Only a trusted proxy is believed. A repeated or malformed header, and the
+    codes that mean "no country" (XX, T1), count as unknown.
+    """
+    from app.core.settings import settings  # noqa: PLC0415 - read when called
+
+    name = settings.COUNTRY_HEADER
+    peer = request.client.host if request.client else ""
+    if not name or not settings.TRUST_PROXY or not _is_trusted_ip(peer, _trusted_proxies()):
+        return None
+    values = request.headers.getlist(name)
+    if len(values) != 1:
+        return None
+    code = values[0].strip().upper()
+    if len(code) != _ALPHA2_LENGTH or not (code.isascii() and code.isalpha()) or code == "XX":
+        return None
+    return code
+
+
+class CountryGateMiddleware(BaseHTTPMiddleware):
+    """Answer 451 outside the open countries, except on the account routes.
+
+    A blocked country is refused on those too.
+    """
+
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        from app.core.settings import settings  # noqa: PLC0415 - read when called
+
+        country = _viewer_country(request)
+        headers = [
+            (k, v) for k, v in request.scope["headers"] if k.lower() != _VIEWER_COUNTRY_HEADER
+        ]
+        if country:
+            headers.append((_VIEWER_COUNTRY_HEADER, country.encode()))
+        # In place, so the proxy route forwards the edited headers.
+        request.scope["headers"] = headers
+        if hasattr(request, "_headers"):
+            del request._headers
+        if request.url.path not in _COUNTRY_EXEMPT_PATHS:
+            is_open = (
+                country in _codes(settings.ALLOWED_COUNTRIES)
+                if country
+                else settings.ALLOW_UNKNOWN_COUNTRY
+            )
+            if country in _codes(settings.BLOCKED_COUNTRIES):
+                refused = True
+            else:
+                refused = not is_open and not _is_account_route(request.method, request.url.path)
+            if refused:
+                return JSONResponse(
+                    status_code=status.HTTP_451_UNAVAILABLE_FOR_LEGAL_REASONS,
+                    content={
+                        "detail": {
+                            "error": "country_not_available",
+                            "request_id": _request_id(request),
+                        }
+                    },
+                )
+        return await call_next(request)

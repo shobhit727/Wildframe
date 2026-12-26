@@ -17,7 +17,7 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
-from wildframe_auth import JWTError
+from wildframe_auth import JWKSUnavailableError, JWTError
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -131,6 +131,10 @@ async def get_current_user_payload(
     token = authorization.removeprefix("Bearer ")
     try:
         payload = await verify_jwt_token(token, expected_type="access")
+    except JWKSUnavailableError:
+        raise HTTPException(
+            status_code=http_status.SERVICE_UNAVAILABLE, detail="Token verification is unavailable"
+        ) from None
     except JWTError:
         raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token") from None
     await _enforce_auth_version(authorization, payload)
@@ -171,6 +175,10 @@ async def get_current_user_id(
     token = authorization.removeprefix("Bearer ")
     try:
         payload = await verify_jwt_token(token, expected_type="access")
+    except JWKSUnavailableError:
+        raise HTTPException(
+            status_code=http_status.SERVICE_UNAVAILABLE, detail="Token verification is unavailable"
+        ) from None
     except JWTError:
         raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token") from None
     await _enforce_auth_version(authorization, payload)
