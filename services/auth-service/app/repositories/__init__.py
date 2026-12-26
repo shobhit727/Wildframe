@@ -423,7 +423,8 @@ class AuthSessionRepository(BaseRepository):
 
     async def ended_since(self, cutoff: datetime) -> list[tuple[str, datetime]]:
         stmt = select(AuthSession.sid, AuthSession.ended_at).where(AuthSession.ended_at > cutoff)
-        return [(sid, ended) for sid, ended in (await self.session.execute(stmt)).all()]
+        rows = (await self.session.execute(stmt)).all()
+        return [(sid, ended) for sid, ended in rows if ended is not None]
 
 
 from app.repositories.privacy_repository import ConsentRecordRepository, PrivacyNoticeRepository

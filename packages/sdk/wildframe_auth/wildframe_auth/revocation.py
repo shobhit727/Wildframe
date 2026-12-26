@@ -81,6 +81,9 @@ def _client() -> Any:
             socket_connect_timeout=TIMEOUT_SECONDS,
             retry=Retry(NoBackoff(), 1, supported_errors=(RedisConnectionError,)),
             retry_on_error=[RedisConnectionError],
+            # RESP2 whatever redis-py's default is (8 switched to RESP3): EXISTS and
+            # SET need no more, and the handshake stays the same in every version.
+            protocol=2,
         )
     return client
 
