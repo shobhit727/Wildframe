@@ -107,11 +107,11 @@ spec:
         - name: EVENT_PUBLISHER
           value: {{ . | quote }}
         {{- end }}
-        {{- if has $name (list "content-service" "search-service") }}
+        {{- if has $name (list "billing-service" "content-service" "search-service") }}
         - name: TITLE_LICENCE_ENFORCEMENT
           value: {{ $.Values.titleLicence.enforce | quote }}
         {{- end }}
-        {{- if eq $name "api-gateway" }}
+        {{- if has $name (list "api-gateway" "content-service") }}
         {{- $gate := $.Files.Get "allowed-countries.yaml" | fromYaml }}
         {{- $codes := list }}
         {{- range $region := $gate.open_regions }}
@@ -121,8 +121,10 @@ spec:
           value: {{ join "," $codes | quote }}
         - name: BLOCKED_COUNTRIES
           value: {{ join "," $gate.blocked_countries | quote }}
+        {{- if eq $name "api-gateway" }}
         - name: COUNTRY_HEADER
           value: {{ $.Values.countryGate.header | quote }}
+        {{- end }}
         {{- end }}
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: {{ $.Values.infra.kafkaBootstrap }}

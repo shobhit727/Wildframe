@@ -441,3 +441,14 @@ async def test_a_garbage_country_counts_as_unknown(api, db_session, country):
     assert one.json() == {"available": False, "available_until": None}
     batch = await api.get(f"/api/v1/availability?country={country}&content_id={title.id}")
     assert batch.json() == {"available": []}
+
+
+async def test_the_report_lists_titles_licensed_only_where_we_do_not_serve(
+    admin, db_session, monkeypatch
+):
+    monkeypatch.setattr(settings, "ALLOWED_COUNTRIES", "IN,US,DE")
+    monkeypatch.setattr(settings, "BLOCKED_COUNTRIES", "DE")
+    for slug in ("BR", "ZZ", "DE", "US", "GLOBAL"):
+        await _title(db_session, slug.lower(), (slug, NOW - DAY, NOW + DAY))
+    report = (await admin.get("/api/v1/rights/unlicensed")).json()
+    assert sorted(t["slug"] for t in report) == ["br", "de", "zz"]

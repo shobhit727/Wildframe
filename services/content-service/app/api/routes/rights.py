@@ -46,6 +46,10 @@ def _audit_licence(db: AsyncSession, event: str, actor: str, licence: Territoria
     _audit(db, event, actor, licence.content_id, **fields)
 
 
+def _codes(setting: str) -> set[str]:
+    return {code.strip().upper() for code in setting.split(",") if code.strip()}
+
+
 # Administration: every route here needs an administrator.
 router = APIRouter(prefix="/rights", tags=["rights"], dependencies=[Depends(get_admin_identity)])
 # Availability answers, for playback and search. They reveal no licence terms.
@@ -130,15 +134,19 @@ async def list_unlicensed_titles(
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
 ):
-    """Published titles with no licence running now, future ones included.
+    """Published titles with no licence running now where Wildframe is served.
 
-    These are hidden from every user while TITLE_LICENCE_ENFORCEMENT is on. A
-    title licensed in one country is not listed, though it is hidden elsewhere.
+    Licences that start later or cover only countries we do not serve do not
+    count. No viewer sees these titles while TITLE_LICENCE_ENFORCEMENT is on. A
+    title licensed in one served country is not listed, though hidden elsewhere.
     """
     now = utcnow()
     licensed = select(TerritorialLicense.content_id).where(
         TerritorialLicense.avail_start <= now, TerritorialLicense.avail_end > now
     )
+    served = _codes(settings.ALLOWED_COUNTRIES) - _codes(settings.BLOCKED_COUNTRIES)
+    if served:
+        licensed = licensed.where(TerritorialLicense.territory.in_(served | {"GLOBAL"}))
     return list(
         await db.scalars(
             select(Content)

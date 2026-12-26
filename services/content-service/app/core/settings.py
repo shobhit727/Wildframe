@@ -46,6 +46,11 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # does not check licences yet. Check
     # GET /api/v1/rights/unlicensed before switching it on.
     TITLE_LICENCE_ENFORCEMENT: bool = False
+    # The countries Wildframe serves and those it blocks, comma separated (the
+    # gateway's settings of the same name). Used by /rights/unlicensed only; with
+    # no served countries given, a licence for any country counts.
+    ALLOWED_COUNTRIES: str = ""
+    BLOCKED_COUNTRIES: str = ""
     DATABASE_URL: str | None = None
     REDIS_URL: str | None = None
     # Bound every Redis round trip so a hung Redis cannot hang requests or /ready.
