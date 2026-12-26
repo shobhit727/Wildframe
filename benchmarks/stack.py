@@ -5,8 +5,16 @@
     python benchmarks/stack.py check [svc...]   # imports come from this checkout
     python benchmarks/stack.py up [svc...] | stop [svc...] | down
 
+Services start with the production command: gunicorn, 4 UvicornWorker (uvloop and
+httptools when installed), access log to stdout. BENCH_PROFILE=1 starts one uvicorn
+on the asyncio loop instead, so that py-spy shows Python frames for the event loop.
+Service names resolve through a private /etc/hosts (needs root; nothing on the host
+is edited).
+
 Environment: BENCH_REPO (checkout to run, default: this one), BENCH_VENVS
-(<dir>/<service>/.venv, default: <repo>/services), BENCH_STATE (keys, logs, pids).
+(<dir>/<service>/.venv, default: <repo>/services), BENCH_STATE (keys, logs, pids),
+BENCH_PROD_DEPS (directory with gunicorn==23.0.0 as in the Dockerfiles, if the
+venvs lack it).
 """
 
 import os
@@ -24,7 +32,9 @@ import yaml
 REPO = Path(os.environ.get("BENCH_REPO", Path(__file__).resolve().parents[1]))
 VENVS = Path(os.environ.get("BENCH_VENVS", REPO / "services"))
 STATE = Path(os.environ.get("BENCH_STATE", "/tmp/wf-bench"))
-SHIM = Path(__file__).resolve().parent / "shim"
+PROD_DEPS = os.environ.get("BENCH_PROD_DEPS", "")
+PROFILE = os.environ.get("BENCH_PROFILE") == "1"
+WORKERS = 1 if PROFILE else 4
 
 PG_PORT, REDIS_PORT, ES_PORT, KAFKA_PORT, GATEWAY_PORT = 55771, 56771, 59271, 59771, 8743
 PG_PASSWORD = "wildframe_dev_password"
@@ -104,13 +114,15 @@ def service_env(service):
 
 def process_env(service):
     sdk = REPO / "packages/sdk"
-    path = [SHIM, sdk / "wildframe_auth", sdk / "wildframe_compliance", sdk]
+    path = [sdk / "wildframe_auth", sdk / "wildframe_compliance", sdk]
     path.append(REPO / "services" / service)
+    if PROD_DEPS:
+        path.append(Path(PROD_DEPS))
     base = {k: os.environ[k] for k in ("PATH", "HOME", "LANG") if k in os.environ}
     base.update(
         PYTHONPATH=":".join(map(str, path)),
         PYTHONPYCACHEPREFIX=str(STATE / "pycache"),
-        HS_HOSTMAP=",".join(f"{s}={ip(s)}" for s in SERVICES),
+        PYTHONUNBUFFERED="1",
     )
     return base | service_env(service)
 
@@ -125,6 +137,8 @@ def prepare():
     if not (STATE / "jwt.pem").exists():
         sh("openssl", "genpkey", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048",
            "-out", str(STATE / "jwt.pem"))  # fmt: skip
+    hosts = "".join(f"{ip(s)} {s}\n" for s in SERVICES)
+    (STATE / "hosts").write_text(Path("/etc/hosts").read_text() + hosts)
     if not (REPO / "apps/web/certificates/localhost.pem").exists():
         sh("bash", str(REPO / "scripts/generate-dev-certs.sh"))
 
@@ -228,26 +242,58 @@ def pid(service):
     return number if cwd == str(REPO / "services" / service) else None
 
 
+def command(service):
+    certs = REPO / "apps/web/certificates"
+    gateway = service == "api-gateway"
+    host, port = ("127.0.0.1", GATEWAY_PORT) if gateway else (ip(service), 8000)
+    key, cert = certs / "localhost-key.pem", certs / "localhost.pem"
+    if PROFILE:
+        args = [python(service), "-m", "uvicorn", "app.main:app", "--loop", "asyncio"]
+        args += ["--host", host, "--port", str(port)]
+        if gateway:
+            args += ["--ssl-keyfile", str(key), "--ssl-certfile", str(cert)]
+    else:  # the CMD of the service's Dockerfile
+        args = [python(service), "-m", "gunicorn", "--workers", str(WORKERS)]
+        args += ["--worker-class", "uvicorn.workers.UvicornWorker", "--bind", f"{host}:{port}"]
+        args += ["--access-logfile", "-", "--error-logfile", "-", "--log-level", "info"]
+        if gateway:  # in production the load balancer ends TLS; browsers here need it
+            args += ["--keyfile", str(key), "--certfile", str(cert)]
+        args.append("app.main:app")
+    mount = 'mount --bind "$0" /etc/hosts && exec "$@"'
+    return ["unshare", "-m", "--propagation", "private", "sh", "-c", mount, str(STATE / "hosts"), *args]
+
+
 def start(service, wait_ready=True):
     if pid(service):
         return
-    args = [python(service), "-m", "uvicorn", "app.main:app", "--loop", "asyncio"]
-    if service == "api-gateway":
-        certs = REPO / "apps/web/certificates"
-        args += ["--host", "127.0.0.1", "--port", str(GATEWAY_PORT)]
-        args += ["--ssl-keyfile", str(certs / "localhost-key.pem")]
-        args += ["--ssl-certfile", str(certs / "localhost.pem")]
-    else:
-        args += ["--host", ip(service), "--port", "8000"]
     log = open(STATE / "logs" / f"{service}.log", "a")  # noqa: SIM115
     proc = subprocess.Popen(
-        args, cwd=REPO / "services" / service, env=process_env(service),
+        command(service), cwd=REPO / "services" / service, env=process_env(service),
         stdout=log, stderr=log, start_new_session=True,
     )  # fmt: skip
     (STATE / "pids" / service).write_text(str(proc.pid))
     if wait_ready:
-        wait(service, lambda: healthy(service), 90)
+        wait(service, lambda: ready(service), 420)
         print("up", service, proc.pid)
+
+
+def processes(service):
+    """The server process and its workers."""
+    master = pid(service)
+    if not master:
+        return []
+    children = Path(f"/proc/{master}/task/{master}/children").read_text().split()
+    return [master, *map(int, children)]
+
+
+def ready(service):
+    healthy(service)
+    if WORKERS > 1:
+        # /health answers as soon as one worker is up; wait for all four.
+        log = (STATE / "logs" / f"{service}.log").read_text(errors="replace")
+        booted = log.rsplit("Starting gunicorn", 1)[-1].count("Application startup complete")
+        if booted < WORKERS:
+            raise OSError(f"{booted} workers ready")
 
 
 def stop(service):

@@ -9,6 +9,8 @@ idle stack does in the same time is subtracted.
 """
 
 import json
+import os
+import re
 import statistics
 import sys
 import time
@@ -21,6 +23,8 @@ import seed_ids
 import stack
 
 CGROUPS = {}
+# An access-log line of uvicorn or gunicorn, health checks excepted.
+ACCESS = re.compile(r'"(?:GET|POST|PATCH|PUT|DELETE) (?!/health)\S+ HTTP/1\.1"')
 SERVICES = stack.CORE
 
 
@@ -79,8 +83,12 @@ def process_usec(number):
     return total / 1000
 
 
+def service_usec(service):
+    return sum(process_usec(p) for p in stack.processes(service))
+
+
 def counters():
-    cpu = {s: process_usec(stack.pid(s)) for s in SERVICES}
+    cpu = {s: service_usec(s) for s in SERVICES}
     for name in ("speed-pg", "speed-redis", "speed-es", "speed-kafka"):
         cpu[name] = cgroup_usec(name)
     statements = stack.psql(
@@ -97,7 +105,7 @@ def counters():
     calls = {}
     for s in SERVICES[1:]:
         log = (stack.STATE / "logs" / f"{s}.log").read_text(errors="replace")
-        calls[s] = sum(1 for l in log.splitlines() if l.startswith("INFO: ") and "/health" not in l)
+        calls[s] = len(ACCESS.findall(log))
     return {
         "time": time.monotonic(),
         "cpu": cpu,
@@ -152,16 +160,32 @@ def median_of(rounds, key):
     return {"median": round(statistics.median(values), 3), "min": min(values), "max": max(values)}
 
 
+def wanted():
+    """BENCH_ROUTES=a,b limits the run; sign-in and playback start stay if needed."""
+    names = os.environ.get("BENCH_ROUTES")
+    if not names:
+        return routes.ROUTES
+    chosen = set(names.split(","))
+    if "playback_update" in chosen:
+        chosen.add("playback_start")
+    return [r for r in routes.ROUTES if r[0] in chosen]
+
+
 def warm(rounds=7, count=30):
+    measured = wanted()
     idle = idle_rate()
-    seen = {name: [] for name, *_ in routes.ROUTES}
+    seen = {name: [] for name, *_ in measured}
     for turn in range(rounds):
         with client() as http:
             users = [sign_in(http, (turn * 5 + i) % seed_ids.LOAD_USERS) for i in range(5)]
-            for route in routes.ROUTES:
+            for route in measured:
                 # Playback update needs a session; bcrypt makes sign-in slow.
                 n = max(10, count // 3) if route[0] == "sign_in" else count
-                for user in users:  # one unmeasured request fills caches
+                # Unmeasured requests first: fill caches. Each user has its own
+                # connection so that all four workers of a service are warmed.
+                for user in users * (1 if route[0] == "sign_in" else 4):
+                    with client() as fresh:
+                        send(fresh, route, user)
                     send(http, route, user)
                 before = counters()
                 results = [send(http, route, users[i % 5]) for i in range(n)]
