@@ -1312,3 +1312,16 @@ def test_build_storage_returns_the_s3_adapter_for_the_s3_backend(s3_client):
     assert created[0]["region_name"] == "eu-west-1"
     assert created[0]["aws_access_key_id"] == "AKIA-PROD"
     assert created[0]["endpoint_url"] is None
+
+
+def test_build_storage_leaves_unset_keys_to_the_credential_chain(s3_client):
+    """Empty strings would be used as keys and hide the pod's IAM role."""
+    _client, created = s3_client
+    with (
+        patch.object(settings, "STORAGE_BACKEND", "s3"),
+        patch.object(settings, "S3_ACCESS_KEY_ID", ""),
+        patch.object(settings, "S3_SECRET_ACCESS_KEY", ""),
+    ):
+        _build_storage()
+    assert created[0]["aws_access_key_id"] is None
+    assert created[0]["aws_secret_access_key"] is None
