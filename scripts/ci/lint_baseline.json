@@ -3240,6 +3240,11 @@
  "tests/contract/test_mypy_policy_findings.py": {
   "PT018": 2
  },
+ "tests/contract/test_network_policy_calls.py": {
+  "PLW2901": 2,
+  "PT006": 4,
+  "SIM905": 1
+ },
  "tests/contract/test_no_committed_private_key.py": {
   "I001": 1,
   "PLW1510": 3,

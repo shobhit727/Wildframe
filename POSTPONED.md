@@ -47,6 +47,18 @@ Checked against `main` on 25 December 2026. "#123" is an issue or pull request o
 | Choose an ID check provider | None chosen | Before the two items below | Owner decision, 25 December 2026 | Nothing |
 | ID check for a teen's parent in India | Needs the provider | By 13 May 2027 | #1259, ADR-0013 | Nothing that checks identity |
 
+## Lint, step 2
+
+Old findings are frozen, so new code is already held to these rules. What is left
+is fixing the old ones and turning on more checks. Counts from 26 December 2026.
+
+| What | Why later | When, or what must happen first | Described in | Already in the code |
+|---|---|---|---|---|
+| Fix the frozen ruff findings (4,157; most: I001 579, ANN201 285, SIM117 220, PLC0415 211, G004 187) | Would conflict with every open pull request | When few are open | `AGENTS.md` section 18.1 | `scripts/ci/lint_baseline.json` |
+| Fix the frozen ESLint findings (737, of them 19 floating and 16 misused promises) | Same | Same | `AGENTS.md` section 18.1 | `apps/web/eslint-suppressions.json` |
+| Require type annotations in mypy (`disallow_untyped_defs`: about 466 errors in 15 services) | Not part of step 1 | After the ruff ANN findings fall | This table | Not switched on |
+| Remove unused mypy settings from the root `pyproject.toml` | CI reads each service's own file, so a run cannot prove them unused | With the item above | `.github/workflows/ci-cd.yml` | Settings still there |
+
 ## Months 7 to 12 after launch
 
 The existing free-plan and ads code is **kept and only switched off**. Do not

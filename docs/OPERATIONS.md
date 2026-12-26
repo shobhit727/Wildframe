@@ -30,7 +30,8 @@ done
 mypy services/*/app --config-file pyproject.toml
 
 # Linting
-ruff check services/
+ruff check .
+python scripts/ci/lint_ratchet.py
 black --check services/
 
 # Frontend

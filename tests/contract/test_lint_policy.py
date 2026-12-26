@@ -19,8 +19,8 @@ MAY_IGNORE |= {"PERF403", "PT001", "PT003", "PT006", "PT011", "PT012", "PT017", 
 MAY_IGNORE |= {"PT019", "PT022"}
 NEVER = {"D", "CPY", "COM", "ISC001", "EM", "TRY003", "E402", "ASYNC109"}
 # Ceilings on the frozen findings. Lower them when findings are fixed.
-RUFF_CEILING = 4200
-ESLINT_CEILING = 740
+RUFF_CEILING = 4157
+ESLINT_CEILING = 737
 
 
 def _ruff_table(name: str) -> str:

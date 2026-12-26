@@ -421,7 +421,7 @@ The authoritative workflow is `.github/workflows/ci-cd.yml`. Checks on a pull re
 | Supply Chain Guard (#809) | `.github/scripts/verify-supply-chain.py` and its tests |
 | Documentation Link Check | `.github/scripts/check_markdown_links.py` |
 | Prometheus rules (promtool) | `promtool check rules` and `test rules` |
-| Backend Lint | `ruff check .`, `black --check .` (versions pinned in the job), mypy per service |
+| Backend Lint | `ruff check .`, the lint ratchet, `black --check .` (versions pinned in the job), shellcheck, actionlint, mypy per service |
 | Terraform (fmt, validate, tflint, checkov) | as named |
 | Helm Lint | lint, render default, staging and production, chart tests |
 | Backend Test (service) | `alembic upgrade head` and `alembic check`, then pytest with a coverage floor |
@@ -439,6 +439,42 @@ fast subset after each push to `main`. Backend test containers come from
 Root pyproject.toml defines Black, isort, Ruff, and mypy policy. Do not create a conflicting global style policy in one service.
 
 CI should fail loudly. Do not add continue-on-error, || true, blanket test skips, or broad exception swallowing just to make validation green.
+
+### 18.1 Lint rules
+
+Run from the repository root with the versions pinned in the workflows:
+
+```bash
+ruff check .                                   # rule groups in pyproject.toml, no findings allowed
+python scripts/ci/lint_ratchet.py              # every other ruff rule, no new findings
+black --check .
+git ls-files -z '*.sh' | xargs -0 shellcheck
+actionlint
+(cd apps/web && npm run lint)                  # warnings fail
+```
+
+Findings that existed when a rule was turned on are recorded per file and rule in
+`scripts/ci/lint_baseline.json` and `apps/web/eslint-suppressions.json`. A new
+finding fails; the numbers may only fall (`tests/contract/test_lint_policy.py`
+holds the totals). After fixing some, record it and lower the ceiling:
+
+```bash
+python scripts/ci/lint_ratchet.py --update
+(cd apps/web && npx eslint . --prune-suppressions)
+```
+
+A renamed file starts from zero. If either JSON file conflicts when you merge
+`main`, do not edit it by hand: take main's copy, fix what is then reported in
+your own change, and record again.
+
+```bash
+git checkout origin/main -- scripts/ci/lint_baseline.json apps/web/eslint-suppressions.json
+python scripts/ci/lint_ratchet.py --update
+(cd apps/web && npx eslint . --prune-suppressions)
+```
+
+Silence a single place with `# noqa: RULE - reason`. A rule switched off for
+everyone needs its reason in the config.
 
 ## 19. Testing
 
