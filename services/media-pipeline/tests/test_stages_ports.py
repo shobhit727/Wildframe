@@ -257,7 +257,6 @@ class _FakeClamd:
 def fake_clamd(tmp_path):
     (tmp_path / "sample.bin").write_bytes(b"sample")
     _FakeClamd.sample = str(tmp_path / "sample.bin")
-    stages._proven.clear()
     _FakeClamd.instances = []
     _FakeClamd.result = None
     module = types.ModuleType("clamd")

@@ -33,7 +33,6 @@ import hashlib
 import io
 import logging
 import os
-import time
 import zlib
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
@@ -190,11 +189,12 @@ class StubVirusScanner(VirusScanner):
 TOO_LARGE = "The file is too large to be scanned"
 NOT_FULLY_SCANNED = "The file could not be scanned completely, so it was refused"
 SCANNER_NOT_SET_UP = "The virus scanner is not set up to report skipped files"
+STREAM_LIMIT_TOO_SMALL = (
+    "The virus scanner is not set up for files of this size (its StreamMaxLength is too small)"
+)
+ENCRYPTED = "The file is encrypted or password-protected, so it could not be scanned"
 _LIMIT_HIT = "Heuristics.Limits.Exceeded"
-
-# How long a daemon's proof that it reports skipped files is trusted.
-_PROOF_SECONDS = 300.0
-_proven: dict[str, float] = {}
+_ENCRYPTED_HIT = "Heuristics.Encrypted"
 
 
 def _over_limit_sample() -> bytes:
@@ -220,8 +220,8 @@ class ClamavScanner(VirusScanner):
     explicit clean verdict on the whole file raises.
 
     clamd answers OK for a file it skipped or cut short at one of its limits
-    unless ``AlertExceedsMax`` is on. So before trusting an OK, the daemon has
-    to prove it is on by flagging a sample that exceeds a limit.
+    unless ``AlertExceedsMax`` is on. So before every scan the daemon has to
+    prove it is on by flagging a sample that exceeds a limit.
     """
 
     def __init__(
@@ -245,34 +245,33 @@ class ClamavScanner(VirusScanner):
         return clamd.ClamdNetworkSocket(host, int(port))
 
     def _prove_limits_are_reported(self) -> None:
-        proven = _proven.get(self.address)
-        if proven is not None and time.monotonic() - proven < _PROOF_SECONDS:
-            return
         result = self._client().instream(io.BytesIO(_SAMPLE)) or {}
         found = [str(status[1]) for status in result.values() if status[0] == "FOUND"]
         if not any(name.startswith(_LIMIT_HIT) for name in found):
             SCANNER_MISCONFIGURED.inc()
             raise ScannerNotSetUp(SCANNER_NOT_SET_UP)
-        _proven[self.address] = time.monotonic()
 
     def _scan(self, path: str) -> Any:
+        import clamd  # type: ignore
+
         self._prove_limits_are_reported()
         if self.address.startswith("unix:"):
             return self._client().scan(path)
         client = self._client()
-        with open(path, "rb") as stream:
-            return client.instream(stream)
+        try:
+            with open(path, "rb") as stream:
+                return client.instream(stream)
+        except (BrokenPipeError, ConnectionResetError, clamd.BufferTooLongError):
+            # The daemon hung up on the file. If it still answers, the file is
+            # over its StreamMaxLength; if not, this raises and the job retries.
+            self._prove_limits_are_reported()
+            SCANNER_MISCONFIGURED.inc()
+            raise ScannerNotSetUp(STREAM_LIMIT_TOO_SMALL) from None
 
     async def scan(self, path: str) -> bool:
         if os.path.getsize(path) > self.max_bytes:
             raise StageInputError(TOO_LARGE)
-        try:
-            result = await asyncio.to_thread(self._scan, path)
-        except ScannerNotSetUp:
-            raise
-        except Exception:
-            _proven.pop(self.address, None)  # the daemon may come back set up differently
-            raise
+        result = await asyncio.to_thread(self._scan, path)
         if not result:
             raise RuntimeError(f"clamd did not scan {path!r}: result is empty")
         # result == {path: ('FOUND', name)} or {path: ('OK', None)}
@@ -281,6 +280,8 @@ class ClamavScanner(VirusScanner):
             if code == "FOUND":
                 if str(status[1]).startswith(_LIMIT_HIT):
                     raise StageInputError(NOT_FULLY_SCANNED)
+                if str(status[1]).startswith(_ENCRYPTED_HIT):
+                    raise StageInputError(ENCRYPTED)
                 return False
             if code != "OK":
                 raise RuntimeError(f"clamd scan of {path!r} returned {status!r}")

@@ -39,15 +39,18 @@ def clamd_server(tmp_path_factory):
     """Start clamd with the given extra settings; returns its two addresses."""
     started = []
 
-    def start(*lines):
+    def start(*lines, at=None):
         root = tmp_path_factory.mktemp("clamd")
         (root / "db").mkdir()
         (root / "db" / "test.ndb").write_text(f"Wildframe.Test:0:*:{MARKER.hex()}\n")
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            port = probe.getsockname()[1]
-        # Unix socket paths are limited to about 100 bytes, so keep it short.
-        sock = f"/tmp/wf-clamd-{uuid4().hex[:8]}.ctl"
+        if at is None:
+            with socket.socket() as probe:
+                probe.bind(("127.0.0.1", 0))
+                port = probe.getsockname()[1]
+            # Unix socket paths are limited to about 100 bytes, so keep it short.
+            sock = f"/tmp/wf-clamd-{uuid4().hex[:8]}.ctl"
+        else:
+            port, sock = at
         config = [
             f"LocalSocket {sock}",
             f"TCPSocket {port}",
@@ -64,7 +67,7 @@ def clamd_server(tmp_path_factory):
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        started.append((process, sock))
+        started.append((process, port, sock))
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
             try:
@@ -73,15 +76,23 @@ def clamd_server(tmp_path_factory):
             except OSError:
                 assert process.poll() is None, "clamd did not start"
                 time.sleep(0.2)
-        stages._proven.clear()
         return {"unix": f"unix:{sock}", "tcp": f"tcp://127.0.0.1:{port}"}
 
-    yield start
-    for process, sock in started:
+    def stop():
+        process, port, sock = started.pop()
         process.terminate()
         process.wait(timeout=30)
         if os.path.exists(sock):
             os.remove(sock)
+        return port, sock
+
+    def restart(*lines):
+        start(*lines, at=stop())
+
+    start.restart = restart
+    yield start
+    while started:
+        stop()
 
 
 @pytest.fixture
@@ -133,16 +144,31 @@ async def test_a_found_signature_is_still_a_virus(clamd_server, film):
     assert await stages.ClamavScanner(address).scan(str(film)) is False
 
 
-async def test_a_daemon_restarted_without_the_setting_is_noticed(clamd_server, film, monkeypatch):
-    address = clamd_server(*REPORTING)["tcp"]
-    scanner = stages.ClamavScanner(address)
+@pytest.mark.parametrize("transport", ["unix", "tcp"])
+async def test_a_daemon_restarted_without_the_setting_is_noticed_at_once(
+    clamd_server, film, tmp_path, transport
+):
+    addresses = clamd_server(*LIMITS, *REPORTING)
+    scanner = stages.ClamavScanner(addresses[transport])
     assert await scanner.scan(str(film)) is True
-    proven_at = stages._proven[address]
-    assert await scanner.scan(str(film)) is True
-    assert stages._proven[address] == proven_at  # trusted for a while
-    monkeypatch.setattr(stages, "_PROOF_SECONDS", 0.0)
-    assert await scanner.scan(str(film)) is True
-    assert stages._proven[address] > proven_at
+    clamd_server.restart(*LIMITS)
+    big = _padded(film.read_bytes(), tmp_path / "big.mp4", 3, MARKER)
+    with pytest.raises(stages.ScannerNotSetUp):
+        await scanner.scan(str(big))
+
+
+async def test_a_password_protected_archive_alert_is_not_called_a_virus(tmp_path, monkeypatch):
+    import clamd
+
+    def instream(self, stream):
+        if stream.read() == stages._SAMPLE:
+            return {"stream": ("FOUND", "Heuristics.Limits.Exceeded.MaxRecursion")}
+        return {"stream": ("FOUND", "Heuristics.Encrypted.Zip")}
+
+    monkeypatch.setattr(clamd.ClamdNetworkSocket, "instream", instream)
+    (tmp_path / "f").write_bytes(b"x")
+    with pytest.raises(stages.StageInputError, match="password-protected"):
+        await stages.ClamavScanner("tcp://scanner:3310").scan(str(tmp_path / "f"))
 
 
 @pytest.fixture
@@ -193,3 +219,17 @@ async def test_files_too_large_to_scan_never_stop_the_next_one(
     job, catalog = await _upload_and_run(sessions, s3, film.read_bytes())
     assert job.status == PipelineJobStatus.COMPLETED, job.error
     assert catalog.registered
+
+
+async def test_a_daemon_with_a_smaller_stream_limit_is_a_set_up_fault(
+    sessions, s3, film, tmp_path, real_scan
+):
+    real_scan("tcp", "StreamMaxLength 2M", *REPORTING)
+    big = _padded(film.read_bytes(), tmp_path / "big.mp4", 8)
+    for _ in range(settings.PIPELINE_CIRCUIT_BREAKER_THRESHOLD + 1):
+        job, _catalog = await _upload_and_run(sessions, s3, big.read_bytes())
+        assert job.status == PipelineJobStatus.FAILED
+        assert stages.STREAM_LIMIT_TOO_SMALL in job.error
+    assert not MediaPipelineService._circuit_breaker["virus_scan"]
+    job, _catalog = await _upload_and_run(sessions, s3, film.read_bytes())
+    assert job.status == PipelineJobStatus.COMPLETED, job.error

@@ -288,7 +288,6 @@ def _daemon(reply):
 async def test_a_scan_without_a_clean_verdict_fails(tmp_path, monkeypatch, reply):
     import clamd
 
-    stages._proven.clear()
     monkeypatch.setattr(clamd.ClamdNetworkSocket, "instream", _daemon(reply))
     path = tmp_path / "f"
     path.write_bytes(b"x")
@@ -301,7 +300,6 @@ async def test_a_scan_without_a_clean_verdict_fails(tmp_path, monkeypatch, reply
 async def test_the_scanner_is_sent_the_file_at_the_configured_address(tmp_path, monkeypatch):
     import clamd
 
-    stages._proven.clear()
     sent = []
 
     def instream(self, stream):
