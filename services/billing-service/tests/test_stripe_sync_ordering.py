@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import (
 from app.api.billing_routes import get_billing_service
 from app.core.stripe_client import StripeClient, StripeError
 from app.models import Base, RevenueTier, Subscription, SubscriptionStatus
+from app.models.audit import Base as AuditBase
 from app.repositories import SubscriptionRepository
 from tests._fake_stripe import install
 
@@ -82,6 +83,7 @@ async def engine(postgres_url: str) -> AsyncIterator[AsyncEngine]:
     try:
         async with scoped.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            await conn.run_sync(AuditBase.metadata.create_all)
         yield scoped
     finally:
         await scoped.dispose()

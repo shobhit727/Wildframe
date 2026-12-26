@@ -445,7 +445,7 @@ logs for `parked content reconciliation failed` and restart the service.
 - **First steps:** search the billing logs for `ALERT cancellation failed` and
   `still bills`. A user charged after asking to cancel: cancel that subscription
   in the Stripe dashboard at period end and refund the later charges (a full
-  refund of a charge ends its subscription and access at once). Check the
+  refund of the running period's charge ends the subscription and access at once). Check the
   user did ask before cancelling anything for `still_billing`: the mark also
   covers some subscriptions that ended by a Stripe event and were bought again.
   If the user did not ask, clear it:

@@ -311,7 +311,11 @@ async def test_ended_subscriber_costs_no_stripe_call(factory, fake):
     u = await _user(factory, status=CANCELLED, tier=RevenueTier.AVOD)
     fake.add("sub_A", status="canceled", user_id=u)
     await _reconcile(factory)
-    assert [c[1] for c in fake.calls] == ["/v1/subscriptions"]
+    assert [c[1] for c in fake.calls] == [
+        "/v1/subscriptions",
+        "/v1/refunds",
+        "/v1/disputes",
+    ]  # per run, none per user
 
 
 async def test_legacy_payer_without_invoice_is_still_found(factory, fake):
