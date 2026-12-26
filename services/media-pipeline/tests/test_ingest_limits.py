@@ -330,3 +330,54 @@ async def test_a_sound_track_longer_than_the_picture_is_not_a_cut_file(
     )  # fmt: skip
     job, _ = await _upload_and_run(sessions, s3, path.read_bytes())
     assert job.status == PipelineJobStatus.COMPLETED, job.error
+
+
+def _film_with_sound(path, picture, sound, *extra):
+    """``picture`` seconds of video and a first sound track of ``sound`` seconds."""
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "lavfi", "-t", str(picture), "-i",
+         "testsrc=size=160x90:rate=10", "-f", "lavfi", "-t", str(sound), "-i", "sine",
+         "-pix_fmt", "yuv420p", *extra, str(path)],
+        check=True,
+    )  # fmt: skip
+    return path.read_bytes()
+
+
+def _untagged(data):
+    """The same Matroska file without its DURATION tags."""
+    assert b"DURATION" in data
+    return data.replace(b"DURATION", b"XURATION")
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(
+    "case", ["no tag, long sound", "tag too long", "tag, long sound", "starts at 20s"]
+)
+async def test_good_mkv_films_are_not_called_incomplete(
+    sessions, s3, real_media, tmp_path, case
+):
+    path = tmp_path / "s.mkv"
+    if case == "starts at 20s":
+        body = _film_with_sound(path, 30, 30, "-output_ts_offset", "20")
+    elif case == "tag too long":
+        body = _film_with_sound(path, 30, 30)
+        assert b"00:00:30.0" in body
+        body = body.replace(b"00:00:30.0", b"00:00:45.0")
+    else:
+        body = _film_with_sound(path, 30, 40)
+        if case == "no tag, long sound":
+            body = _untagged(body)
+    job, _ = await _upload_and_run(sessions, s3, body)
+    assert job.status == PipelineJobStatus.COMPLETED, job.error
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("tagged", [True, False])
+async def test_a_cut_mkv_is_refused_with_and_without_its_tag(
+    sessions, s3, real_media, tmp_path, tagged
+):
+    body = _film_with_sound(tmp_path / "s.mkv", 60, 60)
+    body = body if tagged else _untagged(body)
+    job, catalog = await _upload_and_run(sessions, s3, body[: len(body) // 2])
+    assert job.status == PipelineJobStatus.FAILED and "incomplete" in job.error, job.error
+    assert catalog.registered == []

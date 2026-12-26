@@ -655,16 +655,18 @@ async def ffmpeg_multi_bitrate_encode(ctx: dict[str, Any]) -> dict[str, Any]:
 async def _require_full_length(ctx: dict[str, Any]) -> None:
     """Every rendition's picture is as long as the source's, or the file is cut short."""
 
-    def picture_seconds(metadata: dict[str, Any]) -> float:
-        value = metadata.get("video_duration_seconds") or metadata.get("duration_seconds")
-        return float(value or 0.0)
-
-    expected = picture_seconds(ctx.get("metadata") or {})
+    # Picture against picture where the source states its picture's length,
+    # otherwise whole file against whole file.
+    source = ctx.get("metadata") or {}
+    picture = bool(source.get("video_duration_seconds"))
+    key = "video_duration_seconds" if picture else "duration_seconds"
+    expected = float(source.get(key) or 0.0)
     extractor: MetadataExtractor = ctx["metadata_extractor"]
     for path in ctx["encoded"].values():
         if not os.path.isfile(path):
             continue
-        found = picture_seconds(await extractor.extract(path))
+        probe = await extractor.extract(path)
+        found = float(probe.get(key) or probe.get("duration_seconds") or 0.0)
         if found < expected - max(2.0, expected * 0.02):
             raise StageInputError(
                 f"The file is incomplete: it declares {expected:.0f}s "

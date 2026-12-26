@@ -212,18 +212,22 @@ def _output_job_root(out_dir: str, work_root: str) -> str:
     return job_root
 
 
-def _stream_seconds(stream: dict[str, Any] | None) -> float:
-    """A stream's declared length: "duration", or Matroska's "H:MM:SS" tag. 0 if none."""
-    if stream is None:
-        return 0.0
-    declared = stream.get("duration") or (stream.get("tags") or {}).get("DURATION")
+def _positive_seconds(value: object) -> float:
+    """A length from ffprobe, plain or "H:MM:SS". 0 if it is not one."""
     seconds = 0.0
     try:
-        for part in str(declared).split(":"):
+        for part in str(value).split(":"):
             seconds = seconds * 60 + float(part)
     except ValueError:
         return 0.0
     return seconds if 0 < seconds < float("inf") else 0.0
+
+
+def _stream_seconds(stream: dict[str, Any] | None) -> float:
+    """A stream's declared length: "duration", or Matroska's DURATION tag."""
+    if stream is None:
+        return 0.0
+    return _positive_seconds(stream.get("duration") or (stream.get("tags") or {}).get("DURATION"))
 
 
 class FFprobeMetadataExtractor(MetadataExtractor):
@@ -292,8 +296,16 @@ class FFprobeMetadataExtractor(MetadataExtractor):
             duration_seconds = 0.0
 
         # The picture's own length: a longer sound or subtitle track sets the
-        # container's, and must not make a whole picture look cut short.
+        # container's, and must not make a whole picture look cut short. A
+        # Matroska tag can also overstate it, never beyond the whole file.
         video_seconds = _stream_seconds(video)
+        if video_seconds and duration_seconds:
+            video_seconds = min(video_seconds, duration_seconds)
+        # Matroska states where the picture ends, not how long it is.
+        start = _positive_seconds(fmt.get("start_time"))
+        if "matroska" in str(fmt.get("format_name")) and start < duration_seconds:
+            duration_seconds -= start
+            video_seconds = max(video_seconds - start, 0.0)
 
         bitrate = fmt.get("bit_rate")
         try:
