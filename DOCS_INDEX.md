@@ -16,6 +16,7 @@ merged; completion reports and audit snapshots moved to `docs/archive/`)
 |---|---|
 | [`README.md`](README.md) | Project overview: current architecture (15 FastAPI services, Next.js frontend, SDK), CI/CD pipeline, Docker builds, deployment requirements, known production gaps. |
 | [`STATUS.md`](STATUS.md) | Current implementation and deployment status, remaining production work, and the Aug 2026 security/QA hardening record (closed audit issues, integration suite, test totals). |
+| [`PLAN.md`](PLAN.md) | The plan: what is being worked on, what comes next and in which order. |
 | [`AGENTS.md`](AGENTS.md) | Agent/developer instructions: source of truth for how the repo is actually built — setup, service list, ports, HTTPS/TLS, code conventions, common patterns, and pitfalls. |
 | [`SECURITY.md`](SECURITY.md) | Vulnerability reporting policy (private reporting process). |
 | [`HOW_TO_RUN_TESTS.md`](HOW_TO_RUN_TESTS.md) | **The one testing guide and canonical test-count source.** Test commands and dated stats: 6,943 backend unit/route tests, 795 SDK, 84 contract, 110 live-stack integration, 866 frontend vitest, 122 Playwright e2e. Link here rather than repeating a count. |
@@ -79,7 +80,7 @@ merged; completion reports and audit snapshots moved to `docs/archive/`)
 | File | Summary |
 |---|---|
 | [`CODEBASE_LEARNING_OUTLINE.md`](CODEBASE_LEARNING_OUTLINE.md) | Learning-oriented walkthrough outline of the codebase. |
-| [`TODO-full.md`](TODO-full.md) | Full TODO inventory, dated 2026-09-26. (There is no `TODO.md`.) |
+| [`TODO-full.md`](TODO-full.md) | Historical instruction, dated 2026-09-26, **not the plan**; the plan is [`PLAN.md`](PLAN.md). (There is no `TODO.md`.) |
 | `GITHUB_ISSUES_CODE_AUDIT_2026-09-26.md` *(not in the repository)* | Dated code audit against GitHub issues, 2026-09-26. The file was never committed to any branch, so there is nothing to link to. |
 
 ---
