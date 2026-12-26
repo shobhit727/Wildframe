@@ -125,7 +125,8 @@ def assert_converged(world, new):
 def test_replace_key(world):
     result = call("replace-key", "--studio", "studio-a")
     assert result["ok"], result
-    assert f"old key {world.old}" in result["output"]
+    assert f"old keys {world.old}" in result["output"]
+    assert "WARNING" not in result["output"]
     assert_converged(world, aliased(world))
     assert key_count(world) == 3
 
@@ -151,24 +152,148 @@ def test_a_run_after_a_failure_at_any_step_finishes_with_one_key(world, service,
     assert key_count(world) == 3  # no second new key
 
 
-def test_a_second_run_after_success_creates_nothing(world):
-    assert call("replace-key", "--studio", "studio-a")["ok"]
-    new = aliased(world)
-    result = call("replace-key", "--studio", "studio-a")
-    assert result["ok"] and f"old key {world.old}" in result["output"], result
-    assert_converged(world, new)
-    assert key_count(world) == 3
-    assert call("replace-key", "--studio", "studio-a", "--another")["ok"]
-    assert key_count(world) == 4
+class Stale:
+    """An S3 client that answers one read of one bucket with an old policy."""
+
+    def __init__(self, client, document, call):
+        self.client, self.document, self.call, self.calls = client, document, call, 0
+
+    def __getattr__(self, name):
+        real = getattr(self.client, name)
+        if name != "get_bucket_policy":
+            return real
+
+        def wrapped(**kwargs):
+            self.calls += 1
+            return (
+                {"Policy": self.document[kwargs["Bucket"]]}
+                if self.calls == self.call
+                else real(**kwargs)
+            )
+
+        return wrapped
 
 
-def test_a_run_after_a_failed_end_check_creates_nothing(world):
+def documents(world):
+    return {name: world.s3.get_bucket_policy(Bucket=name)["Policy"] for name in NAMES.values()}
+
+
+def assert_old_key_gone(world, new):
+    """The replaced key is named nowhere, and the newer one everywhere."""
+    assert [named(world, kind) for kind in KINDS] == [new] * 3
+    assert aliased(world) == new
+
+
+@pytest.mark.parametrize(
+    ("service", "method", "nth"),
+    [*[("s3", "put_bucket_policy", n) for n in (1, 2, 3)], ("kms", "update_alias", 1)],
+)
+def test_second_run_after_a_write_that_did_not_happen(world, service, method, nth):
+    failing = Failing(getattr(world, service), method, nth, silent=True)
     with pytest.raises(SystemExit, match="NOT finished"):
-        replace(world, s3=Failing(world.s3, "get_bucket_policy", 7, onwards=True))
+        replace(world, **{service: failing})
     old, new = replace(world)
     assert old == [world.old]
     assert_converged(world, new)
     assert key_count(world) == 3
+
+
+@pytest.mark.parametrize("nth", range(1, 10))
+def test_second_run_with_an_outdated_read(world, nth):
+    before = documents(world)
+    _, first = replace(world)
+    try:
+        _, new = replace(world, s3=Stale(world.s3, before, nth))
+    except SystemExit as stop:
+        assert "NOT finished" in str(stop)
+        return
+    assert new != world.old
+    assert_old_key_gone(world, new)
+    assert new == first or first in key_emergency.replaced_by(world.kms, new)
+
+
+def test_second_run_after_a_finished_run_goes_forward(world):
+    _, first = replace(world)
+    old, second = replace(world)
+    assert old == [first, world.old]  # the key replaced first is still named
+    assert_old_key_gone(world, second)
+
+
+def test_second_run_after_two_studios_at_once(world):
+    before = documents(world)
+    _, first = replace(world)
+    # The other studio's run wrote intake from a policy read before this one.
+    key_emergency.replace_key(
+        world.kms, Stale(world.s3, before, 4), "test", ACCOUNT, "studio-b", None
+    )
+    assert named(world, "intake") == world.old
+    old, new = replace(world)
+    assert new == first and old == [world.old]
+    assert_old_key_gone(world, first)
+    assert key_count(world) == 4
+
+
+def test_a_replaced_key_is_refused_as_new_key(world):
+    _, new = replace(world)
+    with pytest.raises(SystemExit, match="never goes back"):
+        replace(world, new_key=world.old)
+    assert_old_key_gone(world, new)
+
+
+def test_keys_without_tags_to_order_them_change_nothing(world):
+    other = world.kms.create_key(Tags=[{"TagKey": "Studio", "TagValue": "studio-a"}])
+    world.kms.update_alias(
+        AliasName="alias/wildframe-test-studio/studio-a",
+        TargetKeyId=other["KeyMetadata"]["KeyId"],
+    )
+    with pytest.raises(SystemExit, match="Nothing changed"):
+        replace(world)
+    assert [named(world, kind) for kind in KINDS] == [world.old] * 3
+    assert key_count(world) == 3
+
+
+def test_a_lost_block_is_reported(world):
+    before = documents(world)
+    assert call("block-bucket", "--bucket", NAMES["intake"])["ok"]
+    with pytest.raises(SystemExit, match="the block is gone"):
+        replace(world, s3=Stale(world.s3, before, 4))
+
+
+def test_block_that_does_not_show_is_reported(world):
+    with pytest.raises(SystemExit, match="NOT finished"):
+        key_emergency.set_block(
+            Failing(world.s3, "put_bucket_policy", silent=True),
+            "test",
+            ACCOUNT,
+            NAMES["vault"],
+            True,
+        )
+
+
+def test_status_reads_only(world):
+    call("block-bucket", "--bucket", NAMES["vault"])
+    before = documents(world)
+    result = call("status", "--studio", "studio-a")
+    assert result["ok"] and "all name one key" in result["output"], result
+    assert f"{NAMES['vault']}: BLOCKED" in result["output"]
+    assert documents(world) == before and key_count(world) == 2
+
+
+def test_an_unexpected_principal_is_warned_about(world):
+    stranger = "arn:aws:iam::999999999999:root"
+    statement = {
+        "Effect": "Allow",
+        "Principal": {"AWS": stranger},
+        "Action": "kms:*",
+        "Resource": "*",
+    }
+    world.kms.put_key_policy(
+        KeyId=world.old.split("/")[-1],
+        PolicyName="default",
+        Policy=json.dumps({"Version": "2012-10-17", "Statement": [statement]}),
+    )
+    result = call("replace-key", "--studio", "studio-a")
+    assert result["ok"] and f"WARNING: the key policy also allows {stranger}" in result["output"]
 
 
 def test_failure_names_what_is_left(world):

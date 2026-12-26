@@ -254,7 +254,7 @@ resource "aws_kms_key" "audit" {
 }
 
 resource "aws_s3_bucket" "audit" {
-  # checkov:skip=CKV_AWS_144:Object Lock and log file validation protect the trail; a second region is a follow-up with the log account.
+  # checkov:skip=CKV_AWS_144:Governance-mode Object Lock and log file validation cover the trail; a second region is a follow-up with the log account.
   provider = aws.media
 
   bucket              = "wildframe-media-audit-${var.environment}-${data.aws_caller_identity.media.account_id}"

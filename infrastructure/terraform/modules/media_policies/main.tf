@@ -329,15 +329,15 @@ locals {
     }],
   )
 
-  # Only the account root and the key-emergency function may disable or delete a
-  # key; other administrators may not.
+  # Only the account root may schedule the deletion of a key. Disabling one is
+  # reversible and stays open to administrators.
   key_stop_rules = { for name, root in { media = local.media_root, backup = local.backup_root } : name => {
-    Sid       = "DenyKeyStopExceptOwner"
+    Sid       = "DenyKeyDeletionExceptRoot"
     Effect    = "Deny"
     Principal = "*"
-    Action    = ["kms:DisableKey", "kms:ScheduleKeyDeletion"]
+    Action    = "kms:ScheduleKeyDeletion"
     Resource  = "*"
-    Condition = { ArnNotLike = { (local.principal) = concat([root], var.key_stop_role_arns) } }
+    Condition = { ArnNotLike = { (local.principal) = [root] } }
   } }
 
   deletion_window_rule = {

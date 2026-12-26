@@ -11,6 +11,7 @@ No command deletes a key.
     key_emergency.py --env production --invoke revoke-sessions
     key_emergency.py --env production --invoke block-bucket --bucket NAME
     key_emergency.py --env production --invoke replace-key --studio ID [--new-key ARN]
+    key_emergency.py --env production --invoke status --studio ID            (read only)
     key_emergency.py --env production unblock-bucket --bucket NAME   (administrator)
 """
 
@@ -36,9 +37,8 @@ SSE_KEY = "s3:x-amz-server-side-encryption-aws-kms-key-id"
 FUNCTION_SUFFIX = "-key-emergency"
 # Tag of a replacement key, naming the key it replaces.
 REPLACES = "Replaces"
-RECENT = timedelta(hours=1)
 # What the Lambda function accepts. Lifting a block stays with an administrator.
-FUNCTION_COMMANDS = ("disable-key", "revoke-sessions", "block-bucket", "replace-key")
+FUNCTION_COMMANDS = ("disable-key", "revoke-sessions", "block-bucket", "replace-key", "status")
 
 
 def alias_name(env: str, studio: str) -> str:
@@ -104,11 +104,15 @@ def write_policy(s3, bucket: str, policy: dict) -> None:
     s3.put_bucket_policy(Bucket=bucket, Policy=json.dumps(policy, separators=(",", ":")))
 
 
-def set_block(s3, env: str, account: str, bucket: str, blocked: bool) -> None:
-    """Add or remove one deny on every object request. Bucket settings stay open.
+def has_block(policy: dict) -> bool:
+    return any(x.get("Sid") == BLOCK_SID for x in policy["Statement"])
 
-    The statement is the same size whatever the number of studios; Terraform
-    keeps room for it below the size limit.
+
+def set_block(s3, env: str, account: str, bucket: str, blocked: bool, attempts: int = 5) -> None:
+    """Add or remove one deny on every object request, and read it back.
+
+    Bucket settings stay open. The statement is the same size whatever the number
+    of studios; Terraform keeps room for it below the size limit.
     """
     policy = read_policy(s3, bucket)
     policy["Statement"] = [x for x in policy["Statement"] if x.get("Sid") != BLOCK_SID]
@@ -137,6 +141,11 @@ def set_block(s3, env: str, account: str, bucket: str, blocked: bool) -> None:
             }
         )
     write_policy(s3, bucket, policy)
+    for attempt in range(attempts):
+        if has_block(read_policy(s3, bucket)) == blocked:
+            return
+        time.sleep(2**attempt)
+    raise SystemExit(f"NOT finished. {bucket}: the change does not show yet. Run it again.")
 
 
 def studio_rule(policy: dict, bucket: str, studio: str) -> dict:
@@ -152,10 +161,12 @@ def studio_rule(policy: dict, bucket: str, studio: str) -> dict:
     return rules[0]
 
 
+def rule_key(policy: dict, bucket: str, studio: str) -> str:
+    return studio_rule(policy, bucket, studio)["Condition"]["StringNotEquals"][SSE_KEY]
+
+
 def bucket_key(s3, bucket: str, studio: str) -> str:
-    return studio_rule(read_policy(s3, bucket), bucket, studio)["Condition"]["StringNotEquals"][
-        SSE_KEY
-    ]
+    return rule_key(read_policy(s3, bucket), bucket, studio)
 
 
 def key_tags(kms, key: str) -> dict[str, str]:
@@ -163,10 +174,17 @@ def key_tags(kms, key: str) -> dict[str, str]:
     return {tag["TagKey"]: tag["TagValue"] for tag in tags}
 
 
-def recent_replacement(kms, key: str) -> bool:
-    """Was this key put in place by a replacement within the last hour?"""
-    age = datetime.now(timezone.utc) - describe(kms, key)["CreationDate"]
-    return age < RECENT and REPLACES in key_tags(kms, key)
+def replaced_by(kms, key: str) -> list[str]:
+    """The keys this one replaced, newest first, as the Replaces tags record it.
+
+    The tag is written when a key is created. It alone decides which of two keys
+    is the newer one.
+    """
+    chain: list[str] = []
+    while (previous := key_tags(kms, key).get(REPLACES)) and previous not in chain:
+        chain.append(previous)
+        key = previous
+    return chain
 
 
 def check_new_key(kms, studio: str, key: str) -> str:
@@ -178,8 +196,29 @@ def check_new_key(kms, studio: str, key: str) -> str:
     return metadata["Arn"]
 
 
-def create_replacement(kms, studio: str, old: str) -> str:
+def unexpected_principals(policy: str, env: str, account: str) -> list[str]:
+    """Principals a key policy allows that Terraform does not put there."""
+    roles = [*(f"media-{name}" for name in ROLE_NAMES), "media-rekey", "key-emergency-function"]
+    expected = {f"arn:aws:iam::{account}:role/wildframe-{env}-{role}" for role in roles}
+    expected.add(f"arn:aws:iam::{account}:root")
+    found = set()
+    for statement in json.loads(policy)["Statement"]:
+        if statement["Effect"] != "Allow":
+            continue
+        principal = statement.get("Principal", statement.get("NotPrincipal", "*"))
+        values = principal.values() if isinstance(principal, dict) else [principal]
+        for value in values:
+            found.update(value if isinstance(value, list) else [value])
+    return sorted(found - expected)
+
+
+def create_replacement(kms, env: str, account: str, studio: str, old: str) -> str:
     policy = kms.get_key_policy(KeyId=key_id(old), PolicyName="default")["Policy"]
+    for principal in unexpected_principals(policy, env, account):
+        print(
+            f"WARNING: the key policy also allows {principal}; the new key copies it. "
+            "Apply the policy difference that terraform plan shows."
+        )
     new = kms.create_key(
         Description=f"Media files of studio {studio} (replacement)",
         Policy=policy,
@@ -191,16 +230,21 @@ def create_replacement(kms, studio: str, old: str) -> str:
     return new
 
 
-def differences(kms, s3, env: str, studio: str, buckets: list[str], new: str) -> list[str]:
+def differences(
+    kms, s3, env: str, studio: str, buckets: list[str], new: str, blocked: set[str]
+) -> list[str]:
     left = []
     for bucket in buckets:
         try:
-            found = bucket_key(s3, bucket, studio)
+            policy = read_policy(s3, bucket)
         except ClientError as error:
             left.append(f"{bucket}: cannot read the policy ({error.response['Error']['Code']})")
             continue
+        found = rule_key(policy, bucket, studio)
         if found != new:
             left.append(f"{bucket}: still names {found}")
+        if bucket in blocked and not has_block(policy):
+            left.append(f"{bucket}: the block is gone, run block-bucket again")
     try:
         found = current_key(kms, env, studio)
     except ClientError as error:
@@ -211,6 +255,34 @@ def differences(kms, s3, env: str, studio: str, buckets: list[str], new: str) ->
     return left
 
 
+def choose_key(
+    kms, env: str, account: str, studio: str, present: set[str], new_key: str | None
+) -> str:
+    """The key that the alias and the three buckets must name.
+
+    Never a key that one of the present keys has replaced.
+    """
+    if new_key:
+        new = check_new_key(kms, studio, new_key)
+        for key in sorted(present):
+            if new in replaced_by(kms, key):
+                raise SystemExit(
+                    f"{new} has been replaced by {key}. This tool never goes back to a "
+                    "replaced key. Nothing changed."
+                )
+        return new
+    if len(present) == 1:
+        return create_replacement(kms, env, account, studio, next(iter(present)))
+    for key in sorted(present):
+        if present - {key} <= set(replaced_by(kms, key)):
+            print(f"finishing with {key}")
+            return check_new_key(kms, studio, key)
+    raise SystemExit(
+        f"the alias and the buckets name {', '.join(sorted(present))}, and the key tags do not "
+        "say which replaced the others. Nothing changed. Run again with --new-key ARN."
+    )
+
+
 def replace_key(
     kms,
     s3,
@@ -219,41 +291,24 @@ def replace_key(
     studio: str,
     new_key: str | None = None,
     attempts: int = 5,
-    another: bool = False,
 ) -> tuple[list[str], str]:
     """Bring the three bucket rules and the alias of a studio to one new key.
 
-    Safe to run again after a failure: it reads what each bucket and the alias
-    name now. If one other key is already in place somewhere, it finishes with
-    that key; if everything already names a key that replaced another within the
-    last hour, it reports that and creates nothing (unless `another`); otherwise
-    it creates one with the old key's policy. Files already
-    stored stay under the old key until they are re-encrypted.
+    If the alias and the buckets all name one key, a new key is created with its
+    policy. If they differ, an earlier run is finished: see choose_key. Returns
+    the replaced keys and the new one. Files already stored stay under the old
+    key until they are re-encrypted.
     """
     buckets = bucket_names(env, account)
     aliased = current_key(kms, env, studio)
     # Reads all three before anything changes.
-    named = {bucket: bucket_key(s3, bucket, studio) for bucket in buckets}
-    if new_key:
-        new = check_new_key(kms, studio, new_key)
-    else:
-        ahead = sorted(set(named.values()) - {aliased})
-        if len(ahead) > 1:
-            raise SystemExit(
-                f"the buckets name several keys besides the alias key {aliased}: "
-                f"{', '.join(ahead)}. Run again with --new-key ARN."
-            )
-        new = check_new_key(kms, studio, ahead[0]) if ahead else None
-        if new:
-            print(f"resuming with new key {new}")
-        elif not another and recent_replacement(kms, aliased):
-            new = aliased
-            print("already replaced; --another makes one more key")
-        else:
-            new = create_replacement(kms, studio, aliased)
-    old = sorted({aliased, *named.values()} - {new})
-    if not old and (replaced := key_tags(kms, new).get(REPLACES)):
-        old = [replaced]
+    policies = {bucket: read_policy(s3, bucket) for bucket in buckets}
+    named = [rule_key(policies[bucket], bucket, studio) for bucket in buckets]
+    blocked = {bucket for bucket in buckets if has_block(policies[bucket])}
+    present = {aliased, *named}
+    new = choose_key(kms, env, account, studio, present, new_key)
+    old = replaced_by(kms, new)
+    old += sorted(present - {new, *old})
 
     failed = []
     try:
@@ -264,9 +319,14 @@ def replace_key(
         try:
             policy = read_policy(s3, bucket)
             condition = studio_rule(policy, bucket, studio)["Condition"]["StringNotEquals"]
-            if condition[SSE_KEY] != new:
-                condition[SSE_KEY] = new
-                write_policy(s3, bucket, policy)
+            found = condition[SSE_KEY]
+            if found == new:
+                continue
+            if new in replaced_by(kms, found):
+                failed.append(f"{bucket}: names the newer key {found}")
+                continue
+            condition[SSE_KEY] = new
+            write_policy(s3, bucket, policy)
         except ClientError as error:
             failed.append(f"{bucket}: {error.response['Error']['Code']}")
     if not failed:
@@ -277,7 +337,7 @@ def replace_key(
             failed.append(f"alias: {error.response['Error']['Code']}")
 
     for attempt in range(attempts):
-        left = differences(kms, s3, env, studio, buckets, new)
+        left = differences(kms, s3, env, studio, buckets, new, blocked)
         if not left:
             break
         if attempt + 1 < attempts:
@@ -289,6 +349,23 @@ def replace_key(
             + f". Run again: replace-key --studio {studio} --new-key {new}"
         )
     return old, new
+
+
+def status(kms, s3, env: str, account: str, studio: str) -> None:
+    """Print what is in place now. Changes nothing."""
+
+    def shown(key: str) -> str:
+        return f"{key} ({describe(kms, key)['KeyState']})"
+
+    aliased = current_key(kms, env, studio)
+    keys = {aliased}
+    print(f"alias {alias_name(env, studio)}: {shown(aliased)}")
+    for bucket in bucket_names(env, account):
+        policy = read_policy(s3, bucket)
+        key = rule_key(policy, bucket, studio)
+        keys.add(key)
+        print(f"{bucket}: {'BLOCKED' if has_block(policy) else 'not blocked'}, key {shown(key)}")
+    print("all name one key" if len(keys) == 1 else "KEYS DIFFER: run replace-key")
 
 
 def parse(argv: list[str] | None) -> argparse.Namespace:
@@ -306,9 +383,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     replace = commands.add_parser("replace-key")
     replace.add_argument("--studio", required=True)
     replace.add_argument("--new-key", help="finish with this key instead of creating one")
-    replace.add_argument(
-        "--another", action="store_true", help="replace again a key replaced under an hour ago"
-    )
+    commands.add_parser("status").add_argument("--studio", required=True)
     args = parser.parse_args(argv)
     studio = getattr(args, "studio", None)
     if studio is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", studio):
@@ -329,9 +404,10 @@ def run(args: argparse.Namespace, session, account: str) -> None:
             account,
             args.studio,
             args.new_key,
-            another=args.another,
         )
-        print(f"old key {' '.join(old)}\nnew key {new}\nbuckets and alias name the new key")
+        print(f"old keys {' '.join(old)}\nnew key {new}\nbuckets and alias name the new key")
+    elif args.command == "status":
+        status(session.client("kms"), session.client("s3"), args.env, account, args.studio)
     else:
         blocked = args.command == "block-bucket"
         set_block(session.client("s3"), args.env, account, args.bucket, blocked)

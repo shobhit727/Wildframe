@@ -231,14 +231,15 @@ def test_studio_key_use_is_narrow(media):
             assert arn.endswith("/studio-a/*")
 
 
-def test_only_the_emergency_function_stops_a_key_and_deletion_waits_30_days(media):
+def test_only_root_deletes_a_key_and_administrators_may_disable(media):
     statements = media["studio_key_policies"]["studio-a"]
-    for action in ("kms:DisableKey", "kms:ScheduleKeyDeletion"):
-        for each in (statements, media["replica_key_policies"]["studio-a"]):
-            assert "DenyKeyStopExceptOwner" in denied_by(each, action, "*", ctx(ADMIN))
-    assert denied_by(statements, "kms:DisableKey", "*", ctx(STOPPER)) == []
-    assert denied_by(statements, "kms:DisableKey", "*", ctx(OWNER))
-    short = ctx(STOPPER) | {"kms:ScheduleKeyDeletionPendingWindowInDays": "7"}
+    root = ctx("arn:aws:iam::222222222222:root")
+    for each in (statements, media["replica_key_policies"]["studio-a"]):
+        assert denied_by(each, "kms:DisableKey", "*", ctx(ADMIN)) == []
+        for role in (ADMIN, OWNER, STOPPER):
+            hits = denied_by(each, "kms:ScheduleKeyDeletion", "*", ctx(role))
+            assert "DenyKeyDeletionExceptRoot" in hits
+    short = root | {"kms:ScheduleKeyDeletionPendingWindowInDays": "7"}
     assert denied_by(statements, "kms:ScheduleKeyDeletion", "*", short) == [
         "DenyShortDeletionWindow"
     ]
@@ -318,6 +319,14 @@ class TestReEncryptionRole:
         statements = media["identity_policies"]["rekey"]
         for action in ("s3:PutObject", "s3:DeleteObject", "s3:DeleteObjectVersion"):
             assert not granted(statements, action, obj("vault"))
+
+    def test_it_cannot_copy(self, media):
+        statements = media["identity_policies"]["rekey"]
+        for resource in (obj("vault"), f"{LOGS_BUCKET}/rekey/copy.mov"):
+            context = {"s3:x-amz-copy-source": "wf-vault/studio-a/master.mov"}
+            assert "DenyCopies" in denied_by(statements, "s3:PutObject", resource, context)
+        report = f"{LOGS_BUCKET}/rekey/report.csv"
+        assert denied_by(statements, "s3:PutObject", report, {}) == []
 
     @pytest.mark.parametrize("bucket", ["intake", "vault", "review"])
     def test_bucket_policy_lets_it_read(self, media, bucket):

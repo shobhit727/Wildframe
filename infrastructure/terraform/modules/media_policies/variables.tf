@@ -56,12 +56,6 @@ variable "rekey_role_arns" {
   default     = []
 }
 
-variable "key_stop_role_arns" {
-  description = "Role of the key-emergency function; empty list when no owner is configured"
-  type        = list(string)
-  default     = []
-}
-
 variable "lock_admin_arns" {
   description = "Principals allowed to shorten retention, lift legal holds and delete object versions; normally none"
   type        = list(string)

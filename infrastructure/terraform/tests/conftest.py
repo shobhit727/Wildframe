@@ -60,7 +60,6 @@ def media_variables(**overrides) -> dict:
         "studio_key_arns": KEYS,
         "role_arns": ROLES,
         "rekey_role_arns": [REKEY],
-        "key_stop_role_arns": [STOPPER],
         "lock_admin_arns": [LOCK_ADMIN],
         "list_admin_arns": [LOCK_ADMIN],
         "vpc_endpoint_id": ENDPOINT,

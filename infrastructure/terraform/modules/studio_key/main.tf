@@ -48,12 +48,13 @@ resource "aws_kms_key" "this" {
     Studio = var.studio_id
   }
 
-  # The emergency script disables keys; an apply must not enable them again.
   # The emergency script disables keys; an apply must not enable them again. A
   # deleted key makes its files unreadable for ever, so removing a studio id from
   # studio_ids must not schedule one.
   lifecycle {
-    ignore_changes  = [is_enabled]
+    # The script records on a replacement key which key it replaces; an apply
+    # after the key is imported must keep that tag.
+    ignore_changes  = [is_enabled, tags["Replaces"], tags_all["Replaces"]]
     prevent_destroy = true
   }
 }

@@ -20,6 +20,14 @@ locals {
           Resource = local.live_objects
         },
         {
+          # It reads the media, so it must not be able to make a copy of it.
+          Sid       = "DenyCopies"
+          Effect    = "Deny"
+          Action    = ["s3:PutObject"]
+          Resource  = ["*"]
+          Condition = { Null = { "s3:x-amz-copy-source" = "false" } }
+        },
+        {
           # Retention and legal-hold jobs check that the bucket has Object Lock.
           Sid      = "ReadLockConfiguration"
           Effect   = "Allow"
