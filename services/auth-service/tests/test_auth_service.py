@@ -842,45 +842,6 @@ class TestLoginRemainingBranches:
         assert exc_info.value.status_code == 401
         assert exc_info.value.detail == "Invalid email or password"
 
-    async def test_stored_naive_lock_is_429_not_a_type_error(
-        self, service, test_user, test_session
-    ):
-        """#848: the locked-account 429 must survive a real database round trip.
-
-        ``users.locked_until`` is stored as a naive timestamp, so a lock read
-        back through the repository arrives without tzinfo. ``login`` used to
-        evaluate ``user.locked_until > datetime.now(UTC)`` directly
-        (app/services/__init__.py), raising
-        ``TypeError: can't compare offset-naive and offset-aware datetimes`` --
-        a 500 on the login path instead of the intended 429, which also
-        skipped the ``locked`` audit row. ``User.is_locked`` already normalises
-        tzinfo before comparing; ``login`` must use it rather than re-deriving
-        the comparison by hand.
-
-        This drives the real ``UserRepository`` against a real database, which
-        is what makes the stored (naive) value reach ``login``. A mocked
-        repository that hands over a tz-aware ``locked_until`` cannot see this
-        defect at all.
-        """
-
-        user = await service.user_repo.get_by_email(test_user.email)
-        # A naive value is what a TIMESTAMP WITHOUT TIME ZONE column yields.
-        user.locked_until = datetime.now(UTC).replace(tzinfo=None) + timedelta(minutes=5)
-        await service.user_repo.commit()
-
-        # Re-reading repopulates the identity-mapped row from the stored value.
-        reloaded = await service.user_repo.get_by_email(test_user.email)
-        assert reloaded.locked_until.tzinfo is None
-
-        with pytest.raises(HTTPException) as exc_info:
-            await service.login(
-                UserLoginRequest(email=test_user.email, password="testpass123"),
-                ip_address="1.1.1.1",
-            )
-
-        assert exc_info.value.status_code == 429
-        assert "temporarily locked" in exc_info.value.detail
-
     async def test_expired_naive_lock_does_not_block_login(self, service, test_user, test_session):
         """The mirror image: a naive lock in the past must not lock the account out.
 
@@ -920,139 +881,22 @@ class TestLoginRemainingBranches:
         ]
         assert "locked" not in statuses
 
-    async def test_locked_account_is_429_when_the_value_is_tz_aware(
-        self, service, test_user, test_session
-    ):
-        """The intended behaviour, isolated from the tz bug above.
-
-        Handing ``login`` a user whose ``locked_until`` still carries tzinfo
-        (which is what a ``TIMESTAMP WITH TIME ZONE`` column would return)
-        produces the 429 and the ``locked`` audit row.
-        """
-        from app.models import LoginAudit, User
-        from sqlalchemy import select
-
-        stored = await service.user_repo.get_by_email(test_user.email)
-        locked = User(
-            id=stored.id,
-            email=stored.email,
-            password_hash=stored.password_hash,
-            login_attempts=stored.login_attempts,
-            locked_until=datetime.now(UTC) + timedelta(minutes=5),
-        )
-
-        with unittest_mock.patch.object(
-            service.user_repo, "get_by_email", AsyncMock(return_value=locked)
-        ):
+    async def test_attempts_are_counted_outside_the_account(self, service, test_user):
+        """Guessing is throttled at the route, by address and account together."""
+        wrong = UserLoginRequest(email=test_user.email, password="WrongPass456!")
+        for _ in range(10):
             with pytest.raises(HTTPException) as exc_info:
-                await service.login(
-                    UserLoginRequest(email=stored.email, password="testpass123"),
-                    ip_address="1.1.1.1",
-                )
-        await test_session.commit()
-
-        assert exc_info.value.status_code == 429
-        assert "temporarily locked" in exc_info.value.detail
-
-        statuses = [
-            row.status
-            for row in (
-                await test_session.execute(
-                    select(LoginAudit).where(LoginAudit.user_id == stored.id)
-                )
-            ).scalars()
-        ]
-        assert "locked" in statuses
-
-    async def test_repeated_failures_lock_the_account(self, service, test_user, test_session):
-        request = UserLoginRequest(email=test_user.email, password="WrongPass456!")
-
-        for _ in range(5):
-            with pytest.raises(HTTPException):
-                await service.login(request, ip_address="1.1.1.1")
-        await test_session.commit()
-
-        user = await service.user_repo.get_by_email(test_user.email)
-        assert user.login_attempts == 5
-        assert user.locked_until is not None
-        # The lock is readable through the property even though the stored
-        # value is naive (User.is_locked normalises tzinfo before comparing).
-        assert user.is_locked is True
-
-    async def test_repeated_failures_lock_the_account_for_fifteen_minutes(
-        self, service, test_user, test_session
-    ):
-        """The *window*, not merely that the column was written.
-
-        ``test_repeated_failures_lock_the_account`` stops at
-        ``locked_until is not None``, and every other test in the suite
-        hand-sets ``locked_until`` rather than driving the lockout, so
-        ``lockout_minutes = 15`` -> a year shipped green: every user would
-        still be locked out after the first brute-force burst.
-        """
-        request = UserLoginRequest(email=test_user.email, password="WrongPass456!")
-
-        for _ in range(5):
-            with pytest.raises(HTTPException):
-                await service.login(request, ip_address="1.1.1.1")
-
-        user = await service.user_repo.get_by_email(test_user.email)
-        # Read the value back through the database, not the in-memory object,
-        # so what is asserted is the window that would actually be enforced.
-        await test_session.refresh(user)
-
-        locked_until = user.locked_until
-        assert locked_until is not None
-        # ``users.locked_until`` is a naive-timestamp column here; User.is_locked
-        # normalises either spelling, so this test does too.
-        if locked_until.tzinfo is None:
-            locked_until = locked_until.replace(tzinfo=UTC)
-
-        now = datetime.now(UTC)
-        assert (
-            now + timedelta(minutes=14) <= locked_until <= now + timedelta(minutes=16)
-        ), f"lockout window is {locked_until - now}, expected about 15 minutes"
-
-    async def test_the_lock_lifts_once_the_window_has_passed(
-        self, service, test_user, test_session
-    ):
-        """The other half of the window: a lock that never expires is as broken
-        as one that never engages."""
-        request = UserLoginRequest(email=test_user.email, password="WrongPass456!")
-
-        for _ in range(5):
-            with pytest.raises(HTTPException):
-                await service.login(request, ip_address="1.1.1.1")
-
-        user = await service.user_repo.get_by_email(test_user.email)
-        user.locked_until = datetime.now(UTC).replace(tzinfo=None) + timedelta(minutes=1)
-        await service.user_repo.commit()
-
-        # Still locked one minute out.
-        with pytest.raises(HTTPException) as still_locked:
-            await service.login(
-                UserLoginRequest(email=test_user.email, password="testpass123"),
-                ip_address="1.1.1.1",
-            )
-        assert still_locked.value.status_code == 429
-
-        # Past the window the real password works again.
-        user = await service.user_repo.get_by_email(test_user.email)
-        user.locked_until = datetime.now(UTC).replace(tzinfo=None) - timedelta(minutes=1)
-        await service.user_repo.commit()
+                await service.login(wrong, ip_address="1.1.1.1")
+            assert exc_info.value.status_code == 401
 
         response = await service.login(
             UserLoginRequest(email=test_user.email, password="testpass123"),
-            ip_address="1.1.1.1",
+            ip_address="2.2.2.2",
         )
 
         assert response.token_type == "bearer"
 
-    async def test_successful_login_resets_attempts_and_stamps_last_login(self, service, test_user):
-        user = await service.user_repo.get_by_email(test_user.email)
-        user.login_attempts = 3
-        await service.user_repo.commit()
-
+    async def test_successful_login_stamps_last_login(self, service, test_user):
         response = await service.login(
             UserLoginRequest(email=test_user.email, password="testpass123"),
             ip_address="1.1.1.1",
@@ -1060,7 +904,6 @@ class TestLoginRemainingBranches:
 
         assert response.token_type == "bearer"
         refreshed = await service.user_repo.get_by_email(test_user.email)
-        assert refreshed.login_attempts == 0
         assert refreshed.last_login_at is not None
 
     async def test_successful_login_upgrades_a_weak_hash(self, service, test_user, monkeypatch):

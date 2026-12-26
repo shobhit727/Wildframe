@@ -39,13 +39,20 @@ true. No database connection, transaction or lock is held while Stripe is asked:
 | `checkout.session.completed` | check for a second subscription, then `sync_access` |
 | `customer.subscription.updated` / `deleted` | `sync_access`; `deleted` for nobody known records the end |
 | cancel request | stop every live subscription at Stripe (below), then record it and when it was asked |
-| `charge.refunded` / `refund.created` | a full refund of a subscription charge ends that subscription; a part refund changes nothing |
-| `charge.dispute.closed` | `lost` ends the subscription; an open or won dispute changes nothing |
+| `charge.refunded` / `refund.created` | a full refund made while the charged period was running counts (below); a part refund, or a refund of a period already over, changes nothing |
+| `charge.dispute.closed` | `lost` counts (below); an open or won dispute changes nothing |
 | read of `GET /subscription` | `access_ends_at` in the past ends access |
 | reconciliation (a minute after start, then hourly) | lists Stripe's subscriptions, runs `sync_access` for every user who could differ, reports the rest |
 
 ## Cancel, refunds and disputes
 
+- A refund or lost dispute that counts: if the period its charge paid for is
+  still running, the subscription ends at once. If that period is over, only the
+  renewal stops and access stays until the end of the period already paid (a
+  failing one ends at once).
+- Each charge that counts is recorded once in `billing_audits` (`ended`,
+  `renewal_stopped` or `already_stopping`) and not acted on again, so the
+  customer can resume or subscribe again.
 - A cancel stops renewal at the period end. While a payment is failing
   (`past_due`, `unpaid`) it ends the subscription at once and turns off
   collection of its open invoices; nothing is written off.
@@ -78,8 +85,10 @@ cancel do not count.
 
 ## Limits
 
-- A refund or dispute event given up after three attempts is not replayed by
-  reconciliation.
+- A refund or dispute event given up after three attempts is picked up by
+  reconciliation, which applies the same rule to refunds of the last 45 days and
+  lost disputes opened in the last 180. The local invoice's refunded amount is
+  not repaired.
 - Refunds of one-off title purchases end nothing here.
 - A refund or dispute finds its subscription through the charge's `invoice`
   field, read back with the SDK's pinned API version (2023-10-16). A newer SDK
