@@ -99,8 +99,7 @@ async def get_current_user_id(
 ) -> UUID:
     """Resolve the authenticated user id from the JWT sub claim."""
     user_id = claims["user_id"]
-    if not isinstance(user_id, UUID):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token")
+    assert isinstance(user_id, UUID)
     return user_id
 
 

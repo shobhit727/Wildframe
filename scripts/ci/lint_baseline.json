@@ -75,6 +75,9 @@
   "PLR2004": 9,
   "RUF012": 1
  },
+ "packages/sdk/tests/test_compliance_policy_handler.py": {
+  "I001": 1
+ },
  "packages/sdk/tests/test_dlq_retention.py": {
   "I001": 1,
   "PT022": 1,
@@ -649,7 +652,8 @@
  "services/analytics-service/app/api/analytics_routes.py": {
   "ANN201": 5,
   "FAST002": 6,
-  "I001": 1
+  "I001": 1,
+  "S101": 1
  },
  "services/analytics-service/app/api/routes/dsar.py": {
   "A002": 1,
@@ -1851,7 +1855,8 @@
   "ANN204": 1,
   "PLR0913": 2,
   "PLR0917": 2,
-  "RUF002": 5
+  "RUF002": 5,
+  "S101": 2
  },
  "services/creators-service/tests/test_app_lifecycle.py": {
   "I001": 1,
@@ -2661,7 +2666,8 @@
   "PLR0913": 1,
   "PLR0917": 1,
   "PLR2004": 2,
-  "PLR5501": 1
+  "PLR5501": 1,
+  "S101": 1
  },
  "services/streaming-service/app/api/routes/drm.py": {
   "PLC0415": 1

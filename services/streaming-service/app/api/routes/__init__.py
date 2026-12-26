@@ -358,8 +358,7 @@ async def get_episode_manifest(
     if not (session_id and signature and expires):
         # The unsigned branch above already rejected an anonymous caller; the
         # explicit guard keeps the non-optional user_id contract visible.
-        if current_user is None:
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in required")
+        assert current_user is not None, "unauthenticated manifest access"
         await service.require_manifest_session(current_user, episode_id, manifest.content_id)
     # Authorized media must not be cached by shared intermediaries: a cached
     # copy would keep serving after session revocation until CDN TTL expires

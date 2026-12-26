@@ -29,7 +29,7 @@ def _ruff_table(name: str) -> str:
 
 
 def _codes(key: str) -> set[str]:
-    block = _ruff_table("tool.ruff.lint").split(f"\n{key} = [", 1)[1].split("\n]", 1)[0]
+    block = ("\n" + _ruff_table("tool.ruff.lint")).split(f"\n{key} = [", 1)[1].split("\n]", 1)[0]
     lines = [line.split("#", 1)[0] for line in block.splitlines()]
     return set(re.findall(r'"([A-Z]+\d*)"', "\n".join(lines)))
 
