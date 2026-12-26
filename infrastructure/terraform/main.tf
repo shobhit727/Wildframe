@@ -380,6 +380,9 @@ resource "aws_eks_node_group" "general" {
     min_size     = var.eks_min_size
   }
 
+  # EKS publishes no Amazon Linux 2 images from 1.33 on. x86, like the default
+  # instance types.
+  ami_type       = "AL2023_x86_64_STANDARD"
   instance_types = var.eks_instance_types
   disk_size      = var.eks_disk_size
 

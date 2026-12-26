@@ -6,7 +6,7 @@
        whose name changes is deleted on `helm upgrade`, and Strimzi's Topic
        Operator deletes the Kafka topic of a deleted managed KafkaTopic. */}}
 ---
-apiVersion: kafka.strimzi.io/v1beta2
+apiVersion: kafka.strimzi.io/v1
 kind: KafkaTopic
 metadata:
   name: {{ . | lower | replace "_" "-" }}
