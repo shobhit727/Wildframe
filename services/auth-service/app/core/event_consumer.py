@@ -114,7 +114,9 @@ async def _apply_moderation(
     """
     from sqlalchemy import select, update
 
+    from app.core.session_revocation import publish_ended_sessions
     from app.models import User, UserModerationState
+    from app.repositories import AuthSessionRepository
 
     active = status == "active"
     async with session_factory() as session:
@@ -144,9 +146,13 @@ async def _apply_moderation(
                     return False
                 state.moderated_at = moderated_at
         result = await session.execute(
-            update(User).where(User.id == user_id).values(is_active=active)
+            update(User).where(User.id == UUID(user_id)).values(is_active=active)
         )
+        # Services that check tokens themselves never ask auth-service, so the
+        # sessions end too.
+        ended = [] if active else await AuthSessionRepository(session).end_all_for_user(UUID(user_id))
         await session.commit()
+        await publish_ended_sessions(ended)
         logger.info(
             "moderation applied: user=%s status=%s rows=%d", user_id, status, result.rowcount
         )

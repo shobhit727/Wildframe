@@ -26,6 +26,7 @@ from wildframe_observability.client_ip import client_ip
 from app.core.database import get_db
 from app.models import User
 from app.core.rate_limit import allow, forget
+from app.core.session_revocation import publish_ended_sessions
 from app.core.settings import settings
 from app.repositories import (
     LoginAuditRepository,
@@ -626,9 +627,10 @@ async def change_password(
         # Revoke all refresh tokens
         refresh_token_repo = RefreshTokenRepository(db)
         await refresh_token_repo.revoke_all_for_user(user_id)
-        await AuthSessionRepository(db).end_all_for_user(user_id)
+        ended = await AuthSessionRepository(db).end_all_for_user(user_id)
 
         await db.commit()
+        await publish_ended_sessions(ended)
         logger.info(f"Password changed for user: {user_id}")
 
     except HTTPException:

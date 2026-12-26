@@ -430,12 +430,15 @@ class AuthSessionRepository(BaseRepository):
             )
         )
 
-    async def end_all_for_user(self, user_id: UUID) -> None:
-        await self.session.execute(
+    async def end_all_for_user(self, user_id: UUID) -> list[str]:
+        """End every live session; returns their ids."""
+        stmt = (
             update(AuthSession)
             .where(AuthSession.user_id == user_id, AuthSession.ended_at.is_(None))
             .values(ended_at=datetime.now(UTC))
+            .returning(AuthSession.sid)
         )
+        return list((await self.session.execute(stmt)).scalars())
 
     async def ended_since(self, cutoff: datetime) -> list[tuple[str, datetime]]:
         stmt = select(AuthSession.sid, AuthSession.ended_at).where(AuthSession.ended_at > cutoff)

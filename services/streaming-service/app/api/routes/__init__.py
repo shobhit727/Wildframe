@@ -322,6 +322,7 @@ async def get_manifest(
 @router.get("/episodes/{episode_id}/manifest", response_model=VideoManifestResponse)
 async def get_episode_manifest(
     episode_id: UUID,
+    request: Request,
     service: Annotated[StreamingService, Depends(get_streaming_service)],
     current_user: Annotated[UUID | None, Depends(get_current_user_id_or_none)] = None,
     protocol: str = Query(default="hls", pattern="^(hls|dash|smooth_streaming)$"),
@@ -346,6 +347,9 @@ async def get_episode_manifest(
             )
     else:
         if current_user is None:
+            # Raises what was wrong: 503 when the token cannot be checked, so
+            # that the player does not take an outage for a sign-out.
+            await get_current_user_id(request.headers.get("authorization"))
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Missing or invalid authorization header",
