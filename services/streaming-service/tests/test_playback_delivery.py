@@ -17,7 +17,7 @@ import boto3
 import httpx
 import pytest
 import pytest_asyncio
-from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from httpx import ASGITransport, AsyncClient
 from moto.server import ThreadedMotoServer
