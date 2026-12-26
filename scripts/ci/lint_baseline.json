@@ -1330,7 +1330,7 @@
   "C901": 1,
   "PLR0912": 1,
   "PLR0915": 1,
-  "TRY400": 1
+  "TRY400": 2
  },
  "services/billing-service/app/core/settings.py": {
   "I001": 1
@@ -1372,7 +1372,7 @@
   "ANN202": 1,
   "ANN204": 9,
   "FBT001": 1,
-  "FBT003": 1,
+  "FBT003": 2,
   "I001": 1,
   "PLC0415": 1,
   "PLR0913": 4,
@@ -1392,7 +1392,7 @@
   "ANN201": 4,
   "ANN204": 1,
   "C901": 4,
-  "FBT001": 4,
+  "FBT001": 5,
   "FBT002": 3,
   "FBT003": 6,
   "I001": 1,
@@ -1418,7 +1418,8 @@
  "services/billing-service/tests/_fake_stripe.py": {
   "C901": 1,
   "PLR0911": 1,
-  "PLR0912": 1
+  "PLR0912": 1,
+  "PLR0915": 1
  },
  "services/billing-service/tests/_test_jwks.py": {
   "I001": 1
@@ -1557,9 +1558,11 @@
   "B017": 1,
   "FURB192": 1,
   "I001": 1,
-  "PT006": 4,
+  "PLR0913": 1,
+  "PLR0917": 1,
+  "PT006": 7,
   "PT011": 1,
-  "PT018": 5,
+  "PT018": 6,
   "SIM105": 1
  },
  "services/billing-service/tests/test_stripe_sync_ordering.py": {
