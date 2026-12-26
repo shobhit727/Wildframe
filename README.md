@@ -251,6 +251,7 @@ Playwright specs mock the API, and a green CI run has coexisted with a broken ap
 
 > [!NOTE]
 > **Project status:** active development, not production-ready. Current state is in [`STATUS.md`](STATUS.md);
+> what is being worked on and what comes next is in [`PLAN.md`](PLAN.md);
 > what a human still owes is in [`oner-task.md`](oner-task.md);
 > what was put off for later is in [`POSTPONED.md`](POSTPONED.md).
 
@@ -268,6 +269,7 @@ Playwright specs mock the API, and a green CI run has coexisted with a broken ap
 | [`docs/INCIDENT_RESPONSE.md`](docs/INCIDENT_RESPONSE.md) · [`docs/templates/postmortem.md`](docs/templates/postmortem.md) | severity levels, escalation, incident commander, postmortem template |
 | [`DOCS_INDEX.md`](DOCS_INDEX.md) · [`docs/INDEX.md`](docs/INDEX.md) | index of every document |
 | [`STATUS.md`](STATUS.md) · [`oner-task.md`](oner-task.md) | current status and open human decisions |
+| [`PLAN.md`](PLAN.md) | what is being worked on, what comes next, in which order |
 | [`PROJECT_MEMORY/`](PROJECT_MEMORY/) | backlog, bugs, risks, technical debt |
 | [`SECURITY.md`](SECURITY.md) | vulnerability reporting |
 

@@ -30,3 +30,9 @@ def test_load_balancer_acl_blocks_by_default_and_refuses_forged_headers():
     stripe = "/billing/api/v1/billing/webhooks/stripe"
     assert stripe in acl
     assert stripe in (REPO / "services/api-gateway/app/middleware.py").read_text()
+
+
+def test_every_service_that_needs_the_licence_switch_and_the_list_gets_them():
+    deployment = (CHART / "templates/deployment.yaml").read_text()
+    assert '(list "billing-service" "content-service" "search-service")' in deployment
+    assert '(list "api-gateway" "content-service")' in deployment

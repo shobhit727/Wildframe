@@ -2,6 +2,10 @@
 
 Status: accepted
 
+> 26 December 2026: changed in part by
+> [ADR-0034](0034-viewers-whose-country-is-hidden.md) for viewers whose country
+> is hidden. That is decided, not built; the text below is what runs now.
+
 ## Context
 
 Wildframe opens in chosen regions and adds others later (the day-one regions are

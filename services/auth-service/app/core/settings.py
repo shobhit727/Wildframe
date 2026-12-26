@@ -94,6 +94,13 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     LOGIN_RATE_LIMIT_ATTEMPTS: int = 5
     LOGIN_RATE_LIMIT_WINDOW: int = 900
+    # Attempts at one account from all addresses. Past it, an address the account
+    # registered or signed in from is still checked, and any other IPv4 address
+    # or IPv6 /48 keeps LOGIN_ABOVE_CEILING_ATTEMPTS per LOGIN_RATE_LIMIT_WINDOW,
+    # so that nobody else's attempts lock the owner out (ADR-0022).
+    LOGIN_ACCOUNT_RATE_LIMIT_ATTEMPTS: int = 100
+    LOGIN_ACCOUNT_RATE_LIMIT_WINDOW: int = 3600
+    LOGIN_ABOVE_CEILING_ATTEMPTS: int = 2
     REGISTRATION_RATE_LIMIT_ATTEMPTS: int = 3
     REGISTRATION_RATE_LIMIT_WINDOW: int = 3600
     MFA_SETUP_RATE_LIMIT_ATTEMPTS: int = 5

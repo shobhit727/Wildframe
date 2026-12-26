@@ -603,6 +603,10 @@ Terraform. The reasons are in
 [ADR-0019](adr/0019-country-gate-closed-by-default.md). Territories with their
 own country code (such as `PR`, `JE` or `RE`) are closed unless listed.
 
+Viewers whose country is hidden will be treated differently
+([ADR-0034](adr/0034-viewers-whose-country-is-hidden.md)). That is decided, not
+built: the table below is what runs now.
+
 | Layer | What it does with any other country |
 |---|---|
 | CloudFront (video) | 403. CloudFront serves a viewer whose location it cannot determine. |
@@ -640,3 +644,43 @@ the load balancer to Cloudflare's address ranges and either set the header to
 
 Local development and tests set `ALLOW_UNKNOWN_COUNTRY=true`; production refuses
 to start with it.
+
+## Title licences
+
+A studio licence says in which country (ISO 3166-1 alpha-2, or `GLOBAL`) and in
+which period a title may be shown. Administrators manage them; the reasons are in
+[ADR-0020](adr/0020-title-licences-decide-where-a-title-shows.md).
+
+| Route (admin) | Use |
+|---|---|
+| `POST`, `GET /content/api/v1/rights/holders` | Studios and other rights holders |
+| `POST /content/api/v1/rights/licenses` | One licence: title, holder, territory, `avail_start`, `avail_end` (with time zone) |
+| `GET /content/api/v1/rights/licenses?content_id=` | A title's licences |
+| `PUT`, `DELETE /content/api/v1/rights/licenses/{id}` | Change the period, or remove |
+| `GET /content/api/v1/rights/unlicensed` | Published titles with no licence running now for a country we serve (or `GLOBAL`), hidden from every viewer under enforcement |
+
+Enforcement is off by default. **To switch it on:**
+
+1. The country gate (#1399) must be live: it tells the services the viewer's
+   country and removes a client's own `X-Viewer-Country`.
+2. Enter the licences until `/rights/unlicensed` lists nothing you want shown.
+3. Playback must call `check_title_licence` (#1403) first.
+4. Set `titleLicence.enforce: true` and upgrade the release.
+
+With it on, lists, detail pages and search leave out titles with no running
+licence for the viewer's country, and
+`GET /content/api/v1/content/{id}/availability?country=` says whether a title may
+be played. A missing or malformed country counts as unknown: only titles with a
+`GLOBAL` licence show. `POST /billing/api/v1/billing/purchase` sells a title only
+when it is licensed in the buyer's country: otherwise 403, also for an unknown
+country (even with a `GLOBAL` licence), and 503 if content-service cannot answer.
+A checkout already opened is recorded when Stripe reports the payment. Services that read the catalogue for themselves send
+`X-Viewer-Country: *`; this is safe only once the country gate is live, because
+the gate removes that header from client requests.
+
+**Playback does not check licences yet.** The streaming routes do not call
+`check_title_licence` (`services/streaming-service/app/core/licence.py`); do not
+switch enforcement on before they do.
+
+Creating, changing and deleting a licence, and adding a holder, are recorded in
+the `content_audits` table.

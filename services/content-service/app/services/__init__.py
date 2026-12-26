@@ -14,6 +14,7 @@ from uuid import UUID
 from sqlalchemy import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.licensing import available_until
 from app.core.settings import settings
 from app.models import (
     AnimationStyle,
@@ -300,10 +301,12 @@ class ContentService:
         content_type: str | None = None,
         status: str | None = None,
         genre_id: UUID | None = None,
+        country: str | None = None,
     ):
-        """List content with pagination and filters."""
+        """List content with pagination and filters; ``country`` limits to licensed titles."""
+        licensed_in = {} if country is None else {"country": country}
         return await self.content_repo.list_filtered(
-            page, page_size, content_type, status, genre_id
+            page, page_size, content_type, status, genre_id, **licensed_in
         )
 
     async def get_content_by_slug(self, slug: str):
@@ -325,9 +328,15 @@ class ContentService:
         """Search content."""
         return await self.content_repo.search(query)
 
-    async def get_trending_content(self, limit: int = 10):
+    async def get_trending_content(self, limit: int = 10, country: str | None = None):
         """Get trending content."""
-        return await self.content_repo.get_trending(limit)
+        return await self.content_repo.get_trending(
+            limit, **({} if country is None else {"country": country})
+        )
+
+    async def is_licensed(self, content_id: UUID, country: str) -> bool:
+        """Whether a licence for ``country`` is running now."""
+        return await available_until(self.session, content_id, country) is not None
 
     async def get_premium_content(self):
         """Get premium content."""

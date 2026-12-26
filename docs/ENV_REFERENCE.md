@@ -197,7 +197,7 @@ Source: `services/api-gateway/app/core/settings.py` (73 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (101 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (104 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -242,6 +242,9 @@ Source: `services/auth-service/app/core/settings.py` (101 settings, case-sensiti
 | `RATE_LIMIT_ENABLED` | `bool` | `True` | no | - |
 | `LOGIN_RATE_LIMIT_ATTEMPTS` | `int` | `5` | no | - |
 | `LOGIN_RATE_LIMIT_WINDOW` | `int` | `900` | no | - |
+| `LOGIN_ACCOUNT_RATE_LIMIT_ATTEMPTS` | `int` | `100` | no | Attempts at one account from all addresses. Past it, an address the account registered or signed in from is still checked, and any other IPv4 address or IPv6 /48 keeps LOGIN_ABOVE_CEILING_ATTEMPTS per LOGIN_RATE_LIMIT_WINDOW, so that nobody else's attempts lock the owner out (ADR-0022). |
+| `LOGIN_ACCOUNT_RATE_LIMIT_WINDOW` | `int` | `3600` | no | - |
+| `LOGIN_ABOVE_CEILING_ATTEMPTS` | `int` | `2` | no | - |
 | `REGISTRATION_RATE_LIMIT_ATTEMPTS` | `int` | `3` | no | - |
 | `REGISTRATION_RATE_LIMIT_WINDOW` | `int` | `3600` | no | - |
 | `MFA_SETUP_RATE_LIMIT_ATTEMPTS` | `int` | `5` | no | - |
@@ -305,7 +308,7 @@ Source: `services/auth-service/app/core/settings.py` (101 settings, case-sensiti
 
 ## billing-service
 
-Source: `services/billing-service/app/core/settings.py` (48 settings, case-insensitive).
+Source: `services/billing-service/app/core/settings.py` (49 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -348,6 +351,7 @@ Source: `services/billing-service/app/core/settings.py` (48 settings, case-insen
 | `STRIPE_CANCEL_URL` | `str` | `'https://wildframe.com/billing/cancel'` | no | - |
 | `CREATORS_SERVICE_URL` | `str` | `'http://creators-service:8000'` | no | - |
 | `AUTH_SERVICE_URL` | `str` | `'http://auth-service:8000'` | no | - |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | Same switch as content-service: a title is then sold only to a buyer in a country one of its running licences covers. |
 | `EMAIL_PROVIDER_DAILY_QUOTA` | `dict[str, int]` | `{}` | no | - |
 | `PIPELINE_MAX_JOBS_PER_CREATOR` | `int` | `2` | no | - |
 | `CLOUDFRONT_DISTRIBUTION_ID` | `str \| None` | `None` | no | - |
@@ -360,7 +364,7 @@ Source: `services/billing-service/app/core/settings.py` (48 settings, case-insen
 
 ## content-service
 
-Source: `services/content-service/app/core/settings.py` (38 settings, case-sensitive).
+Source: `services/content-service/app/core/settings.py` (41 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -369,6 +373,9 @@ Source: `services/content-service/app/core/settings.py` (38 settings, case-sensi
 | `SERVICE_VERSION` | `str` | `'1.0.0'` | no | - |
 | `ENVIRONMENT` | `str` | `'development'` | no | - |
 | `DEBUG` | `bool` | `False` | no | - |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | When on, a title is listed, shown and searchable only in a country and period one of its licences covers; a title without a licence is hidden. Playback does not check licences yet. Check GET /api/v1/rights/unlicensed before switching it on. |
+| `ALLOWED_COUNTRIES` | `str` | `''` | no | The countries Wildframe serves and those it blocks, comma separated (the gateway's settings of the same name). Used by /rights/unlicensed only; with no served countries given, a licence for any country counts. |
+| `BLOCKED_COUNTRIES` | `str` | `''` | no | - |
 | `DATABASE_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
@@ -647,7 +654,7 @@ Source: `services/recommendation-service/app/core/settings.py` (40 settings, cas
 
 ## search-service
 
-Source: `services/search-service/app/core/settings.py` (36 settings, case-insensitive).
+Source: `services/search-service/app/core/settings.py` (37 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -677,6 +684,7 @@ Source: `services/search-service/app/core/settings.py` (36 settings, case-insens
 | `SERVER_HOST` | `str` | `'0.0.0.0'` | no | - |
 | `SERVER_PORT` | `int` | `8005` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | Same switch as content-service: search then returns only titles licensed in the viewer's country. |
 | `compliance_jurisdiction` | `Jurisdiction` | `Jurisdiction.GLOBAL` | no | - |
 | `compliance_additional_jurisdictions` | `list[Jurisdiction]` | `[Jurisdiction.EU, Jurisdiction.US, Jurisdiction.IN]` | no | - |
 | `compliance_dpo_email` | `str` | `'dpo@wildframe.com'` | no | - |
