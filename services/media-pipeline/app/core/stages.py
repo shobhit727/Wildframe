@@ -252,7 +252,7 @@ class ClamavScanner(VirusScanner):
             raise ScannerNotSetUp(SCANNER_NOT_SET_UP)
 
     def _scan(self, path: str) -> Any:
-        import clamd  # type: ignore
+        import clamd
 
         self._prove_limits_are_reported()
         if self.address.startswith("unix:"):
