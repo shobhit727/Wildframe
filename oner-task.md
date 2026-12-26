@@ -159,16 +159,17 @@ Last updated: 25 December 2026.
 ## Before uploads can become playable titles
 
 ### 21. Deployment steps for the upload pipeline
-- **What:** add `CONTENT_INTERNAL_TOKEN` and `STREAMING_INTERNAL_TOKEN` (different, 32+ characters each) to the `wildframe-runtime` Secret; create the media bucket and give media-pipeline read access to the uploads bucket and write access to the media bucket; run `alembic upgrade head` for `content_db`, `uploads_db` and `streaming_db`; run a ClamAV daemon that media-pipeline can reach (`CLAMAV_ADDRESS`).
+- **What:** add `CONTENT_INTERNAL_TOKEN` and `STREAMING_INTERNAL_TOKEN` (different, 32+ characters each) to the `wildframe-runtime` Secret; create the media bucket and give media-pipeline read access to the uploads bucket and write access to the media bucket; run `alembic upgrade head` for `content_db`, `uploads_db` and `streaming_db`; run a ClamAV daemon that media-pipeline can reach (`CLAMAV_ADDRESS`). The daemon is not part of the chart, which closes every pod by default: give its pod (label `app: clamav`) a network rule that lets media-pipeline in on port 3310 and one that lets it fetch signature updates.
 - **Why:** without these no upload finishes processing.
 
 ### 22. Set up the virus scanner's limits
 - **What:** in `clamd.conf` set `AlertExceedsMax yes`, `ScanArchive yes`, `MaxFileSize 2000M`, `MaxScanSize 2000M`, `StreamMaxLength 2000M` and `MaxScanTime 600000` (10 minutes, in milliseconds).
-- **Why:** without the first two no video is processed, because the scanner would not say which files it skipped. A file above any of the limits is refused.
+- **Why:** without the first two no video is processed, because the scanner would not say which files it skipped. A file above any of the limits is refused. Where several scanners answer at one address, give all of them the same settings.
 
 ### 23. Approve each new video
 - **What:** an admin approves every new or replaced file before viewers can play it (`POST /api/v1/title-versions/{upload_id}/approve` on content-service).
 - **Why:** processing an upload does not publish it.
+- **Care with originals:** never unpack or run anything from an uploaded original; the scan does not open password-protected or embedded compressed data.
 
 ### 24. Very large files and the virus scan
 - **What:** a file above `PIPELINE_MAX_SCAN_BYTES` (1.9 GB; ClamAV stops at about 2 GB) is refused. Decide how large masters are to be scanned.

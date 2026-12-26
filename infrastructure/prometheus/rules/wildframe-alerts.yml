@@ -191,8 +191,8 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "media-pipeline: the virus scanner does not report skipped files"
-          description: "No file is scanned until clamd has AlertExceedsMax and ScanArchive on."
+          summary: "media-pipeline: the virus scanner is not set up"
+          description: "Jobs fail until clamd has AlertExceedsMax and ScanArchive on and a large enough StreamMaxLength."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframepipelinescannernotsetup"
 
       - alert: WildframePipelineIntakeFailed
