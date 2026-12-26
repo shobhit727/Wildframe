@@ -110,12 +110,21 @@ class StreamingService:
             logger.error(f"Failed to start playback session: {e}")
             raise
 
-    async def playback_url(self, session) -> str | None:
+    async def media_asset(self, session, job_id: UUID | None):
+        """The stored media of ``job_id``, if it is this session's film or episode."""
+        if job_id is None:
+            return None
+        asset = await MediaAssetRepository(self.session).get(job_id)
+        if asset is None or (asset.content_id, asset.episode_id) != (
+            session.content_id,
+            session.episode_id,
+        ):
+            return None
+        return asset
+
+    async def playback_url(self, session, job_id: UUID | None) -> str | None:
         """Where the player fetches the playlist, if the title has stored media."""
-        asset = await MediaAssetRepository(self.session).get(
-            session.episode_id or session.content_id
-        )
-        if asset is None or asset.content_id != session.content_id:
+        if await self.media_asset(session, job_id) is None:
             return None
         return delivery.playback_path(session.id)
 

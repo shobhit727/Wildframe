@@ -343,3 +343,51 @@ class InboundEvent(Base):
     processed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     __table_args__ = (Index("ix_inbound_status_created", "status", "created_at"),)
+
+
+class InvitationStatus(str, Enum):
+    """Where an account's contract stands. Only ``active`` may upload."""
+
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+    ENDED = "ended"
+
+
+class CreatorInvitation(Base):
+    """An admin's invitation of one account, backed by a contract.
+
+    Studios and professional creators are contracted off platform; without a
+    row here an account can neither become a creator nor upload.
+    """
+
+    __tablename__ = "creator_invitations"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    contract_reference: Mapped[str] = mapped_column(String(255), nullable=False)
+    status: Mapped[InvitationStatus] = mapped_column(
+        SQLEnum(InvitationStatus), default=InvitationStatus.ACTIVE, nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=lambda: datetime.now(UTC).replace(tzinfo=None),
+        onupdate=lambda: datetime.now(UTC).replace(tzinfo=None),
+    )
+
+
+class CreatorAccessEvent(Base):
+    """Audit trail: who invited, suspended or ended an account, and when."""
+
+    __tablename__ = "creator_access_events"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    action: Mapped[str] = mapped_column(String(32), nullable=False)
+    actor_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    contract_reference: Mapped[str] = mapped_column(String(255), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime, default=lambda: datetime.now(UTC).replace(tzinfo=None)
+    )

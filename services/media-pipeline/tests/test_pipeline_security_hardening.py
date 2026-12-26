@@ -109,8 +109,8 @@ async def test_shell_metacharacters_stay_one_argv_element():
     os.makedirs(job_dir, exist_ok=True)
     evil_path = os.path.join(job_dir, "evil ; touch /tmp/pwned.mp4")
     os.makedirs(os.path.dirname(evil_path), exist_ok=True)  # nested "/tmp" segment
-    with open(evil_path, "wb") as f:  # the adapter refuses missing/empty input
-        f.write(b"x")
+    with open(evil_path, "wb") as f:  # the adapter reads the container from the bytes
+        f.write(b"\x00\x00\x00\x18ftypisom")
     out_dir = os.path.join(job_dir, "out")
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, "v_400.mp4"), "wb") as f:
@@ -149,7 +149,7 @@ async def test_encoder_clamps_threads_to_configured_cap():
     os.makedirs(job_dir, exist_ok=True)
     try:
         with open(os.path.join(job_dir, "in.mp4"), "wb") as f:
-            f.write(b"x")  # _require_local_input rejects missing/empty media
+            f.write(b"\x00\x00\x00\x18ftypisom")
         out_dir = os.path.join(job_dir, "out")
         os.makedirs(out_dir, exist_ok=True)
         with open(os.path.join(out_dir, "v_400.mp4"), "wb") as f:
@@ -177,7 +177,7 @@ async def test_encoder_wires_duration_cap_into_argv():
     os.makedirs(job_dir, exist_ok=True)
     try:
         with open(os.path.join(job_dir, "in.mp4"), "wb") as f:
-            f.write(b"x")  # _require_local_input rejects missing/empty media
+            f.write(b"\x00\x00\x00\x18ftypisom")
         out_dir = os.path.join(job_dir, "out")
         os.makedirs(out_dir, exist_ok=True)
         with open(os.path.join(out_dir, "v_400.mp4"), "wb") as f:

@@ -66,9 +66,15 @@ jobs:
       # installs. `poetry check` is offline -- it reads the two files and
       # compares -- so this costs no network and no install.
       - name: Install Poetry
-        uses: snok/install-poetry@a783c322200f0519c7926aa6faa857c4e23e9263 # v1
-        with:
-          version: ${{ env.POETRY_VERSION }}
+        # Pinned version from PyPI. The installer at install.python-poetry.org answers
+        # 503 under load, so it is not used.
+        run: |
+          pipx install "poetry==${POETRY_VERSION}" --pip-args "--retries 5"
+          BIN_DIR="$(pipx environment --value PIPX_BIN_DIR)"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+          export PATH="$BIN_DIR:$PATH"
+          poetry --version
+          poetry config virtualenvs.create true
 
       - name: Assert every lockfile matches its manifest
         run: |
@@ -199,11 +205,16 @@ jobs:
         run: black --check .
 
       - name: Install Poetry
-        uses: snok/install-poetry@a783c322200f0519c7926aa6faa857c4e23e9263 # v1
-        with:
-          version: ${{ env.POETRY_VERSION }}
-          virtualenvs-create: true
-          virtualenvs-in-project: true
+        # Pinned version from PyPI. The installer at install.python-poetry.org answers
+        # 503 under load, so it is not used.
+        run: |
+          pipx install "poetry==${POETRY_VERSION}" --pip-args "--retries 5"
+          BIN_DIR="$(pipx environment --value PIPX_BIN_DIR)"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+          export PATH="$BIN_DIR:$PATH"
+          poetry --version
+          poetry config virtualenvs.create true
+          poetry config virtualenvs.in-project true
 
       - name: Run mypy per service
         run: |
@@ -392,30 +403,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    services:
-      postgres:
-        image: postgres:15
-        env:
-          POSTGRES_PASSWORD: test
-          POSTGRES_DB: test_db
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-      # Real Redis for the Lua rate-limiter tests (#1242); they fail in CI
-      # without it rather than skip.
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
     strategy:
       fail-fast: false
       matrix:
@@ -438,17 +425,28 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Postgres (5432) and Redis (6379) for the tests. Real Redis for the Lua
+      # rate-limiter tests (#1242): they fail without it rather than skip.
+      # Replaces the former `services:` block; the script retries registries
+      # and waits for health.
+      - name: Start Postgres and Redis test containers
+        run: scripts/ci/start_test_containers.sh
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install Poetry
-        uses: snok/install-poetry@a783c322200f0519c7926aa6faa857c4e23e9263 # v1
-        with:
-          version: ${{ env.POETRY_VERSION }}
-          virtualenvs-create: true
-          virtualenvs-in-project: true
+        # Pinned version from PyPI. The installer at install.python-poetry.org answers
+        # 503 under load, so it is not used.
+        run: |
+          pipx install "poetry==${POETRY_VERSION}" --pip-args "--retries 5"
+          BIN_DIR="$(pipx environment --value PIPX_BIN_DIR)"
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+          export PATH="$BIN_DIR:$PATH"
+          poetry --version
+          poetry config virtualenvs.create true
+          poetry config virtualenvs.in-project true
 
       - name: Install system dependencies
         run: |

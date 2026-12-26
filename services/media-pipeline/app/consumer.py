@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from wildframe_events import DomainEvent
 from wildframe_events.subscriber import PermanentFailure
 
+from app.core.metrics import INTAKE_FAILURES
 from app.repositories import PipelineJobRepository, PipelineStageLogRepository
 from app.services import IdempotencyConflict, MediaPipelineService
 
@@ -42,8 +43,15 @@ async def handle_content_uploaded(event: DomainEvent, sessions: async_sessionmak
                 content_id=content_id,
                 upload_session_id=session_id,
                 storage_key=storage_key,
-                context={"episode_id": str(episode_id) if episode_id else None},
+                context={
+                    "episode_id": str(episode_id) if episode_id else None,
+                    # Versions are ordered by when they were uploaded, not processed.
+                    "uploaded_at": event.occurred_at,
+                },
                 creator_id=creator_id,
             )
         except IdempotencyConflict as exc:
             raise PermanentFailure(str(exc)) from exc
+        except Exception:
+            INTAKE_FAILURES.inc()  # alerted: the event ends in the dead-letter topic
+            raise

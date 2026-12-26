@@ -41,3 +41,19 @@ services:
   api-gateway:
     env:
       CORS_ALLOWED_ORIGINS: '["https://staging.wildframe.com"]'
+      # The VPC range: the load balancer and pod IPs. The gateway takes the last
+      # X-Forwarded-For entry (TRUSTED_PROXY_HOPS=1) from a peer in it. This assumes an
+      # AWS ALB directly in front; other set-ups, the chart's nginx ingress included,
+      # are listed under TRUSTED_PROXY_HOPS in docs/ENV_REFERENCE.md.
+      # The services take X-Real-IP only from the gateway (NetworkPolicy).
+      TRUST_PROXY: 'true'
+      TRUSTED_PROXIES: '10.0.0.0/16'
+  auth-service:
+    env:
+      TRUSTED_PROXIES: '10.0.0.0/16'
+  user-service:
+    env:
+      TRUSTED_PROXIES: '10.0.0.0/16'
+  admin-service:
+    env:
+      TRUSTED_PROXIES: '10.0.0.0/16'

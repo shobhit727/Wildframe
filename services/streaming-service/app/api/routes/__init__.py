@@ -34,7 +34,6 @@ from app.schemas import (
     SignedPlaybackUrlResponse,
 )
 from app import delivery, entitlement
-from app.repositories import MediaAssetRepository
 from app.services import StreamingService
 
 router = APIRouter(prefix="/api/v1", tags=["streaming"])
@@ -226,11 +225,13 @@ async def start_playback(
             detail="You can only start sessions for your own account",
         )
     await ensure_content_available(request.content_id, request.episode_id)
-    await entitlement.require_play(current_user, request.content_id, request.episode_id, country)
+    granted = await entitlement.require_play(
+        current_user, request.content_id, request.episode_id, country
+    )
     session = await service.start_playback_session(request)
     response = PlaybackSessionResponse.model_validate(session)
     return PlaybackStartResponse(
-        **response.model_dump(), playback_url=await service.playback_url(response)
+        **response.model_dump(), playback_url=await service.playback_url(response, granted.job_id)
     )
 
 
@@ -315,7 +316,6 @@ async def get_playlist(
     signature: str,
     name: str,
     service: Annotated[StreamingService, Depends(get_streaming_service)],
-    db: Annotated[AsyncSession, Depends(db_manager.get_session)],
     country: ViewerCountry = None,
 ):
     """A playlist with signed segment URLs, for the holder of a playback grant."""
@@ -332,15 +332,15 @@ async def get_playlist(
     )
     if granted.ends_at:  # nothing signed may outlive the licence
         expires = min(expires, int(granted.ends_at.timestamp()))
-    asset = await MediaAssetRepository(db).get(session.episode_id or session.content_id)
-    if asset is None or asset.content_id != session.content_id:
+    asset = await service.media_asset(session, granted.job_id)
+    if asset is None:
         raise HTTPException(status_code=404, detail="Playlist not found")
     try:
         playlist = await delivery.render_playlist(asset.hls_master_key, name, expires)
     except delivery.DeliveryNotConfigured as exc:
         raise HTTPException(status_code=503, detail="Media delivery is not configured") from exc
     except Exception as exc:
-        logger.exception("could not serve playlist %s of asset %s", name, asset.asset_id)
+        logger.exception("could not serve playlist %s of job %s", name, asset.job_id)
         raise HTTPException(status_code=502, detail="The media could not be read") from exc
     return Response(
         content=playlist,

@@ -35,7 +35,7 @@ needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="ffmpeg
 class FakeCatalog(Catalog):
     def __init__(self, refuse=False, unavailable=False):
         self.refuse, self.unavailable = refuse, unavailable
-        self.registered, self.failed = [], []
+        self.registered = []
 
     async def check_target(self, content_id, episode_id, creator_id):
         if self.unavailable:
@@ -45,9 +45,6 @@ class FakeCatalog(Catalog):
 
     async def register(self, **asset):
         self.registered.append(asset)
-
-    async def report_failure(self, **asset):
-        self.failed.append(asset)
 
 
 @pytest.fixture(scope="module")
@@ -123,7 +120,7 @@ async def test_a_malformed_upload_event_is_quarantined(sessions, change):
 @needs_ffmpeg
 async def test_an_uploaded_video_is_stored_and_registered(sessions, s3, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "MEDIA_PIPELINE_ADAPTERS", "ffmpeg")
-    monkeypatch.setattr(stages, "ClamavScanner", stages.StubVirusScanner)
+    monkeypatch.setattr(stages, "ClamavScanner", lambda *_: stages.StubVirusScanner())
     source = tmp_path / "source.mp4"
     subprocess.run(
         ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=10",
@@ -142,6 +139,8 @@ async def test_an_uploaded_video_is_stored_and_registered(sessions, s3, tmp_path
     assert job.status == PipelineJobStatus.COMPLETED, job.error
     (asset,) = catalog.registered
     assert asset["hls_master_key"] == f"media/{job.id}/hls/master.m3u8"
+    assert asset["upload_id"] == str(session_id) and len(asset["sha256"]) == 64
+    assert asset["uploaded_at"] == event.occurred_at
     keys = {o["Key"] for o in s3.list_objects_v2(Bucket="media")["Contents"]}
     master = s3.get_object(Bucket="media", Key=asset["hls_master_key"])["Body"].read().decode()
     for variant in [line for line in master.splitlines() if line.endswith(".m3u8")]:
@@ -207,6 +206,9 @@ async def test_the_catalog_sends_each_service_its_own_token():
         creator_id=str(uuid4()),
         job_id=str(uuid4()),
         hls_master_key="media/j/hls/master.m3u8",
+        upload_id=str(uuid4()),
+        sha256="a" * 64,
+        uploaded_at="2026-01-01T00:00:00+00:00",
     )
     # Streaming first: a title must never be ready before it can be played.
     assert seen == [("streaming", "s-token", "PUT"), ("content", "c-token", "PUT")]

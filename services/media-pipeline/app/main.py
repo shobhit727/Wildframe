@@ -126,10 +126,13 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
 
     workers = [asyncio.create_task(_drain_outbox_worker())]
     if settings.EVENT_PUBLISHER == "kafka":
-        from app.worker import run_worker
+        from app.worker import run_worker, worker_count
 
         assert DatabaseManager.session_factory is not None
-        workers.append(asyncio.create_task(run_worker(DatabaseManager.session_factory)))
+        workers.extend(
+            asyncio.create_task(run_worker(DatabaseManager.session_factory))
+            for _ in range(worker_count())
+        )
         workers.append(asyncio.create_task(_consume_uploads(DatabaseManager.session_factory)))
     yield
 

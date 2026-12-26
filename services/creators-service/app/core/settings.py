@@ -45,6 +45,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     DATABASE_POOL_SIZE: int = 5
     DATABASE_MAX_OVERFLOW: int = 5
     REDIS_URL: str | None = None
+    # Admin actions on creator access are checked against auth-service.
+    AUTH_SERVICE_URL: str = "http://auth-service:8000"
+    ADMIN_ROLE_VERSION: int = 0
     # Bound every Redis round trip so a hung Redis cannot hang requests or /ready.
     REDIS_SOCKET_TIMEOUT: float = 2.0
     REDIS_SOCKET_CONNECT_TIMEOUT: float = 2.0

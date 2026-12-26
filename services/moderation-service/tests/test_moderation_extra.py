@@ -650,11 +650,17 @@ class TestServiceInvariants:
             reporter_id=uuid4(),
         )
         await service.make_decision(
-            flag_id=flag.id, decision=DecisionType.ESCALATE, moderator_id=uuid4()
+            enforcer=AsyncMock(),
+            flag_id=flag.id,
+            decision=DecisionType.ESCALATE,
+            moderator_id=uuid4(),
         )
         with pytest.raises(Exception) as exc:
             await service.make_decision(
-                flag_id=flag.id, decision=DecisionType.APPROVE, moderator_id=uuid4()
+                enforcer=AsyncMock(),
+                flag_id=flag.id,
+                decision=DecisionType.APPROVE,
+                moderator_id=uuid4(),
             )
         assert "escalated" in str(exc.value)
 

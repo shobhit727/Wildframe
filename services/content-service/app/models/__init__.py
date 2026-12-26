@@ -272,16 +272,17 @@ class Episode(Base):
     )
 
 
-class TitleMedia(Base):
-    """The processing result for one playable asset: a film, or one episode.
+class TitleVersion(Base):
+    """One processed upload of a film or episode (``episode_id`` set).
 
-    ``asset_id`` is the episode id, or the content id for a title without
-    episodes. media-pipeline writes it; publishing requires a ``ready`` row.
+    A version is played only once an admin has approved it. The newest approved
+    upload is the live one, so a later, unapproved upload changes nothing.
+    ``job_id`` names the packaged media in streaming-service.
     """
 
-    __tablename__ = "title_media"
+    __tablename__ = "title_versions"
 
-    asset_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    upload_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
     content_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("content.id", ondelete="CASCADE"),
@@ -289,11 +290,12 @@ class TitleMedia(Base):
         index=True,
     )
     episode_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
-    status: Mapped[str] = mapped_column(String(16), nullable=False)
     job_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
-    )
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Genre(Base):

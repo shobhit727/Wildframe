@@ -53,7 +53,8 @@ async def put_media_asset(
     body: MediaAssetRegistration,
     session: Annotated[AsyncSession, Depends(db_manager.get_session)],
 ) -> dict[str, str]:
-    if asset_id != (body.episode_id or body.content_id):
-        raise HTTPException(status_code=422, detail="Asset id must be the episode or title")
-    await MediaAssetRepository(session).upsert(asset_id=asset_id, **body.model_dump())
+    if asset_id != body.job_id:
+        raise HTTPException(status_code=422, detail="Asset id must be the job")
+    if not await MediaAssetRepository(session).add(**body.model_dump()):
+        raise HTTPException(status_code=409, detail="This job is registered for another title")
     return {"status": "registered"}

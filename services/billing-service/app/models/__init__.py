@@ -38,6 +38,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    false,
 )
 from sqlalchemy import (
     Enum as SQLEnum,
@@ -176,6 +177,32 @@ class StripeSubscriptionState(Base):
     stripe_subscription_id: Mapped[str] = mapped_column(String(255), primary_key=True)
     last_event_ts: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    cancel_sent: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=false(),
+        nullable=False,
+        comment="Already stopped for the user; a later resume at Stripe is left alone.",
+    )
+
+
+class StripeSyncTicket(Base):
+    """Orders the reads of Stripe for one user, so no lock is held during them."""
+
+    __tablename__ = "stripe_sync_tickets"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    issued: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    applied: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
+class StripeCustomer(Base):
+    """Every Stripe customer of a user: subscriptions are listed through these."""
+
+    __tablename__ = "stripe_customers"
+
+    stripe_customer_id: Mapped[str] = mapped_column(String(255), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
 
 
 class Subscription(Base):
@@ -207,13 +234,29 @@ class Subscription(Base):
     last_stripe_event_ts: Mapped[int | None] = mapped_column(
         BigInteger,
         nullable=True,
-        comment="Epoch seconds of the newest Stripe event applied; monotonic guard (#482).",
+        comment="Epoch seconds of the newest Stripe event applied; monotonic guard (#482).",  # unused
     )
     stripe_subscription_id: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
         index=True,
         comment="Stripe subscription (sub_...) behind this row; lets events without metadata resolve the user.",
+    )
+    cancel_at_period_end: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
+    access_ends_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, comment="End of the paid period once a cancellation is pending."
+    )
+    legacy_cancel_suspect: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default=false(),
+        nullable=False,
+        comment="May have been cancelled here only; kept until Stripe stops renewing.",
+    )
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(
+        DateTime, nullable=True, comment="The user asked to cancel; cleared by resume."
     )
     started_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: naive_utc_now())
     renewal_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -225,6 +268,17 @@ class Subscription(Base):
         default=lambda: naive_utc_now(),
         onupdate=lambda: naive_utc_now(),
     )
+
+
+class PendingCheckout(Base):
+    """The latest subscription Checkout Session of a user, so only one is open."""
+
+    __tablename__ = "pending_checkouts"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    session_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    # Part of the Stripe idempotency key; raised when a new session is needed.
+    generation: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
 
 # ---------------------------------------------------------------------------

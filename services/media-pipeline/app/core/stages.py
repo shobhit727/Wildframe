@@ -29,6 +29,7 @@ from __future__ import annotations
 from typing import Any
 
 import asyncio
+import hashlib
 import logging
 import os
 from abc import ABC, abstractmethod
@@ -36,7 +37,8 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 
 from app.core.catalog import Catalog, UploadTargetRefused
-from app.core.security import sanitize_metadata, validate_manifest_no_origin_urls
+from app.core.settings import settings
+from app.core.security import UnsafeInput, sanitize_metadata, validate_manifest_no_origin_urls
 
 logger = logging.getLogger(__name__)
 
@@ -178,16 +180,32 @@ class StubVirusScanner(VirusScanner):
 
 
 class ClamavScanner(VirusScanner):
-    """Real clamd-backed scanner. Lazy-imports clamd."""
+    """Real clamd-backed scanner. Lazy-imports clamd.
 
-    def __init__(self, socket_path: str = "/var/run/clamav/clamd.ctl") -> None:
-        self.socket_path = socket_path
+    ``address`` is ``unix:/path`` (clamd reads the file itself) or
+    ``tcp://host:port`` (the bytes are sent to it). Anything that is not an
+    explicit clean verdict raises.
+    """
 
-    async def scan(self, path: str) -> bool:
+    def __init__(
+        self, address: str | None = None, socket_path: str = "/var/run/clamav/clamd.ctl"
+    ) -> None:
+        self.address = f"unix:{socket_path}" if address is None else address
+        self.socket_path = self.address.removeprefix("unix:")
+
+    def _scan(self, path: str) -> Any:
         import clamd  # type: ignore
 
-        cd = clamd.ClamdUnixSocket(self.socket_path)
-        result = await asyncio.to_thread(cd.scan, path)
+        if self.address.startswith("unix:"):
+            return clamd.ClamdUnixSocket(self.socket_path).scan(path)
+        host, _, port = self.address.removeprefix("tcp://").rpartition(":")
+        if not self.address.startswith("tcp://") or not host or not port.isdigit():
+            raise RuntimeError("CLAMAV_ADDRESS must be unix:/path or tcp://host:port")
+        with open(path, "rb") as stream:
+            return clamd.ClamdNetworkSocket(host, int(port)).instream(stream)
+
+    async def scan(self, path: str) -> bool:
+        result = await asyncio.to_thread(self._scan, path)
         if not result:
             # clamd returns None when it did not scan the file at all (size /
             # StreamMaxLength limits). That is indeterminate, not clean: raise
@@ -423,6 +441,26 @@ def _work_dir(ctx: dict[str, Any], *parts: str) -> str:
     return base
 
 
+def _sha256(path: str) -> str:
+    with open(path, "rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+# All renditions of one second of 1080p video, measured in CPU-seconds, and the
+# margin allowed on top before a film is judged stuck.
+_CPU_SECONDS_PER_SECOND = 4.3
+_TIME_MARGIN = 3.0
+
+
+def processing_budget(metadata: dict[str, Any], threads: int) -> float:
+    """Seconds one stage may take: grows with the film's length and frame size."""
+    duration = metadata.get("duration_seconds") or 0.0
+    pixels = (metadata.get("width") or 1920) * (metadata.get("height") or 1080)
+    scale = max(0.25, pixels / (1920 * 1080))
+    needed = duration * scale * _CPU_SECONDS_PER_SECOND * _TIME_MARGIN / max(1, threads)
+    return max(settings.PIPELINE_STAGE_TIMEOUT_SECONDS, needed)
+
+
 def _quarantine_path(ctx: dict[str, Any], storage_key: str) -> str:
     """Derive the quarantine local path from a sanitized storage key segment."""
     root = ctx.get("quarantine_root", "/tmp/wildframe/quarantine")
@@ -446,6 +484,7 @@ async def quarantine_store(ctx: dict[str, Any]) -> dict[str, Any]:
         if storage_key != f"uploads/{ctx['upload_session_id']}/final":
             raise StageInputError("storage_key is not this upload session's object")
         await storage.download(storage_key, quarantine_path)
+        ctx["sha256"] = await asyncio.to_thread(_sha256, quarantine_path)
     ctx["quarantine_path"] = quarantine_path
     logger.info("quarantined %s -> %s", storage_key, quarantine_path)
     return ctx
@@ -462,7 +501,8 @@ async def virus_scan(ctx: dict[str, Any]) -> dict[str, Any]:
     clean = await scanner.scan(ctx["quarantine_path"])
     ctx["scan_clean"] = clean
     if not clean:
-        raise RuntimeError(f"virus detected in {ctx['quarantine_path']} (job {ctx['job_id']})")
+        logger.warning("virus detected in %s (job %s)", ctx["quarantine_path"], ctx["job_id"])
+        raise StageInputError("virus detected: the file was rejected by the scan")
     return ctx
 
 
@@ -474,11 +514,12 @@ async def metadata_extract(ctx: dict[str, Any]) -> dict[str, Any]:
     untrusted probe data cannot influence downstream decisions (#287, #288).
     """
     extractor: MetadataExtractor = ctx["metadata_extractor"]
-    raw = await extractor.extract(
-        ctx["quarantine_path"],
-        timeout=ctx.get("stage_timeout"),
-    )
+    try:
+        raw = await extractor.extract(ctx["quarantine_path"], timeout=ctx.get("stage_timeout"))
+    except UnsafeInput as exc:
+        raise StageInputError(str(exc)) from exc
     ctx["metadata"] = sanitize_metadata(raw)
+    ctx["stage_timeout"] = processing_budget(ctx["metadata"], settings.PIPELINE_MAX_CPU_THREADS)
     return ctx
 
 
@@ -530,15 +571,34 @@ async def ffmpeg_multi_bitrate_encode(ctx: dict[str, Any]) -> dict[str, Any]:
     encoder: MultiBitrateEncoder = ctx["encoder"]
     out_dir = _work_dir(ctx, "encoded")
     bitrates = ctx.get("bitrates", [400, 800, 1200, 2400, 4800])
-    ctx["encoded"] = await encoder.encode(
-        ctx["quarantine_path"],
-        out_dir,
-        bitrates,
-        timeout=ctx.get("stage_timeout"),
-        cpu_threads=ctx.get("cpu_threads"),
-        max_output_bytes=ctx.get("max_output_bytes"),
-    )
+    try:
+        ctx["encoded"] = await encoder.encode(
+            ctx["quarantine_path"],
+            out_dir,
+            bitrates,
+            timeout=ctx.get("stage_timeout"),
+            cpu_threads=ctx.get("cpu_threads"),
+            max_output_bytes=ctx.get("max_output_bytes"),
+        )
+    except UnsafeInput as exc:
+        raise StageInputError(str(exc)) from exc
+    await _require_full_length(ctx)
     return ctx
+
+
+async def _require_full_length(ctx: dict[str, Any]) -> None:
+    """Every rendition is as long as the source says it is, or the file is cut short."""
+    expected = (ctx.get("metadata") or {}).get("duration_seconds") or 0.0
+    extractor: MetadataExtractor = ctx["metadata_extractor"]
+    for path in ctx["encoded"].values():
+        if not os.path.isfile(path):
+            continue
+        found = (await extractor.extract(path)).get("duration_seconds") or 0.0
+        if found < expected - max(2.0, expected * 0.02):
+            raise StageInputError(
+                f"The file is incomplete: it declares {expected:.0f}s "
+                f"but only {found:.0f}s could be read"
+            )
 
 
 @as_stage(name="hls_package", success_event="content.packaged")
@@ -617,13 +677,14 @@ async def cdn_invalidate(ctx: dict[str, Any]) -> dict[str, Any]:
 
 @as_stage(name="register_playback", success_event="")
 async def register_playback(ctx: dict[str, Any]) -> dict[str, Any]:
-    """Stage 11: register the stored media for playback and mark the title ready."""
+    """Stage 11: register the stored media for playback for approval."""
     storage: ObjectStorage = ctx["object_storage"]
     creator_id = ctx.get("_creator_id")
     if not storage.durable or not creator_id:
         logger.warning("job %s: nothing playable to register", ctx["job_id"])
         return ctx
     catalog: Catalog = ctx["catalog"]
+    uploaded_at = ctx.get("uploaded_at") or _now_iso()
     content_id, episode_id = ctx["content_id"], ctx.get("episode_id")
     try:
         await catalog.check_target(content_id, episode_id, creator_id)
@@ -633,6 +694,9 @@ async def register_playback(ctx: dict[str, Any]) -> dict[str, Any]:
             creator_id=creator_id,
             job_id=ctx["job_id"],
             hls_master_key=f"media/{ctx['job_id']}/hls/master.m3u8",
+            upload_id=ctx["upload_session_id"],
+            sha256=ctx["sha256"],
+            uploaded_at=uploaded_at,
         )
     except UploadTargetRefused as exc:
         raise StageInputError(str(exc)) from exc

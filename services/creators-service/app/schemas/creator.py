@@ -5,7 +5,7 @@ from decimal import Decimal
 from uuid import UUID
 from typing import Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # ---------------------------------------------------------------- CreatorAccount
@@ -130,4 +130,38 @@ class PayoutLedgerResponse(BaseModel):
     net_cents: int
     stripe_transfer_id: Optional[str]
     status: str  # "accrued" | "transferred" | "failed"
+    created_at: datetime
+
+
+class CreatorInvitationCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    user_id: UUID
+    contract_reference: str = Field(..., min_length=1, max_length=255)
+
+
+class CreatorAccessChange(BaseModel):
+    reason: str = Field("", max_length=500)
+
+
+class CreatorInvitationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    user_id: UUID
+    contract_reference: str
+    status: str
+
+
+class CreatorAccessResponse(BaseModel):
+    allowed: bool
+    status: str
+
+
+class UninvitedCreatorResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    user_id: UUID
+    display_name: str
+    is_active: bool
     created_at: datetime

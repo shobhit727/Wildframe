@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 
 def _normalize_release_date(value: datetime | None) -> datetime | None:
@@ -57,7 +57,7 @@ class EpisodeResponse(BaseModel):
     thumbnail_url: str | None = None
     release_date: datetime | None = None
     is_available: bool
-    audience_score: float
+    audience_score: float | None = None
 
     model_config = {"from_attributes": True}
 
@@ -116,7 +116,7 @@ class ContentResponse(BaseModel):
     backdrop_url: str | None = None
     trailer_url: str | None = None
     imdb_rating: float | None = None
-    audience_score: float
+    audience_score: float | None = None
     total_votes: int
     content_rating: str | None = None
     is_premium: bool
@@ -144,7 +144,7 @@ class ContentListResponse(BaseModel):
     content_type: str
     poster_url: str | None = None
     imdb_rating: float | None = None
-    audience_score: float
+    audience_score: float | None = None
     is_premium: bool
     genres: list[GenreResponse] = []
 
@@ -243,8 +243,6 @@ class ContentCreateRequest(BaseModel):
     # Bounded so one row cannot bloat catalog list responses (#629 family).
     description: str = Field(..., min_length=1, max_length=5000)
     content_type: str = Field(..., pattern="^(movie|series|documentary)$")
-    # The studio or creator account allowed to upload this title's media.
-    creator_id: UUID | None = None
     release_date: NaiveUTCReleaseDate = None
     duration_minutes: int | None = Field(None, ge=1)
     original_language: str = Field(default="en", max_length=10)
@@ -259,6 +257,8 @@ class ContentCreateRequest(BaseModel):
     can_stream: bool = True
     price_usd: float | None = Field(None, ge=0, description="TVOD price in USD (for pay-per-view)")
     genre_ids: list[UUID] = []
+    # The creator (their user id) the title belongs to; strikes follow it.
+    creator_id: UUID | None = None
 
     @field_validator("slug")
     @classmethod
@@ -322,3 +322,19 @@ class HealthCheckResponse(BaseModel):
     status: str
     version: str
     database: str
+
+
+class TitleVersionResponse(BaseModel):
+    """One processed upload and whether it has been approved."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    upload_id: UUID
+    content_id: UUID
+    episode_id: UUID | None = None
+    job_id: UUID
+    sha256: str
+    status: str
+    uploaded_at: datetime
+    decided_by: UUID | None = None
+    decided_at: datetime | None = None

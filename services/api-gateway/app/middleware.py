@@ -550,6 +550,8 @@ def _is_trusted_ip(ip_str: str, trusted: list[str]) -> bool:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
         return False
+    # A dual-stack socket reports an IPv4 peer as ::ffff:a.b.c.d.
+    ip = getattr(ip, "ipv4_mapped", None) or ip
     for entry in trusted:
         entry = entry.strip()
         if not entry:
@@ -576,55 +578,87 @@ def _is_trusted_ip(ip_str: str, trusted: list[str]) -> bool:
     return False
 
 
-def _derive_real_ip(socket_ip: str, xff_header: str | None) -> str:
+def warn_if_no_trusted_proxy() -> None:
+    """Say at start that every client behind a proxy would share one limit."""
     from app.core.settings import settings
 
-    trust_proxy = bool(getattr(settings, "TRUST_PROXY", False))
-    if not trust_proxy:
+    if settings.ENVIRONMENT == "development" or (settings.TRUST_PROXY and _trusted_proxies()):
+        return
+    logger.warning(
+        "TRUST_PROXY is off or TRUSTED_PROXIES is empty: the socket peer is taken as the "
+        "client. Behind a load balancer or ingress all users then share one rate limit; "
+        "see docs/ENV_REFERENCE.md."
+    )
+
+
+def _hop_address(entry: str) -> str | None:
+    """The address in one X-Forwarded-For entry, which may carry a port."""
+    port = ""
+    if entry.startswith("["):
+        entry, _, rest = entry[1:].partition("]")
+        if rest and not rest.startswith(":"):
+            return None
+        port = rest[1:]
+    elif entry.count(":") == 1:
+        entry, _, port = entry.partition(":")
+    if port and not port.isdigit():
+        return None
+    try:
+        return str(ipaddress.ip_address(entry))
+    except ValueError:
+        return None
+
+
+def _derive_real_ip(socket_ip: str, xff_header: str | None) -> str:
+    """The client's address: the entry the outermost trusted proxy appended.
+
+    Each proxy appends the address it saw, so with ``TRUSTED_PROXY_HOPS``
+    proxies the client is that many entries from the right; anything further
+    left is the client's own claim. Fails closed to the socket address unless
+    the peer and every proxy named in the chain are in ``TRUSTED_PROXIES``.
+    """
+    from app.core.settings import settings
+
+    if not settings.TRUST_PROXY or not xff_header:
         return socket_ip
     trusted = _trusted_proxies()
-    is_peer_trusted = True if not trusted else _is_trusted_ip(socket_ip, trusted)
-    if not is_peer_trusted:
+    hops = settings.TRUSTED_PROXY_HOPS
+    if not _is_trusted_ip(socket_ip, trusted):
         return socket_ip
-    if not xff_header:
-        return socket_ip
-    parts = [p.strip() for p in xff_header.split(",") if p.strip()]
-    if not parts:
-        return socket_ip
-    for ip in reversed(parts):
-        if not trusted:
-            try:
-                ipaddress.ip_address(ip)
-                return ip
-            except ValueError:
-                continue
-        else:
-            if not _is_trusted_ip(ip, trusted):
-                try:
-                    ipaddress.ip_address(ip)
-                    return ip
-                except ValueError:
-                    continue
+    parts = [_hop_address(p.strip()) for p in xff_header.split(",")]
+    if len(parts) >= hops:
+        client = parts[-hops]
+        later = parts[len(parts) - hops + 1 :]
+        if client and all(p and _is_trusted_ip(p, trusted) for p in later):
+            return client
+    # Every client behind this proxy now shares one limit, so say so.
+    logger.warning("No client address in X-Forwarded-For from a trusted proxy; using the peer")
     return socket_ip
 
 
 class HeaderSanitizerMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         socket_ip = request.client.host if request.client else "unknown"
-        existing_xff = request.headers.get("x-forwarded-for")
+        # Every line, not only the first: a proxy may add its own line after
+        # one the client sent.
+        existing_xff = ",".join(request.headers.getlist("x-forwarded-for"))
         real_ip = _derive_real_ip(socket_ip, existing_xff)
-        new_headers = {}
-        for key, value in request.headers.items():
-            if key.lower() in _STRIP_HEADERS:
-                continue
-            new_headers[key] = value
-        new_headers["x-forwarded-for"] = real_ip
-        new_headers["x-real-ip"] = real_ip
-        scope = dict(request.scope)
-        scope["headers"] = [(k.lower().encode(), v.encode()) for k, v in new_headers.items()]
+        headers = [
+            (k, v)
+            for k, v in request.scope["headers"]
+            if k.decode("latin-1").lower() not in _STRIP_HEADERS
+        ]
+        headers.append((b"x-forwarded-for", real_ip.encode()))
+        headers.append((b"x-real-ip", real_ip.encode()))
+        # Edit the scope in place: call_next hands the app the scope object this
+        # middleware was called with, so rebinding request.scope to a copy left
+        # every client header on the request the proxy forwards.
+        request.scope["headers"] = headers
+        # For the rate limiter: deriving again from the rewritten one-entry
+        # header would lose the client when there is more than one proxy.
+        request.scope["wildframe.client_ip"] = real_ip
         if hasattr(request, "_headers"):
             del request._headers
-        request.scope = scope
         response = await call_next(request)
         return response
 

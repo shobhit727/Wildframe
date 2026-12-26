@@ -53,8 +53,11 @@ alters existing ones**. So a new column on a table that already exists simply wi
 appear, and the service 500s with `UndefinedColumnError` on the first request that
 selects it.
 
+A schema change is an Alembic revision in the service's `migrations/` directory
+(`docs/runbooks/database-migrations.md`). For dev and compose databases:
+
 ```bash
-python scripts/init_schemas.py     # the schema authority
+python scripts/init_schemas.py     # dev only, never production
 ```
 
 **Know its limits before you rely on it.** It `ADD COLUMN`s only — removals, retypes,
@@ -87,6 +90,6 @@ calls what you told it to call; it cannot prove the real thing works.
 ## When you finish
 
 - Hit a **real** endpoint, not `/health` — see the `verify-against-running-stack` skill.
-- If a schema changed, run `scripts/init_schemas.py` and verify on a **fresh volume**.
+- If a schema changed, add an Alembic revision and verify on a **fresh volume**.
 - If a dependency moved, `pip check` must be clean and the whole family moves together.
 - Anything a human still owes goes in `oner-task.md`.

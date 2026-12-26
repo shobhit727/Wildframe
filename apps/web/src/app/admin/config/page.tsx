@@ -79,8 +79,8 @@ export default function AdminConfigPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-white sm:text-3xl">System Config</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <h1 className="wf-display text-3xl text-white sm:text-4xl">System config</h1>
+          <p className="mt-2 text-base text-muted">
             Manage runtime configuration keys across services.
           </p>
         </div>
@@ -102,7 +102,7 @@ export default function AdminConfigPage() {
           ))}
         </div>
       ) : rows.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 bg-zinc-900/40 px-6 py-16 text-center">
+        <div className="flex flex-col items-center justify-center rounded-xl border border-white/10 bg-zinc-900/40 px-6 py-16 text-center">
           <Icons.SettingsIcon className="mb-3 text-muted-subtle" />
           <h3 className="text-base font-semibold text-white">No config entries</h3>
           <p className="mt-1 text-sm text-zinc-400">Create a key to get started.</p>
@@ -112,18 +112,18 @@ export default function AdminConfigPage() {
           <table className="min-w-full divide-y divide-white/5 text-sm">
             <thead className="bg-zinc-900/80">
               <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-zinc-400">Key</th>
-                <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-zinc-400">Value</th>
-                <th className="hidden px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-zinc-400 md:table-cell">Type</th>
-                <th className="hidden px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-zinc-400 lg:table-cell">Description</th>
-                <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-zinc-400">Actions</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-zinc-400">Key</th>
+                <th className="px-4 py-3 text-left text-xs font-semibold text-zinc-400">Value</th>
+                <th className="hidden px-4 py-3 text-left text-xs font-semibold text-zinc-400 md:table-cell">Type</th>
+                <th className="hidden px-4 py-3 text-left text-xs font-semibold text-zinc-400 lg:table-cell">Description</th>
+                <th className="px-4 py-3 text-right text-xs font-semibold text-zinc-400">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/5">
               {rows.map((c) => (
                 <tr key={c.id} className="transition hover:bg-white/[0.03]">
                   <td className="px-4 py-3">
-                    <code className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-red-300">
+                    <code className="rounded bg-white/5 px-1.5 py-0.5 font-mono text-xs text-brand-300">
                       {c.key}
                     </code>
                   </td>

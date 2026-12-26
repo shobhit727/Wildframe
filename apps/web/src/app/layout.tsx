@@ -1,3 +1,4 @@
+import { freePlanOffered } from '@/constants/freePlan';
 import type { Metadata } from 'next';
 import './globals.css';
 import { Providers } from './providers';
@@ -15,8 +16,10 @@ import { Toaster } from 'sonner';
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
-  title: 'Wildframe - Stream Movies & Shows',
-  description: 'Watch unlimited movies, TV shows, and more. Stream anywhere, cancel anytime.',
+  title: 'Wildframe: animated films and series, streaming',
+  description: `Animated films and series from studios and professional creators. ${
+    freePlanOffered() ? 'Watch free with ads, or go ad-free for $7.99 a month.' : '$7.99 a month, with no ads.'
+  }`,
 };
 
 export default function RootLayout({
@@ -25,8 +28,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark" suppressHydrationWarning>
-      <body className="bg-dark-950 text-white antialiased">
+    <html lang="en" className="dark" data-scroll-behavior="smooth" suppressHydrationWarning>
+      <body className="bg-night text-white antialiased">
         <Providers>
           {children}
           <Toaster
@@ -34,9 +37,10 @@ export default function RootLayout({
             position="top-right"
             toastOptions={{
               style: {
-                background: '#1f2937',
-                border: '1px solid #374151',
-                color: '#f9fafb',
+                background: '#2a1e6b',
+                border: '1px solid #5e4fb8',
+                color: '#ffffff',
+                fontFamily: 'inherit',
               },
             }}
           />

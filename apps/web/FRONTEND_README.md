@@ -132,6 +132,23 @@ Authentication is handled via JWT tokens:
 - **Token Interceptor**: Automatically adds token to API requests
 - **Protected Routes**: Middleware redirects unauthenticated users to login
 
+## Plans and the free plan
+
+Launch is paid only. `src/constants/freePlan.ts` says whether the free plan is
+offered; the server setting `FREE_PLAN_ENABLED` decides that, no API returns it
+yet, so it answers no. Free-plan texts and screens stay in the code behind that
+function. While it is no, an account without an active paid plan can browse and
+manage itself, and the watch page asks it to choose a plan. This is the web's
+behaviour only: playback has to be refused by the API as well.
+
+## Moving characters
+
+The cast is drawn twelve times a second. Drawing stops off screen, in a hidden
+tab and under reduced motion. The landing parade carries its own pause button on
+the strip; other moving figures bring up one fixed in the corner. Either button
+stops them all. The parade is painted on a canvas because the same paths as
+SVG elements cost several times the main-thread time.
+
 ## Video Player
 
 Features:

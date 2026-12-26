@@ -24,6 +24,7 @@ from app.api.webhook_routes import (
     _handle_invoice_paid,
     _handle_payment_intent_succeeded,
     _handle_refund,
+    _handle_refund_event,
     _handle_subscription_deleted,
     _handle_subscription_updated,
     _process_single_refund_obj,
@@ -34,7 +35,7 @@ from app.core.settings import settings
 from app.core.stripe_client import StripeClient, StripeError
 from app.main import create_app
 from app.models import InvoiceStatus
-from app.services import BillingError
+from app.services import _monthly_price, BillingError
 
 
 @pytest.fixture(autouse=True)
@@ -44,6 +45,14 @@ def _no_checkout_session_lookup(monkeypatch):
         StripeClient, "retrieve_subscription", lambda sub_id: {"id": sub_id, "status": "active"}
     )
     monkeypatch.setattr(StripeClient, "find_checkout_session_for_subscription", lambda sub_id: None)
+
+
+@pytest.fixture(autouse=True)
+def sync(monkeypatch) -> AsyncMock:
+    """The one writer of access; these tests check what the handlers trigger."""
+    mock = AsyncMock()
+    monkeypatch.setattr("app.api.webhook_routes.sync_access", mock)
+    return mock
 
 
 # ---------------------------------------------------------------------------
@@ -57,9 +66,11 @@ def _service_mock() -> MagicMock:
     svc.subscribe = AsyncMock()
     svc.purchase_title = AsyncMock()
     svc.process_refund = AsyncMock()
-    svc.sync_subscription_from_stripe = AsyncMock()
+    svc.alert_duplicate_subscriptions = AsyncMock()
     svc.record_subscription_ended = AsyncMock()
     svc.subscription_has_ended = AsyncMock(return_value=False)
+    svc.sub_repo.add_customer_id = AsyncMock()
+    svc.commit = AsyncMock()
     svc.accrue_payout = AsyncMock()
     svc._fetch_content_price = AsyncMock(return_value=Decimal("9.99"))
     svc._fetch_content_details = AsyncMock(
@@ -101,8 +112,8 @@ class TestDispatchTable:
         assert callable(_EVENT_HANDLERS[event_type])
 
     def test_refund_events_share_one_handler(self):
-        assert _EVENT_HANDLERS["refund.created"] is _handle_refund
-        assert _EVENT_HANDLERS["charge.refunded"] is _handle_refund
+        assert _EVENT_HANDLERS["refund.created"] is _handle_refund_event
+        assert _EVENT_HANDLERS["charge.refunded"] is _handle_refund_event
 
     async def test_get_billing_service_wires_every_repository(self):
         db = AsyncMock()
@@ -137,7 +148,7 @@ class TestCheckoutSessionCompleted:
         svc.subscribe.assert_not_awaited()
         svc.purchase_title.assert_not_awaited()
 
-    async def test_falls_back_to_client_reference_id(self):
+    async def test_falls_back_to_client_reference_id(self, sync):
         user = uuid4()
         svc = _service_mock()
         await _handle_checkout_session_completed(
@@ -152,10 +163,10 @@ class TestCheckoutSessionCompleted:
             ),
             svc,
         )
-        svc.subscribe.assert_awaited_once_with(user, "svod")
+        sync.assert_awaited_once_with(svc.sub_repo, None, user_id=user, subscription_id="sub_1")
 
-    @pytest.mark.parametrize("tier", ["svod", "SVOD", "Svod", "avod", "tvod"])
-    async def test_known_tier_activates_subscription(self, tier):
+    @pytest.mark.parametrize("tier", ["svod", "SVOD", "Svod"])
+    async def test_paid_tier_triggers_a_sync_and_grants_nothing_itself(self, sync, tier):
         user = uuid4()
         svc = _service_mock()
         await _handle_checkout_session_completed(
@@ -164,66 +175,25 @@ class TestCheckoutSessionCompleted:
                 {
                     "id": "cs_1",
                     "subscription": "sub_1",
+                    "customer": "cus_1",
                     "metadata": {"user_id": str(user), "tier": tier},
                 },
             ),
             svc,
         )
-        svc.subscribe.assert_awaited_once()
-        assert svc.subscribe.call_args.args[0] == user
-        assert svc.subscribe.call_args.args[1] == tier.lower()
-
-    async def test_unknown_tier_is_ignored_rather_than_guessed(self):
-        user = uuid4()
-        svc = _service_mock()
-        await _handle_checkout_session_completed(
-            _event(
-                "checkout.session.completed",
-                {
-                    "id": "cs_1",
-                    "subscription": "sub_1",
-                    "metadata": {"user_id": str(user), "tier": "premium-plus"},
-                },
-            ),
-            svc,
-        )
+        sync.assert_awaited_once_with(svc.sub_repo, "cus_1", user_id=user, subscription_id="sub_1")
         svc.subscribe.assert_not_awaited()
 
-    async def test_existing_subscription_still_converges_on_subscribe(self):
-        # Both arms of the if/else must end in the same activation so a replay
-        # cannot leave an existing sub un-activated.
-        user = uuid4()
-        svc = _service_mock()
-        svc.sub_repo.get_by_user = AsyncMock(return_value=MagicMock(tier="avod"))
+    @pytest.mark.parametrize(
+        "obj", [{"subscription": "sub_1", "tier": "avod"}, {"tier": "svod"}, {"tier": "premium"}]
+    )
+    async def test_free_or_unknown_tier_or_no_subscription_triggers_nothing(self, sync, obj):
+        metadata = {"user_id": str(uuid4()), "tier": obj.pop("tier")}
         await _handle_checkout_session_completed(
-            _event(
-                "checkout.session.completed",
-                {
-                    "id": "cs_1",
-                    "subscription": "sub_1",
-                    "metadata": {"user_id": str(user), "tier": "svod"},
-                },
-            ),
-            svc,
+            _event("checkout.session.completed", {"id": "cs_1", "metadata": metadata, **obj}),
+            _service_mock(),
         )
-        svc.subscribe.assert_awaited_once_with(user, "svod")
-
-    async def test_new_subscription_path_calls_subscribe(self):
-        user = uuid4()
-        svc = _service_mock()
-        svc.sub_repo.get_by_user = AsyncMock(return_value=None)
-        await _handle_checkout_session_completed(
-            _event(
-                "checkout.session.completed",
-                {
-                    "id": "cs_1",
-                    "subscription": "sub_1",
-                    "metadata": {"user_id": str(user), "tier": "svod"},
-                },
-            ),
-            svc,
-        )
-        svc.subscribe.assert_awaited_once_with(user, "svod")
+        sync.assert_not_awaited()
 
     async def test_tvod_without_content_id_is_ignored(self):
         user = uuid4()
@@ -278,99 +248,33 @@ class TestCheckoutSessionCompleted:
 # ---------------------------------------------------------------------------
 
 
-class TestSubscriptionUpdated:
-    async def test_event_without_user_id_is_ignored(self):
-        svc = _service_mock()
-        await _handle_subscription_updated(
-            _event("customer.subscription.updated", {"id": "sub_1", "metadata": {}}), svc
-        )
-        svc.sync_subscription_from_stripe.assert_not_awaited()
+@pytest.mark.parametrize("handler", [_handle_subscription_updated, _handle_subscription_deleted])
+class TestSubscriptionEvents:
+    """The payload says whom to ask Stripe about; its status is never passed on."""
 
-    async def test_status_and_event_created_are_forwarded_for_the_monotonic_guard(self):
-        user = uuid4()
-        svc = _service_mock()
-        await _handle_subscription_updated(
-            _event(
-                "customer.subscription.updated",
-                {"id": "sub_1", "status": "past_due", "metadata": {"user_id": str(user)}},
-                created=1700000000,
-            ),
-            svc,
+    async def test_event_without_user_id_is_ignored(self, sync, handler):
+        await handler(
+            _event("customer.subscription.updated", {"id": "sub_1", "metadata": {}}),
+            _service_mock(),
         )
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(
-            user,
-            "past_due",
-            1700000000,
-            tier=None,
-            monthly_price=None,
-            stripe_subscription_id="sub_1",
-        )
-
-    async def test_missing_created_defaults_to_zero(self):
-        user = uuid4()
-        event = {
-            "id": "e",
-            "type": "customer.subscription.updated",
-            "data": {"object": {"status": "active", "metadata": {"user_id": str(user)}}},
-        }
-        svc = _service_mock()
-        await _handle_subscription_updated(event, svc)
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(
-            user, "active", 0, tier=None, monthly_price=None, stripe_subscription_id=None
-        )
+        sync.assert_not_awaited()
 
     @pytest.mark.parametrize("status", ["active", "past_due", "canceled", "unpaid", "trialing"])
-    async def test_arbitrary_stripe_status_is_passed_through_verbatim(self, status):
+    async def test_triggers_a_sync_of_the_user(self, sync, handler, status):
         user = uuid4()
         svc = _service_mock()
-        await _handle_subscription_updated(
-            _event(
-                "customer.subscription.updated",
-                {"id": "sub_1", "status": status, "metadata": {"user_id": str(user)}},
-                created=5,
-            ),
+        obj = {"id": "sub_1", "status": status, "customer": "cus_1"}
+        await handler(
+            _event("customer.subscription.updated", obj | {"metadata": {"user_id": str(user)}}),
             svc,
         )
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(
-            user, status, 5, tier=None, monthly_price=None, stripe_subscription_id="sub_1"
-        )
-
-
-class TestSubscriptionDeleted:
-    async def test_event_without_user_id_is_ignored(self):
-        svc = _service_mock()
-        await _handle_subscription_deleted(
-            _event("customer.subscription.deleted", {"id": "sub_1"}), svc
-        )
-        svc.sync_subscription_from_stripe.assert_not_awaited()
-
-    async def test_cancellation_is_synced_as_canceled_regardless_of_stripe_field(self):
-        user = uuid4()
-        svc = _service_mock()
-        await _handle_subscription_deleted(
-            _event(
-                "customer.subscription.deleted",
-                {"id": "sub_1", "status": "active", "metadata": {"user_id": str(user)}},
-                created=42,
-            ),
-            svc,
-        )
-        # A deleted event means canceled, even if the object's status says otherwise.
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(
-            user, "canceled", 42, stripe_subscription_id="sub_1"
-        )
-
-    async def test_missing_created_defaults_to_zero(self):
-        user = uuid4()
-        event = {
-            "id": "e",
-            "type": "customer.subscription.deleted",
-            "data": {"object": {"metadata": {"user_id": str(user)}}},
-        }
-        svc = _service_mock()
-        await _handle_subscription_deleted(event, svc)
-        svc.sync_subscription_from_stripe.assert_awaited_once_with(
-            user, "canceled", 0, stripe_subscription_id=None
+        ended = "sub_1" if handler is _handle_subscription_deleted else None
+        sync.assert_awaited_once_with(
+            svc.sub_repo,
+            "cus_1",
+            user_id=user,
+            subscription_id="sub_1",
+            ended_id=ended,
         )
 
 
@@ -1464,19 +1368,11 @@ async def test_stripe_webhook_is_callable_directly(inbox_service):
     assert result == {"status": "ok", "event_id": "evt_direct", "handled": True}
 
 
-class TestSubscriptionTierAndPriceFromStripe:
-    def test_reads_tier_from_metadata_and_price_from_the_first_item(self):
-        from app.api.webhook_routes import _subscription_tier_and_price
-        from app.models import RevenueTier
+class TestMonthlyPriceFromStripe:
+    def test_reads_the_price_from_the_first_item(self):
+        obj = {"items": {"data": [{"price": {"unit_amount": 699, "currency": "usd"}}]}}
+        assert _monthly_price(obj) == Decimal("6.99")
 
-        obj = {
-            "metadata": {"tier": "SVOD"},
-            "items": {"data": [{"price": {"unit_amount": 799, "currency": "usd"}}]},
-        }
-        assert _subscription_tier_and_price(obj) == (RevenueTier.SVOD, Decimal("7.99"))
-
-    @pytest.mark.parametrize("obj", [{}, {"items": {"data": []}}, {"metadata": {"tier": "x"}}])
-    def test_missing_or_unknown_fields_fall_back_to_none(self, obj):
-        from app.api.webhook_routes import _subscription_tier_and_price
-
-        assert _subscription_tier_and_price(obj) == (None, None)
+    @pytest.mark.parametrize("obj", [{}, {"items": {"data": []}}, {"items": None}])
+    def test_missing_fields_fall_back_to_the_list_price(self, obj):
+        assert _monthly_price(obj) == Decimal("7.99")

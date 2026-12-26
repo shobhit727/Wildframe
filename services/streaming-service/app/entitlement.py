@@ -36,6 +36,8 @@ class Decision:
     reason: str
     # When the licence in the viewer's country ends; nothing signed may outlive it.
     ends_at: datetime | None = None
+    # The approved media of the film or episode; None when it has none.
+    job_id: UUID | None = None
 
 
 class _Unreachable(Exception):
@@ -43,8 +45,9 @@ class _Unreachable(Exception):
 
 
 _MAX_CACHED = 10_000
-# (user, content, episode) -> (when allowed, the title's content id)
-_allowed_at: dict[tuple[UUID, UUID | None, UUID | None], tuple[float, UUID]] = {}
+# (user, content, episode) -> (when allowed, the title's content id, its job id)
+_Key = tuple[UUID, UUID | None, UUID | None]
+_allowed_at: dict[_Key, tuple[float, UUID, UUID | None]] = {}
 _transport: httpx.AsyncBaseTransport | None = None  # replaced in tests
 _now = time.monotonic
 
@@ -73,6 +76,7 @@ async def _get(url: str, token: str, params: dict[str, str]) -> dict | None:
 async def _decide(
     user_id: UUID, content_id: UUID | None, episode_id: UUID | None
 ) -> tuple[Decision, UUID | None]:
+    """The decision (with the media job when allowed) and the title's content id."""
     ids = {"content_id": content_id, "episode_id": episode_id}
     terms = await _get(
         f"{settings.CONTENT_SERVICE_URL}/api/v1/internal/access-terms",
@@ -83,8 +87,9 @@ async def _decide(
         return Decision(False, "not_available"), None
     title = UUID(terms["content_id"])
     premium, priced = terms["is_premium"], bool(terms["price_usd"])
+    job = UUID(terms["job_id"]) if terms.get("job_id") else None
     if settings.FREE_PLAN_ENABLED and not premium and not priced:
-        return Decision(True, "ok"), title
+        return Decision(True, "ok", job_id=job), title
     rights = await _get(
         f"{settings.BILLING_SERVICE_URL}/api/v1/internal/entitlements/{user_id}",
         settings.BILLING_INTERNAL_TOKEN,
@@ -93,7 +98,7 @@ async def _decide(
     if rights is None:
         raise _Unreachable
     if rights["purchased"] or (rights["subscribed"] and (premium or not priced)):
-        return Decision(True, "ok"), title
+        return Decision(True, "ok", job_id=job), title
     return Decision(False, "payment_required"), title
 
 
@@ -105,18 +110,18 @@ async def _entitled(
     given = _allowed_at.get(key)
     age = None if given is None else _now() - given[0]
     if given and age is not None and age < settings.ENTITLEMENT_CACHE_SECONDS:
-        return Decision(True, "ok"), given[1]
+        return Decision(True, "ok", job_id=given[2]), given[1]
     try:
         decision, title = await _decide(user_id, content_id, episode_id)
     except _Unreachable:
         if given and age is not None and age < settings.ENTITLEMENT_GRACE_SECONDS:
-            return Decision(True, "ok"), given[1]
+            return Decision(True, "ok", job_id=given[2]), given[1]
         return Decision(False, "unavailable"), None
     _allowed_at.pop(key, None)
     if decision.allowed and title:
         if len(_allowed_at) >= _MAX_CACHED:
             _allowed_at.pop(next(iter(_allowed_at)))  # the oldest allow
-        _allowed_at[key] = (_now(), title)
+        _allowed_at[key] = (_now(), title, decision.job_id)
     return decision, title
 
 
@@ -135,7 +140,7 @@ async def may_play(
         return Decision(False, "unavailable")
     if not licence.allowed:
         return Decision(False, "not_licensed_here")
-    return Decision(True, "ok", licence.ends_at)
+    return Decision(True, "ok", licence.ends_at, decision.job_id)
 
 
 _REFUSALS = {

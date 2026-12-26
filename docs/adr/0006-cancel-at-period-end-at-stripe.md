@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 2026-12-23 |
-| Implementation | **Open** (#1373, stacked on draft #1349; issue #1370). On `main`, cancelling does not yet cancel at Stripe. |
+| Implementation | **Open** (#1373; issue #1370). Its base, #1349, is merged. On `main`, cancelling does not yet cancel at Stripe. |
 
 ## Context
 
@@ -21,4 +21,4 @@ Cancel sets `cancel_at_period_end` on every live Stripe subscription. Access las
 
 ## Consequences
 
-Do not launch paid plans before #1349 and #1373 are merged.
+Do not launch paid plans before #1373 is merged.

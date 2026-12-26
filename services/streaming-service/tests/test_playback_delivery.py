@@ -9,7 +9,7 @@ The object store is a local S3-compatible server (moto).
 import base64
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import boto3
 import httpx
@@ -53,7 +53,7 @@ def media(s3_url, monkeypatch):
 
 
 @pytest_asyncio.fixture
-async def viewer(session, media):  # noqa: F811
+async def viewer(session, media, viewer_entitled):  # noqa: F811
     from app.core.database import db_manager
 
     user_id, content_id, job_id = uuid4(), uuid4(), uuid4()
@@ -64,8 +64,8 @@ async def viewer(session, media):  # noqa: F811
         "seg_0_000.ts": "video-bytes",
     }.items():
         media.put_object(Bucket="media", Key=f"{prefix}/{name}", Body=body.encode())
-    await MediaAssetRepository(session).upsert(
-        asset_id=content_id,
+    viewer_entitled.return_value = Decision(True, "ok", job_id=job_id)
+    assert await MediaAssetRepository(session).add(
         content_id=content_id,
         episode_id=None,
         job_id=job_id,
@@ -139,10 +139,32 @@ async def test_licensed_elsewhere_is_refused_here(viewer, viewer_entitled):
 
 async def test_segment_urls_never_outlive_the_licence(viewer, viewer_entitled):
     http, started, _ = viewer
-    viewer_entitled.return_value = Decision(True, "ok", datetime.now(UTC) + timedelta(seconds=90))
+    viewer_entitled.return_value = Decision(
+        True, "ok", datetime.now(UTC) + timedelta(seconds=90), viewer_entitled.return_value.job_id
+    )
     variant = await http.get(started["playback_url"].replace("master.m3u8", "index_0.m3u8"))
     (segment,) = [line for line in variant.text.splitlines() if not line.startswith("#")]
     assert int(parse_qs(urlparse(segment).query)["X-Amz-Expires"][0]) <= 90
+
+
+async def test_media_that_cannot_be_read_is_a_502(viewer, media):
+    http, started, prefix = viewer
+    media.delete_object(Bucket="media", Key=f"{prefix}/master.m3u8")
+    assert (await http.get(started["playback_url"])).status_code == 502
+
+
+async def test_a_title_with_no_media_of_its_own_still_starts(viewer, viewer_entitled):
+    """A series page opens a session before an episode is chosen."""
+    _, started, _ = viewer
+    viewer_entitled.return_value = Decision(True, "ok")
+    user_id = started["user_id"]
+    app.dependency_overrides[get_current_user_id] = lambda: UUID(user_id)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as http:
+        response = await http.post(
+            "/api/v1/playback-sessions",
+            json={"user_id": user_id, "content_id": str(uuid4()), "device_id": "d"},
+        )
+    assert response.status_code == 201 and response.json()["playback_url"] is None
 
 
 async def test_an_ended_session_gets_no_playlist(viewer, session):  # noqa: F811
@@ -158,7 +180,7 @@ async def test_a_viewer_without_access_cannot_start(viewer, viewer_entitled):
     http, started, _ = viewer
     viewer_entitled.return_value = Decision(False, "payment_required")
     user_id = started["user_id"]
-    app.dependency_overrides[get_current_user_id] = lambda: __import__("uuid").UUID(user_id)
+    app.dependency_overrides[get_current_user_id] = lambda: UUID(user_id)
     response = await http.post(
         "/api/v1/playback-sessions",
         json={"user_id": user_id, "content_id": started["content_id"], "device_id": "d"},

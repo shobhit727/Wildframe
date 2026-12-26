@@ -87,7 +87,7 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     ENTITLEMENT_GRACE_SECONDS: int = 600
     # Off: every title needs a paid plan or a purchase. On: a title that is
     # neither premium nor priced plays for any signed-in account. billing-service
-    # reads the same variable and tells the web app.
+    # reads the same variable and returns it from /api/v1/billing/offer.
     FREE_PLAN_ENABLED: bool = False
     # "cloudfront" in deployments, "s3" (presigned) for a local store. Empty:
     # nothing can be delivered.

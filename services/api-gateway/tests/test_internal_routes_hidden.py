@@ -12,6 +12,9 @@ from app.main import app
         "/api/v1/content/internal/titles/x/upload-target",
         "/api/v1/streaming/internal/media-assets/x",
         "/api/v1/streaming/Internal/media-assets/x",
+        "/api/v1/content/%69nternal/titles/x/media",
+        "/api/v1/content/%2569nternal/titles/x/media",
+        "/api/v1/content/x%252Finternal/titles/x/media",
     ],
 )
 def test_internal_paths_are_not_proxied(path, monkeypatch):

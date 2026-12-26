@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 2026-12-23 |
-| Implementation | **Open**, draft (#1263). Restoring removed content is not implemented. |
+| Implementation | Merged (#1263). Restoring removed content is not implemented. |
 
 ## Context
 

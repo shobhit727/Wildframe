@@ -224,7 +224,6 @@ class ContentService:
                 slug=request.slug,
                 description=request.description,
                 content_type=ContentType(request.content_type),
-                creator_id=request.creator_id,
                 release_date=request.release_date,
                 duration_minutes=request.duration_minutes,
                 original_language=request.original_language,
@@ -239,6 +238,7 @@ class ContentService:
                 can_stream=request.can_stream,
                 price_usd=request.price_usd,
                 genres=genres,
+                creator_id=request.creator_id,
             )
 
             await self.content_repo.commit()

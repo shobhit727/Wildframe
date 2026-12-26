@@ -113,7 +113,7 @@ function pagerButton(label: 'Previous' | 'Next'): HTMLButtonElement {
 }
 
 function countText(): string {
-  return screen.getByText(/^\d+ users?$/).textContent ?? '';
+  return screen.getByText(/^\d+ moderated accounts?$/).textContent ?? '';
 }
 
 /**
@@ -162,7 +162,7 @@ describe('AdminUsersPage (/admin/users)', () => {
 
     renderWithQuery(<AdminUsersPage />);
 
-    expect(await screen.findByText('No users found')).toBeInTheDocument();
+    expect(await screen.findByText('No moderated accounts found')).toBeInTheDocument();
     expect(screen.getByText('Try adjusting your search or filters.')).toBeInTheDocument();
   });
 
@@ -172,8 +172,8 @@ describe('AdminUsersPage (/admin/users)', () => {
     renderWithQuery(<AdminUsersPage />);
 
     // A failed load must read as "no rows" rather than crashing the console.
-    expect(await screen.findByText('No users found')).toBeInTheDocument();
-    expect(countText()).toBe('0 users');
+    expect(await screen.findByText('No moderated accounts found')).toBeInTheDocument();
+    expect(countText()).toBe('0 moderated accounts');
   });
 
   describe('status filter', () => {
@@ -206,7 +206,7 @@ describe('AdminUsersPage (/admin/users)', () => {
       renderWithQuery(<AdminUsersPage />);
       await screen.findByText('First1 Last1');
 
-      fireEvent.change(screen.getByPlaceholderText('Search by name, email, or ID…'), {
+      fireEvent.change(screen.getByPlaceholderText('Search by account ID…'), {
         target: { value: 'user2' },
       });
 
@@ -219,7 +219,7 @@ describe('AdminUsersPage (/admin/users)', () => {
       await screen.findByText('First1 Last1');
       const before = adminApi.listUsers.mock.calls.length;
 
-      const input = screen.getByPlaceholderText('Search by name, email, or ID…');
+      const input = screen.getByPlaceholderText('Search by account ID…');
       fireEvent.change(input, { target: { value: 'u' } });
       fireEvent.change(input, { target: { value: 'us' } });
 
@@ -235,12 +235,12 @@ describe('AdminUsersPage (/admin/users)', () => {
       renderWithQuery(<AdminUsersPage />);
       await screen.findByText('First1 Last1');
 
-      fireEvent.change(screen.getByPlaceholderText('Search by name, email, or ID…'), {
+      fireEvent.change(screen.getByPlaceholderText('Search by account ID…'), {
         target: { value: 'zzz-nobody' },
       });
 
-      expect(await screen.findByText('No users found')).toBeInTheDocument();
-      expect(countText()).toBe('0 users');
+      expect(await screen.findByText('No moderated accounts found')).toBeInTheDocument();
+      expect(countText()).toBe('0 moderated accounts');
     });
 
     it('handles a user with no name', async () => {
@@ -264,7 +264,7 @@ describe('AdminUsersPage (/admin/users)', () => {
       expect(await screen.findByText('First25 Last25')).toBeInTheDocument();
       expect(dataRows()).toHaveLength(10);
       expect(screen.getByText('1 / 3')).toBeInTheDocument();
-      expect(countText()).toBe('25 users');
+      expect(countText()).toBe('25 moderated accounts');
     });
 
     it('advances and rewinds through the pages', async () => {
@@ -549,5 +549,21 @@ describe('AdminUsersPage (/admin/users)', () => {
       // failure state and can retry or cancel.
       expect(screen.getByText('First1 Last1')).toBeInTheDocument();
     });
+  });
+
+  it('names the account by ID when the record carries no name or email', async () => {
+    // The shape admin-service really sends.
+    adminApi.listUsers.mockResolvedValue([
+      { ...ADA, email: undefined, first_name: undefined, last_name: undefined, user_id: '265a05d0-6b22' },
+    ]);
+
+    renderWithQuery(<AdminUsersPage />);
+    await waitFor(() => expect(countText()).toBe('1 moderated account'));
+    openRowMenu();
+    await chooseMenuItem(/Suspend/);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Suspend user' });
+    expect(dialog).toHaveTextContent('set 265a05d0-6b22 to "suspended"');
+    expect(dialog).not.toHaveTextContent('undefined');
   });
 });

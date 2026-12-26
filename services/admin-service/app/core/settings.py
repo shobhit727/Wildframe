@@ -65,7 +65,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
 
     EVENT_PUBLISHER: str = "memory"
     KAFKA_BOOTSTRAP_SERVERS: str | None = None
-    TRUST_PROXY: bool = False
+    # IPs/CIDRs of the api-gateway. Only these peers' X-Real-IP is believed
+    # (see wildframe_observability.client_ip). Empty trusts nobody.
+    TRUSTED_PROXIES: str = ""
     OUTBOX_BATCH_SIZE: int = 100
     OUTBOX_POLL_INTERVAL_SECONDS: float = 5.0
     # A drain's claim on a row expires after this long (crashed drain); each

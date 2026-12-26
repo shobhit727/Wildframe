@@ -39,4 +39,5 @@
 
 A refunded or cancelled viewer can keep playing for up to 60 seconds (10 minutes
 during an outage), and segment URLs already issued work until they expire. This
-is access control, not DRM: see [DRM_SCOPE.md](../DRM_SCOPE.md).
+is access control, not DRM. A version approved while someone is watching can reach
+their player mid-stream, which may make it reload: see [DRM_SCOPE.md](../DRM_SCOPE.md).

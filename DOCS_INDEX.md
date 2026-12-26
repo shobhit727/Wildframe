@@ -69,6 +69,7 @@ merged; completion reports and audit snapshots moved to `docs/archive/`)
 | [`docs/adr/0014-ads-personalised-only-for-consenting-adults.md`](docs/adr/0014-ads-personalised-only-for-consenting-adults.md) | **Accepted** ADR: Personalised ads only for consenting adults. |
 | [`docs/adr/0015-star-ratings-only.md`](docs/adr/0015-star-ratings-only.md) | **Accepted** ADR: Star ratings only at launch. |
 | [`docs/adr/0016-contracted-studios-and-creators-only.md`](docs/adr/0016-contracted-studios-and-creators-only.md) | **Accepted** ADR: Content only from contracted studios and creators. |
+| [`docs/adr/0021-paid-only-at-launch.md`](docs/adr/0021-paid-only-at-launch.md) | **Accepted** ADR: Paid plan only at launch, free plan with ads later. |
 
 ---
 
@@ -170,6 +171,7 @@ release declaration; use `README.md` and `STATUS.md` for current status.
 | [`AGENT_COORDINATION.md`](AGENT_COORDINATION.md) | Multi-agent workflow on a shared branch: path claims, verified git failure modes, `/tmp` hygiene, subagent rules. |
 | [`ONBOARDING.md`](ONBOARDING.md) | The path through this repo: what to do in what order, which commands actually work, and the traps that produce wrong conclusions. |
 | [`oner-task.md`](oner-task.md) | What a human still owes: decisions, review, blocked work, deliberate limitations. |
+| [`POSTPONED.md`](POSTPONED.md) | What was put off for later, by when it is due, and what was decided against. |
 | [`Message-board.md`](Message-board.md) | Append-only shared coordination log for concurrent agents. Lives on the working branch, not on `main`. |
 | [`apps/web/AGENTS.md`](apps/web/AGENTS.md) | Frontend-specific agent instructions. |
 | [`skills/verify-against-running-stack/SKILL.md`](skills/verify-against-running-stack/SKILL.md) | Skill: prove a change works against the running stack, not just the suite. |

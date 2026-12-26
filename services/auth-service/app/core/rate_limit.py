@@ -63,6 +63,8 @@ from uuid import UUID
 
 from redis.asyncio import Redis
 
+from wildframe_observability.client_ip import limit_key
+
 from app.core.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -128,12 +130,8 @@ class BucketKind(StrEnum):
     # for it in Redis or anywhere else. This bucket is where that ceiling is
     # now enforced.
     #
-    # The subject is the address being registered, not the client IP. The
-    # client IP the service observes is the *proxy's* address in every
-    # deployed topology (both Caddy and the api-gateway terminate the client
-    # connection before proxying to auth-service), so a per-IP registration
-    # bucket here would be a platform-wide cap -- three registrations per
-    # hour for the entire service. See issue #1044.
+    # The subject is the address being registered, not the client IP: the
+    # ceiling is documented per address. See issue #1044.
     REGISTRATION_EMAIL = "registration:email"
     # NOTE: "mfa:verify:*" is shared by two endpoints -- POST /mfa/login-verify
     # and POST /mfa/verify -- so the 12 call sites use only 10 namespaces and
@@ -331,7 +329,7 @@ def _canonical_subject(kind: BucketKind, subject: str) -> str:
     """
     try:
         if kind in _IP_BUCKETS:
-            return str(ipaddress.ip_address(subject))
+            return limit_key(subject)
         if kind in _USER_BUCKETS:
             return str(UUID(subject))
     except ValueError:

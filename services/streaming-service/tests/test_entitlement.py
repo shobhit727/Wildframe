@@ -16,7 +16,13 @@ class Platform:
     """content-service and billing, as entitlement sees them."""
 
     def __init__(self, premium=True, price=None):
-        self.terms = {"content_id": str(uuid4()), "is_premium": premium, "price_usd": price}
+        self.job = uuid4()
+        self.terms = {
+            "content_id": str(uuid4()),
+            "is_premium": premium,
+            "price_usd": price,
+            "job_id": str(self.job),
+        }
         self.rights = {"subscribed": False, "purchased": False}
         self.billing_up = True
         self.billing_calls = 0
@@ -119,6 +125,15 @@ async def test_licensed_elsewhere_refused_here(platform):
 async def test_billing_down_and_never_seen_is_refused(platform):
     platform.billing_up = False
     assert await _ask() == entitlement.Decision(False, "unavailable")
+
+
+async def test_a_cached_and_a_grace_allow_name_the_same_media(platform, clock):
+    platform.rights["subscribed"] = True
+    assert (await _ask()).job_id == platform.job
+    assert (await _ask()).job_id == platform.job  # cached
+    platform.billing_up = False
+    clock[0] += settings.ENTITLEMENT_CACHE_SECONDS + 1
+    assert (await _ask()).job_id == platform.job
 
 
 async def test_a_recent_allow_carries_a_viewer_through_a_short_outage(platform, clock):

@@ -216,6 +216,7 @@ def test_legitimate_proxy_traffic_still_keys_on_the_real_client(monkeypatch):
 
     monkeypatch.setattr(settings, "TRUST_PROXY", True)
     monkeypatch.setattr(settings, "TRUSTED_PROXIES", "10.0.0.0/8")
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_HOPS", 2)
     redis_client = FakeRedis()
     _patch_limiter(monkeypatch, _limiter(redis_client, limit=50))
 
@@ -233,15 +234,15 @@ def test_legitimate_proxy_traffic_still_keys_on_the_real_client(monkeypatch):
 def test_forged_hops_left_of_a_trusted_proxy_are_ignored(monkeypatch):
     """A caller prepending a hop to a trusted chain must not select the bucket.
 
-    ``_derive_real_ip`` walks right-to-left and stops at the first untrusted
-    hop, so ``<forged>, <real client>`` resolves to the real client and not to
-    the attacker's chosen value.
+    ``_derive_real_ip`` counts the trusted proxies from the right, so
+    ``<forged>, <real client>, <proxy>`` resolves to the real client.
     """
     from app.core.settings import settings
     from app.main import app
 
     monkeypatch.setattr(settings, "TRUST_PROXY", True)
     monkeypatch.setattr(settings, "TRUSTED_PROXIES", "10.0.0.0/8")
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_HOPS", 2)
     redis_client = FakeRedis()
     _patch_limiter(monkeypatch, _limiter(redis_client, limit=50))
 
@@ -270,3 +271,74 @@ def test_untrusted_peer_cannot_smuggle_an_xff(monkeypatch):
     client.get("/auth/login", headers={"X-Forwarded-For": "1.1.1.1"})
 
     assert _ip_keys(redis_client) == {"rate_limit:ip:203.0.113.9:auth"}
+
+
+@pytest.mark.parametrize(
+    ("peers", "buckets"),
+    [
+        (("2001:db8:1:2::1", "2001:db8:1:2:ffff::2"), {"2001:db8:1:2::"}),
+        (("2001:db8:1:2::1", "2001:db8:1:3::1"), {"2001:db8:1:2::", "2001:db8:1:3::"}),
+    ],
+)
+def test_one_ipv6_network_shares_a_bucket(monkeypatch, peers, buckets):
+    from app.main import app
+
+    redis_client = FakeRedis()
+    _patch_limiter(monkeypatch, _limiter(redis_client, limit=50))
+    for peer in peers:
+        _client(monkeypatch, app, client_host=peer).get("/auth/login")
+
+    assert _ip_keys(redis_client) == {f"rate_limit:ip:{b}:auth" for b in buckets}
+
+
+@pytest.mark.parametrize("peer", ["2001:db8:1:2::1", "::ffff:198.51.100.7", "198.51.100.7"])
+def test_the_lease_is_released_under_the_key_it_was_taken_with(monkeypatch, peer):
+    """A lease taken on the /64 and released on the address stays held for its
+    whole TTL, so a handful of finished requests locks the network out."""
+    from app.main import app
+
+    redis_client = FakeRedis()
+    limiter = _limiter(redis_client, limit=50)
+    limiter.concurrency_limits["auth"] = 1
+    _patch_limiter(monkeypatch, limiter)
+
+    client = _client(monkeypatch, app, client_host=peer)
+    statuses = [client.get("/auth/login").status_code for _ in range(3)]
+
+    assert 429 not in statuses, statuses
+    assert redis_client.leases and not any(redis_client.leases.values()), redis_client.leases
+
+
+def test_an_ipv4_mapped_peer_matches_an_ipv4_trusted_range(monkeypatch):
+    from app.core.settings import settings
+    from app.middleware import _derive_real_ip
+
+    monkeypatch.setattr(settings, "TRUST_PROXY", True)
+    monkeypatch.setattr(settings, "TRUSTED_PROXIES", "10.0.0.0/16")
+
+    assert _derive_real_ip("::ffff:10.0.1.5", "198.51.100.1") == "198.51.100.1"
+
+
+@pytest.mark.parametrize(
+    ("environment", "trust", "proxies", "warns"),
+    [
+        ("production", False, "", True),
+        ("production", True, "", True),
+        ("staging", False, "10.0.0.0/16", True),
+        ("production", True, "10.0.0.0/16", False),
+        ("development", False, "", False),
+    ],
+)
+def test_start_warns_when_no_proxy_range_is_configured(
+    monkeypatch, caplog, environment, trust, proxies, warns
+):
+    from app.core.settings import settings
+    from app.middleware import warn_if_no_trusted_proxy
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", environment)
+    monkeypatch.setattr(settings, "TRUST_PROXY", trust)
+    monkeypatch.setattr(settings, "TRUSTED_PROXIES", proxies)
+
+    warn_if_no_trusted_proxy()
+
+    assert ("TRUSTED_PROXIES" in caplog.text) is warns
