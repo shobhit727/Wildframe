@@ -22,7 +22,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.core.security import UnsafeInput
-from app.core import stages
 from app.core.stages import (
     CDN,
     DEFAULT_STAGE_ORDER,
@@ -257,7 +256,6 @@ class _FakeClamd:
 def fake_clamd(tmp_path):
     (tmp_path / "sample.bin").write_bytes(b"sample")
     _FakeClamd.sample = str(tmp_path / "sample.bin")
-    stages._proven.clear()
     _FakeClamd.instances = []
     _FakeClamd.result = None
     module = types.ModuleType("clamd")

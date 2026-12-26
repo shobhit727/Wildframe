@@ -458,10 +458,11 @@ logs for `parked content reconciliation failed` and restart the service.
 
 #### Alert: WildframePipelineScannerNotSetUp <a id="alert-wildframepipelinescannernotsetup"></a>
 
-- **Rule:** clamd did not report a sample that exceeds its limits, so no file is
-  scanned and jobs fail at `virus_scan` (critical).
+- **Rule:** clamd did not report a sample that exceeds its limits, or hung up on
+  a file as too long; jobs fail at `virus_scan` (critical).
 - **First steps:** set `AlertExceedsMax yes` and `ScanArchive yes` in
-  `clamd.conf` (limits: `oner-task.md`), restart clamd, then retry the failed
+  `clamd.conf` (limits: `oner-task.md`; the error names `StreamMaxLength` when
+  that is the limit), restart clamd, then retry the failed
   jobs.
 
 #### Alert: WildframePipelineIntakeFailed <a id="alert-wildframepipelineintakefailed"></a>
@@ -483,7 +484,7 @@ logs for `parked content reconciliation failed` and restart the service.
 - **First steps:** search the billing logs for `ALERT cancellation failed` and
   `still bills`. A user charged after asking to cancel: cancel that subscription
   in the Stripe dashboard at period end and refund the later charges (a full
-  refund of a charge ends its subscription and access at once). Check the
+  refund of the running period's charge ends the subscription and access at once). Check the
   user did ask before cancelling anything for `still_billing`: the mark also
   covers some subscriptions that ended by a Stripe event and were bought again.
   If the user did not ask, clear it:

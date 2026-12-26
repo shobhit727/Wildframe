@@ -629,6 +629,7 @@ flags generated dev certificates, which are gitignored and never committed.
 
 Every PR updates the documents its change makes wrong, or says in its description why none is affected.
 Whoever postpones something adds it to [`POSTPONED.md`](POSTPONED.md) in the same PR; whoever builds it removes it.
+The lead agent updates [`PLAN.md`](PLAN.md) after every group of merges and before it stops.
 
 Do not add another top-level completion report, final report, or duplicate quick-start document.
 

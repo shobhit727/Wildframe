@@ -13,6 +13,7 @@ Users are checked one at a time, to stay within Stripe's rate limits.
 
 import asyncio
 import logging
+import time
 from uuid import UUID
 
 from sqlalchemy import select
@@ -25,6 +26,7 @@ from app.repositories import InvoiceRepository, SubscriptionRepository
 from app.services import (
     CHARGING_STATUSES,
     ENDED_STATUSES,
+    end_for_charge,
     has_access,
     sync_access,
 )
@@ -51,6 +53,11 @@ async def _owner(remote: dict) -> UUID | None:
     if user_id:
         return user_id
     return _uuid(await asyncio.to_thread(StripeClient.customer_user_id, remote["customer"]))
+
+
+REFUND_WINDOW_SECONDS = 45 * 24 * 3600
+# Listed by when a dispute was opened; the decision can take months.
+DISPUTE_WINDOW_SECONDS = 180 * 24 * 3600
 
 
 async def reconcile_cancellations(session: AsyncSession) -> dict:
@@ -147,6 +154,32 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
             logger.error("ALERT user %s is charged by %s", user_id, charging)
             duplicates[str(user_id)] = charging
             counts["duplicate"] += 1
+
+    # A refund or dispute event Stripe gave up on is found here. Monthly plans:
+    # anything about the running period was made within this window.
+    now = int(time.time())
+    try:
+        returned = await asyncio.to_thread(
+            StripeClient.returned_charges,
+            now - REFUND_WINDOW_SECONDS,
+            now - DISPUTE_WINDOW_SECONDS,
+        )
+    except StripeError as exc:
+        logger.error("Reconciliation could not list refunds and disputes: %s", exc)
+        counts["check_failed"] += 1
+        returned = []
+    for charge_id, lost, refunded_at in returned:
+        try:
+            ended = await end_for_charge(repo, charge_id, lost=lost, refunded_at=refunded_at)
+            await session.commit()
+        except Exception:
+            await session.rollback()
+            logger.exception("Reconciliation failed for charge %s", charge_id)
+            counts["check_failed"] += 1
+            continue
+        if ended:
+            repaired += 1
+            logger.warning("Reconciliation stopped the subscription paid by charge %s", charge_id)
 
     for state, value in counts.items():
         CANCEL_DRIFT.labels(state=state).set(value)

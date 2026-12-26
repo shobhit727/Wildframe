@@ -417,7 +417,8 @@ class StripeClient:
             raise StripeError(f"Failed to end subscription {subscription_id}: {exc}") from exc
 
     @staticmethod
-    def invoice_subscription(invoice_id: str) -> str | None:
+    def invoice_subscription(invoice_id: str) -> tuple[str | None, int]:
+        """The subscription an invoice billed, and when what it paid for ends."""
         try:
             invoice: Any = stripe.Invoice.retrieve(invoice_id)
         except _StripeError as exc:
@@ -426,7 +427,30 @@ class StripeClient:
         parent = invoice.get("parent") or {}
         details = parent.get("subscription_details") or {}
         found = invoice.get("subscription") or details.get("subscription")
-        return str(found) if found else None
+        # The lines carry the service period; the invoice's own period_end does not.
+        lines = (invoice.get("lines") or {}).get("data") or []
+        end = max((line["period"]["end"] for line in lines if line.get("period")), default=0)
+        return (str(found) if found else None), end
+
+    @staticmethod
+    def returned_charges(refunds_since: int, disputes_since: int) -> list[tuple[str, bool, int]]:
+        """(charge id, dispute lost, when last refunded) for recent refunds and lost disputes."""
+        try:
+            refunds: Any = stripe.Refund.list(created={"gte": refunds_since}, limit=100)
+            disputes: Any = stripe.Dispute.list(created={"gte": disputes_since}, limit=100)
+            refunded: dict[str, int] = {}
+            for refund in refunds.auto_paging_iter():
+                if charge := refund.get("charge"):
+                    refunded[charge] = max(refunded.get(charge, 0), refund["created"])
+            found = [(charge, False, at) for charge, at in refunded.items()]
+            found += [
+                (d["charge"], True, 0)
+                for d in disputes.auto_paging_iter()
+                if d.get("status") == "lost" and d.get("charge")
+            ]
+        except _StripeError as exc:
+            raise StripeError(f"Failed to list refunds and disputes: {exc}") from exc
+        return found
 
     @staticmethod
     def customer_exists(customer_id: str) -> bool:

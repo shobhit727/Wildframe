@@ -17,12 +17,13 @@ from uuid import UUID
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
-from wildframe_auth import JWTError
+from wildframe_auth import JWKSUnavailableError, JWTError
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.jwt_verifier import verify_token as verify_jwt_token
+from app.core.licence import LicenceUnavailable, may_sell
 from app.core.money import CurrencyError, validate_currency
 from app.core.settings import settings
 from app.core.stripe_client import StripeClient, StripeError
@@ -127,6 +128,10 @@ async def get_current_user_payload(
     token = authorization.removeprefix("Bearer ")
     try:
         payload = await verify_jwt_token(token, expected_type="access")
+    except JWKSUnavailableError:
+        raise HTTPException(
+            status_code=http_status.SERVICE_UNAVAILABLE, detail="Token verification is unavailable"
+        )
     except JWTError:
         raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token")
     await _enforce_auth_version(authorization, payload)
@@ -165,6 +170,10 @@ async def get_current_user_id(
     token = authorization.removeprefix("Bearer ")
     try:
         payload = await verify_jwt_token(token, expected_type="access")
+    except JWKSUnavailableError:
+        raise HTTPException(
+            status_code=http_status.SERVICE_UNAVAILABLE, detail="Token verification is unavailable"
+        )
     except JWTError:
         raise HTTPException(status_code=http_status.UNAUTHORIZED, detail="Invalid token")
     await _enforce_auth_version(authorization, payload)
@@ -392,18 +401,27 @@ async def purchase_title(
     request: PurchaseRequest,
     service: Annotated[BillingService, Depends(get_billing_service)],
     current_user: UUID = Depends(get_current_user_id),
+    x_viewer_country: Annotated[str | None, Header()] = None,
 ):
     """Start a pay-per-view (TVOD) checkout for a title.
 
     The purchase itself is recorded by the verified ``checkout.session.completed``
     webhook (#787); this route only creates the payment session. The price comes
-    from content-service, never from the request body.
+    from content-service, never from the request body. With title licences
+    enforced, the title must be licensed in the country the gateway reports.
     """
     if request.user_id != current_user:
         raise HTTPException(
             status_code=http_status.FORBIDDEN,
             detail="You can only purchase content for your own account",
         )
+    try:
+        licensed = await may_sell(request.content_id, x_viewer_country)
+    except LicenceUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Catalog unavailable") from exc
+    if not licensed:
+        # Not 451: the web app reads that as "Wildframe is not in your country".
+        raise HTTPException(status_code=403, detail="This title is not available in your country")
     try:
         price = await service._fetch_content_price(request.content_id)
     except ValueError as exc:

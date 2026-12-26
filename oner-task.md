@@ -68,10 +68,27 @@ Last updated: 25 December 2026.
 - **Steps:** ask the developer who runs Kafka to check after rollout.
 - **Needed by:** #1289 (merged).
 
+### Say who hears the Redis memory alarm
+- **What:** an SNS topic (with your address subscribed) in `redis_alarm_actions`.
+- **Why:** the alarm at 70% memory notifies nobody until then; a full Redis breaks logout and sign-in.
+
 ### Check the trusted proxies on the real cluster
 - **What:** staging and production trust `10.0.0.0/16` and expect an AWS load balancer directly in front of the gateway.
 - **Why:** with another range or set-up all users share one rate limit (#130).
 - **Steps:** have a developer compare both with the settings listed under `TRUSTED_PROXY_HOPS` in `docs/ENV_REFERENCE.md`.
+
+### Turn on the country gate
+- **What:** open India, the US, the UK, Australia and the EU, and refuse other countries (account management stays open to existing users).
+- **Why:** once this change is deployed, production refuses every request until the gate is set up.
+- **Steps:** have a developer follow the three steps in `docs/DEPLOYMENT_GUIDE.md`, "Country gate". To hold a region back, remove its name from `open_regions` in `infrastructure/helm/wildframe/allowed-countries.yaml`. Territories with their own country code (for example Puerto Rico or Jersey) stay closed for now.
+- **Lawyer:** fill `blocked_countries` in the same file with the sanctioned countries. They lose account management too.
+- **Needed by:** #1399.
+
+### Enter the title licences
+- **What:** each studio title needs a licence saying where and when it may be shown.
+- **Why:** once `titleLicence.enforce` is on, a title without a licence is hidden. It is off now.
+- **Steps:** have a developer follow `docs/DEPLOYMENT_GUIDE.md`, "Title licences". Switch it on only after the country gate is live.
+- **Needed by:** #1398.
 
 ## Before charging anyone (launch is paid only, so this comes before launch)
 
@@ -145,30 +162,44 @@ Last updated: 25 December 2026.
 - **Why:** visitors read both as promises.
 - **Steps:** say yes, or give the figures to show instead.
 
+### 21. A support e-mail address
+- **What:** an e-mail address customers can write to.
+- **Why:** the help page needs it.
+- **Steps:** choose or create the address, decide who reads it, and tell a developer. See [`PLAN.md`](PLAN.md), M7.
+
+### 22. A mail service for customer mail
+- **What:** Amazon SES, to send mail to customers.
+- **Why:** address verification, password reset and notices need it. Do this once you have the AWS account (item 1).
+- **Steps:**
+  1. Choose the domain mail is sent from.
+  2. Verify it in Amazon SES and add its SPF, DKIM and DMARC records where the domain's DNS is managed.
+  3. Ask AWS to move SES out of its test mode (sandbox), so mail reaches any address.
+  4. Tell a developer the sending address, and store the sending credentials with the other production secrets (item 3).
+
+### 23. Studio contracts and viewers whose country is hidden
+- **What:** contracts with studios must allow this: a paying viewer whose country is hidden (Tor, VPN) watches what is licensed in the country of their payment card.
+- **Why:** you decided so on 26 December 2026 ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)).
+- **Steps:** have this written into the studio contracts before they are signed. If one is already signed, agree it as an addition.
+
 ## Before uploads can become playable titles
 
-### 21. Deployment steps for the upload pipeline
-- **What:** add `CONTENT_INTERNAL_TOKEN` and `STREAMING_INTERNAL_TOKEN` (different, 32+ characters each) to the `wildframe-runtime` Secret; create the media bucket and give media-pipeline read access to the uploads bucket and write access to the media bucket; run `alembic upgrade head` for `content_db`, `uploads_db` and `streaming_db`; run a ClamAV daemon that media-pipeline can reach (`CLAMAV_ADDRESS`).
+### 24. Deployment steps for the upload pipeline
+- **What:** add `CONTENT_INTERNAL_TOKEN` and `STREAMING_INTERNAL_TOKEN` (different, 32+ characters each) to the `wildframe-runtime` Secret; create the media bucket and give media-pipeline read access to the uploads bucket and write access to the media bucket; run `alembic upgrade head` for `content_db`, `uploads_db` and `streaming_db`; run a ClamAV daemon that media-pipeline can reach (`CLAMAV_ADDRESS`). The daemon is not part of the chart, which closes every pod by default: give its pod (label `app: clamav`) a network rule that lets media-pipeline in on port 3310 and one that lets it fetch signature updates.
 - **Why:** without these no upload finishes processing.
 
-### 22. Set up the virus scanner's limits
+### 25. Set up the virus scanner's limits
 - **What:** in `clamd.conf` set `AlertExceedsMax yes`, `ScanArchive yes`, `MaxFileSize 2000M`, `MaxScanSize 2000M`, `StreamMaxLength 2000M` and `MaxScanTime 600000` (10 minutes, in milliseconds).
-- **Why:** without the first two no video is processed, because the scanner would not say which files it skipped. A file above any of the limits is refused.
+- **Why:** without the first two no video is processed, because the scanner would not say which files it skipped. A file above any of the limits is refused. Where several scanners answer at one address, give all of them the same settings.
+- **Very large files:** those above 1.9 GB are refused until the studio portal has Amazon GuardDuty Malware Protection for S3 scan large masters (up to 100 GB per file); nothing to decide now.
 
-### 23. Approve each new video
+### 26. Approve each new video
 - **What:** an admin approves every new or replaced file before viewers can play it (`POST /api/v1/title-versions/{upload_id}/approve` on content-service).
 - **Why:** processing an upload does not publish it.
-
-### 24. Very large files and the virus scan
-- **What:** a file above `PIPELINE_MAX_SCAN_BYTES` (1.9 GB; ClamAV stops at about 2 GB) is refused. Decide how large masters are to be scanned.
-- **Why:** a two-hour 1080p film can be larger than that.
+- **Care with originals:** never unpack or run anything from an uploaded original; the scan does not open password-protected or embedded compressed data.
 
 ## Before viewers can play
 
-### 25. Playback keys and settings
+### 27. Playback keys and settings
 - **What:** generate an RSA-2048 key pair (public half: Terraform `playback_public_key_pem`; private half: `CLOUDFRONT_PRIVATE_KEY` in the `wildframe-runtime` Secret); add `BILLING_INTERNAL_TOKEN` (32+ characters) to the same Secret; set `playback_web_origins` in Terraform and `MEDIA_BUCKET`, `CLOUDFRONT_MEDIA_DOMAIN` and `CLOUDFRONT_KEY_PAIR_ID` for streaming-service in Helm; give streaming-service read access to the media bucket and its key.
 - **Why:** without these streaming-service does not start outside development, and Terraform refuses a production apply.
 - **Free plan:** `freePlan.enabled` stays `false` until the free plan starts.
-
-### 26. Enter a licence for every title
-- **What:** enter the licences, then set `titleLicence.enforce: true` (off now). Steps: `docs/DEPLOYMENT_GUIDE.md`, "Title licences".

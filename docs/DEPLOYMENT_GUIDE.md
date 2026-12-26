@@ -338,6 +338,15 @@ stack).
 
 Do not commit real credentials to `values.yaml`, `values-staging.yaml`, `values-production.yaml`, or any Markdown file.
 
+### Redis memory and logouts
+
+The list of logged-out tokens lives in Redis, so it runs with `noeviction`: at
+100% memory writes are refused (logout answers `503`, sign-in limits refuse).
+Terraform alarms at 70% (`aws_cloudwatch_metric_alarm.redis_memory`); set
+`redis_alarm_actions` to SNS topic ARNs so that someone is told. When it fires,
+use a larger `redis_node_type`, or give the list its own Redis through
+`REVOCATION_REDIS_URL` on every service.
+
 ### Key requirements and consumers
 
 | Key | Consumed by | Requirements |
@@ -583,6 +592,59 @@ Before enabling automatic production deployment, verify:
 
 A green CI run proves that the repository's automated checks passed. It does **not** prove that AWS infrastructure, credentials, databases, external integrations, DNS, TLS, CDN, payments, DRM, or disaster recovery are production-ready.
 
+## Country gate
+
+Wildframe serves only the countries in
+`infrastructure/helm/wildframe/allowed-countries.yaml`: India, the United
+States, the United Kingdom, Australia and the EU member states. The countries are
+grouped by region and `open_regions` says which regions are served, so removing
+one name holds a region back. After a change, upgrade the release and apply
+Terraform. The reasons are in
+[ADR-0019](adr/0019-country-gate-closed-by-default.md). Territories with their
+own country code (such as `PR`, `JE` or `RE`) are closed unless listed.
+
+Viewers whose country is hidden will be treated differently
+([ADR-0034](adr/0034-viewers-whose-country-is-hidden.md)). That is decided, not
+built: the table below is what runs now.
+
+| Layer | What it does with any other country |
+|---|---|
+| CloudFront (video) | 403. CloudFront serves a viewer whose location it cannot determine. |
+| Load balancer web ACL (`country.tf`) | 451, including an unknown country |
+| API gateway | 451 with `{"detail": {"error": "country_not_available"}}` |
+
+Health checks and the Stripe webhook are answered from anywhere. From a closed
+or unknown country, the account routes in
+`services/api-gateway/app/account_routes.json` are answered too, so existing
+users can manage and leave their account; add a route there only on purpose.
+Countries in `blocked_countries` get nothing, account routes included.
+
+**How the API learns the country.** An ALB adds no country header. A regional
+AWS WAF web ACL has one Allow rule per open country that inserts
+`x-amzn-waf-viewer-country`. A client cannot forge it: WAF overwrites a header
+of that name and first blocks any request that already carries an `x-amzn-waf-`
+header
+([AWS documentation](https://docs.aws.amazon.com/waf/latest/developerguide/customizing-the-incoming-request.html)).
+The gateway reads the header only from a `TRUSTED_PROXIES` peer, drops any client
+copy of `x-viewer-country`, and sets that header for the services.
+
+**To turn it on in production:**
+
+1. Set `api_alb_arn` (and `web_app_origin`) and apply Terraform.
+2. Check the ACL is attached to the load balancer.
+3. Set `countryGate.header: x-amzn-waf-viewer-country` in the release values.
+
+Until step 3 the gateway trusts no header and refuses every request. Do not set
+it without the ACL attached.
+
+**With Cloudflare in front** the load balancer sees Cloudflare's addresses, so
+the geo match rules above would judge the wrong client. Before adding it, limit
+the load balancer to Cloudflare's address ranges and either set the header to
+`cf-ipcountry` or give the geo match statements a `forwarded_ip_config`.
+
+Local development and tests set `ALLOW_UNKNOWN_COUNTRY=true`; production refuses
+to start with it.
+
 ## Title licences
 
 A studio licence says in which country (ISO 3166-1 alpha-2, or `GLOBAL`) and in
@@ -595,21 +657,30 @@ which period a title may be shown. Administrators manage them; the reasons are i
 | `POST /content/api/v1/rights/licenses` | One licence: title, holder, territory, `avail_start`, `avail_end` (with time zone) |
 | `GET /content/api/v1/rights/licenses?content_id=` | A title's licences |
 | `PUT`, `DELETE /content/api/v1/rights/licenses/{id}` | Change the period, or remove |
-| `GET /content/api/v1/rights/unlicensed` | Published titles that enforcement would hide |
+| `GET /content/api/v1/rights/unlicensed` | Published titles with no licence running now for a country we serve (or `GLOBAL`), hidden from every viewer under enforcement |
 
 Enforcement is off by default. **To switch it on:**
 
-1. The country gate must be live: it tells the services the viewer's country.
+1. The country gate (#1399) must be live: it tells the services the viewer's
+   country and removes a client's own `X-Viewer-Country`.
 2. Enter the licences until `/rights/unlicensed` lists nothing you want shown.
-3. Set `titleLicence.enforce: true` and upgrade the release.
+3. Playback must call `check_title_licence` (#1403) first.
+4. Set `titleLicence.enforce: true` and upgrade the release.
 
 With it on, lists, detail pages and search leave out titles with no running
 licence for the viewer's country, and
-`GET /content/api/v1/content/{id}/availability?country=` answers for playback.
-A call with no `X-Viewer-Country` header (between services) sees the whole
-catalogue, except in search, which shows nothing without one.
+`GET /content/api/v1/content/{id}/availability?country=` says whether a title may
+be played. A missing or malformed country counts as unknown: only titles with a
+`GLOBAL` licence show. `POST /billing/api/v1/billing/purchase` sells a title only
+when it is licensed in the buyer's country: otherwise 403, also for an unknown
+country (even with a `GLOBAL` licence), and 503 if content-service cannot answer.
+A checkout already opened is recorded when Stripe reports the payment. Services that read the catalogue for themselves send
+`X-Viewer-Country: *`; this is safe only once the country gate is live, because
+the gate removes that header from client requests.
 
-Playback must call `check_title_licence`
-(`services/streaming-service/app/core/licence.py`) before it starts, resumes or
-signs a URL, and cap the URL lifetime with `url_ttl`, so that a URL never
-outlives its licence.
+**Playback does not check licences yet.** The streaming routes do not call
+`check_title_licence` (`services/streaming-service/app/core/licence.py`); do not
+switch enforcement on before they do.
+
+Creating, changing and deleting a licence, and adding a holder, are recorded in
+the `content_audits` table.

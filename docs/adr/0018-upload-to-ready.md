@@ -46,20 +46,30 @@ keys, S3 access and a ClamAV daemon. A replica encodes
 `PIPELINE_ENCODES_PER_POD` films at once, within its CPU limit, in one process.
 The time limit of a job grows with the film's length and frame size.
 
-**A file that was not scanned completely is never clean.** clamd answers OK for
+**A file over one of the scanner's limits is never clean.** clamd answers OK for
 a file it skipped or cut short at a size or time limit unless `AlertExceedsMax
 yes` is set, so media-pipeline does not rely on the setting being remembered:
 
 - a file above `PIPELINE_MAX_SCAN_BYTES` (1.9 GB) is refused unscanned;
-- before the first scan, after a lost connection and every five minutes, it sends
-  a tiny deeply nested archive and expects `Heuristics.Limits.Exceeded`;
-  otherwise the job fails, nothing is scanned and an alert fires;
-- any `Heuristics.Limits.Exceeded` answer refuses the file.
+- before every scan it sends a tiny stream compressed inside itself and expects
+  `Heuristics.Limits.Exceeded`; otherwise the job fails, nothing is scanned and
+  an alert fires;
+- any `Heuristics.Limits.Exceeded` answer refuses the file;
+- if the daemon hangs up on a file and still answers, its `StreamMaxLength` is
+  too small: the job fails with that reason and the same alert.
 
 The daemon needs `AlertExceedsMax yes`, `ScanArchive yes`, `MaxFileSize`,
 `MaxScanSize` and `StreamMaxLength` no lower than `PIPELINE_MAX_SCAN_BYTES`
 (2000M), and a `MaxScanTime` long enough for the largest film (600000 ms).
 ClamAV cannot go above about 2 GB, so larger masters cannot be accepted yet.
+Where several daemons answer at one address, all need the same settings: the
+test and the file may reach different ones.
+
+**The scan does not look inside everything.** Password-protected archives and
+compressed data tucked into a video file are not opened, and such a film is
+processed. Only the re-encoded picture and sound leave the pipeline, and no
+route or signed link gives an original to a viewer. Staff must never unpack or
+run anything from an original.
 
 Not covered here: running each encode as its own Kubernetes job, and separate
 buckets per trust level.

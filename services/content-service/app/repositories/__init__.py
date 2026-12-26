@@ -249,7 +249,7 @@ class ContentRepository(BaseRepository):
         if conditions:
             stmt = stmt.where(and_(*conditions))
 
-        if country:
+        if country is not None:
             stmt = stmt.where(licensed_clause(country))
 
         if genre_id:
@@ -312,7 +312,7 @@ class ContentRepository(BaseRepository):
 
     async def get_trending(self, limit: int = 10, country: str | None = None) -> Sequence[Content]:
         """Get trending content by audience score and votes."""
-        licensed = [licensed_clause(country)] if country else []
+        licensed = [] if country is None else [licensed_clause(country)]
         result = await self.session.execute(
             select(Content)
             .options(selectinload(Content.genres))

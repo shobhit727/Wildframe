@@ -15,6 +15,7 @@ from fastapi.responses import JSONResponse
 from wildframe_observability.wire import wire_observability
 
 from app.api.routes import router
+from app.api.routes import rights as rights_routes
 from app.api.routes.internal import router as internal_router
 from app.api.routes import rights as rights_routes
 from app.core.database import db_manager

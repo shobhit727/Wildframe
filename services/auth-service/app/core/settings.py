@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 from wildframe_compliance.jurisdiction import Jurisdiction
@@ -75,6 +75,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     JWT_PREVIOUS_JWKS: str = ""
     JWT_EXPIRATION_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRATION_DAYS: int = 7
+    # How often the logouts kept in PostgreSQL are written to the shared Redis
+    # list again, in case Redis lost them.
+    REVOCATION_REFILL_SECONDS: int = Field(default=60, ge=1)
     TOKEN_BLACKLIST_ENABLED: bool = True
     ADMIN_EMAILS: str = ""
     ADMIN_ROLE_VERSION: int = 0
@@ -91,6 +94,13 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     RATE_LIMIT_ENABLED: bool = True
     LOGIN_RATE_LIMIT_ATTEMPTS: int = 5
     LOGIN_RATE_LIMIT_WINDOW: int = 900
+    # Attempts at one account from all addresses. Past it, an address the account
+    # registered or signed in from is still checked, and any other IPv4 address
+    # or IPv6 /48 keeps LOGIN_ABOVE_CEILING_ATTEMPTS per LOGIN_RATE_LIMIT_WINDOW,
+    # so that nobody else's attempts lock the owner out (ADR-0022).
+    LOGIN_ACCOUNT_RATE_LIMIT_ATTEMPTS: int = 100
+    LOGIN_ACCOUNT_RATE_LIMIT_WINDOW: int = 3600
+    LOGIN_ABOVE_CEILING_ATTEMPTS: int = 2
     REGISTRATION_RATE_LIMIT_ATTEMPTS: int = 3
     REGISTRATION_RATE_LIMIT_WINDOW: int = 3600
     MFA_SETUP_RATE_LIMIT_ATTEMPTS: int = 5

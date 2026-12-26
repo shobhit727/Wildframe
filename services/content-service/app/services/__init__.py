@@ -305,7 +305,7 @@ class ContentService:
         country: str | None = None,
     ):
         """List content with pagination and filters; ``country`` limits to licensed titles."""
-        licensed_in = {"country": country} if country else {}
+        licensed_in = {} if country is None else {"country": country}
         return await self.content_repo.list_filtered(
             page, page_size, content_type, status, genre_id, **licensed_in
         )
@@ -332,7 +332,7 @@ class ContentService:
     async def get_trending_content(self, limit: int = 10, country: str | None = None):
         """Get trending content."""
         return await self.content_repo.get_trending(
-            limit, **({"country": country} if country else {})
+            limit, **({} if country is None else {"country": country})
         )
 
     async def is_licensed(self, content_id: UUID, country: str) -> bool:

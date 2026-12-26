@@ -22,7 +22,8 @@ async def ensure_content_available(content_id: UUID | None, episode_id: UUID | N
         if content_id is not None:
             params["content_id"] = str(content_id)
     try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        # "Was it removed?", whatever the viewer's country; licences are a separate check.
+        async with httpx.AsyncClient(timeout=3.0, headers={"X-Viewer-Country": "*"}) as client:
             resp = await client.get(url, params=params)
     except httpx.HTTPError as exc:
         raise HTTPException(

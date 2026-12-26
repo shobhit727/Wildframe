@@ -117,7 +117,7 @@ Source: `services/analytics-service/app/core/settings.py` (34 settings, case-ins
 
 ## api-gateway
 
-Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensitive).
+Source: `services/api-gateway/app/core/settings.py` (73 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -185,6 +185,10 @@ Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensiti
 | `TRUSTED_PROXIES` | `str` | `''` | no | Comma-separated ranges of every proxy named below: the gateway's direct peer and any hop between it and the client. |
 | `TRUSTED_PROXY_HOPS` | `int` | `1` | no | Entries counted from the right of X-Forwarded-For. Per set-up (TRUST_PROXY=true in all of them): AWS ALB straight to the gateway: 1; the ALB's subnets (e.g. the VPC range). CDN, then ALB: 2; the ALB's subnets and the CDN's ranges. ingress-nginx facing clients directly (the client address must survive the Service: externalTrafficPolicy Local or PROXY protocol): 1; the ingress controller pods' range. Load balancer, then ingress-nginx: nginx replaces the header with its own peer by default, so all users would share one limit. Set use-forwarded-headers "true" and proxy-real-ip-cidr to the balancer's range in its ConfigMap: then 1; the controller pods' range. With compute-full-forwarded-for "true" as well: 2; the controller pods' and the balancer's ranges. |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `ALLOWED_COUNTRIES` | `str` | `''` | no | Country gate. Closed by default: an empty list serves no country. The Helm chart fills it from allowed-countries.yaml, which Terraform reads too. |
+| `BLOCKED_COUNTRIES` | `str` | `''` | no | Countries refused on every route, account management included (sanctions). |
+| `COUNTRY_HEADER` | `str` | `''` | no | Header the edge puts the viewer's country in, read only from a TRUSTED_PROXIES peer. Empty means no edge is configured. |
+| `ALLOW_UNKNOWN_COUNTRY` | `bool` | `False` | no | Local development and tests only: serve requests with no known country. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -193,7 +197,7 @@ Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (90 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -221,6 +225,7 @@ Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitiv
 | `JWT_PREVIOUS_JWKS` | `str` | `''` | no | - |
 | `JWT_EXPIRATION_MINUTES` | `int` | `15` | no | - |
 | `REFRESH_TOKEN_EXPIRATION_DAYS` | `int` | `7` | no | - |
+| `REVOCATION_REFILL_SECONDS` | `int` | `60` | no | How often the logouts kept in PostgreSQL are written to the shared Redis list again, in case Redis lost them. |
 | `TOKEN_BLACKLIST_ENABLED` | `bool` | `True` | no | - |
 | `ADMIN_EMAILS` | `str` | `''` | no | - |
 | `ADMIN_ROLE_VERSION` | `int` | `0` | no | - |
@@ -237,6 +242,9 @@ Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitiv
 | `RATE_LIMIT_ENABLED` | `bool` | `True` | no | - |
 | `LOGIN_RATE_LIMIT_ATTEMPTS` | `int` | `5` | no | - |
 | `LOGIN_RATE_LIMIT_WINDOW` | `int` | `900` | no | - |
+| `LOGIN_ACCOUNT_RATE_LIMIT_ATTEMPTS` | `int` | `100` | no | Attempts at one account from all addresses. Past it, an address the account registered or signed in from is still checked, and any other IPv4 address or IPv6 /48 keeps LOGIN_ABOVE_CEILING_ATTEMPTS per LOGIN_RATE_LIMIT_WINDOW, so that nobody else's attempts lock the owner out (ADR-0022). |
+| `LOGIN_ACCOUNT_RATE_LIMIT_WINDOW` | `int` | `3600` | no | - |
+| `LOGIN_ABOVE_CEILING_ATTEMPTS` | `int` | `2` | no | - |
 | `REGISTRATION_RATE_LIMIT_ATTEMPTS` | `int` | `3` | no | - |
 | `REGISTRATION_RATE_LIMIT_WINDOW` | `int` | `3600` | no | - |
 | `MFA_SETUP_RATE_LIMIT_ATTEMPTS` | `int` | `5` | no | - |
@@ -286,7 +294,7 @@ Source: `services/auth-service/app/core/settings.py` (86 settings, case-sensitiv
 
 ## billing-service
 
-Source: `services/billing-service/app/core/settings.py` (50 settings, case-insensitive).
+Source: `services/billing-service/app/core/settings.py` (51 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -331,6 +339,7 @@ Source: `services/billing-service/app/core/settings.py` (50 settings, case-insen
 | `STRIPE_CANCEL_URL` | `str` | `'https://wildframe.com/billing/cancel'` | no | - |
 | `CREATORS_SERVICE_URL` | `str` | `'http://creators-service:8000'` | no | - |
 | `AUTH_SERVICE_URL` | `str` | `'http://auth-service:8000'` | no | - |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | Same switch as content-service: a title is then sold only to a buyer in a country one of its running licences covers. |
 | `EMAIL_PROVIDER_DAILY_QUOTA` | `dict[str, int]` | `{}` | no | - |
 | `PIPELINE_MAX_JOBS_PER_CREATOR` | `int` | `2` | no | - |
 | `CLOUDFRONT_DISTRIBUTION_ID` | `str \| None` | `None` | no | - |
@@ -343,7 +352,7 @@ Source: `services/billing-service/app/core/settings.py` (50 settings, case-insen
 
 ## content-service
 
-Source: `services/content-service/app/core/settings.py` (40 settings, case-sensitive).
+Source: `services/content-service/app/core/settings.py` (42 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -352,7 +361,9 @@ Source: `services/content-service/app/core/settings.py` (40 settings, case-sensi
 | `SERVICE_VERSION` | `str` | `'1.0.0'` | no | - |
 | `ENVIRONMENT` | `str` | `'development'` | no | - |
 | `DEBUG` | `bool` | `False` | no | - |
-| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | When on, a title is listed, shown and playable only in a country and period one of its licences covers; a title without a licence is hidden. Check GET /api/v1/rights/unlicensed before switching it on. |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | When on, a title is listed, shown and searchable only in a country and period one of its licences covers; a title without a licence is hidden. Playback does not check licences yet. Check GET /api/v1/rights/unlicensed before switching it on. |
+| `ALLOWED_COUNTRIES` | `str` | `''` | no | The countries Wildframe serves and those it blocks, comma separated (the gateway's settings of the same name). Used by /rights/unlicensed only; with no served countries given, a licence for any country counts. |
+| `BLOCKED_COUNTRIES` | `str` | `''` | no | - |
 | `DATABASE_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
