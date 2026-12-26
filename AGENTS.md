@@ -463,15 +463,22 @@ python scripts/ci/lint_ratchet.py --update
 (cd apps/web && npx eslint . --prune-suppressions)
 ```
 
-A renamed file starts from zero. If either JSON file conflicts when you merge
-`main`, do not edit it by hand: take main's copy, fix what is then reported in
-your own change, and record again.
+A renamed file starts from zero. The lists hold counts, so they cannot see one
+old finding being removed while a new one of the same rule is added in the same
+file, or slack left by a fix that was not recorded: review for that.
+
+**An open branch, after merging `main`** (needs ruff and black as pinned in the
+workflows, and `npm ci` if it changes `apps/web`):
 
 ```bash
-git checkout origin/main -- scripts/ci/lint_baseline.json apps/web/eslint-suppressions.json
-python scripts/ci/lint_ratchet.py --update
-(cd apps/web && npx eslint . --prune-suppressions)
+git merge origin/main
+bash scripts/ci/lint_after_merge.sh
 ```
+
+It takes main's lists (never solve a conflict in them by hand), says what your
+change still has to fix, and records what you fixed. Run it again after fixing.
+Leave the ceilings in the contract test alone, so that branches do not conflict
+there; a clean-up change lowers them.
 
 Silence a single place with `# noqa: RULE - reason`. A rule switched off for
 everyone needs its reason in the config.

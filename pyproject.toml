@@ -155,8 +155,17 @@ ignore = [
     "PERF102", "PERF401", "PERF403", # style
     "PT001", "PT003", "PT006", "PT011", "PT012", "PT017", "PT018", "PT019", "PT022",
 ]
-# noqa codes that only the ratchet run enables.
-external = ["ANN", "ARG", "C90", "FBT", "N8", "PL", "SIM", "SLF", "TRY"]
+# Codes `ruff check` does not enable but a `# noqa: RULE - reason` may name: every
+# ratchet-only group, and the ignored codes of the enabled groups. The ratchet
+# runs without this list, so it still reports a `noqa` that silences nothing.
+external = [
+    "A", "AIR", "ANN", "ARG", "C90", "COM", "CPY", "D", "DJ", "DOC", "E1", "E2", "E3",
+    "E402", "EM", "ERA",
+    "EXE", "FA", "FAST", "FBT", "FIX", "FLY", "FURB", "G", "I", "ICN", "INP", "INT",
+    "ISC", "N", "NPY", "PD", "PERF", "PGH", "PIE", "PL", "PT", "PTH", "PYI", "Q",
+    "RET", "RSE", "RUF", "S101", "B007", "B017", "B905", "ASYNC109", "SIM", "SLF",
+    "SLOT", "T10", "TC", "TD", "TID", "TRY", "UP", "W", "YTT",
+]
 
 [tool.ruff.lint.flake8-bugbear]
 # FastAPI reads these markers from argument defaults.

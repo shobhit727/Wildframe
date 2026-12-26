@@ -13,7 +13,12 @@ function answer(status: number, error: string) {
     axios
       .get('/x', {
         adapter: (config) =>
-          Promise.reject({ config, response: { status, data: { detail: { error } } } }),
+          Promise.reject(
+            Object.assign(new Error('refused'), {
+              config,
+              response: { status, data: { detail: { error } } },
+            }),
+          ),
       })
       .catch(() => undefined),
   );
