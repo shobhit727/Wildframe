@@ -202,6 +202,24 @@ spec:
               key: {{ . }}
         {{- end }}
         {{- end }}
+        {{- if or (eq $name "content-service") (eq $name "media-pipeline") }}
+        {{- with trim (default "" $.Values.secrets.contentInternalTokenKey) }}
+        - name: {{ eq $name "media-pipeline" | ternary "CONTENT_INTERNAL_TOKEN" "INTERNAL_API_TOKEN" }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- if or (eq $name "streaming-service") (eq $name "media-pipeline") }}
+        {{- with trim (default "" $.Values.secrets.streamingInternalTokenKey) }}
+        - name: {{ eq $name "media-pipeline" | ternary "STREAMING_INTERNAL_TOKEN" "INTERNAL_API_TOKEN" }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
         {{- with trim (default "" $.Values.secrets.metricsTokenKey) }}
         - name: METRICS_TOKEN
           valueFrom:

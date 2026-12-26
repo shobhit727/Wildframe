@@ -272,6 +272,32 @@ class Episode(Base):
     )
 
 
+class TitleVersion(Base):
+    """One processed upload of a film or episode (``episode_id`` set).
+
+    A version is played only once an admin has approved it. The newest approved
+    upload is the live one, so a later, unapproved upload changes nothing.
+    ``job_id`` names the packaged media in streaming-service.
+    """
+
+    __tablename__ = "title_versions"
+
+    upload_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    content_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("content.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    episode_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    job_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class Genre(Base):
     """Represents content genres."""
 

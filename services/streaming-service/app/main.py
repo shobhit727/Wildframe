@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from wildframe_observability.wire import wire_observability
 
 from app.api.routes import router as api_router
+from app.api.routes.internal import router as internal_router
 from app.core.database import db_manager
 from app.core.settings import settings
 from app.schemas import HealthCheckResponse
@@ -64,6 +65,7 @@ def create_app() -> FastAPI:
 
     # Include API routes with /api/v1 prefix
     app.include_router(api_router)
+    app.include_router(internal_router)
 
     # Self-hosted demo HLS asset so the player plays without external streams.
     app.mount(

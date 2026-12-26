@@ -16,6 +16,7 @@ Three groups:
 """
 
 from unittest.mock import AsyncMock, MagicMock
+from datetime import UTC, datetime
 from uuid import uuid4
 
 from types import SimpleNamespace
@@ -43,6 +44,7 @@ from app.repositories import (
     GenreRepository,
     SeasonRepository,
 )
+from app.services.media import approve_version, record_version
 from app.schemas import (
     CastMemberCreateRequest,
     ContentCreateRequest,
@@ -62,6 +64,23 @@ pytestmark = pytest.mark.unit
 
 
 # ---------------------------------------------------------------- slug schemas
+
+
+async def _attach_media(session, content_id, episode_id=None):
+    """Publishing needs an approved version; attach one."""
+    upload_id = uuid4()
+    await record_version(
+        session,
+        content_id=content_id,
+        episode_id=episode_id,
+        upload_id=upload_id,
+        job_id=uuid4(),
+        sha256="a" * 64,
+        uploaded_at=datetime.now(UTC),
+    )
+    await approve_version(session, upload_id, uuid4())
+
+
 class TestSlugValidation:
     @pytest.mark.parametrize("schema", [GenreCreateRequest, CastMemberCreateRequest])
     def test_request_schemas_reject_an_uppercase_slug(self, schema):
@@ -710,6 +729,7 @@ class TestContentLifecycleAgainstPostgres:
         assert created.status == ContentStatus.DRAFT
         assert [g.id for g in created.genres] == [genre.id]
 
+        await _attach_media(db_session, content_id)
         published = await service.publish_content(
             content_id, ContentPublishRequest(status="published")
         )
@@ -740,6 +760,7 @@ class TestContentLifecycleAgainstPostgres:
         core_events.reset_event_publisher()
         service = ContentService(db_session)
         created = await service.create_content(_content_request(slug=f"gone-{uuid4().hex[:8]}"))
+        await _attach_media(db_session, created.id)
         await service.publish_content(created.id, ContentPublishRequest(status="published"))
         assert (await get_content_route(created.id, service, (None, False))).id == created.id
 
@@ -766,6 +787,7 @@ class TestContentLifecycleAgainstPostgres:
         draft = await service.create_content(
             _content_request(slug=f"noir-draft-{uuid4().hex[:8]}", genre_ids=[genre.id])
         )
+        await _attach_media(db_session, draft.id)
         await service.publish_content(draft.id, ContentPublishRequest(status="published"))
         other = await service.create_content(_content_request(slug=f"other-{uuid4().hex[:8]}"))
 
@@ -788,6 +810,7 @@ class TestContentLifecycleAgainstPostgres:
         # Drafts are excluded from the premium feed until they are published.
         assert all(c.id != content_id for c in await service.get_premium_content())
 
+        await _attach_media(db_session, content_id)
         await service.publish_content(content_id, ContentPublishRequest(status="published"))
         assert any(c.id == content_id for c in await service.get_premium_content())
 
@@ -1219,6 +1242,7 @@ class TestMissingAudienceScoreOverHttp:
             season.id,
             EpisodeCreateRequest(episode_number=1, title="Pilot", duration_minutes=45),
         )
+        await _attach_media(db_session, content.id, episode.id)
         await service.publish_content(content.id, ContentPublishRequest(status="published"))
         await db_session.execute(text("UPDATE content SET audience_score = NULL"))
         await db_session.execute(text("UPDATE episode SET audience_score = NULL"))

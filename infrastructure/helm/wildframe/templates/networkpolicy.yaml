@@ -16,7 +16,7 @@
   "billing-service" (list "auth-service" "content-service" "creators-service")
   "content-service" (list "auth-service")
   "creators-service" (list "auth-service")
-  "media-pipeline" (list "auth-service")
+  "media-pipeline" (list "auth-service" "content-service" "streaming-service")
   "moderation-service" (list "auth-service" "content-service" "creators-service")
   "notification-service" (list "auth-service")
   "recommendation-service" (list "auth-service" "content-service")
@@ -250,5 +250,15 @@ spec:
     - protocol: TCP
       port: {{ $targetSvc.containerPort }}
   {{- end }}
+  {{- end }}
+  {{- if eq $name "media-pipeline" }}
+  # The virus scanner.
+  - to:
+    - podSelector:
+        matchLabels:
+          app: clamav
+    ports:
+    - protocol: TCP
+      port: 3310
   {{- end }}
 {{- end }}

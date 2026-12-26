@@ -127,6 +127,9 @@ class CreateSessionRequest(BaseModel):
     size_bytes: int
     checksum_sha256: str | None = None
     chunk_size: int | None = None
+    # The title this media is for; episode_id too when the title is a series.
+    content_id: UUID | None = None
+    episode_id: UUID | None = None
 
 
 class PresignedUploadResponse(BaseModel):
@@ -196,6 +199,8 @@ async def create_session(
             size_bytes=request.size_bytes,
             checksum_sha256=request.checksum_sha256,
             chunk_size=request.chunk_size,
+            content_id=request.content_id,
+            episode_id=request.episode_id,
         )
     except UploadError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

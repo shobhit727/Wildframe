@@ -236,19 +236,26 @@ class _FakeClamd:
 
     instances: list["_FakeClamd"] = []
     result: object = None
+    sample: str = ""
 
     def __init__(self, socket_path: str) -> None:
         self.socket_path = socket_path
         self.scanned: list[str] = []
-        _FakeClamd.instances.append(self)
+
+    def instream(self, stream):
+        """The check that the daemon reports what it skips."""
+        return {"stream": ("FOUND", "Heuristics.Limits.Exceeded.MaxRecursion")}
 
     def scan(self, path: str):
+        _FakeClamd.instances.append(self)
         self.scanned.append(path)
         return _FakeClamd.result
 
 
 @pytest.fixture
-def fake_clamd():
+def fake_clamd(tmp_path):
+    (tmp_path / "sample.bin").write_bytes(b"sample")
+    _FakeClamd.sample = str(tmp_path / "sample.bin")
     _FakeClamd.instances = []
     _FakeClamd.result = None
     module = types.ModuleType("clamd")
@@ -267,33 +274,33 @@ async def test_clamav_scanner_never_passes_an_unscanned_file_as_clean(fake_clamd
     scanner = ClamavScanner(socket_path="/run/clamav.sock")
     assert scanner.socket_path == "/run/clamav.sock"
     with pytest.raises(RuntimeError, match="did not scan"):
-        await scanner.scan("/tmp/sample.bin")
+        await scanner.scan(fake_clamd.sample)
     assert fake_clamd.instances[0].socket_path == "/run/clamav.sock"
-    assert fake_clamd.instances[0].scanned == ["/tmp/sample.bin"]
+    assert fake_clamd.instances[0].scanned == [fake_clamd.sample]
 
 
 async def test_clamav_scanner_detects_an_infected_sample(fake_clamd):
-    fake_clamd.result = {"/tmp/sample.bin": ("FOUND", "Eicar-Test-Signature")}
-    assert await ClamavScanner().scan("/tmp/sample.bin") is False
+    fake_clamd.result = {fake_clamd.sample: ("FOUND", "Eicar-Test-Signature")}
+    assert await ClamavScanner().scan(fake_clamd.sample) is False
 
 
 async def test_clamav_scanner_treats_an_ok_status_as_clean(fake_clamd):
-    fake_clamd.result = {"/tmp/sample.bin": ("OK", None)}
-    assert await ClamavScanner().scan("/tmp/sample.bin") is True
+    fake_clamd.result = {fake_clamd.sample: ("OK", None)}
+    assert await ClamavScanner().scan(fake_clamd.sample) is True
 
 
 @pytest.mark.parametrize("status", [(None, None), ("ERROR", "cannot read")])
 async def test_clamav_scanner_rejects_an_unrecognised_status(fake_clamd, status):
     """Only OK and FOUND are verdicts; anything else must not read as clean."""
-    fake_clamd.result = {"/tmp/sample.bin": status}
+    fake_clamd.result = {fake_clamd.sample: status}
     with pytest.raises(RuntimeError, match="returned"):
-        await ClamavScanner().scan("/tmp/sample.bin")
+        await ClamavScanner().scan(fake_clamd.sample)
 
 
 async def test_clamav_scanner_uses_the_default_socket_path(fake_clamd):
-    fake_clamd.result = {"/tmp/sample.bin": ("OK", None)}
+    fake_clamd.result = {fake_clamd.sample: ("OK", None)}
     assert ClamavScanner().socket_path == "/var/run/clamav/clamd.ctl"
-    await ClamavScanner().scan("/tmp/sample.bin")
+    await ClamavScanner().scan(fake_clamd.sample)
     assert fake_clamd.instances[0].socket_path == "/var/run/clamav/clamd.ctl"
 
 
@@ -435,7 +442,8 @@ async def test_virus_scan_fails_the_job_on_an_infected_sample(tmp_path):
             return False
 
     ctx = _ctx(tmp_path, virus_scanner=Infected())
-    with pytest.raises(RuntimeError, match="virus detected"):
+    # Permanent: scanning an infected file again cannot help.
+    with pytest.raises(StageInputError, match="virus detected"):
         await virus_scan.run(ctx)
     assert ctx["scan_clean"] is False
 

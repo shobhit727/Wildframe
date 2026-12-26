@@ -438,6 +438,45 @@ logs for `parked content reconciliation failed` and restart the service.
   `histogram_quantile(0.95, sum by (endpoint, le) (rate(http_request_duration_seconds_bucket{service="<service>"}[5m])))`;
   check for database pool exhaustion or slow upstreams.
 
+#### Alert: WildframePipelineJobFailed <a id="alert-wildframepipelinejobfailed"></a>
+
+- **Rule:** `wildframe_pipeline_jobs_failed_total` for a stage rose in the last
+  15 minutes (warning). The uploaded title is not playable and cannot be
+  published.
+- **First steps:** read the job (`GET /api/v1/pipeline/jobs/{job_id}`; the job id
+  is in the media-pipeline log) for its `error`. Fix the cause, then
+  `POST /api/v1/pipeline/jobs/{job_id}/retry` as an administrator. A bad source
+  file needs a new upload.
+
+#### Alert: WildframePipelineKeyRefused <a id="alert-wildframepipelinekeyrefused"></a>
+
+- **Rule:** content-service or streaming-service answered media-pipeline's
+  service key with 401 or 403 (critical).
+- **First steps:** make `CONTENT_INTERNAL_TOKEN` and `STREAMING_INTERNAL_TOKEN`
+  equal to the `INTERNAL_API_TOKEN` of each service, restart, then retry any
+  failed job. Queued jobs continue by themselves.
+
+#### Alert: WildframePipelineScannerNotSetUp <a id="alert-wildframepipelinescannernotsetup"></a>
+
+- **Rule:** clamd did not report a sample that exceeds its limits, or hung up on
+  a file as too long; jobs fail at `virus_scan` (critical).
+- **First steps:** set `AlertExceedsMax yes` and `ScanArchive yes` in
+  `clamd.conf` (limits: `oner-task.md`; the error names `StreamMaxLength` when
+  that is the limit), restart clamd, then retry the failed
+  jobs.
+
+#### Alert: WildframePipelineIntakeFailed <a id="alert-wildframepipelineintakefailed"></a>
+
+- **Rule:** a `content.uploaded` event raised while its job was being written.
+- **First steps:** check media-pipeline's database, then replay the events in
+  `content.uploaded.dlq`; queuing the same upload twice makes one job.
+
+#### Alert: WildframePipelineJobStuck <a id="alert-wildframepipelinejobstuck"></a>
+
+- **Rule:** the oldest queued or running job is more than 24 hours old.
+- **First steps:** read the media-pipeline log. A backlog needs more replicas or
+  CPU (`PIPELINE_ENCODES_PER_POD`); a job waiting for another service says so.
+
 #### Alert: BillingCancellationNotStopped <a id="alert-billingcancellationnotstopped"></a>
 
 - **Rule:** `billing_stripe_cancel_drift` above 0 (except `unverifiable`), or any

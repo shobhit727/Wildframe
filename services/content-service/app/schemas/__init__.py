@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
 
 
 def _normalize_release_date(value: datetime | None) -> datetime | None:
@@ -322,3 +322,19 @@ class HealthCheckResponse(BaseModel):
     status: str
     version: str
     database: str
+
+
+class TitleVersionResponse(BaseModel):
+    """One processed upload and whether it has been approved."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    upload_id: UUID
+    content_id: UUID
+    episode_id: UUID | None = None
+    job_id: UUID
+    sha256: str
+    status: str
+    uploaded_at: datetime
+    decided_by: UUID | None = None
+    decided_at: datetime | None = None

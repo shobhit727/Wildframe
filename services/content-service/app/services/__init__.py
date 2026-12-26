@@ -45,6 +45,7 @@ from app.schemas import (
     SeasonCreateRequest,
     SeasonUpdateRequest,
 )
+from app.services.media import require_playable
 
 logger = logging.getLogger(__name__)
 
@@ -372,7 +373,11 @@ class ContentService:
         Publishing to a non-published status emits ``content.unpublished``
         so downstream consumers (search-service) drop the document without
         waiting for a reindex (#227).
+
+        Raises ``NotPlayable`` when publishing a title that has no ready media.
         """
+        if request.status == "published":
+            await require_playable(self.session, content_id)
         try:
             from datetime import datetime
 

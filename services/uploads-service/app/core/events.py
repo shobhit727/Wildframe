@@ -136,12 +136,14 @@ class KafkaEventPublisher(EventPublisher):
             # Imported lazily so the import of this module never hard-requires
             # aiokafka in environments that use the in-memory publisher.
             from aiokafka import AIOKafkaProducer
+            from wildframe_events.publisher import kafka_security_kwargs
 
             producer = AIOKafkaProducer(
                 bootstrap_servers=self.bootstrap_servers,
                 client_id=self.client_id,
                 value_serializer=lambda v: json.dumps(v).encode("utf-8"),
                 key_serializer=lambda k: k.encode("utf-8") if k else None,
+                **kafka_security_kwargs(),
             )
             try:
                 await producer.start()

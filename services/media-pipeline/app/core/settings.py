@@ -83,8 +83,19 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     PIPELINE_MAX_JOBS_PER_CONTENT: int = 0
     PIPELINE_MAX_JOBS_PER_CREATOR: int = 2
     PIPELINE_CIRCUIT_BREAKER_THRESHOLD: int = 10
+    PIPELINE_CIRCUIT_BREAKER_COOLDOWN_SECONDS: float = 300.0
+    # Times a job may be picked up again after its worker stopped mid-run.
+    PIPELINE_MAX_JOB_RESTARTS: int = 5
+    # Films one pod encodes at once; fewer if its CPU limit cannot feed them.
+    PIPELINE_ENCODES_PER_POD: int = 1
+    # "unix:/path" or "tcp://host:port". Empty: every scan fails.
+    CLAMAV_ADDRESS: str = "unix:/var/run/clamav/clamd.ctl"
+    # A larger file is refused unscanned. Keep it at or below clamd's
+    # MaxFileSize, MaxScanSize and StreamMaxLength (clamd stops at 2 GB).
+    PIPELINE_MAX_SCAN_BYTES: int = 1_900_000_000
     PIPELINE_MAX_DURATION_SECONDS: float = 4 * 3600.0
-    PIPELINE_MAX_OUTPUT_BYTES: int = 0
+    # Largest file ffmpeg may write (16 GiB: hours of the highest rendition).
+    PIPELINE_MAX_OUTPUT_BYTES: int = 16 * 1024**3
     PIPELINE_MAX_CPU_THREADS: int = 2
     PIPELINE_MAX_MEMORY_BYTES: int = 2 * 1024 * 1024 * 1024
     MEDIA_PIPELINE_ADAPTERS: str = "stub"
@@ -92,6 +103,24 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     FFPROBE_BIN: str = "ffprobe"
     METRICS_TOKEN: str = ""
     CLOUDFRONT_DISTRIBUTION_ID: str | None = None
+
+    # "s3" reads uploads from MEDIA_SOURCE_BUCKET and writes packaged media to
+    # MEDIA_BUCKET; "stub" stores nothing. Credentials come from the usual AWS
+    # sources. S3_ENDPOINT_URL points at an S3-compatible store.
+    OBJECT_STORAGE_BACKEND: str = "stub"
+    S3_REGION: str = "us-east-1"
+    S3_ENDPOINT_URL: str = ""
+    MEDIA_SOURCE_BUCKET: str = "wildframe-uploads"
+    MEDIA_BUCKET: str = "wildframe-media"
+
+    # Where finished media is registered. The tokens match INTERNAL_API_TOKEN
+    # of each service.
+    CONTENT_SERVICE_URL: str = "http://content-service:8000"
+    CONTENT_INTERNAL_TOKEN: str = ""
+    STREAMING_SERVICE_URL: str = "http://streaming-service:8000"
+    STREAMING_INTERNAL_TOKEN: str = ""
+    PIPELINE_WORKER_POLL_SECONDS: float = 5.0
+    ADMIN_ROLE_VERSION: int = 0
 
     @model_validator(mode="before")
     @classmethod

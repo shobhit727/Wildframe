@@ -350,7 +350,7 @@ Source: `services/billing-service/app/core/settings.py` (49 settings, case-insen
 
 ## content-service
 
-Source: `services/content-service/app/core/settings.py` (41 settings, case-sensitive).
+Source: `services/content-service/app/core/settings.py` (42 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -390,6 +390,7 @@ Source: `services/content-service/app/core/settings.py` (41 settings, case-sensi
 | `OUTBOX_POLL_INTERVAL_SECONDS` | `int` | `5` | no | - |
 | `KAFKA_BOOTSTRAP_SERVERS` | `str \| None` | `None` | yes | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -436,7 +437,7 @@ Source: `services/creators-service/app/core/settings.py` (31 settings, case-inse
 
 ## media-pipeline
 
-Source: `services/media-pipeline/app/core/settings.py` (54 settings, case-insensitive).
+Source: `services/media-pipeline/app/core/settings.py` (70 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -480,8 +481,13 @@ Source: `services/media-pipeline/app/core/settings.py` (54 settings, case-insens
 | `PIPELINE_MAX_JOBS_PER_CONTENT` | `int` | `0` | no | - |
 | `PIPELINE_MAX_JOBS_PER_CREATOR` | `int` | `2` | no | - |
 | `PIPELINE_CIRCUIT_BREAKER_THRESHOLD` | `int` | `10` | no | - |
+| `PIPELINE_CIRCUIT_BREAKER_COOLDOWN_SECONDS` | `float` | `300.0` | no | - |
+| `PIPELINE_MAX_JOB_RESTARTS` | `int` | `5` | no | Times a job may be picked up again after its worker stopped mid-run. |
+| `PIPELINE_ENCODES_PER_POD` | `int` | `1` | no | Films one pod encodes at once; fewer if its CPU limit cannot feed them. |
+| `CLAMAV_ADDRESS` | `str` | `'unix:/var/run/clamav/clamd.ctl'` | no | "unix:/path" or "tcp://host:port". Empty: every scan fails. |
+| `PIPELINE_MAX_SCAN_BYTES` | `int` | `1900000000` | no | A larger file is refused unscanned. Keep it at or below clamd's MaxFileSize, MaxScanSize and StreamMaxLength (clamd stops at 2 GB). |
 | `PIPELINE_MAX_DURATION_SECONDS` | `float` | `4 * 3600.0` | no | - |
-| `PIPELINE_MAX_OUTPUT_BYTES` | `int` | `0` | no | - |
+| `PIPELINE_MAX_OUTPUT_BYTES` | `int` | `16 * 1024 ** 3` | no | Largest file ffmpeg may write (16 GiB: hours of the highest rendition). |
 | `PIPELINE_MAX_CPU_THREADS` | `int` | `2` | no | - |
 | `PIPELINE_MAX_MEMORY_BYTES` | `int` | `2 * 1024 * 1024 * 1024` | no | - |
 | `MEDIA_PIPELINE_ADAPTERS` | `str` | `'stub'` | yes | - |
@@ -489,6 +495,17 @@ Source: `services/media-pipeline/app/core/settings.py` (54 settings, case-insens
 | `FFPROBE_BIN` | `str` | `'ffprobe'` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
 | `CLOUDFRONT_DISTRIBUTION_ID` | `str \| None` | `None` | no | - |
+| `OBJECT_STORAGE_BACKEND` | `str` | `'stub'` | no | "s3" reads uploads from MEDIA_SOURCE_BUCKET and writes packaged media to MEDIA_BUCKET; "stub" stores nothing. Credentials come from the usual AWS sources. S3_ENDPOINT_URL points at an S3-compatible store. |
+| `S3_REGION` | `str` | `'us-east-1'` | no | - |
+| `S3_ENDPOINT_URL` | `str` | `''` | no | - |
+| `MEDIA_SOURCE_BUCKET` | `str` | `'wildframe-uploads'` | no | - |
+| `MEDIA_BUCKET` | `str` | `'wildframe-media'` | no | - |
+| `CONTENT_SERVICE_URL` | `str` | `'http://content-service:8000'` | no | Where finished media is registered. The tokens match INTERNAL_API_TOKEN of each service. |
+| `CONTENT_INTERNAL_TOKEN` | `str` | `''` | no | - |
+| `STREAMING_SERVICE_URL` | `str` | `'http://streaming-service:8000'` | no | - |
+| `STREAMING_INTERNAL_TOKEN` | `str` | `''` | no | - |
+| `PIPELINE_WORKER_POLL_SECONDS` | `float` | `5.0` | no | - |
+| `ADMIN_ROLE_VERSION` | `int` | `0` | no | - |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -684,7 +701,7 @@ Source: `services/search-service/app/core/settings.py` (37 settings, case-insens
 
 ## streaming-service
 
-Source: `services/streaming-service/app/core/settings.py` (38 settings, case-sensitive).
+Source: `services/streaming-service/app/core/settings.py` (39 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -721,6 +738,7 @@ Source: `services/streaming-service/app/core/settings.py` (38 settings, case-sen
 | `PLAYBACK_URL_SIGNING_SECRET` | `str` | `<required>` | yes | - |
 | `PLAYBACK_URL_TTL_SECONDS` | `int` | `3600` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |

@@ -535,6 +535,15 @@ Async event publishing for:
 - Billing events → notifications, analytics
 - Content moderation → flags, alerts
 
+### Upload to ready title
+
+uploads-service (`content.uploaded`) → media-pipeline (quarantine, scan, encode,
+package, S3) → streaming-service (where the playlist is) → content-service
+(a version awaiting approval). The last two are `/api/v1/internal` calls with a
+shared key, which the gateway does not forward. An administrator approves each
+version; nothing else makes it playable or publishable. A failed job alerts (`WildframePipelineJobFailed`) and an administrator
+can retry it. See [ADR-0018](adr/0018-upload-to-ready.md).
+
 ### JWT Audience
 Auth-service tokens carry `aud: "wildframe-api"`. Every service verifying
 auth-issued tokens **must** decode with `audience=settings.JWT_AUDIENCE`

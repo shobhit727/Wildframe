@@ -8,11 +8,13 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import and_, desc, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
     CDNRegion,
     DownloadSession,
+    MediaAsset,
     PlaybackSession,
     PlaybackSessionStatus,
     StreamingQualityProfile,
@@ -432,3 +434,36 @@ class DownloadSessionRepository(BaseRepository):
 StreamingSessionRepository = PlaybackSessionRepository
 # VideoManifestRepository is already defined above
 WatchHistoryRepository = DownloadSessionRepository
+
+
+class MediaAssetRepository(BaseRepository):
+    """Repository for registered media."""
+
+    async def get(self, job_id: UUID) -> MediaAsset | None:
+        return await self.session.get(MediaAsset, job_id)
+
+    async def add(
+        self,
+        *,
+        content_id: UUID,
+        episode_id: UUID | None,
+        job_id: UUID,
+        hls_master_key: str,
+    ) -> bool:
+        """Store a job's media once. False if the job names another title."""
+        await self.session.execute(
+            insert(MediaAsset)
+            .values(
+                job_id=job_id,
+                content_id=content_id,
+                episode_id=episode_id,
+                hls_master_key=hls_master_key,
+            )
+            .on_conflict_do_nothing()
+        )
+        await self.commit()
+        asset = await self.session.get(MediaAsset, job_id, populate_existing=True)
+        return asset is not None and (asset.content_id, asset.episode_id) == (
+            content_id,
+            episode_id,
+        )

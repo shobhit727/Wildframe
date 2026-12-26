@@ -345,3 +345,22 @@ class DownloadSession(Base):
         Index("ix_download_session_user_device", "user_id", "device_id"),
         Index("ix_download_session_status", "status"),
     )
+
+
+class MediaAsset(Base):
+    """The packaged media of one processing job, as registered by media-pipeline.
+
+    One row per job, never rewritten: which job viewers get is decided by
+    content-service. ``hls_master_key`` is the object-storage key of the master
+    playlist; segments and variant playlists sit beside it.
+    """
+
+    __tablename__ = "media_asset"
+
+    job_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    content_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    episode_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    hls_master_key: Mapped[str] = mapped_column(String(512), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False
+    )
