@@ -7,16 +7,24 @@ it leaves for later. Tasks only the owner can do are in [`oner-task.md`](oner-ta
 
 Checked against `main` on 25 December 2026. "#123" is an issue or pull request on GitHub.
 
+## First after launch
+
+| What | Why later | When, or what must happen first | Described in | Already in the code |
+|---|---|---|---|---|
+| Content protection (DRM) | Launch does not wait for it | First large item after launch; needs a vendor | ADR-0031, `docs/DRM_SCOPE.md` | DRM setting records only; no protection |
+
 ## Due before launch
 
 | What | Why later | When, or what must happen first | Described in | Already in the code |
 |---|---|---|---|---|
+| Portal where studios upload, manage titles and see figures | Part of launch | Before launch | Owner decision, 25 December 2026 | Contracted creator accounts and uploads |
+| A "needs DRM" setting per title; such a title cannot be released | Comes with launching before DRM | Before launch | ADR-0031 | Not built |
+| 18+ titles only after a credit card or an ID check | Profiles and age evidence are not built yet | Before launch | Owner decision, 25 December 2026 | Not built |
 | Choose how sales tax is handled | Owner: "Decide later" | Before the first sale | Owner decision, 25 December 2026 | Nothing chosen |
 | First set-up on AWS and the first test on real servers | No AWS account yet | Owner opens the account | `oner-task.md`, `docs/GO_LIVE.md`, #1110, #1112, #1124 | Terraform, Helm charts and deploy workflow |
 | Move the infrastructure records to one per environment | Needs AWS access | With the AWS set-up | `docs/runbooks/terraform-state-migration.md`, #1312 | Separate settings files per environment |
 | Test payments with real Stripe test keys | Tests so far stand in for Stripe | Owner provides test keys | #1252, #1373 | Stripe integration |
 | Accept or reject the load balancer and post-quantum record | Waiting for the owner's answer | Before the load balancer is deployed | ADR-0002 (#1383), #1382 | In open pull requests only |
-| Account deletion and data export, second part | Split into two parts | After #1401 | #1199, #1401 | First part is in #1401 |
 | Operator guides and load tests | Product work came first | Before real users | #1264, #1262, `STATUS.md` | Some runbooks |
 | Server and network settings still to finalise | Needs the real accounts | With the AWS set-up | #1109, #1111, `STATUS.md` | Partly, in `infrastructure/` |
 | Rupee prices for India | Left for a later change | Before launch: India is a day-one country | #1373 | Not built |
@@ -24,6 +32,13 @@ Checked against `main` on 25 December 2026. "#123" is an issue or pull request o
 | Choose where alerts are sent (e-mail or chat channel) | No receiver chosen | Before real users | `docs/runbooks/disaster-recovery.md` | Alert rules in `infrastructure/prometheus/rules/` |
 | Finish the age check on restricted pages | Sign-ins carry no age yet, so these pages refuse everyone | Before launch, with profiles | #1023 | The check is connected in the API gateway |
 | Decide how copyright owners send takedown requests | Waiting for the owner's decision | Before launch | #1026 | Request pages are written, not connected |
+
+## Before the first payout to a studio
+
+| What | Why later | When, or what must happen first | Described in | Already in the code |
+|---|---|---|---|---|
+| Set the guaranteed minimum pay | Owner: "Decide later" | Before the first payout; built as a setting with no default | Owner decision, 25 December 2026 | Payout records |
+| Payouts to studios abroad | Owner: "Plan later" | Before the first such payout | Owner decision, 25 December 2026 | Payout records |
 
 ## Due by 13 May 2027
 
@@ -48,6 +63,8 @@ delete it. The switch, `FREE_PLAN_ENABLED`, is not built yet.
 
 | What | Why later | When, or what must happen first | Described in | Already in the code |
 |---|---|---|---|---|
+| Watermarked previews for outsiders, 4K, files over 100 GB | Not needed for the first portal | After the portal | Owner decision, 25 December 2026 | Nothing |
+| Lint rules, second step: import order, newer syntax, log format | First step comes first | Unless the first lint change already adds it | Owner decision, 25 December 2026 | Ruff settings in `pyproject.toml` |
 | Yearly plans, free trials and intro discounts | Monthly plans only at launch | Owner decides to add them | Owner decision, 25 December 2026 | A trial-length field on plans |
 | 18+ titles in India and Germany | Hidden until there is an ID check | After the ID check provider | Owner decision, 25 December 2026 | Nothing |
 | More countries | Day one is India, US, UK, Australia and the EU | Owner opens a country | ADR-0012, #1399 | Country setting in #1399 |
@@ -56,7 +73,6 @@ delete it. The switch, `FREE_PLAN_ENABLED`, is not built yet.
 | UPI payments in India | Card payments first | Owner decides, then a later change | #1373 | Nothing |
 | Switch on title licence enforcement | No real licences entered yet | After real licences are entered and the country setting is live | #1398 | Licence tables; the check is in #1398 |
 | Text reviews | Star ratings only at launch | Owner decides to add them | ADR-0015 | Review table; old text is kept but not shown |
-| Content protection (DRM) | Needs vendor agreements and certificates | Vendor chosen | `docs/DRM_SCOPE.md` | DRM setting records only; no protection |
 | Post-quantum cryptography, later phases | Some wait on suppliers or a trigger | After ADR-0002 is accepted | #1375 to #1380 | Nothing from these phases |
 | Full end-to-end test work | Still being finished | #1233, then #1250 | ADR-0011 | In those pull requests |
 | Make the repository private | Owner keeps it public for now | Owner decides | `Message-board.md`, 23 December | Not applicable |

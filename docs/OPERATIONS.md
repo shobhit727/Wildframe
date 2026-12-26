@@ -456,6 +456,14 @@ logs for `parked content reconciliation failed` and restart the service.
   equal to the `INTERNAL_API_TOKEN` of each service, restart, then retry any
   failed job. Queued jobs continue by themselves.
 
+#### Alert: WildframePipelineScannerNotSetUp <a id="alert-wildframepipelinescannernotsetup"></a>
+
+- **Rule:** clamd did not report a sample that exceeds its limits, so no file is
+  scanned and jobs fail at `virus_scan` (critical).
+- **First steps:** set `AlertExceedsMax yes` and `ScanArchive yes` in
+  `clamd.conf` (limits: `oner-task.md`), restart clamd, then retry the failed
+  jobs.
+
 #### Alert: WildframePipelineIntakeFailed <a id="alert-wildframepipelineintakefailed"></a>
 
 - **Rule:** a `content.uploaded` event raised while its job was being written.

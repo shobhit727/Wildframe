@@ -34,7 +34,7 @@ import io
 import logging
 import os
 import time
-import zipfile
+import zlib
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
@@ -198,13 +198,14 @@ _proven: dict[str, float] = {}
 
 
 def _over_limit_sample() -> bytes:
-    """A tiny archive nested far deeper than any MaxRecursion in normal use."""
+    """A tiny stream compressed inside itself far deeper than any MaxRecursion.
+
+    Only ever created and sent to clamd; nothing here unpacks anything.
+    """
     data = b"wildframe scanner check"
-    for level in range(100):
-        archive = io.BytesIO()
-        with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as out:
-            out.writestr(f"{level}.zip", data)
-        data = archive.getvalue()
+    for _ in range(100):
+        layer = zlib.compressobj(wbits=31)  # with the gzip header clamd looks for
+        data = layer.compress(data) + layer.flush()
     return data
 
 

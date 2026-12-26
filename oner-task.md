@@ -5,7 +5,7 @@ why, the steps and which change needs it. Remove an item when it is done. Older,
 longer notes are in this file's git history. What was put off for later is in
 [`POSTPONED.md`](POSTPONED.md).
 
-Last updated: 24 December 2026.
+Last updated: 25 December 2026.
 
 ## Before anything can go live
 
@@ -75,10 +75,11 @@ Last updated: 24 December 2026.
 
 ## Before charging anyone (launch is paid only, so this comes before launch)
 
-### 8. Get cancellation working first
-- **What:** merge #1373.
-- **Why:** today, cancelling in the app does not cancel at Stripe, so the card keeps being charged (#1370).
-- **Steps:** do not open paid plans until it is merged.
+### 8. Turn on the Stripe events that end access
+- **What:** three more events on the Stripe webhook endpoint.
+- **Why:** refunds and lost disputes reach Wildframe only through them.
+- **Steps:** in the Stripe dashboard, open the webhook endpoint and add `charge.dispute.closed`, `charge.refunded` and `refund.created` to the checkout and subscription events. Details: `docs/billing-state.md`.
+- **Needed by:** #1373 (merged).
 
 ## GitHub settings
 
@@ -94,9 +95,6 @@ Last updated: 24 December 2026.
 - **Why:** more than 100 branches make it hard to see current work.
 - **Steps:** Settings, General: turn on "Automatically delete head branches". Delete old merged ones from the Branches page.
 
-### 11. Do not merge #1357
-- **Why:** outside contributions are not accepted (`docs/adr/0003-no-outside-contributions.md`). Close it.
-
 ## Decisions
 
 ### 12. Approve or reject the proposed decisions
@@ -111,23 +109,56 @@ Last updated: 24 December 2026.
 
 ### 14. Creator payouts
 - **What:** decide how creator payouts handle tax and reconciliation.
-- **Steps:** a developer or adviser gives you the options; choose one.
+- **Steps:** a developer or adviser gives you the options; choose one. The guaranteed minimum pay is also open: see [`POSTPONED.md`](POSTPONED.md), "Before the first payout to a studio".
 
 ### 15. Old test key and password in git history
 - **What:** confirm that the development certificate key and the development password that appear in old commits are not used anywhere real.
 - **Why:** anything committed to a public repository must be treated as known (#788).
 - **Steps:** change any that is in real use. Rewriting history is your call and is not automated.
 
+## To arrange
+
+### 16. An address for copyright notices
+- **What:** an address where copyright owners can send notices.
+- **Why:** the request pages need somewhere to point.
+- **Steps:** choose or create the address and tell a developer. See [`POSTPONED.md`](POSTPONED.md) (takedown requests).
+- **Needed by:** #1026.
+
+### 17. A way to collect sales tax
+- **What:** choose how sales tax is collected.
+- **Why:** it has to be chosen before the first sale.
+- **Steps:** have a developer or adviser list the options, then choose one. See [`POSTPONED.md`](POSTPONED.md) (sales tax).
+
+### 18. An ID check provider
+- **What:** a service that checks identity, for 18+ titles in India and Germany.
+- **Why:** those titles stay hidden there until it exists.
+- **Steps:** have a developer compare providers, then choose one. Dates and related work: [`POSTPONED.md`](POSTPONED.md).
+
+### 19. Stripe test keys for a trial run
+- **What:** test-mode keys from your Stripe account.
+- **Why:** payments have only been tested against a stand-in for Stripe.
+- **Steps:** copy the test keys in the Stripe dashboard and store them as a secret for the developer. Never send them in chat or commit them. See [`POSTPONED.md`](POSTPONED.md) (test payments).
+- **Needed by:** #1252.
+
+### 20. Confirm the price and the creator share on the front page
+- **What:** the front page shows $7.99 a month and at least 55% of net subscription revenue to creators.
+- **Why:** visitors read both as promises.
+- **Steps:** say yes, or give the figures to show instead.
+
 ## Before uploads can become playable titles
 
-### 16. Deployment steps for the upload pipeline
+### 21. Deployment steps for the upload pipeline
 - **What:** add `CONTENT_INTERNAL_TOKEN` and `STREAMING_INTERNAL_TOKEN` (different, 32+ characters each) to the `wildframe-runtime` Secret; create the media bucket and give media-pipeline read access to the uploads bucket and write access to the media bucket; run `alembic upgrade head` for `content_db`, `uploads_db` and `streaming_db`; run a ClamAV daemon that media-pipeline can reach (`CLAMAV_ADDRESS`).
 - **Why:** without these no upload finishes processing.
 
-### 17. Approve each new video
+### 22. Set up the virus scanner's limits
+- **What:** in `clamd.conf` set `AlertExceedsMax yes`, `ScanArchive yes`, `MaxFileSize 2000M`, `MaxScanSize 2000M`, `StreamMaxLength 2000M` and `MaxScanTime 600000` (10 minutes, in milliseconds).
+- **Why:** without the first two no video is processed, because the scanner would not say which files it skipped. A file above any of the limits is refused.
+
+### 23. Approve each new video
 - **What:** an admin approves every new or replaced file before viewers can play it (`POST /api/v1/title-versions/{upload_id}/approve` on content-service).
 - **Why:** processing an upload does not publish it.
 
-### 18. Very large files and the virus scan
-- **What:** ClamAV cannot scan a file above about 2 GB, and such a file is refused. Decide how large masters are to be scanned.
+### 24. Very large files and the virus scan
+- **What:** a file above `PIPELINE_MAX_SCAN_BYTES` (1.9 GB; ClamAV stops at about 2 GB) is refused. Decide how large masters are to be scanned.
 - **Why:** a two-hour 1080p film can be larger than that.

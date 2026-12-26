@@ -44,9 +44,22 @@ then offered for publishing. Encoding a film takes hours.
 Each receiving service needs `INTERNAL_API_TOKEN`; media-pipeline needs both
 keys, S3 access and a ClamAV daemon. A replica encodes
 `PIPELINE_ENCODES_PER_POD` films at once, within its CPU limit, in one process.
-The time limit of a job grows with the film's length and frame size. ClamAV
-cannot scan a file above about 2 GB (`StreamMaxLength`, `MaxFileSize`); set
-`AlertExceedsMax yes` so that it refuses rather than passes such a file.
+The time limit of a job grows with the film's length and frame size.
+
+**A file that was not scanned completely is never clean.** clamd answers OK for
+a file it skipped or cut short at a size or time limit unless `AlertExceedsMax
+yes` is set, so media-pipeline does not rely on the setting being remembered:
+
+- a file above `PIPELINE_MAX_SCAN_BYTES` (1.9 GB) is refused unscanned;
+- before the first scan, after a lost connection and every five minutes, it sends
+  a tiny deeply nested archive and expects `Heuristics.Limits.Exceeded`;
+  otherwise the job fails, nothing is scanned and an alert fires;
+- any `Heuristics.Limits.Exceeded` answer refuses the file.
+
+The daemon needs `AlertExceedsMax yes`, `ScanArchive yes`, `MaxFileSize`,
+`MaxScanSize` and `StreamMaxLength` no lower than `PIPELINE_MAX_SCAN_BYTES`
+(2000M), and a `MaxScanTime` long enough for the largest film (600000 ms).
+ClamAV cannot go above about 2 GB, so larger masters cannot be accepted yet.
 
 Not covered here: running each encode as its own Kubernetes job, and separate
 buckets per trust level.

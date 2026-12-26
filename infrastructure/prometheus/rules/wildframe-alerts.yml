@@ -186,6 +186,15 @@ groups:
           description: "content-service or streaming-service refused media-pipeline's key. No upload can finish until it is fixed."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframepipelinekeyrefused"
 
+      - alert: WildframePipelineScannerNotSetUp
+        expr: increase(wildframe_pipeline_scanner_misconfigured_total[5m]) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "media-pipeline: the virus scanner does not report skipped files"
+          description: "No file is scanned until clamd has AlertExceedsMax and ScanArchive on."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframepipelinescannernotsetup"
+
       - alert: WildframePipelineIntakeFailed
         expr: increase(wildframe_pipeline_intake_failures_total[15m]) > 0
         labels:

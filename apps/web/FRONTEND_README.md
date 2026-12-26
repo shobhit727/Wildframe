@@ -1,5 +1,8 @@
 # Wildframe Web Frontend
 
+> Old starter-template notes, kept for reference: several components and versions
+> named here are not in this app. Use [`README.md`](README.md) and `src/`.
+
 React + Next.js 15 frontend for the Wildframe Netflix-like streaming platform.
 
 ## Features

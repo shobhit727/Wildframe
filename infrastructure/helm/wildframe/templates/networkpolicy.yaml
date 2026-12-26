@@ -8,16 +8,36 @@
 # external.postgres/redis.enabled with cidrs, ipBlock rules are added.
 # FQDNs require Cilium/Calico FQDN policy support (not in vanilla k8s).
 # Service-to-service calls, caller to targets. Each entry opens the caller's
-# egress and the target's ingress.
+# egress and the target's ingress (the gateway reaches every service).
+# tests/contract/test_network_policy_calls.py compares this with the code.
 {{- $calls := dict
-  "analytics-service" (list "content-service")
-  "billing-service" (list "content-service")
-  "recommendation-service" (list "content-service")
-  "search-service" (list "content-service")
-  "moderation-service" (list "auth-service" "content-service" "creators-service")
-  "uploads-service" (list "creators-service")
+  "admin-service" (list "auth-service" "content-service")
+  "analytics-service" (list "auth-service" "content-service")
+  "billing-service" (list "auth-service" "content-service" "creators-service")
+  "content-service" (list "auth-service")
   "creators-service" (list "auth-service")
-  "media-pipeline" (list "content-service" "streaming-service" "auth-service")
+  "media-pipeline" (list "auth-service" "content-service" "streaming-service")
+  "moderation-service" (list "auth-service" "content-service" "creators-service")
+  "notification-service" (list "auth-service")
+  "recommendation-service" (list "auth-service" "content-service")
+  "search-service" (list "auth-service" "content-service")
+  "streaming-service" (list "auth-service" "content-service")
+  "uploads-service" (list "auth-service" "creators-service")
+  "user-service" (list "auth-service")
+}}
+# Outside calls. Data stores are opened by VPC range and port; the internet only
+# to the services listed here, never to private ranges or the link-local block
+# that holds the instance metadata address (169.254.169.254).
+{{- $kafkaClients := list "admin-service" "auth-service" "content-service" "media-pipeline" "moderation-service" "recommendation-service" "search-service" "uploads-service" "user-service" }}
+{{- $smtpPort := 587 }}
+{{- with (index .Values.services "notification-service").env }}
+{{- $smtpPort = int (default 587 .SMTP_PORT) }}
+{{- end }}
+{{- $internet := dict
+  "billing-service" 443
+  "media-pipeline" 443
+  "notification-service" $smtpPort
+  "uploads-service" 443
 }}
 {{- range $name, $svc := .Values.services }}
 ---
@@ -36,6 +56,14 @@ spec:
   - Ingress
   - Egress
   ingress:
+  # Prometheus scrapes /metrics on the pod port.
+  - from:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: {{ $.Values.monitoringNamespace | default "monitoring" }}
+    ports:
+    - protocol: TCP
+      port: {{ $svc.containerPort }}
   {{- if eq $name "api-gateway" }}
   - from:
     - namespaceSelector:
@@ -44,6 +72,16 @@ spec:
     ports:
     - protocol: TCP
       port: {{ $svc.containerPort }}
+  {{- with $.Values.ingress.loadBalancerCidrs }}
+  - from:
+    {{- range . }}
+    - ipBlock:
+        cidr: {{ . }}
+    {{- end }}
+    ports:
+    - protocol: TCP
+      port: {{ $svc.containerPort }}
+  {{- end }}
   {{- end }}
   - from:
     - podSelector:
@@ -92,14 +130,31 @@ spec:
     - protocol: TCP
       port: {{ $.Values.infra.redisPort }}
   {{- end }}
-  # Kafka: always in-cluster (plain bootstrap)
+  {{- if has $name $kafkaClients }}
+  # Kafka: external brokers (by VPC range) or in-cluster
+  {{- if and $.Values.external.kafka.enabled $.Values.external.kafka.cidrs }}
+  {{- range $cidr := $.Values.external.kafka.cidrs }}
+  - to:
+    - ipBlock:
+        cidr: {{ $cidr }}
+    ports:
+    - protocol: TCP
+      port: {{ $.Values.infra.kafkaPort }}
+  {{- end }}
+  {{- else }}
   - to:
     - podSelector:
         matchLabels:
           app: kafka
+    # Brokers run by Strimzi carry this label instead.
+    - podSelector:
+        matchLabels:
+          strimzi.io/cluster: kafka
     ports:
     - protocol: TCP
       port: {{ $.Values.infra.kafkaPort }}
+  {{- end }}
+  {{- end }}
   {{- if $.Values.tracing.enabled }}
   # OTLP/gRPC to the trace backend (in-chart Jaeger or an external collector
   # reachable on the pod network).
@@ -141,13 +196,48 @@ spec:
   {{- end }}
   {{- end }}
   {{- if eq $name "search-service" }}
+  {{- if and $.Values.external.elasticsearch.enabled $.Values.external.elasticsearch.cidrs }}
+  {{- range $cidr := $.Values.external.elasticsearch.cidrs }}
+  - to:
+    - ipBlock:
+        cidr: {{ $cidr }}
+    ports:
+    - protocol: TCP
+      port: {{ $.Values.external.elasticsearch.port }}
+  {{- end }}
+  {{- else }}
   - to:
     - podSelector:
         matchLabels:
           app: elasticsearch
     ports:
     - protocol: TCP
-      port: 9200
+      port: {{ $.Values.external.elasticsearch.port }}
+  {{- end }}
+  {{- end }}
+  {{- if has $name (list "media-pipeline" "uploads-service") }}
+  # EKS Pod Identity agent: AWS credentials for the S3 and CloudFront clients.
+  - to:
+    - ipBlock:
+        cidr: 169.254.170.23/32
+    ports:
+    - protocol: TCP
+      port: 80
+  {{- end }}
+  {{- with get $internet $name }}
+  # Third-party APIs
+  - to:
+    - ipBlock:
+        cidr: 0.0.0.0/0
+        except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 100.64.0.0/10
+        - 169.254.0.0/16
+    ports:
+    - protocol: TCP
+      port: {{ . }}
   {{- end }}
   # NetworkPolicy matches destination pod ports, not the Service's port.
   {{- range $target, $targetSvc := $.Values.services }}
@@ -162,13 +252,6 @@ spec:
   {{- end }}
   {{- end }}
   {{- if eq $name "media-pipeline" }}
-  # Object storage (S3) over HTTPS.
-  - to:
-    - ipBlock:
-        cidr: 0.0.0.0/0
-    ports:
-    - protocol: TCP
-      port: 443
   # The virus scanner.
   - to:
     - podSelector:

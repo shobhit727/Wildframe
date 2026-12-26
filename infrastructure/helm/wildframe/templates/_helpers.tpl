@@ -81,3 +81,30 @@ postgresql://wildframe:$(POSTGRES_PASSWORD)@{{ .Values.infra.postgresHost }}:{{ 
 {{- end }}
 {{- end }}
 {{- end -}}
+
+{{- /* With NetworkPolicy enforced, a data store without a rule that reaches it is
+       unreachable. PostgreSQL and Redis must be external with their ranges. Kafka
+       and Elasticsearch may run in this namespace (a short host name); a dotted
+       host name is outside the cluster and needs ranges too. */}}
+{{- define "wildframe.requireStoreRules" -}}
+{{- if .Values.networkPolicy.enforced }}
+{{- range $store := list "postgres" "redis" }}
+{{- $cfg := index $.Values.external $store }}
+{{- if not (and $cfg.enabled $cfg.cidrs) }}
+{{- fail (printf "networkPolicy.enforced: set external.%s.enabled=true and external.%s.cidrs, or the services cannot reach %s" $store $store $store) }}
+{{- end }}
+{{- end }}
+{{- $search := default dict (index .Values.services "search-service").env }}
+{{- $hosts := dict "kafka" (splitList "," .Values.infra.kafkaBootstrap) "elasticsearch" (list (default "http://elasticsearch:9200" $search.ELASTICSEARCH_URL)) }}
+{{- range $store, $urls := $hosts }}
+{{- $cfg := index $.Values.external $store }}
+{{- range $url := $urls }}
+{{- $host := regexReplaceAll "^[a-z+]+://|[:/].*$" (trim $url) "" }}
+{{- $outside := and (contains "." $host) (not (regexMatch "\\.svc(\\.cluster\\.local)?$" $host)) }}
+{{- if and (or $outside $cfg.enabled) (not (and $cfg.enabled $cfg.cidrs)) }}
+{{- fail (printf "networkPolicy.enforced: %s is outside the cluster; set external.%s.enabled=true and external.%s.cidrs" $host $store $store) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end -}}

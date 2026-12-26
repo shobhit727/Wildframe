@@ -425,7 +425,7 @@ Source: `services/creators-service/app/core/settings.py` (31 settings, case-inse
 
 ## media-pipeline
 
-Source: `services/media-pipeline/app/core/settings.py` (69 settings, case-insensitive).
+Source: `services/media-pipeline/app/core/settings.py` (70 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -473,6 +473,7 @@ Source: `services/media-pipeline/app/core/settings.py` (69 settings, case-insens
 | `PIPELINE_MAX_JOB_RESTARTS` | `int` | `5` | no | Times a job may be picked up again after its worker stopped mid-run. |
 | `PIPELINE_ENCODES_PER_POD` | `int` | `1` | no | Films one pod encodes at once; fewer if its CPU limit cannot feed them. |
 | `CLAMAV_ADDRESS` | `str` | `'unix:/var/run/clamav/clamd.ctl'` | no | "unix:/path" or "tcp://host:port". Empty: every scan fails. |
+| `PIPELINE_MAX_SCAN_BYTES` | `int` | `1900000000` | no | A larger file is refused unscanned. Keep it at or below clamd's MaxFileSize, MaxScanSize and StreamMaxLength (clamd stops at 2 GB). |
 | `PIPELINE_MAX_DURATION_SECONDS` | `float` | `4 * 3600.0` | no | - |
 | `PIPELINE_MAX_OUTPUT_BYTES` | `int` | `16 * 1024 ** 3` | no | Largest file ffmpeg may write (16 GiB: hours of the highest rendition). |
 | `PIPELINE_MAX_CPU_THREADS` | `int` | `2` | no | - |
