@@ -120,6 +120,8 @@ class ContentCatalogClient:
         self.client = httpx.AsyncClient(
             base_url=self.base_url,
             timeout=timeout,
+            # Lists hold ids for all countries; the title page applies the licence.
+            headers={"X-Viewer-Country": "*"},
             limits=httpx.Limits(
                 max_connections=max_connections, max_keepalive_connections=max_keepalive
             ),

@@ -157,7 +157,7 @@ Coverage targets: 75–85% per backend service, 70% on frontend components.
 - [x] Token blacklist / revocation
 - [x] Login audit log
 - [x] Brute-force rate limiting
-- [x] Password reset flow (token)
+- [ ] Password reset flow (token): not built yet, planned before launch ([`PLAN.md`](../PLAN.md), M2)
 - [x] Email verification
 
 ### User

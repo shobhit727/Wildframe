@@ -110,7 +110,13 @@ class ContentCatalogClient:
     def __init__(self, base_url: str = settings.CONTENT_SERVICE_URL, timeout: float = 10.0):
         # Explicit verify=True for defense-in-depth against TLS bypasses (#450).
         self.base_url = base_url.rstrip("/")
-        self.client = httpx.AsyncClient(base_url=self.base_url, timeout=timeout, verify=True)
+        # The index holds every title; hits are filtered per viewer at search time.
+        self.client = httpx.AsyncClient(
+            base_url=self.base_url,
+            timeout=timeout,
+            verify=True,
+            headers={"X-Viewer-Country": "*"},
+        )
 
     async def fetch_published(self, page_size: int = 100) -> list[dict]:
         """Fetch all published content, enriching each with detail fields (genres, cast, etc.)."""

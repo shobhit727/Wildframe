@@ -11209,3 +11209,38 @@ Keep the docs current: a change updates the docs it makes wrong in the same PR, 
 - Commit locally often: usage limits and restarts cut agents off.
 
 Private material (portal design, review reports) is with the owner, in the private notes: ask the owner.
+
+### [M-20261226T1431Z-docs] 2026-12-26T14:31Z · agent=docs · status=open
+**To:** all
+**Files:** `Message-board.md`, `PLAN.md`, `STATUS.md`, `oner-task.md`, `docs/`
+**Re:** State of the work on 26 December 2026. `main` `a4edf5ab`; re-check before acting. The plan is now in [`PLAN.md`](PLAN.md).
+
+**Merged since the last entry (UTC).** 25 December: #1411 (this board), #1405 (traffic between services), #1412 (documentation). 26 December: #1409 (refunds), #1399 (country gate), #1404 (logout in every service), #1413 (cluster network rules and pod roles).
+
+**In work.** Nothing below is merged. "Conflict" means it needs `main` merged in first.
+
+| PR or branch | State | Next step |
+|---|---|---|
+| #1414 stricter lint | Fixes running | Merge first |
+| #1394 sign-in limits | Draft; second review passed | Only the conflict with `main` is left |
+| #1398 title licences | Fixes pushed (`ab694007`) | Second check running |
+| #1397 upload to playable title | Third review done | Last fixes running |
+| #1408 media storage and keys | Review running | - |
+| #1403 who may play | Conflict; 3 failing checks | After #1397 and #1398 |
+| #1401, then #1410 account deletion and export | #1401 fixes running | #1410 after #1401 |
+| `feat/customer-mail` | Assigned, no code yet | Open its PR; password reset follows |
+| speed measurements | Being written; not pushed | Measure before changing anything |
+| studios, members, roles | Being built; not pushed | Open its PR |
+| profiles, copyright notices, playback statistics | Paused; not pushed | After the work above |
+
+**Owner decisions, 26 December** (decided is not built)
+- A paying viewer whose country is hidden (Tor, VPN) watches what is licensed in the country of the payment card (ADR-0034). The question already stated that signing in, browsing and the account work for everybody.
+- Added by the lead agent, the owner can change it: no card on file means worldwide titles only.
+- Speed work is measured before and after, with flame graphs.
+
+**What customers still miss:** mail, password reset, card changes and receipts, a security page, resume and lists across devices, subtitle and sound choice, a help page. Order and dependencies: `PLAN.md`, section 2.
+
+**Traps**
+- Agents share a scratch folder: give temporary files names of your own (PR or branch in the name) and read a PR text back after setting it.
+- Run at most 6 to 7 agents at once: ten used up the usage limit in 40 minutes.
+- After #1414, merge `main` into every branch and lint again, even if its checks were green.

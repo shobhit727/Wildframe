@@ -4,11 +4,13 @@ import asyncio
 from typing import Annotated
 from uuid import UUID
 
+import httpx
 from elasticsearch import AsyncElasticsearch
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_observability.logging import correlation_id_var
 
+from app.licences import licensed_only
 from app.core.database import get_db
 from app.core.security import (
     get_admin_identity,
@@ -67,6 +69,14 @@ async def get_search_service(db: Annotated[AsyncSession, Depends(get_db)]) -> Se
     return SearchService(es_client(), SearchQueryRepository(db), SearchIndexRepository(db))
 
 
+async def _licensed(results: list[dict], request: Request) -> list[dict]:
+    """Only titles licensed where the viewer is (the gateway sets the header)."""
+    try:
+        return await licensed_only(results, request.headers.get("x-viewer-country"))
+    except (httpx.HTTPError, KeyError, ValueError) as e:
+        raise _error(503, "Catalog unavailable") from e
+
+
 @router.get("/query")
 async def search_content(
     request: Request,
@@ -100,22 +110,24 @@ async def search_content(
     if result.next_sort is not None:
         next_cursor = encode_cursor(q, content_type, limit, result.next_sort)
 
+    results = await _licensed(result.results, request)
     return {
         "query": q,
-        "results": result.results,
-        "total": len(result.results),
+        "results": results,
+        "total": len(results),
         "next_cursor": next_cursor,
     }
 
 
 @router.get("/trending")
 async def get_trending(
+    request: Request,
     service: Annotated[SearchService, Depends(get_search_service)],
     content_type: Annotated[str | None, Query(max_length=50)] = None,
     limit: Annotated[int, Query(ge=1, le=MAX_TRENDING_LIMIT)] = 10,
 ):
     """Get trending content (top-rated published titles in the index)."""
-    results = await service.trending(content_type, limit)
+    results = await _licensed(await service.trending(content_type, limit), request)
     return {"trending": results, "total": len(results)}
 
 

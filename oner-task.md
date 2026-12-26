@@ -84,6 +84,12 @@ Last updated: 25 December 2026.
 - **Lawyer:** fill `blocked_countries` in the same file with the sanctioned countries. They lose account management too.
 - **Needed by:** #1399.
 
+### Enter the title licences
+- **What:** each studio title needs a licence saying where and when it may be shown.
+- **Why:** once `titleLicence.enforce` is on, a title without a licence is hidden. It is off now.
+- **Steps:** have a developer follow `docs/DEPLOYMENT_GUIDE.md`, "Title licences". Switch it on only after the country gate (#1399) is live and playback checks licences (#1403).
+- **Needed by:** #1398.
+
 ## Before charging anyone (launch is paid only, so this comes before launch)
 
 ### 8. Turn on the Stripe events that end access
@@ -156,21 +162,40 @@ Last updated: 25 December 2026.
 - **Why:** visitors read both as promises.
 - **Steps:** say yes, or give the figures to show instead.
 
+### 21. A support e-mail address
+- **What:** an e-mail address customers can write to.
+- **Why:** the help page needs it.
+- **Steps:** choose or create the address, decide who reads it, and tell a developer. See [`PLAN.md`](PLAN.md), M7.
+
+### 22. A mail service for customer mail
+- **What:** Amazon SES, to send mail to customers.
+- **Why:** address verification, password reset and notices need it. Do this once you have the AWS account (item 1).
+- **Steps:**
+  1. Choose the domain mail is sent from.
+  2. Verify it in Amazon SES and add its SPF, DKIM and DMARC records where the domain's DNS is managed.
+  3. Ask AWS to move SES out of its test mode (sandbox), so mail reaches any address.
+  4. Tell a developer the sending address, and store the sending credentials with the other production secrets (item 3).
+
+### 23. Studio contracts and viewers whose country is hidden
+- **What:** contracts with studios must allow this: a paying viewer whose country is hidden (Tor, VPN) watches what is licensed in the country of their payment card.
+- **Why:** you decided so on 26 December 2026 ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)).
+- **Steps:** have this written into the studio contracts before they are signed. If one is already signed, agree it as an addition.
+
 ## Before uploads can become playable titles
 
-### 21. Deployment steps for the upload pipeline
+### 24. Deployment steps for the upload pipeline
 - **What:** add `CONTENT_INTERNAL_TOKEN` and `STREAMING_INTERNAL_TOKEN` (different, 32+ characters each) to the `wildframe-runtime` Secret; create the media bucket and give media-pipeline read access to the uploads bucket and write access to the media bucket; run `alembic upgrade head` for `content_db`, `uploads_db` and `streaming_db`; run a ClamAV daemon that media-pipeline can reach (`CLAMAV_ADDRESS`). The daemon is not part of the chart, which closes every pod by default: give its pod (label `app: clamav`) a network rule that lets media-pipeline in on port 3310 and one that lets it fetch signature updates.
 - **Why:** without these no upload finishes processing.
 
-### 22. Set up the virus scanner's limits
+### 25. Set up the virus scanner's limits
 - **What:** in `clamd.conf` set `AlertExceedsMax yes`, `ScanArchive yes`, `MaxFileSize 2000M`, `MaxScanSize 2000M`, `StreamMaxLength 2000M` and `MaxScanTime 600000` (10 minutes, in milliseconds).
 - **Why:** without the first two no video is processed, because the scanner would not say which files it skipped. A file above any of the limits is refused. Where several scanners answer at one address, give all of them the same settings.
 
-### 23. Approve each new video
+### 26. Approve each new video
 - **What:** an admin approves every new or replaced file before viewers can play it (`POST /api/v1/title-versions/{upload_id}/approve` on content-service).
 - **Why:** processing an upload does not publish it.
 - **Care with originals:** never unpack or run anything from an uploaded original; the scan does not open password-protected or embedded compressed data.
 
-### 24. Very large files and the virus scan
+### 27. Very large files and the virus scan
 - **What:** a file above `PIPELINE_MAX_SCAN_BYTES` (1.9 GB; ClamAV stops at about 2 GB) is refused. Decide how large masters are to be scanned.
 - **Why:** a two-hour 1080p film can be larger than that.
