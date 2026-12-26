@@ -134,6 +134,9 @@ async def may_play(
     decision, title = await _entitled(user_id, content_id, episode_id)
     if not decision.allowed or title is None:
         return decision
+    # ADR-0034, not built yet: a paying viewer whose country is hidden watches
+    # what is licensed in the payment card's country. Choose it here, from
+    # billing's answer; every way of playing passes through this function.
     try:
         licence = await check_title_licence(title, country)
     except HTTPException:
