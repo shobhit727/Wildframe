@@ -57,7 +57,7 @@ from `openapi.json`.
 All authenticated endpoints require:
 
 ```http
-Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+Authorization: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
 ```
 
 Token lifetime (auth-service defaults):
@@ -65,7 +65,7 @@ Token lifetime (auth-service defaults):
 - **Refresh Token**: 7 days
 - **MFA challenge**: 5 minutes
 - **Token Blacklist**: tokens remain blacklisted after logout
-- **Email verification**: signed JWT of type `email_verification` issued at registration; POST `/auth/verify-email` with the token
+- **Email verification**: signed JWT of type `email_verification` issued by `/auth/resend-verification` (not in production); POST `/auth/verify-email` with the token
 
 > Note: routes are mounted under `/api/v1` on each service and reachable
 > through the gateway at `/{service}/api/v1/...` (e.g.
@@ -137,15 +137,13 @@ Content-Type: application/json
 }
 ```
 
-**Response** (201 Created):
+**Response** (201 Created), the new account is signed in:
 ```json
 {
-  "id": "123e4567-e89b-12d3-a456-426614174000",
-  "email": "user@example.com",
-  "first_name": "John",
-  "last_name": "Doe",
-  "created_at": "2026-05-28T10:30:00Z",
-  "email_verification_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+  "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "token_type": "bearer",
+  "expires_in": 900
 }
 ```
 
@@ -180,8 +178,8 @@ Content-Type: application/json
 **Response** (200 OK):
 ```json
 {
-  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
   "token_type": "bearer",
   "expires_in": 900
 }
@@ -191,7 +189,7 @@ Content-Type: application/json
 ```json
 {
   "requires_mfa": true,
-  "mfa_challenge": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "mfa_challenge": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
   "expires_in": 300
 }
 ```
@@ -208,14 +206,16 @@ POST /auth/refresh
 Content-Type: application/json
 
 {
-  "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+  "refresh_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9..."
 }
 ```
 
 **Response** (200 OK):
 ```json
 {
-  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "token_type": "bearer",
   "expires_in": 900
 }
 ```
@@ -242,6 +242,62 @@ The whole session ends: every access and refresh token of that sign-in stops
 working on every service at once. `503` means the shared
 revocation list could not be written; send the request again. While that list is
 unreachable, authenticated requests answer `503` ([ADR-0004](adr/0004-logout-revokes-at-once.md)).
+
+#### All auth-service routes
+
+Paths are under `/api/v1` (through the gateway: `/auth/api/v1/...`). "Signed in"
+means a bearer access token.
+
+| Method | Path | Who | What |
+|---|---|---|---|
+| POST | `/auth/register` | anyone | create an account and sign in |
+| POST | `/auth/login` | anyone | sign in |
+| POST | `/auth/mfa/login-verify` | holder of an MFA challenge | finish a two-step sign-in |
+| POST | `/auth/refresh` | holder of a refresh token | new tokens |
+| POST | `/auth/logout` | holder of a token | end the session |
+| GET | `/auth/me` | signed in | own account |
+| POST | `/auth/change-password` | signed in | `{current_password, new_password}`; answers 204 and ends the account's sessions, so sign in again |
+| POST | `/auth/verify-email` | holder of a verification token | mark the address verified |
+| POST | `/auth/resend-verification` | anyone | `{email}`; no mail is sent yet, so production answers 503; elsewhere the token is in the answer |
+| POST | `/auth/mfa/setup` | signed in | get the secret for an authenticator app |
+| POST | `/auth/mfa/verify` | signed in | `{code}`; switch two-step sign-in on |
+| POST | `/auth/mfa/disable` | signed in | `{code}`; switch it off |
+| POST | `/auth/step-up` | admin | `{password, mfa_code}` (`mfa_code` required when two-step sign-in is on); a short-lived token for sensitive actions |
+| POST | `/privacy/notices` | admin | create a privacy notice |
+| GET | `/privacy/notices` | anyone | list notices |
+| GET | `/privacy/notices/current` | anyone | current notice per jurisdiction |
+| GET | `/privacy/notices/{version}/{jurisdiction}/{language}` | anyone | one notice |
+| PATCH | `/privacy/notices/{version}/{jurisdiction}/{language}` | admin | change a notice |
+| POST | `/privacy/notices/{version}/{jurisdiction}/{language}/set-current` | admin | make it current |
+| POST | `/privacy/notices/{version}/{jurisdiction}/{language}/deprecate` | admin | retire it |
+| POST | `/privacy/consent` | signed in | record consent (own, or any user's as admin) |
+| GET | `/privacy/consent?user_id=` | that user or admin | consent records |
+| GET | `/privacy/consent/active?user_id=` | that user or admin | consent that is in force |
+| GET | `/privacy/consent/{user_id}/{consent_type}/{jurisdiction}` | that user or admin | one record |
+| PATCH | `/privacy/consent/{user_id}/{consent_type}/{jurisdiction}` | that user or admin | change it |
+| POST | `/privacy/consent/{user_id}/{consent_type}/{jurisdiction}/grant` | that user or admin | grant again |
+| GET | `/privacy/preferences` | signed in | data for the privacy preference page |
+
+Also: `GET /.well-known/jwks.json` (public keys), `GET /health`, `GET /ready`,
+`GET /metrics` (token required).
+
+Sessions (#1404): each sign-in is one session, and its tokens carry its id
+(`sid`). Logout ends that session; changing the password ends the account's
+sessions.
+
+### API gateway: its own routes
+
+These are answered by the gateway itself; everything else is passed on to a
+service.
+
+| Method | Path | Who | What |
+|---|---|---|---|
+| GET | `/health` | anyone | the gateway is up |
+| GET | `/ready` | anyone | the gateway can serve |
+| GET | `/metrics` | metrics token in production | Prometheus metrics |
+| GET | `/gateway/health` | anyone | liveness |
+| GET | `/gateway/ready` | anyone | readiness, checks Redis |
+| GET | `/gateway/services` | admin | list of services behind the gateway |
 
 ---
 

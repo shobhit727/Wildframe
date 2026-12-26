@@ -1604,9 +1604,6 @@
   "I001": 1,
   "PLC0415": 2
  },
- "services/content-service/app/api/routes/rights.py": {
-  "PLC0415": 2
- },
  "services/content-service/app/core/database.py": {
   "ANN201": 4,
   "ANN204": 1,
@@ -1633,7 +1630,6 @@
   "ARG001": 2,
   "C901": 1,
   "G004": 3,
-  "I001": 1,
   "N806": 1,
   "PLC0415": 8
  },
@@ -1649,8 +1645,6 @@
   "FBT002": 4,
   "I001": 1,
   "PLC0415": 1,
-  "PLR0913": 3,
-  "PLR0917": 3,
   "UP035": 1
  },
  "services/content-service/app/schemas/ads.py": {

@@ -13,6 +13,7 @@ from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
+from app.core.licensing import licensed_clause
 from app.models import (
     OutboxEvent,
     OutboxEventStatus,
@@ -139,7 +140,7 @@ class CastMemberRepository(BaseRepository):
 class ContentRepository(BaseRepository):
     """Repository for content operations."""
 
-    async def create(
+    async def create(  # noqa: PLR0913, PLR0917 - one argument per field
         self,
         title: str,
         slug: str,
@@ -225,13 +226,14 @@ class ContentRepository(BaseRepository):
         )
         return result.scalars().unique().all()
 
-    async def list_filtered(
+    async def list_filtered(  # noqa: PLR0913, PLR0917 - one argument per field
         self,
         page: int = 1,
         page_size: int = 20,
         content_type: str | None = None,
         status: str | None = None,
         genre_id: UUID | None = None,
+        country: str | None = None,
     ) -> Sequence[Content]:
         """Get paginated content with optional type/status/genre filters."""
         stmt = select(Content).options(selectinload(Content.genres))
@@ -246,6 +248,9 @@ class ContentRepository(BaseRepository):
             conditions.append(Content.status == ContentStatus(status))
         if conditions:
             stmt = stmt.where(and_(*conditions))
+
+        if country is not None:
+            stmt = stmt.where(licensed_clause(country))
 
         if genre_id:
             stmt = stmt.join(Content.genres).where(Genre.id == genre_id)
@@ -305,8 +310,9 @@ class ContentRepository(BaseRepository):
         )
         return list(result.scalars().all())
 
-    async def get_trending(self, limit: int = 10) -> Sequence[Content]:
+    async def get_trending(self, limit: int = 10, country: str | None = None) -> Sequence[Content]:
         """Get trending content by audience score and votes."""
+        licensed = [] if country is None else [licensed_clause(country)]
         result = await self.session.execute(
             select(Content)
             .options(selectinload(Content.genres))
@@ -314,6 +320,7 @@ class ContentRepository(BaseRepository):
                 and_(
                     Content.status == ContentStatus.PUBLISHED,
                     Content.deleted_at.is_(None),
+                    *licensed,
                 )
             )
             .order_by(Content.audience_score.desc(), Content.total_votes.desc(), Content.id.desc())
@@ -421,7 +428,7 @@ class ContentRepository(BaseRepository):
 class SeasonRepository(BaseRepository):
     """Repository for season operations."""
 
-    async def create(
+    async def create(  # noqa: PLR0913, PLR0917 - one argument per field
         self,
         content_id: UUID,
         season_number: int,
@@ -497,7 +504,7 @@ class SeasonRepository(BaseRepository):
 class EpisodeRepository(BaseRepository):
     """Repository for episode operations."""
 
-    async def create(
+    async def create(  # noqa: PLR0913, PLR0917 - one argument per field
         self,
         content_id: UUID,
         season_id: UUID,
