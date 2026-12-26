@@ -26,6 +26,9 @@ spread over separate service databases, any of which can be down at the time.
   cannot wait for an event after the grace period.
 - Deletion needs the password (and MFA code) again and has a grace period in
   which it can be cancelled.
+- When the deletion runs, not when it is asked for (the user must be able to
+  sign in and cancel), every session of the account is ended and put on the
+  revocation list of ADR-0004, so every service refuses its tokens.
 
 ## Why
 

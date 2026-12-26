@@ -16,6 +16,7 @@ from prometheus_client import Gauge
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
+from wildframe_auth import revoke_entry, session_entry
 from wildframe_compliance.erasure import (
     DELETION_TOPIC,
     ERASED_TOPIC,
@@ -37,6 +38,7 @@ from wildframe_compliance.erasure import (
 from app.core.settings import settings
 from app.models import (
     AgeVerification,
+    AuthSession,
     ConsentRecord,
     DataExport,
     ErasureRequest,
@@ -48,6 +50,7 @@ from app.models import (
     UserModerationState,
 )
 from app.models.privacy import ConsentRecordArchive
+from app.repositories import AuthSessionRepository
 from app.security import TokenManager
 
 logger = logging.getLogger(__name__)
@@ -80,6 +83,11 @@ PRIVACY = PrivacyMap(
         Delete(AgeVerification),
         Delete(UserModerationState),
         Anonymise(
+            AuthSession,
+            {"device": None, "amr": None, "auth_time": None},
+            reason="an ended session is kept until no token of it can still be valid",
+        ),
+        Anonymise(
             LoginAudit,
             {"email": None, "user_agent": None},
             reason="security log; removed after LOGIN_AUDIT_RETENTION_DAYS",
@@ -97,6 +105,8 @@ PRIVACY = PrivacyMap(
         Expire(SecurityAudit, "created_at", "SECURITY_AUDIT_RETENTION_DAYS", 365),
         Expire(RefreshToken, "expires_at", "EXPIRED_TOKEN_RETENTION_DAYS", 30),
         Expire(TokenBlacklist, "expires_at", "EXPIRED_TOKEN_RETENTION_DAYS", 30),
+        # Far longer than a refresh token lives.
+        Expire(AuthSession, "last_seen_at", "EXPIRED_TOKEN_RETENTION_DAYS", 30),
         # Must outlive every backup, or a restore could bring an account back.
         Expire(ErasureRequest, "completed_at", "ERASURE_LEDGER_RETENTION_DAYS", 400),
     ),
@@ -144,7 +154,19 @@ async def cancel(db: AsyncSession, user_id: uuid.UUID, now: datetime | None = No
     return bool(cast(CursorResult[Any], result).rowcount > 0)
 
 
+async def _end_sessions(db: AsyncSession, user_id: uuid.UUID) -> None:
+    """End access everywhere: services that verify tokens themselves read the list."""
+    sessions = AuthSessionRepository(db)
+    await sessions.end_all_for_user(user_id)
+    lifetime = timedelta(minutes=settings.JWT_EXPIRATION_MINUTES)
+    listed_until = (utcnow() + lifetime).timestamp()
+    ids = await db.execute(select(AuthSession.sid).where(AuthSession.user_id == user_id))
+    for sid in ids.scalars().all():
+        await revoke_entry(session_entry(sid), listed_until)
+
+
 async def _erase_own_data(db, request: ErasureRequest, now: datetime) -> None:
+    await _end_sessions(db, request.user_id)
     email = (
         await db.execute(select(User.email).where(User.id == request.user_id))
     ).scalar_one_or_none()

@@ -4,6 +4,7 @@ import { ReactNode, useEffect, useState } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { useAuthStore } from '@/stores/auth';
 import { queryClient } from '@/utils/queryClient';
+import { UnavailableGate } from '@/components/common/UnavailableGate';
 import { Loading } from '@/components/common/Loading';
 import { MotionToggle } from '@/components/cast/MotionToggle';
 
@@ -25,7 +26,7 @@ export function Providers({ children }: { children: ReactNode }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      {children}
+      <UnavailableGate>{children}</UnavailableGate>
       <MotionToggle />
     </QueryClientProvider>
   );

@@ -31,6 +31,23 @@ You need: an AWS account, an IAM role for CI
 (`AWS_DEPLOY_ROLE_ARN`, a secret in each GitHub environment), and a Route53
 zone (or Cloudflare DNS as the Terraform assumes).
 
+**Kubernetes version.** Terraform creates EKS 1.35 (nodes on Amazon Linux
+2023). 1.35 is in standard support until 2027-03-27; after that it costs $0.60
+instead of $0.10 per cluster hour. It is the default, not 1.36, because the CI
+scanner (checkov 3.4.15, `CKV_AWS_339`) knows versions only up to 1.35 and its
+rule stays on.
+
+**Before the first apply, and before 2027-03-27 at the latest:** raise checkov
+to a release that knows 1.36, then set `kubernetes_version` to `1.36`, so
+nothing is launched on a version with weeks of standard support left. After
+that, raise the version once a year, check `vpc_cni_addon_versions`, and move
+kubectl and Helm in the workflows with it.
+
+**Before the chart.** Kafka topics are `kafka.strimzi.io/v1` resources: install a Strimzi
+operator of 1.0 or later (tested by Strimzi on Kubernetes 1.30 to 1.36). The chart's Ingress defaults to
+the `nginx` class; ingress-nginx was retired in March 2026, so choose a
+maintained controller.
+
 ## 2. Secrets (P0)
 
 Set in AWS Secrets Manager and wire to EKS (ExternalSecrets or SSM):
@@ -88,8 +105,13 @@ enforcer, stand-in pods, production values). They have not run on EKS.
 
 Before deploying:
 
-1. Turn enforcement on: the VPC CNI add-on needs `enableNetworkPolicy: "true"`.
-   Without it EKS ignores every policy. Terraform does not set this.
+1. Enforcement: Terraform sets `enableNetworkPolicy: "true"` on the VPC CNI
+   add-on. It runs in the CNI's standard mode, so a new pod is unrestricted for
+   the moment before its rules are in place. Before the first apply, check the
+   add-on versions for your cluster version with
+   `aws eks describe-addon-versions --addon-name vpc-cni` (and
+   `eks-pod-identity-agent`, which you then pin in
+   `pod_identity_agent_addon_version`; unset, EKS picks its default).
 2. Staging and production values set `networkPolicy.enforced`: PostgreSQL and
    Redis must then be outside the cluster, with `external.postgres.enabled` and
    `external.redis.enabled` true and their `cidrs` set to the VPC range
@@ -100,8 +122,14 @@ Before deploying:
    egress policies: the default deny covers their pods too.
 4. `ingress.loadBalancerCidrs` must be the subnets of the load balancer in front
    of the gateway.
-5. Give media-pipeline and uploads-service an EKS Pod Identity association
-   (ADR-0001). The instance metadata address is closed to pods.
+5. Terraform installs the Pod Identity agent and associates roles with the
+   media-pipeline and uploads-service accounts in `wildframe-<environment>`.
+   It does not create the uploads bucket: create `uploads_bucket_name` (default
+   `wildframe-uploads`) or point it and `S3_BUCKET` at an existing one; a
+   bucket encrypted with your own KMS key also needs that key's permissions on
+   the role. Leave `S3_ACCESS_KEY_ID` unset so the role is used. media-pipeline
+   does not install boto3 yet, which its cache invalidation needs. The
+   instance metadata address stays closed to pods.
 6. Prometheus must run in the `monitoring` namespace (`monitoringNamespace`).
 
 After deploying to staging (`NS=wildframe-staging`; `wget` or a Python one-liner

@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Sequence
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     DateTime,
     Index,
@@ -218,6 +219,31 @@ class RefreshToken(Base, BaseModel):
     __table_args__ = (
         Index("idx_refresh_tokens_user_expires", "user_id", "expires_at"),
         Index("idx_refresh_tokens_device", "device_id", "user_id"),
+    )
+
+
+class AuthSession(Base):
+    """One sign-in: its ``sid`` is carried by every token issued from it.
+
+    ``amr`` and ``auth_time`` say how and when the person authenticated; they are
+    unknown (NULL) for sessions that began before this table existed.
+    """
+
+    __tablename__ = "auth_sessions"
+
+    sid: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
+    amr: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    auth_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    device: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
+    )
+    ended_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
     )
 
 

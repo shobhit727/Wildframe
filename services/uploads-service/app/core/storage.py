@@ -339,8 +339,8 @@ class S3StoragePort(StoragePort):
         self._client = boto3.client(
             "s3",
             region_name=region,
-            aws_access_key_id=access_key_id,
-            aws_secret_access_key=secret_access_key,
+            aws_access_key_id=access_key_id or None,
+            aws_secret_access_key=secret_access_key or None,
             endpoint_url=endpoint_url or None,
         )
 

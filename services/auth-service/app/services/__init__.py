@@ -2,11 +2,12 @@
 
 import logging
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.repositories import (
     LoginAuditRepository,
     RefreshTokenRepository,
+    AuthSessionRepository,
     TokenBlacklistRepository,
     UserRepository,
 )
@@ -42,6 +43,7 @@ class AuthService:
         password_manager: PasswordManager,
         token_manager: TokenManager,
         blacklist_repo: TokenBlacklistRepository | None = None,
+        session_repo: AuthSessionRepository | None = None,
     ):
         self.user_repo = user_repo
         self.token_repo = token_repo
@@ -49,6 +51,7 @@ class AuthService:
         self.password_manager = password_manager
         self.token_manager = token_manager
         self.blacklist_repo = blacklist_repo
+        self.session_repo = session_repo
         self.max_login_attempts = 5
         self.lockout_minutes = 15
 
@@ -102,6 +105,7 @@ class AuthService:
         self,
         request: UserLoginRequest,
         ip_address: str,
+        device: str | None = None,
     ) -> TokenResponse:
         """Authenticate user and return tokens."""
         # Get user
@@ -223,14 +227,15 @@ class AuthService:
             raise MfaChallengeRequired(challenge)
 
         # Generate tokens
+        session_id = uuid4().hex
         access_token = self.token_manager.create_access_token(
-            user.id, user.email, user.auth_version
+            user.id, user.email, user.auth_version, session_id
         )
         (
             refresh_token_str,
             refresh_token_hash,
             expires_at,
-        ) = self.token_manager.create_refresh_token_for_user(user)
+        ) = self.token_manager.create_refresh_token_for_user(user, session_id)
 
         # Store refresh token
         await self.token_repo.create(
@@ -238,6 +243,8 @@ class AuthService:
             token_hash=refresh_token_hash,
             expires_at=expires_at,
         )
+        if self.session_repo is not None:
+            await self.session_repo.start(session_id, user.id, ["pwd"], device)
         await self.token_repo.commit()
 
         logger.info(f"User logged in: {user.id}")
@@ -249,7 +256,7 @@ class AuthService:
         )
 
     async def complete_mfa_login(
-        self, challenge_token: str, code: str, ip_address: str
+        self, challenge_token: str, code: str, ip_address: str, device: str | None = None
     ) -> TokenResponse:
         """Complete a password-verified login with a valid TOTP code.
 
@@ -314,20 +321,23 @@ class AuthService:
                 )
 
         # MFA passed — issue tokens (mirrors the tail of login()).
+        session_id = uuid4().hex
         access_token = self.token_manager.create_access_token(
-            user.id, user.email, user.auth_version
+            user.id, user.email, user.auth_version, session_id
         )
         (
             refresh_token_str,
             refresh_token_hash,
             expires_at,
-        ) = self.token_manager.create_refresh_token_for_user(user)
+        ) = self.token_manager.create_refresh_token_for_user(user, session_id)
 
         await self.token_repo.create(
             user_id=user.id,
             token_hash=refresh_token_hash,
             expires_at=expires_at,
         )
+        if self.session_repo is not None:
+            await self.session_repo.start(session_id, user.id, ["pwd", "otp"], device)
         await self.token_repo.commit()
 
         logger.info(f"MFA login completed for user: {user.id}")
@@ -400,14 +410,25 @@ class AuthService:
                 detail="Refresh token expired",
             )
 
+        session_id = self.token_manager.session_id(refresh_token)
+        if self.session_repo is not None:
+            if await self.session_repo.is_ended(session_id):
+                await self.token_repo.commit()
+                logger.warning(f"Token refresh failed: session logged out: {user_id}")
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Refresh token not found",
+                )
+            await self.session_repo.touch(session_id, user.id)
+
         access_token = self.token_manager.create_access_token(
-            user.id, user.email, user.auth_version
+            user.id, user.email, user.auth_version, session_id
         )
         (
             new_refresh_token,
             new_token_hash,
             new_expires_at,
-        ) = self.token_manager.create_refresh_token_for_user(user)
+        ) = self.token_manager.create_refresh_token_for_user(user, session_id)
 
         await self.token_repo.create(
             user_id=user.id,
@@ -485,6 +506,8 @@ class AuthService:
         # sessions — every refresh token for the user is revoked so a
         # stolen token cannot outlive the credential rotation (#221).
         revoked = await self.token_repo.revoke_all_for_user(user_id)
+        if self.session_repo is not None:
+            await self.session_repo.end_all_for_user(user_id)
         await self.token_repo.commit()
         logger.info(f"Password changed for user: {user.id}; revoked {revoked} refresh token(s)")
         return True

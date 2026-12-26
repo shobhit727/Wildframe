@@ -17,6 +17,7 @@ from app import erasure
 from app.core.settings import Settings, settings
 from app.erasure_ledger import export_ledger, replay_ledger
 from app.models import (
+    AuthSession,
     Base,
     DataExport,
     ErasureRequest,
@@ -294,6 +295,28 @@ async def test_a_restore_does_not_delete_an_account_whose_owner_cancelled(sessio
 def test_the_routes_cannot_be_switched_on_without_billing():
     with pytest.raises(ValueError, match="billing-service"):
         Settings(ACCOUNT_DATA_ROUTES_ENABLED=True, ERASURE_SERVICES=["user-service"])
+
+
+async def test_access_ends_when_the_deletion_runs_not_when_it_is_asked(sessions, monkeypatch):
+    listed = []
+
+    async def revoke(entry, expires_at):
+        listed.append(entry)
+
+    monkeypatch.setattr(erasure, "revoke_entry", revoke)
+    user_id = await make_user(sessions)
+    async with sessions() as db:
+        db.add(AuthSession(sid="s-1", user_id=user_id, device="phone", amr=["pwd"]))
+        await db.commit()
+    await ask(sessions, user_id)
+    await erasure.run_once(sessions, NOW + timedelta(days=13), Bus())
+    assert listed == [] and (await get(sessions, AuthSession, "s-1")).ended_at is None
+
+    await erasure.run_once(sessions, AFTER_GRACE, Bus())
+
+    row = await get(sessions, AuthSession, "s-1")
+    assert listed == ["sid:s-1"]
+    assert row.ended_at is not None and row.device is None and row.amr is None
 
 
 async def test_completion_needs_every_service_and_tolerates_duplicates(sessions):

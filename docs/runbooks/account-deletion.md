@@ -59,6 +59,11 @@ Once the account is deleted, sign-in fails and the address can be used again.
 4. Each answer is stored in `erasure_requests.answers` with its row counts.
    All of `ERASURE_SERVICES` answered: `completed`.
 
+When the deletion runs, every session of the account is ended and listed as
+revoked, so all services refuse its tokens. If the list cannot be written the
+deletion does not start and is retried. The ended session rows (random id and
+account id only) stay until `EXPIRED_TOKEN_RETENTION_DAYS` pass.
+
 ## Alert: an answer is overdue
 
 `wildframe_erasure_overdue_requests` above 0 means a deletion has not started or
