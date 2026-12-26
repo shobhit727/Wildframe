@@ -107,14 +107,17 @@ places.
 
 ## Tables by database
 
-**118 tables total.** Names below are exactly the `__tablename__` values the
+**119 tables total.** Names below are exactly the `__tablename__` values the
 models declare.
 
-### `auth_db` — auth-service (10)
+### `auth_db` — auth-service (11)
 
 `users` · `refresh_tokens` · `token_blacklist` · `login_audit` ·
 `security_audits` · `age_verifications` · `consent_records` · `privacy_notices` ·
-`user_moderation_state` · `consent_records_archive`
+`user_moderation_state` · `consent_records_archive` · `auth_sessions`
+
+`auth_sessions` (revision `0005`) is one row per sign-in, named by the `sid`
+claim of its tokens; `ended_at` is set by logout and password change.
 
 `user_moderation_state` (revision `0003`) keeps the newest moderation decision
 applied per user (#1108).

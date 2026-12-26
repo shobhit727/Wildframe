@@ -18,6 +18,7 @@ from app.middleware import (
     AgeGateMiddleware,
     AuthenticationMiddleware,
     BodyLimitMiddleware,
+    CountryGateMiddleware,
     HeaderSanitizerMiddleware,
     RateLimiter,
     install_header_redaction,
@@ -134,6 +135,8 @@ def create_app() -> FastAPI:
     # were not age-gated at runtime. Registered here, and asserted through the
     # ASGI app in test_age_gate_wiring.py.
     app.add_middleware(AgeGateMiddleware)
+    # Inside the sanitizer and CORS, so the browser can read the 451.
+    app.add_middleware(CountryGateMiddleware)
     app.add_middleware(BodyLimitMiddleware)
     app.add_middleware(HeaderSanitizerMiddleware)
 

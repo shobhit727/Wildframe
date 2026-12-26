@@ -117,7 +117,7 @@ Source: `services/analytics-service/app/core/settings.py` (34 settings, case-ins
 
 ## api-gateway
 
-Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensitive).
+Source: `services/api-gateway/app/core/settings.py` (73 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -185,6 +185,10 @@ Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensiti
 | `TRUSTED_PROXIES` | `str` | `''` | no | Comma-separated ranges of every proxy named below: the gateway's direct peer and any hop between it and the client. |
 | `TRUSTED_PROXY_HOPS` | `int` | `1` | no | Entries counted from the right of X-Forwarded-For. Per set-up (TRUST_PROXY=true in all of them): AWS ALB straight to the gateway: 1; the ALB's subnets (e.g. the VPC range). CDN, then ALB: 2; the ALB's subnets and the CDN's ranges. ingress-nginx facing clients directly (the client address must survive the Service: externalTrafficPolicy Local or PROXY protocol): 1; the ingress controller pods' range. Load balancer, then ingress-nginx: nginx replaces the header with its own peer by default, so all users would share one limit. Set use-forwarded-headers "true" and proxy-real-ip-cidr to the balancer's range in its ConfigMap: then 1; the controller pods' range. With compute-full-forwarded-for "true" as well: 2; the controller pods' and the balancer's ranges. |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `ALLOWED_COUNTRIES` | `str` | `''` | no | Country gate. Closed by default: an empty list serves no country. The Helm chart fills it from allowed-countries.yaml, which Terraform reads too. |
+| `BLOCKED_COUNTRIES` | `str` | `''` | no | Countries refused on every route, account management included (sanctions). |
+| `COUNTRY_HEADER` | `str` | `''` | no | Header the edge puts the viewer's country in, read only from a TRUSTED_PROXIES peer. Empty means no edge is configured. |
+| `ALLOW_UNKNOWN_COUNTRY` | `bool` | `False` | no | Local development and tests only: serve requests with no known country. |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -193,7 +197,7 @@ Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (89 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (90 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -221,6 +225,7 @@ Source: `services/auth-service/app/core/settings.py` (89 settings, case-sensitiv
 | `JWT_PREVIOUS_JWKS` | `str` | `''` | no | - |
 | `JWT_EXPIRATION_MINUTES` | `int` | `15` | no | - |
 | `REFRESH_TOKEN_EXPIRATION_DAYS` | `int` | `7` | no | - |
+| `REVOCATION_REFILL_SECONDS` | `int` | `60` | no | How often the logouts kept in PostgreSQL are written to the shared Redis list again, in case Redis lost them. |
 | `TOKEN_BLACKLIST_ENABLED` | `bool` | `True` | no | - |
 | `ADMIN_EMAILS` | `str` | `''` | no | - |
 | `ADMIN_ROLE_VERSION` | `int` | `0` | no | - |

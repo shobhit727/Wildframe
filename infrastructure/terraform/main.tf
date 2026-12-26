@@ -380,6 +380,9 @@ resource "aws_eks_node_group" "general" {
     min_size     = var.eks_min_size
   }
 
+  # EKS publishes no Amazon Linux 2 images from 1.33 on. x86, like the default
+  # instance types.
+  ami_type       = "AL2023_x86_64_STANDARD"
   instance_types = var.eks_instance_types
   disk_size      = var.eks_disk_size
 
@@ -591,12 +594,40 @@ resource "aws_elasticache_parameter_group" "redis" {
   description = "Wildframe Redis parameter group"
 
   parameter {
+    # The list of logged-out tokens lives here: an evicted entry would make a
+    # logged-out token work again. A full Redis refuses writes instead.
     name  = "maxmemory-policy"
-    value = "allkeys-lru"
+    value = "noeviction"
   }
 
   tags = {
     Name = "wildframe-${var.environment}"
+  }
+}
+
+# With noeviction a full Redis refuses writes (logout and sign-in limits fail), so
+# warn well before that.
+resource "aws_cloudwatch_metric_alarm" "redis_memory" {
+  count = var.redis_num_nodes
+
+  alarm_name          = "wildframe-${var.environment}-redis-memory-${count.index}"
+  alarm_description   = "Redis memory above 70%: at 100% writes are refused, logout included (docs/DEPLOYMENT_GUIDE.md)"
+  namespace           = "AWS/ElastiCache"
+  metric_name         = "DatabaseMemoryUsagePercentage"
+  statistic           = "Maximum"
+  period              = 300
+  evaluation_periods  = 3
+  threshold           = 70
+  comparison_operator = "GreaterThanThreshold"
+  alarm_actions       = var.redis_alarm_actions
+  ok_actions          = var.redis_alarm_actions
+
+  dimensions = {
+    CacheClusterId = sort(tolist(aws_elasticache_replication_group.redis.member_clusters))[count.index]
+  }
+
+  tags = {
+    Name = "wildframe-${var.environment}-redis-memory"
   }
 }
 
@@ -827,7 +858,6 @@ resource "aws_cloudfront_origin_access_control" "videos" {
 # CloudFront distribution for video delivery
 resource "aws_cloudfront_distribution" "videos" {
   # checkov:skip=CKV_AWS_310:Origin failover needs a second origin; the only other copy is the DR replica bucket, which is gated by dr_enabled and in another region. Failover for media is the documented region failover (docs/runbooks/disaster-recovery.md), not an origin group.
-  # checkov:skip=CKV_AWS_374:Geo restriction is a product decision. The OTT audience is global, so no country filter is applied.
   # checkov:skip=CKV2_AWS_42:The custom certificate is used whenever cloudfront_acm_certificate_arn is set (viewer_certificate below); the CloudFront default certificate is only the fallback for stacks without a domain. Checkov cannot evaluate the conditional.
   origin {
     domain_name = aws_s3_bucket.videos.bucket_regional_domain_name
@@ -870,7 +900,8 @@ resource "aws_cloudfront_distribution" "videos" {
 
   restrictions {
     geo_restriction {
-      restriction_type = "none"
+      restriction_type = "whitelist"
+      locations        = setsubtract(local.allowed_countries, local.blocked_countries)
     }
   }
 

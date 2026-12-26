@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.pool import NullPool
 
@@ -18,7 +18,7 @@ from app.core import rate_limit
 from app.core.database import DatabaseManager
 from app.core.settings import settings
 from app.main import create_app
-from app.models import Base
+from app.models import AuthSession, Base
 
 URL = os.environ.get("WILDFRAME_TEST_REDIS_URL")
 PASSWORD = "SecurePass123!"
@@ -43,7 +43,9 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(DatabaseManager, "get_engine", classmethod(lambda cls: engine))
     monkeypatch.setattr(DatabaseManager, "get_session_factory", classmethod(lambda cls: factory))
     with patch("app.main.setup_logging"):
-        yield create_app()
+        application = create_app()
+        application.state.database_url = f"sqlite:///{database}"
+        yield application
 
 
 def _call(app, path, source, email, password):
@@ -120,3 +122,22 @@ def test_past_the_ceiling_the_answers_still_hide_whether_an_account_exists(app, 
         app, monkeypatch, unknown
     )
     assert _guess(app, "192.0.2.50", email, 4) == _guess(app, "192.0.2.50", unknown, 4)
+
+
+def _sessions(app):
+    """How many sessions the sign-ins have started."""
+    with create_engine(app.state.database_url).connect() as db:
+        return db.execute(select(func.count()).select_from(AuthSession)).scalar_one()
+
+
+def test_only_a_successful_sign_in_starts_a_session(app):
+    email = _account(app)
+    before = _sessions(app)
+    assert _guess(app, ATTACKER, email, 6) == [401] * 5 + [429]
+    assert _call(app, "login", ATTACKER, email, PASSWORD) == 429
+    assert _sessions(app) == before
+
+    assert _guess(app, OWNER, email, 4) == [401] * 4
+    assert _call(app, "login", OWNER, email, PASSWORD) == 200
+    assert _sessions(app) == before + 1
+    assert _guess(app, OWNER, email, 5) == [401] * 5  # the count was cleared
