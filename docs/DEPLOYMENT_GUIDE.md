@@ -80,6 +80,13 @@ Create the GitHub environments `staging` and `production` and set, in **each**:
 Production's required reviewers are the approval step. The previous repo-level
 `vars.AWS_DEPLOY_ROLE_ARN` is no longer read.
 
+### Service-to-service traffic
+
+Services call each other on `http://<service>:8000` (the Service port). The
+namespace denies traffic by default: a new call needs an entry in `$calls` in
+`templates/networkpolicy.yaml`, and
+`tests/contract/test_network_policy_calls.py` fails until it has one.
+
 ### Smoke test
 
 `scripts/deploy/smoke.sh` (replaces the old placeholder) checks gateway
@@ -575,6 +582,55 @@ Before enabling automatic production deployment, verify:
 ## What this guide does not claim
 
 A green CI run proves that the repository's automated checks passed. It does **not** prove that AWS infrastructure, credentials, databases, external integrations, DNS, TLS, CDN, payments, DRM, or disaster recovery are production-ready.
+
+## Country gate
+
+Wildframe serves only the countries in
+`infrastructure/helm/wildframe/allowed-countries.yaml`: India, the United
+States, the United Kingdom, Australia and the EU member states. The countries are
+grouped by region and `open_regions` says which regions are served, so removing
+one name holds a region back. After a change, upgrade the release and apply
+Terraform. The reasons are in
+[ADR-0019](adr/0019-country-gate-closed-by-default.md). Territories with their
+own country code (such as `PR`, `JE` or `RE`) are closed unless listed.
+
+| Layer | What it does with any other country |
+|---|---|
+| CloudFront (video) | 403. CloudFront serves a viewer whose location it cannot determine. |
+| Load balancer web ACL (`country.tf`) | 451, including an unknown country |
+| API gateway | 451 with `{"detail": {"error": "country_not_available"}}` |
+
+Health checks and the Stripe webhook are answered from anywhere. From a closed
+or unknown country, the account routes in
+`services/api-gateway/app/account_routes.json` are answered too, so existing
+users can manage and leave their account; add a route there only on purpose.
+Countries in `blocked_countries` get nothing, account routes included.
+
+**How the API learns the country.** An ALB adds no country header. A regional
+AWS WAF web ACL has one Allow rule per open country that inserts
+`x-amzn-waf-viewer-country`. A client cannot forge it: WAF overwrites a header
+of that name and first blocks any request that already carries an `x-amzn-waf-`
+header
+([AWS documentation](https://docs.aws.amazon.com/waf/latest/developerguide/customizing-the-incoming-request.html)).
+The gateway reads the header only from a `TRUSTED_PROXIES` peer, drops any client
+copy of `x-viewer-country`, and sets that header for the services.
+
+**To turn it on in production:**
+
+1. Set `api_alb_arn` (and `web_app_origin`) and apply Terraform.
+2. Check the ACL is attached to the load balancer.
+3. Set `countryGate.header: x-amzn-waf-viewer-country` in the release values.
+
+Until step 3 the gateway trusts no header and refuses every request. Do not set
+it without the ACL attached.
+
+**With Cloudflare in front** the load balancer sees Cloudflare's addresses, so
+the geo match rules above would judge the wrong client. Before adding it, limit
+the load balancer to Cloudflare's address ranges and either set the header to
+`cf-ipcountry` or give the geo match statements a `forwarded_ip_config`.
+
+Local development and tests set `ALLOW_UNKNOWN_COUNTRY=true`; production refuses
+to start with it.
 
 ## Title licences
 

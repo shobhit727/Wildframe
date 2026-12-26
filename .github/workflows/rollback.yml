@@ -92,7 +92,7 @@ jobs:
         env:
           SMOKE_BASE_URL: ${{ vars.SMOKE_BASE_URL }}
         run: |
-          kubectl -n "$NAMESPACE" port-forward svc/api-gateway 18080:80 >/dev/null 2>&1 &
+          kubectl -n "$NAMESPACE" port-forward svc/api-gateway 18080:8000 >/dev/null 2>&1 &
           pf=$!
           trap 'kill "$pf" 2>/dev/null || true' EXIT
           sleep 5

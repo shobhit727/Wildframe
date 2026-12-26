@@ -540,7 +540,8 @@ Auth-service tokens carry `aud: "wildframe-api"`. Every service verifying
 auth-issued tokens **must** decode with `audience=settings.JWT_AUDIENCE`
 (`"wildframe-api"`), or verification fails with `JWTError`.
 The api-gateway is a **transparent proxy** — it rate-limits proxied requests
-(keyed by user `sub` or IP) but does not reject them; each backend service
+(per client address,
+account and device) but does not reject them; each backend service
 enforces auth at its own boundary.
 
 ---
@@ -560,7 +561,7 @@ service now verifies against that JWKS — there is one scheme, not two. The
 
 | Location | `algorithms` |
 |---|---|
-| `packages/sdk/wildframe_auth/verifier.py` | `ALLOWED_ALGORITHMS = {"RS256"}` |
+| `packages/sdk/wildframe_auth/wildframe_auth/verifier.py` | `ALLOWED_ALGORITHMS = {"RS256"}` |
 | `services/billing-service/app/core/jwt_verifier.py` | `ALLOWED_ALG = {"RS256"}` |
 | `services/auth-service/app/security/__init__.py` (issuer) | `[settings.JWT_ALGORITHM]`, default `RS256` |
 
@@ -586,7 +587,8 @@ The error contract is preserved across the migration: a JWKS fetch failure is
 `503`, a bad token is `401`; see `JWKSUnavailableError` in `wildframe_auth`.
 
 ### Rate Limiting (Gateway)
-- Key: authenticated user `sub` or client IP
+- Counted per client address (IPv6 by /64), per account and per `X-Device-Id`; the
+  forwarded address is believed only from `TRUSTED_PROXIES` (`ENV_REFERENCE.md`)
 - Limits: auth 5/min, search 100/min, default 1000/min
 - Response: `429 Too Many Requests` with `Retry-After`
 
@@ -625,35 +627,8 @@ Unique identifier tracking a request through all services and logs.
 
 ### CI Pipeline
 
-`.github/workflows/ci-cd.yml` defines **18 jobs** (several fan out over a
-service matrix). There is **no integration job** — `tests/integration/` never
-runs in CI:
-
-```yaml
-# Repo hygiene
-- lockfile-integrity
-
-# Backend
-- supply-chain-guard
-- backend-lint  (ruff, black, mypy per service)
-- helm-lint     (+ staging/production value rendering + chart policy tests)
-- backend-test       (15 services + SDK, 85% coverage floor)
-- backend-sdk-test
-- backend-route-contract  (tests/contract, 84 tests)
-- compose-smoke
-
-# Frontend
-- frontend-ci    (lint, type-check, vitest, production build)
-- frontend-e2e   (Playwright, 122 tests, blocking)
-
-# Infrastructure
-- docker-build-smoke / docker-build-frontend-smoke  (15 services + frontend)
-- security-scan  (Trivy, Semgrep, CodeQL)
-
-# Deploy
-- build-images / build-frontend
-- Deploy to staging / production (requires AWS OIDC + environment secrets)
-```
+`.github/workflows/ci-cd.yml` runs the checks listed under "CI/CD Pipeline" below.
+There is **no integration job**: `tests/integration/` never runs in CI.
 
 Per-service coverage currently sits at 97–99%.
 
@@ -753,7 +728,7 @@ Stateless token containing claims (user ID, email, roles), signed by server.
 Access tokens carry `aud: "wildframe-api"`; every verifying service decodes
 with that audience (`settings.JWT_AUDIENCE`) or verification fails with
 `JWTError`. The api-gateway is a transparent proxy —
-it rate-limits proxied requests (keyed by user `sub` or IP) but does not
+it rate-limits proxied requests (per client address, account and device) but does not
 reject them itself; each backend service enforces auth at its own boundary.
 
 A correct audience check is necessary but not sufficient on its own — the key
@@ -764,7 +739,8 @@ That is now the case everywhere; see
 ### Rate Limiting
 Sliding window algorithm preventing abuse (enforced in the gateway's
 `proxy_request`):
-- **Key**: authenticated user `sub` (JWT) when present, otherwise client IP.
+- **Key**: client address (IPv6 by /64), account and `X-Device-Id`; the forwarded
+  address is believed only from `TRUSTED_PROXIES`.
 - **Limits**: auth routes 5/min, search 100/min, default 1000/min.
 - **Response**: `429 Too Many Requests` with `Retry-After`.
 
@@ -775,13 +751,16 @@ Unique identifier tracking a request through all services and all logs, enabling
 
 ## CI/CD Pipeline
 
-The CI pipeline (GitHub Actions) defines **18 jobs** and runs on every push and
+The CI pipeline (GitHub Actions) runs on every push and
 every pull request:
 
 | Job | Tools |
 |---|---|
 | `lockfile-integrity` | declared dependency floors vs. the lockfiles |
 | `supply-chain-guard` | pinned actions + scanner suppressions |
+| `docs-link-check` | local Markdown links |
+| `prometheus-rules` | promtool check and test |
+| `terraform-lint` | fmt, validate, tflint, checkov |
 | `backend-lint` | ruff, black, mypy |
 | `helm-lint` | helm lint/template + chart policy tests |
 | `backend-test` | pytest + pytest-cov, 15-service matrix, 85% floor |
@@ -791,8 +770,8 @@ every pull request:
 | `frontend-ci` | ESLint, tsc, vitest, production build |
 | `frontend-e2e` | Playwright — **blocking** |
 | `docker-build-smoke`, `docker-build-frontend-smoke` | Docker |
-| `security-scan` | Trivy, Semgrep, CodeQL |
-| `build-images`, `build-frontend` | push to GHCR |
+| `security-scan` | Trivy, Semgrep |
+| `build-images`, `build-frontend`, `scan-images` | push to GHCR and scan |
 | `deploy-staging`, `deploy-production` | EKS, gated on the above |
 
 There is **no `Integration` job.** `tests/integration/` runs only when you run

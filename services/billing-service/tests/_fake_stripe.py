@@ -32,6 +32,9 @@ class FakeStripe(stripe.HTTPClient):
         self.page = 100
         self.charges: dict[str, dict] = {}
         self.invoice_subs: dict[str, str] = {}
+        self.invoice_ends: dict[str, int] = {}  # service period end of the line
+        self.refunds: list[dict] = []
+        self.disputes: list[dict] = []
         self.open_invoices: dict[str, dict] = {}  # id -> {"subscription", "auto_advance"}
 
     def add(self, sub_id: str, status: str = "active", user_id=None, **extra) -> dict:
@@ -71,6 +74,9 @@ class FakeStripe(stripe.HTTPClient):
                 if inv["subscription"] == params["subscription"]
             ]
             return self._reply(200, {"object": "list", "data": data, "has_more": False})
+        if parts.path in ("/v1/refunds", "/v1/disputes") and method == "get":
+            data = self.refunds if parts.path.endswith("refunds") else self.disputes
+            return self._reply(200, {"object": "list", "data": data, "has_more": False})
         if parts.path.startswith("/v1/charges/"):
             return self._reply(200, self.charges[parts.path.rsplit("/", 1)[1]])
         if parts.path.startswith("/v1/refunds/"):
@@ -86,6 +92,8 @@ class FakeStripe(stripe.HTTPClient):
         if parts.path.startswith("/v1/invoices/"):
             name = parts.path.rsplit("/", 1)[1]
             body = {"id": name, "customer": self.invoices.get(name)}
+            line = {"period": {"start": 0, "end": self.invoice_ends.get(name, 2_000_000_000)}}
+            body["lines"] = {"object": "list", "data": [line]}
             return self._reply(200, body | {"subscription": self.invoice_subs.get(name)})
         if parts.path == "/v1/customers" and method == "post":
             user = params["metadata[user_id]"]

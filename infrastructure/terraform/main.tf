@@ -827,7 +827,6 @@ resource "aws_cloudfront_origin_access_control" "videos" {
 # CloudFront distribution for video delivery
 resource "aws_cloudfront_distribution" "videos" {
   # checkov:skip=CKV_AWS_310:Origin failover needs a second origin; the only other copy is the DR replica bucket, which is gated by dr_enabled and in another region. Failover for media is the documented region failover (docs/runbooks/disaster-recovery.md), not an origin group.
-  # checkov:skip=CKV_AWS_374:Geo restriction is a product decision. The OTT audience is global, so no country filter is applied.
   # checkov:skip=CKV2_AWS_42:The custom certificate is used whenever cloudfront_acm_certificate_arn is set (viewer_certificate below); the CloudFront default certificate is only the fallback for stacks without a domain. Checkov cannot evaluate the conditional.
   origin {
     domain_name = aws_s3_bucket.videos.bucket_regional_domain_name
@@ -870,7 +869,8 @@ resource "aws_cloudfront_distribution" "videos" {
 
   restrictions {
     geo_restriction {
-      restriction_type = "none"
+      restriction_type = "whitelist"
+      locations        = setsubtract(local.allowed_countries, local.blocked_countries)
     }
   }
 

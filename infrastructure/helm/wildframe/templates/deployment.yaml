@@ -111,6 +111,19 @@ spec:
         - name: TITLE_LICENCE_ENFORCEMENT
           value: {{ $.Values.titleLicence.enforce | quote }}
         {{- end }}
+        {{- if eq $name "api-gateway" }}
+        {{- $gate := $.Files.Get "allowed-countries.yaml" | fromYaml }}
+        {{- $codes := list }}
+        {{- range $region := $gate.open_regions }}
+        {{- $codes = concat $codes (required (printf "allowed-countries.yaml: no region %s" $region) (index $gate.regions $region)) }}
+        {{- end }}
+        - name: ALLOWED_COUNTRIES
+          value: {{ join "," $codes | quote }}
+        - name: BLOCKED_COUNTRIES
+          value: {{ join "," $gate.blocked_countries | quote }}
+        - name: COUNTRY_HEADER
+          value: {{ $.Values.countryGate.header | quote }}
+        {{- end }}
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: {{ $.Values.infra.kafkaBootstrap }}
         {{- if $.Values.kafka.sasl.enabled }}

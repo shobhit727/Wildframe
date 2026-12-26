@@ -99,6 +99,15 @@ probes:
     periodSeconds: 15
     timeoutSeconds: 5
     failureThreshold: 5
+# Country gate. The countries are in allowed-countries.yaml.
+countryGate:
+  # Request header in which the edge names the viewer's country. Empty (the
+  # default) trusts none, so production refuses every request. Set it to
+  # x-amzn-waf-viewer-country only once the web ACL from
+  # infrastructure/terraform/country.tf is on the load balancer: without it a
+  # client can send that header itself.
+  header: ""
+
 # Title licences: when true, a title is listed and searchable only where and while
 # a licence covers it (playback does not check yet). Read docs/DEPLOYMENT_GUIDE.md, "Title licences", first.
 titleLicence:
@@ -226,12 +235,20 @@ services:
     db: admin_db
 service:
   type: ClusterIP
-  port: 80
+  # Every internal URL (http://<service>:8000) uses this port.
+  port: 8000
 ingress:
   enabled: false
   className: nginx
   host: wildframe.example.com
   controllerNamespace: ingress-nginx
+  # Subnets of a load balancer that reaches the gateway pods directly (AWS ALB
+  # with IP targets). The nginx controller above needs none.
+  loadBalancerCidrs: []
+networkPolicy:
+  # Set true where the cluster enforces NetworkPolicy. Rendering then fails if a
+  # managed data store would be cut off.
+  enforced: false
 resources:
   requests:
     cpu: 100m
@@ -302,6 +319,15 @@ external:
     enabled: false
     cidrs: []
     fqdns: []
+  # Managed Kafka / Elasticsearch outside the cluster: enable and give the VPC
+  # ranges. Disabled means the in-cluster pods (app: kafka / elasticsearch).
+  kafka:
+    enabled: false
+    cidrs: []
+  elasticsearch:
+    enabled: false
+    cidrs: []
+    port: 9200
 # Production managed data-plane: RDS Aurora PostgreSQL (backupRetention 30d, PITR,
 # KMS encryption, Multi-AZ) and ElastiCache Redis (multi-AZ, KMS, slow-log).
 # See infrastructure/terraform/main.tf and helm values-production.yaml for
