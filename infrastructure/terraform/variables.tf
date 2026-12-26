@@ -30,7 +30,7 @@ variable "availability_zones" {
 variable "kubernetes_version" {
   description = "Kubernetes version for EKS (use a currently supported version)"
   type        = string
-  default     = "1.36"
+  default     = "1.35"
 
   validation {
     condition     = contains(["1.35", "1.36", "1.37"], var.kubernetes_version)

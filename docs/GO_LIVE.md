@@ -31,14 +31,20 @@ You need: an AWS account, an IAM role for CI
 (`AWS_DEPLOY_ROLE_ARN`, a secret in each GitHub environment), and a Route53
 zone (or Cloudflare DNS as the Terraform assumes).
 
-**Kubernetes version.** Terraform creates EKS 1.36 (nodes on Amazon Linux
-2023). It is in standard support until 2027-08-02; after that it costs $0.60
-instead of $0.10 per cluster hour. Raise the version once a year: change
-`kubernetes_version`, check `vpc_cni_addon_versions`, and move kubectl and Helm
-in the workflows with it.
+**Kubernetes version.** Terraform creates EKS 1.35 (nodes on Amazon Linux
+2023). 1.35 is in standard support until 2027-03-27; after that it costs $0.60
+instead of $0.10 per cluster hour. It is the default, not 1.36, because the CI
+scanner (checkov 3.4.15, `CKV_AWS_339`) knows versions only up to 1.35 and its
+rule stays on.
 
-**Before the chart.** Kafka topics are `kafka.strimzi.io/v1` resources: Kubernetes
-1.36 needs a Strimzi operator of 1.0 or later. The chart's Ingress defaults to
+**Before the first apply, and before 2027-03-27 at the latest:** raise checkov
+to a release that knows 1.36, then set `kubernetes_version` to `1.36`, so
+nothing is launched on a version with weeks of standard support left. After
+that, raise the version once a year, check `vpc_cni_addon_versions`, and move
+kubectl and Helm in the workflows with it.
+
+**Before the chart.** Kafka topics are `kafka.strimzi.io/v1` resources: install a Strimzi
+operator of 1.0 or later (tested by Strimzi on Kubernetes 1.30 to 1.36). The chart's Ingress defaults to
 the `nginx` class; ingress-nginx was retired in March 2026, so choose a
 maintained controller.
 

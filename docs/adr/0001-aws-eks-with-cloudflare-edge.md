@@ -29,7 +29,7 @@ configuration, and nothing here has been applied to any live account.
 | Region | Single region, `us-east-1` (Terraform default, state backend, CI deploy jobs) | `infrastructure/terraform/variables.tf` (`aws_region`), `main.tf` `backend "s3"`, `.github/workflows/ci-cd.yml` `aws-region: us-east-1` |
 | Compute | EKS cluster `wildframe-<env>` with a managed node group (default 3–20 nodes, `t3.xlarge`/`t3.2xlarge`) | `main.tf` `aws_eks_cluster.main`, `aws_eks_node_group.general` |
 | EKS API | **Private endpoint only**: `endpoint_private_access = true`, `endpoint_public_access = false` | `main.tf` `aws_eks_cluster.main.vpc_config` |
-| EKS version | Default `1.36`; validation allows only `1.35`, `1.36`, `1.37` | `variables.tf` `kubernetes_version` |
+| EKS version | Default `1.35`; validation allows only `1.35`, `1.36`, `1.37` | `variables.tf` `kubernetes_version` |
 | Data | Aurora PostgreSQL cluster (`db.r6g.xlarge` ×2 default), ElastiCache Redis replication group (`cache.r6g.xlarge` ×3 default), KMS keys | `main.tf` `aws_rds_cluster.postgres`, `aws_elasticache_replication_group.redis` |
 | Kafka | **Not provisioned**; production Helm values point at `kafka-prod:9092` | `infrastructure/helm/values-production.yaml` (`kafkaBootstrap`); #1112 |
 | Video edge | S3 bucket (private, OAC) → **CloudFront** distribution → **WAFv2** web ACL (`scope = "CLOUDFRONT"`: AWS Common + Known Bad Inputs managed groups, 10 000-request/IP rate rule) | `main.tf` `aws_s3_bucket.videos`, `aws_cloudfront_distribution.videos`, `aws_wafv2_web_acl.videos` |
@@ -312,9 +312,13 @@ plane at any time without notification [S44]. The current default (1.31) and
 allow-list (1.30–1.32) therefore cannot produce a standard-support cluster.
 
 **Note, 2026-12-26** (the text above is the earlier analysis). The default is now
-1.36 and the allow-list 1.35–1.37, all in standard support. 1.36 is supported
-until 2027-08-02; 1.37 was under three months old. Extended support costs $0.60
-instead of $0.10 per cluster hour. The version must be raised once a year.
+1.35 and the allow-list 1.35–1.37, all in standard support at $0.10 per cluster
+hour (extended support costs $0.60). 1.35 is supported until 2027-03-27. It is
+the default, not 1.36, because nothing is deployed, so the default costs nothing
+today, and the CI scanner (checkov 3.4.15, `CKV_AWS_339`) knows versions only up
+to 1.35; a scanner rule is not switched off to get a green check. Before the
+first apply, and by 2027-03-27 at the latest, raise checkov and move to 1.36.
+The version must be raised once a year.
 
 ## 7. Out of scope
 

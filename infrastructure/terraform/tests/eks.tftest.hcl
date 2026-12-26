@@ -29,8 +29,8 @@ run "cluster_enforces_policies_and_gives_pods_roles" {
     error_message = "The VPC CNI version is pinned for the default Kubernetes version."
   }
   assert {
-    condition     = aws_eks_cluster.main.version == "1.36" && aws_eks_node_group.general.ami_type == "AL2023_x86_64_STANDARD"
-    error_message = "Cluster and nodes default to 1.36 on Amazon Linux 2023."
+    condition     = aws_eks_cluster.main.version == "1.35" && aws_eks_node_group.general.ami_type == "AL2023_x86_64_STANDARD"
+    error_message = "Cluster and nodes default to 1.35 on Amazon Linux 2023."
   }
   assert {
     condition     = aws_eks_addon.pod_identity.addon_name == "eks-pod-identity-agent"
