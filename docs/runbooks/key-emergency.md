@@ -13,7 +13,7 @@ Open a terminal and paste the block under "Every time" first. Then:
 **1. Lock the files.** The first line signs in with the emergency role: it asks for your MFA code, and the sign-in lasts one hour.
 
 ```bash
-unset AWS_PROFILE; eval "$(aws configure export-credentials --profile wildframe-emergency --format env)"
+use wildframe-emergency
 $KE --invoke revoke-sessions
 $KE --invoke block-bucket --bucket $INTAKE
 $KE --invoke block-bucket --bucket $VAULT
@@ -40,29 +40,35 @@ Run **one command at a time**, and end with `status`. If a command says `NOT fin
 
 ## Prepare once
 
+The idea: one user that can do nothing by itself, and roles that it can take only with an MFA code. A stolen access key alone then opens nothing.
+
 1. Install the AWS command line (version 2), Python 3 and `boto3` (`pip install boto3`), and clone this repository.
-2. In the AWS console of the media account (IAM, Users), create two users, each with its own MFA authenticator app and an access key:
-   - `wildframe-owner`: give it only permission for `sts:AssumeRole` on `arn:aws:iam::<media account>:role/wildframe-production-owner-emergency`;
-   - `wildframe-admin`: give it `AdministratorAccess`. Keep this one for the steps after the lock.
-3. If the backup account is a different account, create `wildframe-backup-admin` there in the same way. If the media account is separate, you also need an administrator of the main account (`wildframe-main-admin`) for the released videos.
-4. Put the ARNs of `wildframe-owner` and `wildframe-admin` in `owner_principal_arns`, and apply Terraform.
-5. Store the keys as profiles, then describe the emergency role:
+2. In the AWS console of the media account, create the user `wildframe-owner` (IAM, Users) with an MFA authenticator app and an access key. Its only permission is `sts:AssumeRole` on the role ARNs of the next step and on `arn:aws:iam::<media account>:role/wildframe-production-owner-emergency`.
+3. Create the role `wildframe-admin` in the media account (IAM, Roles, custom trust policy) with `AdministratorAccess` and this trust policy:
+
+   ```json
+   {"Version": "2012-10-17", "Statement": [{"Effect": "Allow",
+     "Principal": {"AWS": "arn:aws:iam::<media account>:user/wildframe-owner"},
+     "Action": "sts:AssumeRole",
+     "Condition": {"Bool": {"aws:MultiFactorAuthPresent": "true"}}}]}
+   ```
+
+   With separate accounts, create `wildframe-backup-admin` in the backup account and `wildframe-main-admin` in the main account the same way, with the same trust policy. With one account only, `wildframe-admin` is all of them: use that name wherever the others appear.
+4. Put the ARNs of the user `wildframe-owner` and of the role `wildframe-admin` in `owner_principal_arns`, and apply Terraform.
+5. Store the user's key, then describe the roles:
 
    ```bash
    aws configure --profile wildframe-owner
-   aws configure --profile wildframe-admin
-   aws configure --profile wildframe-backup-admin   # only with a separate backup account
-   cat >> ~/.aws/config <<'CONFIG'
-   [profile wildframe-emergency]
-   role_arn = arn:aws:iam::<media account>:role/wildframe-production-owner-emergency
-   source_profile = wildframe-owner
-   mfa_serial = <ARN of the MFA device of wildframe-owner>
-   region = us-east-1
-   CONFIG
+   profile() {   # profile <name> <role ARN>
+     printf '[profile %s]\nrole_arn = %s\nsource_profile = wildframe-owner\nmfa_serial = %s\nregion = us-east-1\n' $1 $2 "$MFA" >> ~/.aws/config
+   }
+   MFA=<arn of the MFA device of wildframe-owner>
+   profile wildframe-emergency arn:aws:iam::<media account>:role/wildframe-production-owner-emergency
+   profile wildframe-admin arn:aws:iam::<media account>:role/wildframe-admin
+   profile wildframe-backup-admin arn:aws:iam::<backup account>:role/wildframe-backup-admin   # separate account only
+   profile wildframe-main-admin arn:aws:iam::<main account>:role/wildframe-main-admin         # separate account only
    aws sts get-caller-identity --profile wildframe-emergency   # asks for the MFA code
    ```
-
-With one account only, `wildframe-admin` is also the backup and main administrator: use that name wherever the others appear.
 
 ## Every time: paste this first
 
@@ -78,9 +84,9 @@ export VAULT=wildframe-vault-$ENV-$MEDIA
 export REVIEW=wildframe-review-$ENV-$MEDIA
 export LOGS=wildframe-media-logs-$ENV-$MEDIA
 export KE="python3 scripts/key_emergency.py --env $ENV --region $REGION"
-admin() {   # switch from the emergency role to the administrator
-  unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_CREDENTIAL_EXPIRATION
-  export AWS_PROFILE=wildframe-admin
+use() {   # use <profile>: sign in with a role for one hour (asks for the MFA code)
+  unset AWS_PROFILE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_CREDENTIAL_EXPIRATION
+  eval "$(aws configure export-credentials --profile $1 --format env)"
 }
 ```
 
@@ -113,14 +119,19 @@ The emergency role can run only these commands. Everything below is done as the 
 The same commands work without `--invoke` with the administrator sign-in:
 
 ```bash
-admin
+use wildframe-admin
 $KE revoke-sessions
 $KE block-bucket --bucket $INTAKE
 $KE block-bucket --bucket $VAULT
 $KE block-bucket --bucket $REVIEW
 $KE replace-key --studio $STUDIO
-$KE disable-key --studio $STUDIO    # only to stop all use of the key
 $KE status --studio $STUDIO
+```
+
+**Instead of** `replace-key`, to stop all use of the studio's present key (do not run this after `replace-key`: it would disable the new key):
+
+```bash
+$KE disable-key --studio $STUDIO
 ```
 
 ## The replica key and the videos key
@@ -146,15 +157,27 @@ aws kms enable-key  --profile wildframe-main-admin --region $REGION --key-id $VI
 
 ## Later: tell Terraform about the new key
 
-**Do not run `terraform apply` before this**, or it puts the old key back and removes the block.
+**No full `terraform apply` until the files are re-encrypted and the buckets unblocked:** a full apply removes the block, and before the commands below it also puts the old key back.
+
+Terraform runs in the main account, with the sign-in that normally applies it.
 
 ```bash
-admin
+use wildframe-admin
 export NEW_KEY=$(aws kms describe-key --region $REGION --key-id alias/wildframe-$ENV-studio/$STUDIO --query KeyMetadata.Arn --output text)
+use wildframe-main-admin
 cd infrastructure/terraform   # run `terraform init` here as in docs/GO_LIVE.md step 1, if not done
 terraform state rm "module.studio_key[\"$STUDIO\"].aws_kms_key.this"
 terraform import -var-file=$ENV.tfvars "module.studio_key[\"$STUDIO\"].aws_kms_key.this" ${NEW_KEY##*/}
-terraform plan -var-file=$ENV.tfvars   # must not replace or delete a key
+terraform plan -var-file=$ENV.tfvars   # read only: must not replace or delete a key
+cd ../..
+```
+
+If `replace-key` printed a `WARNING`, put the key's policy right now, while the buckets stay blocked. This changes that one key and nothing else; read the plan before the second command:
+
+```bash
+cd infrastructure/terraform
+terraform plan -var-file=$ENV.tfvars -target="module.studio_key[\"$STUDIO\"].aws_kms_key.this" -out=key.plan
+terraform apply key.plan
 cd ../..
 ```
 
@@ -165,7 +188,7 @@ A new key does **not** change stored files, and neither does key rotation ([AWS]
 **1. Sign in, and enable the old keys** (re-encryption must read with them). Copy the `old keys` line into `OLD_KEYS`:
 
 ```bash
-admin
+use wildframe-admin
 export OLD_KEYS="<old key ARNs, separated by spaces>"
 export NEW_KEY=$(aws kms describe-key --region $REGION --key-id alias/wildframe-$ENV-studio/$STUDIO --query KeyMetadata.Arn --output text)
 for k in $OLD_KEYS; do aws kms enable-key --region $REGION --key-id $k; done
@@ -180,50 +203,59 @@ manifest() {   # list every version of the studio's files in a bucket, and uploa
   wc -l $1.csv
   aws s3 cp $1.csv s3://$LOGS/rekey/$1.csv --region $REGION --sse AES256
 }
-job() {        # job <bucket> <operation>: start a batch job on that list, print its id
+job() {        # job <bucket> <operation>: run a batch job on that list and wait; fails unless all succeeded
+  [ -s $1.csv ] || { echo "$1: no files, skipped"; return 0; }
   etag=$(aws s3api head-object --region $REGION --bucket $LOGS --key rekey/$1.csv --query ETag --output text | tr -d '"')
-  aws s3control create-job --account-id $MEDIA --region $REGION --priority 10 --no-confirmation-required \
+  id=$(aws s3control create-job --account-id $MEDIA --region $REGION --priority 10 --no-confirmation-required \
     --role-arn arn:aws:iam::$MEDIA:role/wildframe-$ENV-media-rekey \
     --operation "$2" \
     --manifest "{\"Spec\":{\"Format\":\"S3BatchOperations_CSV_20180820\",\"Fields\":[\"Bucket\",\"Key\",\"VersionId\"]},\"Location\":{\"ObjectArn\":\"arn:aws:s3:::$LOGS/rekey/$1.csv\",\"ETag\":\"$etag\"}}" \
     --report "{\"Bucket\":\"arn:aws:s3:::$LOGS\",\"Prefix\":\"rekey/reports\",\"Format\":\"Report_CSV_20180820\",\"Enabled\":true,\"ReportScope\":\"AllTasks\"}" \
-    --query JobId --output text
-}
-check() {      # check <job id>
-  aws s3control describe-job --account-id $MEDIA --region $REGION --job-id $1 --query 'Job.[Status,ProgressSummary.NumberOfTasksSucceeded,ProgressSummary.NumberOfTasksFailed]' --output text
+    --query JobId --output text) || return 1
+  while true; do
+    state=$(aws s3control describe-job --account-id $MEDIA --region $REGION --job-id $id --query 'Job.[Status,ProgressSummary.NumberOfTasksFailed]' --output text) || return 1
+    case $state in Complete[!a-z]*|Failed*|Cancelled*|Suspended*) break ;; esac
+    sleep 20
+  done
+  echo "$1: job $id: $state"
+  [ "$state" = "$(printf 'Complete\t0')" ]
 }
 ENCRYPT="{\"S3UpdateObjectEncryption\":{\"ObjectEncryption\":{\"SSEKMS\":{\"KMSKeyArn\":\"$NEW_KEY\",\"BucketKeyEnabled\":false}}}}"
 ```
 
-**After every `job`, run `check <the id it printed>` until it says `Complete` with `0` failed, then go on.** Skip a bucket whose list has 0 lines.
+`job` waits for each job and fails if any file failed. The lines are chained with `&&`, so a failure stops the rest.
 
 **3. Intake and review** ([Update object encryption](https://docs.aws.amazon.com/AmazonS3/latest/userguide/batch-ops-update-encryption.html)):
 
 ```bash
-manifest $INTAKE
-job $INTAKE "$ENCRYPT"
-manifest $REVIEW
-job $REVIEW "$ENCRYPT"
+manifest $INTAKE &&
+job $INTAKE "$ENCRYPT" &&
+manifest $REVIEW &&
+job $REVIEW "$ENCRYPT" &&
+echo DONE
 ```
 
-**4. The vault.** Re-encryption fails on a locked file ([AWS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/update-sse-encryption.html)), so the locks come off first and go back on after. Run these one at a time:
+**4. The vault.** Re-encryption fails on a locked file ([AWS](https://docs.aws.amazon.com/AmazonS3/latest/userguide/update-sse-encryption.html)), so the locks come off first and go back on after:
 
 ```bash
-manifest $VAULT
-job $VAULT '{"S3PutObjectLegalHold":{"LegalHold":{"Status":"OFF"}}}'
-job $VAULT '{"S3PutObjectRetention":{"BypassGovernanceRetention":true,"Retention":{}}}'
-job $VAULT "$ENCRYPT"
-job $VAULT '{"S3PutObjectLegalHold":{"LegalHold":{"Status":"ON"}}}'
 UNTIL=$(python3 -c 'from datetime import *; print((datetime.now(timezone.utc)+timedelta(days=30)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
-job $VAULT "{\"S3PutObjectRetention\":{\"Retention\":{\"Mode\":\"GOVERNANCE\",\"RetainUntilDate\":\"$UNTIL\"}}}"
+manifest $VAULT &&
+job $VAULT '{"S3PutObjectLegalHold":{"LegalHold":{"Status":"OFF"}}}' &&
+job $VAULT '{"S3PutObjectRetention":{"BypassGovernanceRetention":true,"Retention":{}}}' &&
+job $VAULT "$ENCRYPT" &&
+job $VAULT '{"S3PutObjectLegalHold":{"LegalHold":{"Status":"ON"}}}' &&
+job $VAULT "{\"S3PutObjectRetention\":{\"Retention\":{\"Mode\":\"GOVERNANCE\",\"RetainUntilDate\":\"$UNTIL\"}}}" &&
+echo DONE
 ```
+
+If it does not end with `DONE`, fix the cause and paste the remaining lines, from the one that failed (the completion report in `s3://$LOGS/rekey/reports/` says why). The sign-in lasts one hour: after that run `use wildframe-admin` again. **Do not unblock until the last two jobs (hold on, retention on) are done.**
 
 This puts a legal hold on **every** version of the studio's files, also ones that had none: the safe direction. Removing a hold later takes the administrator.
 
 **5. Disable the old keys and unblock.** `--key`, not `--studio`: the studio's key is now the new one.
 
 ```bash
-admin
+use wildframe-admin
 for k in $OLD_KEYS; do $KE disable-key --key $k; done
 $KE unblock-bucket --bucket $INTAKE
 $KE unblock-bucket --bucket $VAULT

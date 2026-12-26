@@ -146,6 +146,6 @@ Last updated: 25 December 2026.
 - **Steps:** say yes, or give the figures to show instead.
 
 ### 21. Media storage (ADR-0028): set it up and prepare for a key emergency
-- **What:** before the first apply, choose the accounts (`media_account_enabled`, `media_account_role_arn`, `backup_account_role_arn`), the studios (`studio_ids`), the upload origin (`web_origin`), the service accounts (`media_pod_service_accounts`) and your sign-ins (`owner_principal_arns`); decide ADR-0028. Then prepare the two sign-ins (emergency and administrator) as "Prepare once" in [the runbook](docs/runbooks/key-emergency.md) says.
+- **What:** before the first apply, choose the accounts (`media_account_enabled`, `media_account_role_arn`, `backup_account_role_arn`), the studios (`studio_ids`), the upload origin (`web_origin`), the service accounts (`media_pod_service_accounts`) and your sign-ins (`owner_principal_arns`); decide ADR-0028. Then create your emergency sign-ins (one user with MFA, and roles it takes with an MFA code) as "Prepare once" in [the runbook](docs/runbooks/key-emergency.md) says.
 - **Why:** with the defaults there is one account and no emergency role. In an emergency there is no time to create sign-ins. Create the media account before real files are stored.
 - **Steps:** follow the runbook's "Prepare once", then rehearse all of it in staging, the re-encryption included.
