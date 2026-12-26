@@ -265,6 +265,9 @@ async def test_the_namespace_is_a_closed_set():
         "mfa:setup:user",
         "mfa:disable:ip",
         "mfa:disable:user",
+        "login:pair",
+        "login:account",
+        "login:new",
         "stepup:ip",
         "stepup:user",
     }
@@ -301,7 +304,10 @@ def test_excluding_buckets_reject_every_credential_shape():
     while being cited as the evidence that a secret cannot reach the hash.
     """
     for kind in BucketKind:
-        if rate_limit._SUBJECT_VALIDATORS[kind] is rate_limit._is_email:
+        if rate_limit._SUBJECT_VALIDATORS[kind] in (
+            rate_limit._is_email,
+            rate_limit._is_ip_and_email,  # carries an address too
+        ):
             continue
         # "0.0.0.0" and "::" are deliberately absent: both are valid addresses
         # (the unspecified address), so accepting them is correct. "0" and
@@ -660,3 +666,17 @@ def test_one_ipv6_network_shares_a_bucket():
     assert scope("2001:db8:1:2::1") != scope("2001:db8:1:3::1")
     assert scope("::ffff:203.0.113.7") == scope("203.0.113.7")
     assert scope("203.0.113.7") != scope("203.0.113.8")
+
+
+@pytest.mark.parametrize(
+    ("subject", "accepted"),
+    [
+        ("203.0.113.7|a@example.com", True),
+        ("2001:db8::7|a@example.com", True),
+        ("a@example.com", False),
+        ("s3cretpassword|a@example.com", False),
+        ("203.0.113.7|s3cretpassword", False),
+    ],
+)
+def test_the_sign_in_pair_needs_an_address_and_an_email(subject, accepted):
+    assert rate_limit._SUBJECT_VALIDATORS[BucketKind.LOGIN_PAIR](subject) is accepted
