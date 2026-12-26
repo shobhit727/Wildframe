@@ -26,9 +26,10 @@ def test_the_only_signed_links_to_the_uploads_bucket_are_for_putting_a_file_in()
     signed = []
     for service, path, source in _sources():
         for node in ast.walk(ast.parse(source)):
-            if not (isinstance(node, ast.Call) and getattr(node.func, "attr", "").startswith(
-                "generate_presigned"
-            )):
+            if not (
+                isinstance(node, ast.Call)
+                and getattr(node.func, "attr", "").startswith("generate_presigned")
+            ):
                 continue
             operation = ast.literal_eval(node.args[0])
             if operation not in ("put_object", "upload_part"):

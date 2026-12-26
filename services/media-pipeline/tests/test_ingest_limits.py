@@ -353,9 +353,7 @@ def _untagged(data):
 @pytest.mark.parametrize(
     "case", ["no tag, long sound", "tag too long", "tag, long sound", "starts at 20s"]
 )
-async def test_good_mkv_films_are_not_called_incomplete(
-    sessions, s3, real_media, tmp_path, case
-):
+async def test_good_mkv_films_are_not_called_incomplete(sessions, s3, real_media, tmp_path, case):
     path = tmp_path / "s.mkv"
     if case == "starts at 20s":
         body = _film_with_sound(path, 30, 30, "-output_ts_offset", "20")

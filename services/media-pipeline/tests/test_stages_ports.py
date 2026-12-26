@@ -22,7 +22,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from app.core.security import UnsafeInput
-from app.core import stages
 from app.core.stages import (
     CDN,
     DEFAULT_STAGE_ORDER,
