@@ -1,0 +1,28 @@
+# Where Wildframe is served (ISO 3166-1 alpha-2). The owner decides this.
+# Every other country is refused. Read by the Helm chart (API gateway) and by
+# Terraform (CloudFront and the load balancer web ACL): change it here only,
+# then upgrade the release and apply Terraform.
+
+# The open regions. Remove a name to hold that region back.
+open_regions:
+  - india
+  - united_states
+  - united_kingdom
+  - australia
+  - european_union
+
+# Countries refused completely, account management included (sanctions). Every
+# other closed country still lets an existing user manage and leave the account.
+# The owner's lawyer fills this in; it wins over open_regions.
+blocked_countries: []
+
+# To open another country, add it under a region (new or existing) that is open.
+regions:
+  india: [IN]
+  united_states: [US]
+  united_kingdom: [GB]
+  australia: [AU]
+  european_union:
+    [AT, BE, BG, HR, CY, CZ, DK, EE, FI,
+     FR, DE, GR, HU, IE, IT, LV, LT, LU,
+     MT, NL, PL, PT, RO, SK, SI, ES, SE]

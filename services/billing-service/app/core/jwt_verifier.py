@@ -2,6 +2,7 @@ import time
 from typing import Any, cast
 
 import httpx
+from wildframe_auth import ensure_not_revoked
 
 # ALLOWED_ALG and _get_jwk_for_kid are re-exported for tests and callers that
 # import them from this module.
@@ -76,7 +77,10 @@ async def verify_token(
     if jwks_override is not None:
         return verify_with_jwks(token, jwks_override, expected_type=expected_type)
     jwks = await get_cached_jwks()
-    return verify_with_jwks(token, jwks, expected_type=expected_type)
+    payload = verify_with_jwks(token, jwks, expected_type=expected_type)
+    if expected_type == "access":
+        await ensure_not_revoked(token, payload)
+    return payload
 
 
 def verify_token_sync(token: str, jwks: dict, expected_type: str = "access") -> dict[str, Any]:

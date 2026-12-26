@@ -116,6 +116,8 @@ def stack(tmp_path_factory):
             "REDIS_URL": redis_url,
             "TRUST_PROXY": "true",
             "TRUSTED_PROXIES": LOAD_BALANCER,
+            # Loopback clients have no country; production refuses this setting.
+            "ALLOW_UNKNOWN_COUNTRY": "true",
             "RATE_LIMIT_AUTH": "1000",
             "RATE_LIMIT_BURST_AUTH": "1000",
         },
