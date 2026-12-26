@@ -293,7 +293,7 @@ class FFprobeMetadataExtractor(MetadataExtractor):
 
         # The picture's own length: a longer sound or subtitle track sets the
         # container's, and must not make a whole picture look cut short.
-        video_seconds = _stream_seconds(video) or duration_seconds
+        video_seconds = _stream_seconds(video)
 
         bitrate = fmt.get("bit_rate")
         try:
@@ -308,7 +308,6 @@ class FFprobeMetadataExtractor(MetadataExtractor):
         # strings are normalized/truncated downstream. Unknown keys dropped.
         raw = {
             "duration_seconds": duration_seconds,
-            "video_duration_seconds": video_seconds,
             "width": width,
             "height": height,
             "container": fmt.get("format_name") or "",
@@ -317,6 +316,8 @@ class FFprobeMetadataExtractor(MetadataExtractor):
             "has_video": video is not None,
             "has_audio": audio is not None,
         }
+        if video_seconds:
+            raw["video_duration_seconds"] = video_seconds
         metadata = sanitize_metadata(raw)
         enforce_technical_limits(metadata)
         return metadata
