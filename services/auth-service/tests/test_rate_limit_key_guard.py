@@ -267,6 +267,7 @@ async def test_the_namespace_is_a_closed_set():
         "mfa:disable:user",
         "login:pair",
         "login:account",
+        "login:new",
         "stepup:ip",
         "stepup:user",
     }
