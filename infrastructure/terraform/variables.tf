@@ -258,3 +258,60 @@ variable "dr_alarm_actions" {
   type        = list(string)
   default     = []
 }
+
+# ---------------------------------------------------------------------------
+# Media storage: intake, vault and review buckets (docs/adr/0028).
+# ---------------------------------------------------------------------------
+
+variable "media_account_enabled" {
+  description = "Put intake, vault, review and their keys in a separate AWS account. false keeps everything in one account (development)."
+  type        = bool
+  default     = false
+}
+
+variable "media_account_role_arn" {
+  description = "Role Terraform assumes in the media account; required when media_account_enabled"
+  type        = string
+  default     = ""
+}
+
+variable "backup_account_role_arn" {
+  description = "Role Terraform assumes in the account that holds the vault replica; empty = the main account"
+  type        = string
+  default     = ""
+}
+
+variable "studio_ids" {
+  description = "Studios that have a key. Uploads are accepted only under <studio id>/ with that studio's key."
+  type        = set(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for id in var.studio_ids : can(regex("^[a-z0-9][a-z0-9-]{0,62}$", id))])
+    error_message = "A studio id is 1 to 63 lower-case letters, digits and hyphens."
+  }
+}
+
+variable "web_origin" {
+  description = "Origin of the web app, the only one allowed to upload from a browser; empty = derived from domain_name"
+  type        = string
+  default     = ""
+}
+
+variable "media_pod_service_accounts" {
+  description = "Kubernetes service account per media role (signer, check, encode, preview, promotion) for EKS Pod Identity"
+  type        = map(object({ namespace = string, service_account = string }))
+  default     = {}
+}
+
+variable "owner_principal_arns" {
+  description = "IAM principals of the platform owner who may assume the key-emergency role with MFA; empty = no role"
+  type        = list(string)
+  default     = []
+}
+
+variable "vault_lock_admin_arns" {
+  description = "Principals allowed to shorten vault retention, lift legal holds and delete versions, e.g. for an ordered erasure; normally empty"
+  type        = list(string)
+  default     = []
+}

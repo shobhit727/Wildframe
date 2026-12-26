@@ -26,6 +26,7 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0016](0016-contracted-studios-and-creators-only.md) | Content only from contracted studios and creators | Accepted |
 | [0017](0017-contracted-creators-only.md) | Only contracted creators upload; decisions take effect directly | Accepted |
 | [0021](0021-paid-only-at-launch.md) | Paid plan only at launch, free plan with ads later | Accepted |
+| [0028](0028-media-storage-buckets-keys-and-policies.md) | Storage for media files: buckets, keys and policies | Proposed |
 | [0031](0031-launch-before-drm.md) | Launch before DRM; DRM follows as the first large item | Accepted |
 
 ADR-0002 (post-quantum cryptography) is in #1383. Numbers 0018 to 0020 and

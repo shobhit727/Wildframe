@@ -223,6 +223,25 @@ def _default_cell(field: Field) -> str:
     return f"`{_cell(default)}`" if default else "`''`"
 
 
+# Not service settings, so not derived from code.
+TERRAFORM_MEDIA = """## Terraform: media storage
+
+Input variables of `infrastructure/terraform`, not environment variables
+([ADR-0028](adr/0028-media-storage-buckets-keys-and-policies.md)).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `media_account_enabled` | `false` | Intake, vault, review and their keys in a second account |
+| `media_account_role_arn` | `''` | Role Terraform assumes there; required when enabled |
+| `backup_account_role_arn` | `''` | Account of the vault replica; empty = main account |
+| `studio_ids` | `[]` | One key and one upload prefix per id |
+| `web_origin` | from `domain_name` | Only origin allowed to upload from a browser |
+| `media_pod_service_accounts` | `{}` | Service account per media role (EKS Pod Identity) |
+| `owner_principal_arns` | `[]` | Who may assume the key-emergency role, with MFA |
+| `vault_lock_admin_arns` | `[]` | Who may lift vault locks and delete versions; normally empty |
+"""
+
+
 def render() -> str:
     out = [
         "# Environment variable reference",
@@ -275,6 +294,7 @@ def render() -> str:
                 f"{'yes' if f.required_in_prod else 'no'} | {_cell(f.description) or '-'} |"
             )
         out.append("")
+    out.append(TERRAFORM_MEDIA)
     return "\n".join(out).rstrip() + "\n"
 
 

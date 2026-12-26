@@ -63,6 +63,8 @@ delete it. The switch, `FREE_PLAN_ENABLED`, is not built yet.
 
 | What | Why later | When, or what must happen first | Described in | Already in the code |
 |---|---|---|---|---|
+| Code signing of the key-emergency function | One file, applied by Terraform | No date set | ADR-0028 | Nothing |
+| Second region or log account for the media audit trail | Needs the log account | No date set | ADR-0028 | Audit bucket in one region |
 | Watermarked previews for outsiders, 4K, files over 100 GB | Not needed for the first portal | After the portal | Owner decision, 25 December 2026 | Nothing |
 | Lint rules, second step: import order, newer syntax, log format | First step comes first | Unless the first lint change already adds it | Owner decision, 25 December 2026 | Ruff settings in `pyproject.toml` |
 | Yearly plans, free trials and intro discounts | Monthly plans only at launch | Owner decides to add them | Owner decision, 25 December 2026 | A trial-length field on plans |

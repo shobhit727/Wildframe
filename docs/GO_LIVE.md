@@ -27,6 +27,9 @@ terraform plan -var-file=production.tfvars   # review
 terraform apply                              # VPC, EKS, RDS, ElastiCache, S3+CF
 ```
 
+Before the apply, read item 21 of [`oner-task.md`](../oner-task.md) (media storage): with
+the defaults there is no separate media account and no key-emergency role.
+
 You need: an AWS account, an IAM role for CI
 (`AWS_DEPLOY_ROLE_ARN`, a secret in each GitHub environment), and a Route53
 zone (or Cloudflare DNS as the Terraform assumes).

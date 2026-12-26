@@ -18,7 +18,14 @@ def _job() -> dict:
 
 def test_terraform_job_runs_all_four_checks():
     runs = "\n".join(str(s.get("run", "")) for s in _job()["steps"])
-    for needle in ("terraform fmt -check", "terraform validate", "tflint", "checkov -d ."):
+    for needle in (
+        "terraform fmt -check",
+        "terraform validate",
+        "tflint",
+        "checkov -d .",
+        "terraform test",
+        "addopts= infrastructure/terraform/tests",
+    ):
         assert needle in runs, needle
     assert "--soft-fail" not in runs and "|| true" not in runs
     assert "continue-on-error" not in str(_job())
@@ -50,4 +57,8 @@ def test_every_checkov_skip_has_a_written_justification():
                 assert m and len(m.group(2).strip()) >= 40, f"{path.name}: {line.strip()}"
                 skips.append(m.group(1))
     assert skips  # the list is reviewed in the PR; a silent growth shows up here
-    assert len(skips) <= 13, f"{len(skips)} skips: justify and review before raising this cap"
+    # 22 since the media storage (ADR-0028): four log or audit buckets that must not
+    # log into a loop or be replicated, and two buckets whose replica would be a
+    # second copy of a copy. 26 with the key-emergency function (no VPC, queue,
+    # reserved concurrency or code signing).
+    assert len(skips) <= 26, f"{len(skips)} skips: justify and review before raising this cap"
