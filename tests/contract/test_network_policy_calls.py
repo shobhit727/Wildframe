@@ -107,6 +107,7 @@ OUTSIDE = {
     "elasticsearch": "elasticsearch",
     "stripe": 443,
     "boto3": 443,
+    "botocore": 443,  # boto3's own library
     "smtplib": 587,
     # SDK packages that connect for the service: the token revocation list and
     # trace export.

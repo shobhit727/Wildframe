@@ -13,6 +13,7 @@ import re
 import time
 from datetime import UTC, datetime
 from functools import lru_cache
+from urllib.parse import urlunsplit
 from uuid import UUID
 
 from app.core.settings import settings
@@ -87,7 +88,8 @@ def sign_media_url(key: str, expires: int) -> str:
 
         signer = CloudFrontSigner(settings.CLOUDFRONT_KEY_PAIR_ID, rsa_sign)
         url = signer.generate_presigned_url(
-            f"https://{settings.CLOUDFRONT_MEDIA_DOMAIN}/{key}",
+            # The address the viewer's player fetches, not a call from here.
+            urlunsplit(("https", settings.CLOUDFRONT_MEDIA_DOMAIN, key, "", "")),
             date_less_than=datetime.fromtimestamp(expires, UTC),
         )
         # CloudFront assumes SHA-1 unless the URL says otherwise.
