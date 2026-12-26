@@ -155,3 +155,22 @@ Last updated: 25 December 2026.
 - **What:** the front page shows $7.99 a month and at least 55% of net subscription revenue to creators.
 - **Why:** visitors read both as promises.
 - **Steps:** say yes, or give the figures to show instead.
+
+### 21. A support e-mail address
+- **What:** an e-mail address customers can write to.
+- **Why:** the help page needs it.
+- **Steps:** choose or create the address, decide who reads it, and tell a developer. See [`PLAN.md`](PLAN.md), M7.
+
+### 22. A mail service for customer mail
+- **What:** Amazon SES, to send mail to customers.
+- **Why:** address verification, password reset and notices need it. Do this once you have the AWS account (item 1).
+- **Steps:**
+  1. Choose the domain mail is sent from.
+  2. Verify it in Amazon SES and add its SPF, DKIM and DMARC records where the domain's DNS is managed.
+  3. Ask AWS to move SES out of its test mode (sandbox), so mail reaches any address.
+  4. Tell a developer the sending address, and store the sending credentials with the other production secrets (item 3).
+
+### 23. Studio contracts and viewers whose country is hidden
+- **What:** contracts with studios must allow this: a paying viewer whose country is hidden (Tor, VPN) watches what is licensed in the country of their payment card.
+- **Why:** you decided so on 26 December 2026 ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)).
+- **Steps:** have this written into the studio contracts before they are signed. If one is already signed, agree it as an addition.

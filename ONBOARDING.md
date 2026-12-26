@@ -35,6 +35,7 @@ A repo-root pytest sweep causes `app.*` import shadowing and will lie to you.
 ```bash
 # 1. Read the rules, in this order
 cat AGENTS.md                      # the rules
+cat PLAN.md                        # what is being worked on and what comes next
 cat oner-task.md                   # what a human still owes — READ THIS
 cat Message-board.md               # who is working on what right now
 
@@ -284,7 +285,8 @@ Do not "fix" frontend type errors with `typescript.ignoreBuildErrors`. Agents ha
 used that as a temporary local workaround to get an image built, and reverted it
 each time.
 
-Everything a human still owes is in **`oner-task.md`**.
+Everything a human still owes is in **`oner-task.md`**. What happens next, and in which order, is in
+[`PLAN.md`](PLAN.md).
 
 ---
 
