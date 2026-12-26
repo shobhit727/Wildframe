@@ -30,11 +30,11 @@ variable "availability_zones" {
 variable "kubernetes_version" {
   description = "Kubernetes version for EKS (use a currently supported version)"
   type        = string
-  default     = "1.31"
+  default     = "1.35"
 
   validation {
-    condition     = contains(["1.30", "1.31", "1.32"], var.kubernetes_version)
-    error_message = "Kubernetes version must be a supported EKS version: 1.30, 1.31, or 1.32. Update this validation when new versions are supported."
+    condition     = contains(["1.35", "1.36", "1.37"], var.kubernetes_version)
+    error_message = "Kubernetes version must be a supported EKS version: 1.35, 1.36, or 1.37. Update this validation when new versions are supported."
   }
 }
 
@@ -114,6 +114,12 @@ variable "redis_num_nodes" {
   description = "Number of Redis nodes"
   type        = number
   default     = 3
+}
+
+variable "redis_alarm_actions" {
+  description = "SNS topic ARNs notified when Redis memory passes 70%"
+  type        = list(string)
+  default     = []
 }
 
 variable "redis_version" {

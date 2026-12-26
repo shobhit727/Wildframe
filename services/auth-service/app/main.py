@@ -5,7 +5,7 @@ Entry point with lifespan management, middleware, and route configuration.
 
 import logging
 from collections.abc import AsyncGenerator, Sequence
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
 from typing import Any
 
@@ -67,8 +67,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         run_user_moderation_consumer(DatabaseManager.get_session_factory())
     )
 
+    from app.core.revocation_refill import run_revocation_refill
+
+    refill_task = asyncio.create_task(run_revocation_refill(DatabaseManager.get_session_factory()))
+
     yield
 
+    # Wait for it: cancelling alone would leave its database connection open.
+    refill_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await refill_task
     consumer_task.cancel()
     logger.info(f"Shutting down {settings.SERVICE_NAME}")
 
