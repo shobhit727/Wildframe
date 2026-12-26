@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.settings import settings
 from app.models import RevenueTier, SubscriptionStatus
-from app.repositories import PurchaseRepository, SubscriptionRepository
+from app.repositories import InvoiceRepository, PurchaseRepository, SubscriptionRepository
 
 internal_token = APIKeyHeader(name="X-Internal-Token", auto_error=False)
 
@@ -51,5 +51,9 @@ async def entitlements(
     purchased = False
     if content_id is not None:
         purchase = await PurchaseRepository(db).get_by_user_and_content(user_id, content_id)
-        purchased = purchase is not None and purchase.refunded_at is None
+        if purchase is not None and purchase.refunded_at is None:
+            # A refund is recorded on the purchase's invoice. All of the money
+            # back ends the access; part of it does not.
+            invoice = await InvoiceRepository(db).get_by_purchase_id(purchase.id)
+            purchased = invoice is None or invoice.refunded_amount < invoice.amount
     return {"subscribed": subscribed, "purchased": purchased}

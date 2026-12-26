@@ -15,7 +15,12 @@ from app.core.database import get_db
 from app.core.settings import settings
 from app.main import app
 from app.models import RevenueTier, SubscriptionStatus
-from app.repositories import PurchaseRepository, SubscriptionRepository
+from app.repositories import (
+    InvoiceRepository,
+    PurchaseRepository,
+    RefundRepository,
+    SubscriptionRepository,
+)
 from tests.test_repositories import db_session  # noqa: F401  - fixture
 
 TOKEN = "billing-internal-token-for-tests-0123456789"
@@ -73,6 +78,22 @@ async def test_a_purchase_counts_until_it_is_refunded(client, db_session):
     assert (await _ask(client, user_id, uuid4()))["purchased"] is False
     purchase.refunded_at = datetime.now(UTC).replace(tzinfo=None)
     await db_session.flush()
+    assert (await _ask(client, user_id, content_id))["purchased"] is False
+
+
+async def test_a_purchase_refunded_through_its_invoice_stops_counting(client, db_session):
+    user_id, content_id = uuid4(), uuid4()
+    purchase = await PurchaseRepository(db_session).create(
+        user_id=user_id, content_id=content_id, price=Decimal("3.99"), idempotency_key=str(uuid4())
+    )
+    invoice = await InvoiceRepository(db_session).create(
+        user_id=user_id, amount=Decimal("3.99"), currency="USD", purchase_id=purchase.id
+    )
+    await db_session.flush()
+    refunds = RefundRepository(db_session)
+    assert await refunds.apply_to_invoice(invoice.id, Decimal("1.00"))
+    assert (await _ask(client, user_id, content_id))["purchased"] is True  # part of the money
+    assert await refunds.apply_to_invoice(invoice.id, Decimal("2.99"))
     assert (await _ask(client, user_id, content_id))["purchased"] is False
 
 
