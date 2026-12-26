@@ -394,10 +394,11 @@ def test_emergency_function_cannot_read_or_destroy(media, action):
 def policy_after_block(statements: list[dict], bucket: str) -> str:
     """The document block-bucket would send for this policy."""
     sent = []
+    stored = json.dumps({"Version": "2012-10-17", "Statement": statements})
 
     class S3:
         def get_bucket_policy(self, Bucket):
-            return {"Policy": json.dumps({"Version": "2012-10-17", "Statement": statements})}
+            return {"Policy": sent[-1] if sent else stored}
 
         def put_bucket_policy(self, Bucket, Policy):
             sent.append(Policy)

@@ -5,7 +5,7 @@ why, the steps and which change needs it. Remove an item when it is done. Older,
 longer notes are in this file's git history. What was put off for later is in
 [`POSTPONED.md`](POSTPONED.md).
 
-Last updated: 24 December 2026.
+Last updated: 25 December 2026.
 
 ## Before anything can go live
 
@@ -75,10 +75,11 @@ Last updated: 24 December 2026.
 
 ## Before charging anyone (launch is paid only, so this comes before launch)
 
-### 8. Get cancellation working first
-- **What:** merge #1373.
-- **Why:** today, cancelling in the app does not cancel at Stripe, so the card keeps being charged (#1370).
-- **Steps:** do not open paid plans until it is merged.
+### 8. Turn on the Stripe events that end access
+- **What:** three more events on the Stripe webhook endpoint.
+- **Why:** refunds and lost disputes reach Wildframe only through them.
+- **Steps:** in the Stripe dashboard, open the webhook endpoint and add `charge.dispute.closed`, `charge.refunded` and `refund.created` to the checkout and subscription events. Details: `docs/billing-state.md`.
+- **Needed by:** #1373 (merged).
 
 ## GitHub settings
 
@@ -94,9 +95,6 @@ Last updated: 24 December 2026.
 - **Why:** more than 100 branches make it hard to see current work.
 - **Steps:** Settings, General: turn on "Automatically delete head branches". Delete old merged ones from the Branches page.
 
-### 11. Do not merge #1357
-- **Why:** outside contributions are not accepted (`docs/adr/0003-no-outside-contributions.md`). Close it.
-
 ## Decisions
 
 ### 12. Approve or reject the proposed decisions
@@ -111,14 +109,43 @@ Last updated: 24 December 2026.
 
 ### 14. Creator payouts
 - **What:** decide how creator payouts handle tax and reconciliation.
-- **Steps:** a developer or adviser gives you the options; choose one.
+- **Steps:** a developer or adviser gives you the options; choose one. The guaranteed minimum pay is also open: see [`POSTPONED.md`](POSTPONED.md), "Before the first payout to a studio".
 
 ### 15. Old test key and password in git history
 - **What:** confirm that the development certificate key and the development password that appear in old commits are not used anywhere real.
 - **Why:** anything committed to a public repository must be treated as known (#788).
 - **Steps:** change any that is in real use. Rewriting history is your call and is not automated.
 
-### 16. Media storage (ADR-0028)
-- **What:** before the first apply, name the accounts (`media_account_enabled`, the two role ARNs) and your own IAM principal (`owner_principal_arns`, with MFA); decide ADR-0028. Before real files are stored: create the media account and set `media_account_enabled`, and in that mode give your principal `sts:AssumeRole` on the emergency role.
-- **Why:** without your principal there is no emergency role. The 30-day key deletion window can be lowered to AWS's minimum of 7.
-- **Steps:** follow `docs/runbooks/key-emergency.md`; rehearse it, step 3 included, in staging.
+## To arrange
+
+### 16. An address for copyright notices
+- **What:** an address where copyright owners can send notices.
+- **Why:** the request pages need somewhere to point.
+- **Steps:** choose or create the address and tell a developer. See [`POSTPONED.md`](POSTPONED.md) (takedown requests).
+- **Needed by:** #1026.
+
+### 17. A way to collect sales tax
+- **What:** choose how sales tax is collected.
+- **Why:** it has to be chosen before the first sale.
+- **Steps:** have a developer or adviser list the options, then choose one. See [`POSTPONED.md`](POSTPONED.md) (sales tax).
+
+### 18. An ID check provider
+- **What:** a service that checks identity, for 18+ titles in India and Germany.
+- **Why:** those titles stay hidden there until it exists.
+- **Steps:** have a developer compare providers, then choose one. Dates and related work: [`POSTPONED.md`](POSTPONED.md).
+
+### 19. Stripe test keys for a trial run
+- **What:** test-mode keys from your Stripe account.
+- **Why:** payments have only been tested against a stand-in for Stripe.
+- **Steps:** copy the test keys in the Stripe dashboard and store them as a secret for the developer. Never send them in chat or commit them. See [`POSTPONED.md`](POSTPONED.md) (test payments).
+- **Needed by:** #1252.
+
+### 20. Confirm the price and the creator share on the front page
+- **What:** the front page shows $7.99 a month and at least 55% of net subscription revenue to creators.
+- **Why:** visitors read both as promises.
+- **Steps:** say yes, or give the figures to show instead.
+
+### 21. Media storage (ADR-0028): set it up and prepare for a key emergency
+- **What:** before the first apply, choose the accounts (`media_account_enabled`, `media_account_role_arn`, `backup_account_role_arn`), the studios (`studio_ids`), the upload origin (`web_origin`), the service accounts (`media_pod_service_accounts`) and your sign-ins (`owner_principal_arns`); decide ADR-0028. Then prepare the two sign-ins (emergency and administrator) as "Prepare once" in [the runbook](docs/runbooks/key-emergency.md) says.
+- **Why:** with the defaults there is one account and no emergency role. In an emergency there is no time to create sign-ins. Create the media account before real files are stored.
+- **Steps:** follow the runbook's "Prepare once", then rehearse all of it in staging, the re-encryption included.

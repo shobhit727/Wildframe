@@ -50,28 +50,17 @@ npm run test:e2e:ui  # Run E2E tests with UI
 
 ```
 src/
-├── app/                    # Next.js app router pages
-│   ├── layout.tsx         # Root layout
-│   ├── page.tsx           # Home page
-│   ├── auth/              # Auth pages (login, register)
-│   ├── browse/            # Content browsing
-│   ├── watch/[id]         # Video player
-│   ├── profile/           # User profile
-│   └── admin/             # Admin dashboard
-├── components/            # React components
-│   ├── common/            # Reusable UI components
-│   ├── layout/            # Layout components
-│   ├── player/            # Video player
-│   └── content/           # Content components
-├── hooks/                 # Custom React hooks
-├── lib/                   # Utility functions
-│   └── api/              # API client
-├── services/              # Business logic services
-├── stores/                # Zustand state management
-├── types/                 # TypeScript types
-├── config/                # Configuration
-├── constants/             # Constants
-└── styles/                # Global styles
+├── app/          # pages: browse, watch/[id], my-list, account, billing, creator,
+│                 #   admin, login, signup; auth-session route
+├── api/          # API client
+├── components/   # common, layout, browse, player, admin, brand, cast
+├── constants/
+├── hooks/
+├── stores/       # Zustand
+├── utils/
+├── types/
+├── proxy.ts      # CSP and route protection
+└── __tests__/    # Vitest
 ```
 
 ## Environment Variables
@@ -192,7 +181,7 @@ describe("Login", () => {
 npm run test:e2e
 ```
 
-Write tests in `tests/e2e/` directory.
+Write tests in the `e2e/` directory.
 
 ## Styling
 

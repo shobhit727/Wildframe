@@ -24,7 +24,7 @@ Contracted studios deliver large master files from a browser ([ADR-0016](0016-co
 - **Roles.** Pods take a main-account role through EKS Pod Identity and assume a media-account role. No static keys.
 - **Audit.** S3 server access logs and a CloudTrail trail (management events, and data events of the media buckets). The trail does not record the log buckets, so there is no loop.
 - **Node volumes.** EBS encryption by default is on.
-- **Owner emergency role** (`owner_principal_arns`, MFA required): disable or replace a studio key, block a bucket, revoke role sessions. No waiting time and no second approval. See [the runbook](../runbooks/key-emergency.md). The role can only call one Lambda function (`scripts/key_emergency.py`), and explicitly denies itself everything else, so a bucket or key policy that names it grants nothing. The function holds the permissions; a caller chooses a command and a studio or bucket, not a policy. Reading, copying, deleting, lifting a block, changing locks and re-encrypting stored files take an account administrator.
+- **Owner emergency role** (`owner_principal_arns`, MFA required): disable or replace a studio key, block a bucket, revoke role sessions, show the state. No waiting time and no second approval. See [the runbook](../runbooks/key-emergency.md). The role can only call one Lambda function (`scripts/key_emergency.py`), and explicitly denies itself everything else, so a bucket or key policy that names it grants nothing. The function holds the permissions; a caller chooses a command and a studio or bucket, not a policy. Reading, copying, deleting, lifting a block, changing locks and re-encrypting stored files take an account administrator.
 - **Administrators.** Key administration is delegated to the account root of the account that holds the keys. Create the media account before real files are stored.
 - **Encode.** The pod identity association of the encode role must name the job dispatcher's service account only, never the pod that runs the encoder.
 
@@ -47,10 +47,12 @@ The same approach elsewhere:
 ## Consequences
 
 - A bucket policy is limited to 20 KB, about 27 studios with 36-character ids. Terraform keeps 1 KB of it free for the emergency block and fails a plan above that; the next step is S3 access points per studio.
-- The audit bucket's Object Lock is in governance mode.
+- The audit bucket's Object Lock is in governance mode: it does not protect against someone with `s3:BypassGovernanceRetention`, such as a full administrator of that account, who can delete or shorten the trail's files within the 365 days. Compliance mode would prevent that for everyone, the root included, but the files could not be removed for 365 days (storage is paid, test accounts cannot be cleaned up) and files already written keep their mode. Not changed; the owner decides.
 - Adding a studio is a Terraform change.
-- `UpdateObjectEncryption` is denied except to the re-encryption batch role, which therefore may also read the objects, blocked buckets included. Only S3 Batch Operations can assume it.
-- Only the account root and the emergency function may disable or delete a studio key, and the deletion window must be 30 days (AWS allows 7 to 30). Terraform refuses to destroy a studio key, so removing a studio is a deliberate manual step.
+- `UpdateObjectEncryption` is denied except to the re-encryption batch role, which therefore may also read the objects, blocked buckets included. Only S3 Batch Operations can assume it, when an administrator passes it to a job. Risk: a role that reads all three buckets and writes to the log bucket could be used to copy files there; its policy denies copy requests.
+- A replacement key is tagged `Replaces` with the key it replaces. That tag alone decides which of two keys is newer.
+- The bucket policy has no locking: run one emergency command at a time and check with `status`.
+- Only the account root may schedule the deletion of a studio key; disabling is reversible and open to administrators. The deletion window must be 30 days (AWS allows 7 to 30). Terraform refuses to destroy a studio key, so removing a studio is a deliberate manual step.
 - Key administrators can still rewrite a key policy; CloudTrail records it.
 - Not proven without an AWS account: S3's handling of these conditions across a real multipart upload, the closed default key refusing a header-less upload, replication with the VPC rule, enforcement of a signed `Content-Length`, cross-account KMS, Pod Identity, the emergency function's permissions and the permissions of the batch jobs.
 

@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** |
 | Date | 2026-12-23 |
-| Implementation | **Open** (#1373; issue #1370). Its base, #1349, is merged. On `main`, cancelling does not yet cancel at Stripe. |
+| Implementation | #1373 (base: #1349); rules in [billing-state.md](../billing-state.md). |
 
 ## Context
 
@@ -20,5 +20,3 @@ Cancel sets `cancel_at_period_end` on every live Stripe subscription. Access las
 - Recording the cancellation locally when Stripe fails: the user would believe billing had stopped.
 
 ## Consequences
-
-Do not launch paid plans before #1373 is merged.
