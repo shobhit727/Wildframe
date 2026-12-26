@@ -7,7 +7,7 @@ from typing import Annotated
 # from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
-from wildframe_auth import JWTError
+from wildframe_auth import JWTError, RevocationUnavailableError, ensure_not_revoked
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -35,6 +35,12 @@ async def verify_dsar_identity(
     # other call site wraps it; this one now does too.
     try:
         payload = TokenManager.verify_token(token, token_type="access")
+        await ensure_not_revoked(token, payload or {})
+    except RevocationUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Token verification is unavailable",
+        )
     except JWTError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token"

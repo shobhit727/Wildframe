@@ -338,6 +338,15 @@ stack).
 
 Do not commit real credentials to `values.yaml`, `values-staging.yaml`, `values-production.yaml`, or any Markdown file.
 
+### Redis memory and logouts
+
+The list of logged-out tokens lives in Redis, so it runs with `noeviction`: at
+100% memory writes are refused (logout answers `503`, sign-in limits refuse).
+Terraform alarms at 70% (`aws_cloudwatch_metric_alarm.redis_memory`); set
+`redis_alarm_actions` to SNS topic ARNs so that someone is told. When it fires,
+use a larger `redis_node_type`, or give the list its own Redis through
+`REVOCATION_REDIS_URL` on every service.
+
 ### Key requirements and consumers
 
 | Key | Consumed by | Requirements |

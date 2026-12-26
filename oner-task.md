@@ -68,6 +68,10 @@ Last updated: 25 December 2026.
 - **Steps:** ask the developer who runs Kafka to check after rollout.
 - **Needed by:** #1289 (merged).
 
+### Say who hears the Redis memory alarm
+- **What:** an SNS topic (with your address subscribed) in `redis_alarm_actions`.
+- **Why:** the alarm at 70% memory notifies nobody until then; a full Redis breaks logout and sign-in.
+
 ### Check the trusted proxies on the real cluster
 - **What:** staging and production trust `10.0.0.0/16` and expect an AWS load balancer directly in front of the gateway.
 - **Why:** with another range or set-up all users share one rate limit (#130).
