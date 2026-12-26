@@ -13,12 +13,14 @@ refuses a request whose country is unknown, except for account routes.
 ## Decision
 
 The owner was asked what somebody may watch when we cannot know their country,
-and answered: "Use the card's country".
+and answered: "Use the card's country". The question already stated that signing
+in, browsing and managing the account would work for everybody in any case.
 
-- Signing in, browsing and managing the account work for everybody.
 - A paying viewer whose country is hidden gets the titles licensed in the
   country of their payment card.
-- Without a card on file: only titles licensed worldwide.
+
+Added by the lead agent, the owner can change it: without a card on file, only
+titles licensed worldwide.
 
 ## Rejected
 

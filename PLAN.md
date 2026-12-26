@@ -15,13 +15,13 @@ every service, #1413 cluster settings. #1412 (documentation) was merged late on
 
 | Order | Work | Pull request | What is left |
 |---|---|---|---|
-| 1 | Stricter lint rules | #1414 | Reviewed: fixes, one failing test job, conflict with `main`, refresh the lists of old findings |
-| 2 | Limits on sign-in attempts | #1394 | Draft: second review, conflict with `main` |
-| 3 | Title licences by country and date | #1398 | Fixes from review, conflict |
-| 4 | Upload, virus scan, encoding | #1397 | Third review, conflict |
-| 5 | Media storage and key emergency tool | #1408 | Fixes from review, conflict |
+| 1 | Stricter lint rules | #1414 | Fixes running |
+| 2 | Limits on sign-in attempts | #1394 | Draft: second review passed, only the conflict with `main` is left |
+| 3 | Title licences by country and date | #1398 | Fixes pushed (`ab694007`), second check running |
+| 4 | Upload, virus scan, encoding | #1397 | Third review done, last fixes running |
+| 5 | Media storage and key emergency tool | #1408 | Review running |
 | 6 | Who may play, signed video links | #1403 | After #1397 and #1398; three failing checks, conflict |
-| 7 | Account deletion and data export | #1401, then #1410 | Fixes from review, conflict |
+| 7 | Account deletion and data export | #1401, then #1410 | #1401 fixes running |
 
 After #1414 every open branch merges `main` and passes the new lint before it is merged.
 Other open pull requests (dependency updates, drafts, end-to-end tests) wait behind these.
@@ -42,7 +42,7 @@ Other open pull requests (dependency updates, drafts, end-to-end tests) wait beh
 | B2 | Tested in Chrome, Edge, Firefox and Safari's engine, and made to work in Tor Browser, Brave and similar | - | Next, with B1 |
 | B3 | Player uses what each browser offers: AirPlay, Cast, picture-in-picture, media keys, full screen on iPhone | #1403, M6 | Planned |
 | B4 | Sign-in with passkeys, password managers, install as an app | M4 | Planned |
-| F1 | Speed: measure everything first (benchmarks and flame graphs) | - | Being written, local branch |
+| F1 | Speed: measure everything first (benchmarks and flame graphs) | - | Measuring stack runs; first flame graphs of the gateway and the catalogue service exist, not committed yet |
 | F2 | Speed: fix what the measurements show, one pull request each, measured before and after | F1 | Planned |
 | P1 | Profiles: adult and teen (13 to 17) | - | Paused, local branch |
 | V1 | Viewers whose country is hidden ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)): decided, not built | #1398, #1403, card country from billing | Planned |
@@ -58,7 +58,8 @@ Other open pull requests (dependency updates, drafts, end-to-end tests) wait beh
 - A contract test fails when code stores something in the browser that is not on the list.
 - The browser's "do not sell or share" signal (Global Privacy Control) switches optional measuring off without asking.
 - Ask the browser what it can do; never guess from its name. A missing feature hides its button and breaks nothing.
-- **Tor and VPN, owner's decision of 26 December 2026:** signing in, browsing and the account work for everybody. When the country is hidden, a paying viewer gets the titles licensed in the country of their payment card. Without a card on file: titles licensed worldwide.
+- **Tor and VPN, owner's decision of 26 December 2026:** when the country is hidden, a paying viewer gets the titles licensed in the country of their payment card. The question already stated that signing in, browsing and the account work for everybody.
+- Added by the lead agent, the owner can change it: without a card on file, titles licensed worldwide.
 - Google Cast needs a script from Google: it is loaded only after a click on the Cast button.
 
 ## 4. Rules for F1 and F2

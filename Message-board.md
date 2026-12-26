@@ -11221,20 +11221,21 @@ Private material (portal design, review reports) is with the owner, in the priva
 
 | PR or branch | State | Next step |
 |---|---|---|
-| #1414 stricter lint | Reviewed; 1 failing test job; conflict | Fix, refresh the lists of old findings, merge first |
-| #1394 sign-in limits | Draft; conflict | Second review |
-| #1398 title licences | Conflict | Fixes from review |
-| #1397 upload to playable title | Conflict | Third review |
-| #1408 media storage and keys | Conflict | Fixes from review |
+| #1414 stricter lint | Fixes running | Merge first |
+| #1394 sign-in limits | Draft; second review passed | Only the conflict with `main` is left |
+| #1398 title licences | Fixes pushed (`ab694007`) | Second check running |
+| #1397 upload to playable title | Third review done | Last fixes running |
+| #1408 media storage and keys | Review running | - |
 | #1403 who may play | Conflict; 3 failing checks | After #1397 and #1398 |
-| #1401, then #1410 account deletion and export | Conflict | Fixes from review |
+| #1401, then #1410 account deletion and export | #1401 fixes running | #1410 after #1401 |
 | `feat/customer-mail` | Assigned, no code yet | Open its PR; password reset follows |
 | speed measurements | Being written; not pushed | Measure before changing anything |
 | studios, members, roles | Being built; not pushed | Open its PR |
 | profiles, copyright notices, playback statistics | Paused; not pushed | After the work above |
 
 **Owner decisions, 26 December** (decided is not built)
-- A paying viewer whose country is hidden (Tor, VPN) watches what is licensed in the country of the payment card; no card on file: worldwide titles only; signing in, browsing and the account work for everybody (ADR-0034).
+- A paying viewer whose country is hidden (Tor, VPN) watches what is licensed in the country of the payment card (ADR-0034). The question already stated that signing in, browsing and the account work for everybody.
+- Added by the lead agent, the owner can change it: no card on file means worldwide titles only.
 - Speed work is measured before and after, with flame graphs.
 
 **What customers still miss:** mail, password reset, card changes and receipts, a security page, resume and lists across devices, subtitle and sound choice, a help page. Order and dependencies: `PLAN.md`, section 2.
