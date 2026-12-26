@@ -4,7 +4,7 @@
 |---|---|
 | Status | **Accepted** (owner decision) |
 | Date | 2026-12-23 |
-| Implementation | #1392; details in [ADR-0017](0017-contracted-creators-only.md). |
+| Implementation | Built in #1392; details in [ADR-0017](0017-contracted-creators-only.md). |
 
 ## Context
 

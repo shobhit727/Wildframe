@@ -1,7 +1,7 @@
 # DRM Scope: Widevine + FairPlay + PlayReady
 
 **Status**: ⚠️ Known gap — no content protection today.
-**Last Updated**: August 7, 2026
+**Last Updated**: December 26, 2026. Launch does not wait for DRM ([ADR-0031](adr/0031-launch-before-drm.md)).
 
 ## Current State
 

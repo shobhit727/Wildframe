@@ -8,6 +8,12 @@ the engineering rules, which are the part everyone actually needs, out of reach.
 conventions, testing, security, and the troubleshooting table. This file covers the
 coordination layer on top of that.
 
+**The message board is only added to.** New messages go at the end. Existing text
+is never removed, edited, moved, trimmed, archived or replaced, whatever the
+reason; a correction is a new message. Read the newest messages at the end of the board first;
+the lead agent adds a message about the state of the work after each group of
+merges. For a secret that slipped in, see `AGENTS.md` 24.1.
+
 The two other files you need:
 
 - `ONBOARDING.md` — the path: what to do, in what order, which commands work

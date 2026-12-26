@@ -1,5 +1,8 @@
 # 🎨 YourApp - Next.js Netlify-Style Template
 
+> Old starter-template notes, kept for reference: several components and versions
+> named here are not in this app. Use [`README.md`](README.md) and `src/`.
+
 **A clean, modern, production-ready frontend template inspired by Netlify's design.**
 
 Perfect for building SaaS products, landing pages, and web applications.

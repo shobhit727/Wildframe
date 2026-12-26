@@ -52,8 +52,8 @@
       <br><sub><code>packages/sdk/wildframe_events</code>, <code>scripts/kafka_init.py</code></sub>
     </td>
     <td valign="top">
-      <h4>Moderation and DMCA</h4>
-      Moderation queues and DMCA workflows in their own service.
+      <h4>Moderation</h4>
+      Flags, review queue and strikes in their own service.
       <br><sub><code>services/moderation-service</code></sub>
     </td>
     <td valign="top">
@@ -141,7 +141,7 @@ Port `8000` is the gateway catch-all; `8001`-`8014` reach one service each.
 
 | Port | Service | Responsibility |
 |---:|---|---|
-| 8000 | `api-gateway` | routing, proxying, rate limiting, privacy/age/ads/billing gateway concerns |
+| 8000 | `api-gateway` | routing, proxying, rate limiting, age check on restricted paths |
 | 8001 | `auth-service` | authentication, JWT/JWKS, refresh lifecycle, privacy and age flows |
 | 8002 | `user-service` | users, child accounts, privacy/DSAR and security state |
 | 8003 | `content-service` | content metadata, ads, reviews, rights and jurisdiction policy |
@@ -154,7 +154,7 @@ Port `8000` is the gateway catch-all; `8001`-`8014` reach one service each.
 | 8010 | `notification-service` | notification channels, templates and persistence |
 | 8011 | `media-pipeline` | transcoding/media workflow and state machine |
 | 8012 | `creators-service` | creator profiles, onboarding and payouts |
-| 8013 | `moderation-service` | moderation queues and DMCA workflows |
+| 8013 | `moderation-service` | flags, review queue, decisions and strikes |
 | 8014 | `uploads-service` | upload lifecycle, storage and processing events |
 
 Also published: web frontend `3000`, Prometheus `9090`, Loki `3100`, pgAdmin `5050` and Jaeger UI `16686` (all through Caddy);

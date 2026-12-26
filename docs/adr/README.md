@@ -29,6 +29,7 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0020](0020-title-licences-decide-where-a-title-shows.md) | Title licences decide where and when a title shows | Accepted |
 | [0021](0021-paid-only-at-launch.md) | Paid plan only at launch, free plan with ads later | Accepted |
 | [0026](0026-playback-entitlement.md) | Who may play a title, and how media is delivered | Proposed |
+| [0031](0031-launch-before-drm.md) | Launch before DRM; DRM follows as the first large item | Accepted |
 
 ADR-0002 (post-quantum cryptography) is in #1383. Numbers 0019 and
-0022 to 0025 are taken by open or planned pull requests.
+0022 to 0030 are taken by open or planned pull requests.

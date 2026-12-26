@@ -30,6 +30,10 @@ INTERNAL_AUTH_FAILURES = Counter(
     "wildframe_pipeline_internal_auth_failures_total",
     "content-service or streaming-service refused media-pipeline's service key",
 )
+SCANNER_MISCONFIGURED = Counter(
+    "wildframe_pipeline_scanner_misconfigured_total",
+    "Jobs refused because clamd does not report the files it skips",
+)
 INTAKE_FAILURES = Counter(
     "wildframe_pipeline_intake_failures_total",
     "Uploaded files for which no job could be queued",

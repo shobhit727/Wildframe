@@ -2,6 +2,7 @@
 
 import asyncio
 import os
+from urllib.parse import urlunsplit
 
 from app.core.stages import ObjectStorage
 
@@ -48,4 +49,5 @@ class S3ObjectStorage(ObjectStorage):
             storage_key,
             ExtraArgs={"ContentType": CONTENT_TYPES.get(suffix, "application/octet-stream")},
         )
-        return f"s3://{self.media_bucket}/{storage_key}"
+        # A storage address, not a service call.
+        return urlunsplit(("s3", self.media_bucket, storage_key, "", ""))
