@@ -3,7 +3,8 @@
 A grant in the URL path (session, expiry, signature) authorises the playlists,
 so a player needs no headers and the variant playlists a master names resolve
 under the same grant. Segments are fetched straight from the CDN or object
-store with their own signed URLs.
+store with signed URLs: through CloudFront one signature covers all segments of a
+job, so a playlist costs one signature however long the title is.
 """
 
 import asyncio
@@ -11,6 +12,7 @@ import hashlib
 import hmac
 import re
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import lru_cache
 from urllib.parse import urlunsplit
@@ -67,42 +69,60 @@ def _private_key(pem: str):
     return load_pem_private_key(pem.encode(), password=None)
 
 
-def sign_media_url(key: str, expires: int) -> str:
-    """A URL for one stored object that stops working at ``expires``."""
-    if settings.MEDIA_URL_SIGNER == "s3":
-        return str(
-            _s3().generate_presigned_url(
+def _cloudfront_query(prefix: str, expires: int) -> str:
+    """One signature that opens every object under ``prefix`` until ``expires``."""
+    from botocore.signers import CloudFrontSigner
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding
+
+    def rsa_sign(message: bytes) -> bytes:
+        private = _private_key(settings.CLOUDFRONT_PRIVATE_KEY)
+        return bytes(private.sign(message, padding.PKCS1v15(), hashes.SHA256()))
+
+    signer = CloudFrontSigner(settings.CLOUDFRONT_KEY_PAIR_ID, rsa_sign)
+    resource = _cdn_url(f"{prefix}/*")
+    policy = signer.build_policy(resource, datetime.fromtimestamp(expires, UTC))
+    signed = signer.generate_presigned_url(resource, policy=policy)
+    # CloudFront assumes SHA-1 unless the URL says otherwise. The resource ends
+    # in "*" and has no query of its own, so the query starts at the first "?".
+    return f"{signed.split('?', 1)[1]}&Hash-Algorithm=SHA256"
+
+
+def _cdn_url(key: str) -> str:
+    # The address the viewer's player fetches, not a call from here.
+    return urlunsplit(("https", settings.CLOUDFRONT_MEDIA_DOMAIN, key, "", ""))
+
+
+def _object_urls(prefix: str, expires: int) -> Callable[[str], str]:
+    """Makes the URL of an object under ``prefix`` that stops working at ``expires``."""
+    if settings.MEDIA_URL_SIGNER == "s3":  # a local store: one signature per object
+        client = _s3()
+        return lambda name: str(
+            client.generate_presigned_url(
                 "get_object",
-                Params={"Bucket": settings.MEDIA_BUCKET, "Key": key},
+                Params={"Bucket": settings.MEDIA_BUCKET, "Key": f"{prefix}/{name}"},
                 ExpiresIn=max(1, expires - int(_now())),
             )
         )
     if settings.MEDIA_URL_SIGNER == "cloudfront" and settings.CLOUDFRONT_PRIVATE_KEY:
-        from botocore.signers import CloudFrontSigner
-        from cryptography.hazmat.primitives import hashes
-        from cryptography.hazmat.primitives.asymmetric import padding
-
-        def rsa_sign(message: bytes) -> bytes:
-            private = _private_key(settings.CLOUDFRONT_PRIVATE_KEY)
-            return bytes(private.sign(message, padding.PKCS1v15(), hashes.SHA256()))
-
-        signer = CloudFrontSigner(settings.CLOUDFRONT_KEY_PAIR_ID, rsa_sign)
-        url = signer.generate_presigned_url(
-            # The address the viewer's player fetches, not a call from here.
-            urlunsplit(("https", settings.CLOUDFRONT_MEDIA_DOMAIN, key, "", "")),
-            date_less_than=datetime.fromtimestamp(expires, UTC),
-        )
-        # CloudFront assumes SHA-1 unless the URL says otherwise.
-        return f"{url}&Hash-Algorithm=SHA256"
+        query = _cloudfront_query(prefix, expires)
+        return lambda name: f"{_cdn_url(f'{prefix}/{name}')}?{query}"
     raise DeliveryNotConfigured
 
 
 def _rewrite(playlist: str, prefix: str, expires: int) -> str:
+    urls: Callable[[str], str] | None = None
+
     def target(name: str) -> str:
+        nonlocal urls
         if _SAFE_NAME.fullmatch(name) is None:
             raise ValueError("playlist names something outside its own directory")
         # Variant playlists stay relative: they come back through this route.
-        return name if name.endswith(".m3u8") else sign_media_url(f"{prefix}/{name}", expires)
+        if name.endswith(".m3u8"):
+            return name
+        if urls is None:  # signed once for the whole playlist
+            urls = _object_urls(prefix, expires)
+        return urls(name)
 
     lines = []
     for line in playlist.splitlines():

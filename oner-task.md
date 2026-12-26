@@ -167,7 +167,7 @@ Last updated: 25 December 2026.
 
 ### 25. Playback keys and settings
 - **What:** generate an RSA-2048 key pair (public half: Terraform `playback_public_key_pem`; private half: `CLOUDFRONT_PRIVATE_KEY` in the `wildframe-runtime` Secret); add `BILLING_INTERNAL_TOKEN` (32+ characters) to the same Secret; set `playback_web_origins` in Terraform and `MEDIA_BUCKET`, `CLOUDFRONT_MEDIA_DOMAIN` and `CLOUDFRONT_KEY_PAIR_ID` for streaming-service in Helm; give streaming-service read access to the media bucket and its key.
-- **Why:** without these no video is delivered.
+- **Why:** without these streaming-service does not start outside development, and Terraform refuses a production apply.
 - **Free plan:** `freePlan.enabled` stays `false` until the free plan starts.
 
 ### 26. Enter a licence for every title

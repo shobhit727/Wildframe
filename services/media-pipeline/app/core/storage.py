@@ -15,6 +15,12 @@ CONTENT_TYPES = {
 }
 
 
+# A piece is written once under a job's own name, so the CDN and the player may
+# keep it. Playlists and manifests are not pieces.
+_PIECES = {".ts", ".m4s"}
+_KEEP = "public, max-age=31536000, immutable"
+
+
 class S3ObjectStorage(ObjectStorage):
     """Reads uploads from one bucket and writes packaged media to another."""
 
@@ -42,12 +48,11 @@ class S3ObjectStorage(ObjectStorage):
 
     async def upload(self, local_path: str, storage_key: str) -> str:
         suffix = os.path.splitext(storage_key)[1]
+        headers = {"ContentType": CONTENT_TYPES.get(suffix, "application/octet-stream")}
+        if suffix in _PIECES:
+            headers["CacheControl"] = _KEEP
         await asyncio.to_thread(
-            self._client.upload_file,
-            local_path,
-            self.media_bucket,
-            storage_key,
-            ExtraArgs={"ContentType": CONTENT_TYPES.get(suffix, "application/octet-stream")},
+            self._client.upload_file, local_path, self.media_bucket, storage_key, ExtraArgs=headers
         )
         # A storage address, not a service call.
         return urlunsplit(("s3", self.media_bucket, storage_key, "", ""))

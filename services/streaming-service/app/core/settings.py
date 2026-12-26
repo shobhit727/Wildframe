@@ -1,5 +1,6 @@
 """Configuration for Streaming Service."""
 
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
@@ -151,7 +152,26 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
             )
         if self.INTERNAL_API_TOKEN and len(self.INTERNAL_API_TOKEN) < 32:
             raise ValueError("INTERNAL_API_TOKEN must be at least 32 characters long.")
+        self._require_media_signing()
         return self
+
+    def _require_media_signing(self) -> None:
+        """A deployment hands out signed CloudFront URLs and nothing else."""
+        if self.MEDIA_URL_SIGNER != "cloudfront":
+            raise ValueError(
+                "MEDIA_URL_SIGNER must be 'cloudfront' when ENVIRONMENT is not development."
+            )
+        for name in (
+            "CLOUDFRONT_MEDIA_DOMAIN",
+            "CLOUDFRONT_KEY_PAIR_ID",
+            "CLOUDFRONT_PRIVATE_KEY",
+        ):
+            if not getattr(self, name).strip():
+                raise ValueError(f"{name} must be set when ENVIRONMENT is not development.")
+        try:
+            load_pem_private_key(self.CLOUDFRONT_PRIVATE_KEY.encode(), password=None)
+        except (ValueError, TypeError) as exc:
+            raise ValueError("CLOUDFRONT_PRIVATE_KEY is not a readable PEM private key.") from exc
 
     class Config:
         env_file = ".env"

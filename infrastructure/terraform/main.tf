@@ -2,7 +2,7 @@
 # Defines all infrastructure resources for the OTT platform.
 
 terraform {
-  required_version = ">= 1.0"
+  required_version = ">= 1.2"
 
   required_providers {
     aws = {
@@ -887,6 +887,14 @@ resource "aws_cloudfront_distribution" "videos" {
   }
 
   # AWS WAF association (#332): managed common rules + rate limiting.
+  # Production serves video only through signed URLs, to the site's own origins.
+  lifecycle {
+    precondition {
+      condition     = var.environment != "production" || (var.playback_public_key_pem != "" && length(var.playback_web_origins) > 0)
+      error_message = "Production needs playback_public_key_pem and playback_web_origins."
+    }
+  }
+
   web_acl_id = aws_wafv2_web_acl.videos.arn
 
   restrictions {

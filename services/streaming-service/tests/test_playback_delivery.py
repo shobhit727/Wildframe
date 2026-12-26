@@ -7,6 +7,8 @@ The object store is a local S3-compatible server (moto).
 # covers: streaming-service | GET /api/v1/playback/{session_id}/{expires}/{signature}/{name} | authn,authz,contract,fuzz,ratelimit
 
 import base64
+import fnmatch
+import json
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 from uuid import UUID, uuid4
@@ -188,28 +190,71 @@ async def test_a_viewer_without_access_cannot_start(viewer, viewer_entitled):
     assert response.status_code == 402
 
 
-async def test_cloudfront_urls_are_signed_with_the_configured_key(monkeypatch):
+@pytest.fixture
+def cloudfront(monkeypatch):
+    """Deliver through CloudFront with a key made here; counts the signatures made."""
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    pem = key.private_bytes(
-        serialization.Encoding.PEM,
-        serialization.PrivateFormat.PKCS8,
-        serialization.NoEncryption(),
-    ).decode()
+    signed: list[bytes] = []
+
+    class Counting:
+        def sign(self, message, *args):
+            signed.append(message)
+            return key.sign(message, *args)
+
+    monkeypatch.setattr(delivery, "_private_key", lambda _pem: Counting())
     monkeypatch.setattr(settings, "MEDIA_URL_SIGNER", "cloudfront")
     monkeypatch.setattr(settings, "CLOUDFRONT_MEDIA_DOMAIN", "media.example.net")
     monkeypatch.setattr(settings, "CLOUDFRONT_KEY_PAIR_ID", "K1")
-    monkeypatch.setattr(settings, "CLOUDFRONT_PRIVATE_KEY", pem)
-    url = delivery.sign_media_url("media/j/hls/seg_0_000.ts", 2_000_000_000)
-    assert url.startswith("https://media.example.net/media/j/hls/seg_0_000.ts?")
-    assert "Expires=2000000000" in url and "Key-Pair-Id=K1" in url
-    # The signature verifies with SHA-256 over the canned policy, as CloudFront will check it.
-    query = parse_qs(urlparse(url).query)
-    assert query["Hash-Algorithm"] == ["SHA256"]
-    policy = (
-        '{"Statement":[{"Resource":"https://media.example.net/media/j/hls/seg_0_000.ts",'
-        '"Condition":{"DateLessThan":{"AWS:EpochTime":2000000000}}}]}'
+    monkeypatch.setattr(settings, "CLOUDFRONT_PRIVATE_KEY", "a key")
+    return key, signed
+
+
+def _decode(value: str) -> bytes:
+    return base64.b64decode(value.translate(str.maketrans("-_~", "+=/")))
+
+
+async def test_a_playlist_takes_one_signature_however_long_it_is(cloudfront):
+    key, signed = cloudfront
+    playlist = '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n' + "".join(
+        f"#EXTINF:6.0,\nseg_{i:04}.ts\n" for i in range(1100)
     )
-    signature = query["Signature"][0].translate(str.maketrans("-_~", "+=/"))
+    lines = delivery._rewrite(playlist, "media/j/hls", 2_000_000_000).splitlines()
+    urls = [line for line in lines if not line.startswith("#")]
+    urls.append(lines[1].split('"')[1])
+    assert len(urls) == 1101 and len(signed) == 1
+    assert len({urlparse(url).query for url in urls}) == 1
+    assert urls[0].startswith("https://media.example.net/media/j/hls/seg_0000.ts?")
+
+    # The signature verifies with SHA-256 over the policy, as CloudFront will check it.
+    query = parse_qs(urlparse(urls[0]).query)
+    assert query["Key-Pair-Id"] == ["K1"] and query["Hash-Algorithm"] == ["SHA256"]
+    policy = _decode(query["Policy"][0])
     key.public_key().verify(
-        base64.b64decode(signature), policy.encode(), padding.PKCS1v15(), hashes.SHA256()
+        _decode(query["Signature"][0]), policy, padding.PKCS1v15(), hashes.SHA256()
     )
+    statement = json.loads(policy)["Statement"][0]
+    assert statement["Condition"] == {"DateLessThan": {"AWS:EpochTime": 2000000000}}
+
+    # It opens this job's pieces and nothing else.
+    resource = statement["Resource"]
+    assert resource == "https://media.example.net/media/j/hls/*"
+    assert all(fnmatch.fnmatchcase(url.split("?")[0], resource) for url in urls)
+    for other in ("media/k/hls/seg_0000.ts", "media/j2/hls/seg_0000.ts", "media/j/seg_0000.ts"):
+        assert not fnmatch.fnmatchcase(f"https://media.example.net/{other}", resource)
+
+
+async def test_a_playlist_of_playlists_needs_no_signature(cloudfront):
+    _, signed = cloudfront
+    master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nindex_0.m3u8\n"
+    assert delivery._rewrite(master, "media/j/hls", 2_000_000_000) == master
+    assert signed == []
+
+
+async def test_a_playlist_is_compressed_for_a_player_that_can_read_it(viewer):
+    http, started, _ = viewer
+    url = started["playback_url"].replace("master.m3u8", "index_0.m3u8")
+    packed = await http.get(url, headers={"Accept-Encoding": "gzip, br"})
+    assert packed.headers["content-encoding"] == "gzip"
+    assert "Accept-Encoding" in packed.headers["vary"] and "seg_0_000.ts" in packed.text
+    plain = await http.get(url, headers={"Accept-Encoding": "identity"})
+    assert "content-encoding" not in plain.headers and "seg_0_000.ts" in plain.text

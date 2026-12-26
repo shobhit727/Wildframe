@@ -736,7 +736,7 @@ Source: `services/streaming-service/app/core/settings.py` (53 settings, case-sen
 | `ENTITLEMENT_CACHE_SECONDS` | `int` | `60` | no | How long an allowed play is reused, and how long it is honoured when billing or content-service cannot be asked. |
 | `ENTITLEMENT_GRACE_SECONDS` | `int` | `600` | no | - |
 | `FREE_PLAN_ENABLED` | `bool` | `False` | no | Off: every title needs a paid plan or a purchase. On: a title that is neither premium nor priced plays for any signed-in account. billing-service reads the same variable and returns it from /api/v1/billing/offer. |
-| `MEDIA_URL_SIGNER` | `str` | `''` | no | "cloudfront" in deployments, "s3" (presigned) for a local store. Empty: nothing can be delivered. |
+| `MEDIA_URL_SIGNER` | `str` | `''` | yes | "cloudfront" in deployments, "s3" (presigned) for a local store. Empty: nothing can be delivered. |
 | `MEDIA_BUCKET` | `str` | `'wildframe-media'` | no | - |
 | `S3_REGION` | `str` | `'us-east-1'` | no | - |
 | `S3_ENDPOINT_URL` | `str` | `''` | no | - |

@@ -11,6 +11,8 @@ mutated.
 """
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from pydantic import ValidationError
 
 from app.core.settings import (
@@ -29,6 +31,23 @@ GOOD_JWT = "K7bQx2Zf9pLw4mNc8vRt3yHs6dJg1aEe5uIoP0zXcVb"  # 44 chars
 GOOD_SIGNING = "T4r9Wq2Lm7Yb1Nc6Xz8Pd3Hs5Jg0Ae4uIo9rVzXcQb"
 
 
+GOOD_PEM = (
+    rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    .private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    .decode()
+)
+MEDIA_SIGNING = {
+    "MEDIA_URL_SIGNER": "cloudfront",
+    "CLOUDFRONT_MEDIA_DOMAIN": "media.example.net",
+    "CLOUDFRONT_KEY_PAIR_ID": "K1",
+    "CLOUDFRONT_PRIVATE_KEY": GOOD_PEM,
+}
+
+
 def prod_settings(**overrides) -> dict:
     """Build a kwargs dict that satisfies every production guard."""
     kwargs = {
@@ -37,6 +56,7 @@ def prod_settings(**overrides) -> dict:
         "REDIS_URL": GOOD_REDIS,
         "JWT_SECRET_KEY": GOOD_JWT,
         "PLAYBACK_URL_SIGNING_SECRET": GOOD_SIGNING,
+        **MEDIA_SIGNING,
     }
     kwargs.update(overrides)
     return kwargs
@@ -199,3 +219,28 @@ def test_no_pragma_no_cover_in_settings_module():
 
     source = inspect.getsource(settings_module)
     assert "pragma: no cover" not in source
+
+
+# ------------------------------------------------------- signed media URLs --
+
+
+@pytest.mark.parametrize(
+    "name,value",
+    [
+        ("MEDIA_URL_SIGNER", ""),
+        ("MEDIA_URL_SIGNER", "s3"),  # the local store's signer
+        ("CLOUDFRONT_MEDIA_DOMAIN", " "),
+        ("CLOUDFRONT_KEY_PAIR_ID", ""),
+        ("CLOUDFRONT_PRIVATE_KEY", ""),
+        ("CLOUDFRONT_PRIVATE_KEY", "not a key"),
+    ],
+)
+@pytest.mark.parametrize("environment", ["production", "staging"])
+def test_a_deployment_needs_everything_that_signs_media(environment, name, value):
+    with pytest.raises(ValidationError, match=name):
+        Settings(_env_file=None, **prod_settings(ENVIRONMENT=environment, **{name: value}))
+
+
+@pytest.mark.unit
+def test_development_starts_without_media_signing():
+    assert Settings(_env_file=None, ENVIRONMENT="development").MEDIA_URL_SIGNER == ""

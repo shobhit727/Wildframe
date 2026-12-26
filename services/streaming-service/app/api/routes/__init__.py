@@ -1,5 +1,7 @@
 """API routes for Streaming Service."""
 
+import asyncio
+import gzip
 import inspect
 import logging
 import httpx
@@ -317,6 +319,7 @@ async def get_playlist(
     name: str,
     service: Annotated[StreamingService, Depends(get_streaming_service)],
     country: ViewerCountry = None,
+    accept_encoding: Annotated[str, Header()] = "",
 ):
     """A playlist with signed segment URLs, for the holder of a playback grant."""
     if not delivery.grant_is_valid(session_id, expires, signature):
@@ -342,11 +345,12 @@ async def get_playlist(
     except Exception as exc:
         logger.exception("could not serve playlist %s of job %s", name, asset.job_id)
         raise HTTPException(status_code=502, detail="The media could not be read") from exc
-    return Response(
-        content=playlist,
-        media_type="application/vnd.apple.mpegurl",
-        headers={"Cache-Control": "private, no-store"},
-    )
+    headers = {"Cache-Control": "private, no-store", "Vary": "Accept-Encoding"}
+    content = playlist.encode()
+    if "gzip" in accept_encoding.lower():  # every segment line repeats the signature
+        headers["Content-Encoding"] = "gzip"
+        content = await asyncio.to_thread(gzip.compress, content, 6)
+    return Response(content=content, media_type="application/vnd.apple.mpegurl", headers=headers)
 
 
 # Video manifest endpoints
