@@ -18,7 +18,7 @@ def _job() -> dict:
 
 def test_terraform_job_runs_all_four_checks():
     runs = "\n".join(str(s.get("run", "")) for s in _job()["steps"])
-    for needle in ("terraform fmt -check", "terraform validate", "tflint", "checkov -d ."):
+    for needle in ("terraform fmt -check", "terraform validate", "tflint", "checkov -d .", "terraform test"):
         assert needle in runs, needle
     assert "--soft-fail" not in runs and "|| true" not in runs
     assert "continue-on-error" not in str(_job())

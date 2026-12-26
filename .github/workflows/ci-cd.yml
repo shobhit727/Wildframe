@@ -288,6 +288,11 @@ jobs:
         working-directory: infrastructure/terraform
         run: checkov -d . --framework terraform --compact --quiet
 
+      # Plan tests with mocked providers: no AWS credentials, nothing applied.
+      - name: terraform test
+        working-directory: infrastructure/terraform
+        run: terraform test
+
   helm-lint:
     name: Helm Lint
     runs-on: ubuntu-latest

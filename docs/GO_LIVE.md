@@ -87,8 +87,13 @@ enforcer, stand-in pods, production values). They have not run on EKS.
 
 Before deploying:
 
-1. Turn enforcement on: the VPC CNI add-on needs `enableNetworkPolicy: "true"`.
-   Without it EKS ignores every policy. Terraform does not set this.
+1. Enforcement: Terraform sets `enableNetworkPolicy: "true"` on the VPC CNI
+   add-on. It runs in the CNI's standard mode, so a new pod is unrestricted for
+   the moment before its rules are in place. Before the first apply, check the
+   add-on versions for your cluster version with
+   `aws eks describe-addon-versions --addon-name vpc-cni` (and
+   `eks-pod-identity-agent`, which you then pin in
+   `pod_identity_agent_addon_version`; unset, EKS picks its default).
 2. Staging and production values set `networkPolicy.enforced`: PostgreSQL and
    Redis must then be outside the cluster, with `external.postgres.enabled` and
    `external.redis.enabled` true and their `cidrs` set to the VPC range
@@ -99,8 +104,14 @@ Before deploying:
    egress policies: the default deny covers their pods too.
 4. `ingress.loadBalancerCidrs` must be the subnets of the load balancer in front
    of the gateway.
-5. Give media-pipeline and uploads-service an EKS Pod Identity association
-   (ADR-0001). The instance metadata address is closed to pods.
+5. Terraform installs the Pod Identity agent and associates roles with the
+   media-pipeline and uploads-service accounts in `wildframe-<environment>`.
+   It does not create the uploads bucket: create `uploads_bucket_name` (default
+   `wildframe-uploads`) or point it and `S3_BUCKET` at an existing one; a
+   bucket encrypted with your own KMS key also needs that key's permissions on
+   the role. Leave `S3_ACCESS_KEY_ID` unset so the role is used. media-pipeline
+   does not install boto3 yet, which its cache invalidation needs. The
+   instance metadata address stays closed to pods.
 6. Prometheus must run in the `monitoring` namespace (`monitoringNamespace`).
 
 After deploying to staging (`NS=wildframe-staging`; `wget` or a Python one-liner
