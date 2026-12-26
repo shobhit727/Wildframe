@@ -36,7 +36,6 @@ echo "📊 Running Tests"
 echo "================================"
 echo ""
 
-TOTAL_TESTS=0
 FAILED_TESTS=0
 
 for SERVICE in "${SERVICES[@]}"; do

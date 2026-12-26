@@ -761,7 +761,7 @@ every pull request:
 | `docs-link-check` | local Markdown links |
 | `prometheus-rules` | promtool check and test |
 | `terraform-lint` | fmt, validate, tflint, checkov |
-| `backend-lint` | ruff, black, mypy |
+| `backend-lint` | ruff and the lint ratchet, black, shellcheck, actionlint, mypy |
 | `helm-lint` | helm lint/template + chart policy tests |
 | `backend-test` | pytest + pytest-cov, 15-service matrix, 85% floor |
 | `backend-sdk-test` | pytest over `packages/sdk` |

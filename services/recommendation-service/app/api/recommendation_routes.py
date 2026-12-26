@@ -75,7 +75,7 @@ async def get_current_user_id(
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject"
-        )
+        ) from None
 
 
 async def require_self(
@@ -97,7 +97,7 @@ async def require_self(
 
 
 async def get_rec_service(
-    db: AsyncSession = Depends(get_db),  # noqa: B008
+    db: AsyncSession = Depends(get_db),
 ) -> RecommendationService:
     return RecommendationService(UserPreferencesRepository(db), RecommendationRepository(db))
 
@@ -106,7 +106,7 @@ async def get_rec_service(
 async def get_recommendations(
     user_id: Annotated[UUID, Depends(require_self)],
     request: Request,
-    service: RecommendationService = Depends(get_rec_service),  # noqa: B008
+    service: RecommendationService = Depends(get_rec_service),
     limit: Annotated[int, Query(ge=1, le=settings.MAX_RECOMMENDATION_LIMIT)] = 20,
 ):
     """Get personalized recommendations."""
@@ -141,8 +141,8 @@ def _validate_genre_list(name: str, genres: object) -> None:
 @router.put("/preferences/{user_id}")
 async def update_preferences(
     user_id: Annotated[UUID, Depends(require_self)],
-    service: RecommendationService = Depends(get_rec_service),  # noqa: B008
-    body: dict | list | None = Body(None),  # noqa: B008
+    service: RecommendationService = Depends(get_rec_service),
+    body: dict | list | None = Body(None),
 ):
     """Update user preferences.
 

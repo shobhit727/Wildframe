@@ -171,7 +171,7 @@ async def apply_dlq_retention(
                     response = await admin.alter_configs(
                         [ConfigResource(ConfigResourceType.TOPIC, t, {**current[t], **wanted})]
                     )
-                except Exception:  # noqa: BLE001 - per-topic best effort
+                except Exception:
                     # exc_info matters here: a broker ACL denial and a network
                     # timeout are both "could not set retention", and without the
                     # traceback the two are indistinguishable in the log.
@@ -191,11 +191,11 @@ async def apply_dlq_retention(
             bootstrap_servers,
         )
         return configured
-    except Exception:  # noqa: BLE001 - never block startup
+    except Exception:
         logger.exception("DLQ retention enforcement skipped")
         return configured
     finally:
         try:
             await admin.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception:
+            logger.debug("Error ignored during shutdown", exc_info=True)

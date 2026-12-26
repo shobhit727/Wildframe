@@ -1,11 +1,14 @@
 import base64
 import json
+import logging
 from typing import cast
 
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives import serialization
 
 from app.core.settings import settings
+
+logger = logging.getLogger(__name__)
 
 _cached_private_pem: str | None = None
 _cached_public_pem: str | None = None
@@ -66,8 +69,8 @@ def _get_private_pem() -> str:
                 serialization.Encoding.PEM,
                 serialization.PublicFormat.SubjectPublicKeyInfo,
             ).decode()
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 - optional key, see log
+            logger.warning("Could not load the configured private key: %s", type(exc).__name__)
         return _cached_private_pem
     if settings.ENVIRONMENT in ("", "development", "test"):
         priv_pem, pub_pem = _generate_keypair()
@@ -132,8 +135,8 @@ def get_jwks() -> dict:
                 for item in prev["keys"]:
                     if item.get("kid") != current.get("kid"):
                         jwks.append(item)
-        except Exception:
-            pass
+        except Exception as exc:  # noqa: BLE001 - optional key, see log
+            logger.warning("Previous JWKS ignored: %s", type(exc).__name__)
     return {"keys": jwks}
 
 

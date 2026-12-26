@@ -396,11 +396,18 @@ class FFmpegMultiBitrateEncoder(MultiBitrateEncoder):
                     f"ffmpeg encode {bitrate}k failed (exit {returncode}): "
                     f"{stderr.decode(errors='replace')[:400]}"
                 )
-            if not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
+            if (
+                not os.path.isfile(out_path)  # noqa: ASYNC240 - quick stat on local disk
+                or os.path.getsize(out_path) == 0  # noqa: ASYNC240 - quick stat on local disk
+            ):
                 raise OutputLimitExceeded(
                     f"ffmpeg encode {bitrate}k produced no output file {out_path!r}"
                 )
-            if size_cap > 0 and os.path.getsize(out_path) > size_cap:
+            if (
+                size_cap > 0
+                and os.path.getsize(out_path)  # noqa: ASYNC240 - quick stat on local disk
+                > size_cap
+            ):
                 raise OutputLimitExceeded(
                     f"rendition {bitrate}k exceeds {size_cap} byte output cap"
                 )
@@ -461,7 +468,10 @@ class FFmpegThumbnailGenerator(ThumbnailGenerator):
                 f"ffmpeg thumbnail failed (exit {returncode}): "
                 f"{stderr.decode(errors='replace')[:400]}"
             )
-        if not os.path.isfile(out_path) or os.path.getsize(out_path) == 0:
+        if (
+            not os.path.isfile(out_path)  # noqa: ASYNC240 - quick stat on local disk
+            or os.path.getsize(out_path) == 0  # noqa: ASYNC240 - quick stat on local disk
+        ):
             raise OutputLimitExceeded(f"thumbnail generation produced no file {out_path!r}")
         return [out_path]
 
@@ -507,7 +517,10 @@ class FFmpegPackager(Packager):
             raise CommandFailure(
                 f"ffmpeg packaging failed: {stderr.decode(errors='replace')[:400]}"
             )
-        if not os.path.isfile(manifest) or os.path.getsize(manifest) == 0:
+        if (
+            not os.path.isfile(manifest)  # noqa: ASYNC240 - quick stat on local disk
+            or os.path.getsize(manifest) == 0  # noqa: ASYNC240 - quick stat on local disk
+        ):
             raise OutputLimitExceeded(f"ffmpeg packaging produced no manifest {manifest!r}")
         from app.core.security import validate_manifest_no_origin_urls
 
@@ -551,7 +564,7 @@ class FFmpegPackager(Packager):
                 os.path.basename(playlist),
             ]
         master = os.path.join(out_dir, "master.m3u8")
-        with open(master, "w", encoding="utf-8") as handle:
+        with open(master, "w", encoding="utf-8") as handle:  # noqa: ASYNC230 - small local write
             handle.write("\n".join(master_lines) + "\n")
         return master
 

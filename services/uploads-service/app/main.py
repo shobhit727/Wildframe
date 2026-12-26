@@ -90,7 +90,7 @@ async def _background_workers() -> None:
                 if time.monotonic() - last_reap >= settings.REAPER_INTERVAL_SECONDS:
                     await service.reap_expired()
                     last_reap = time.monotonic()
-        except Exception:  # noqa: BLE001 - workers must survive transient errors
+        except Exception:
             logger.exception("background worker iteration failed")
         await asyncio.sleep(settings.OUTBOX_POLL_INTERVAL_SECONDS)
 
@@ -112,7 +112,9 @@ async def lifespan(app: FastAPI):
         # unset broker list skips the task instead of raising here.
         bootstrap_servers = settings.KAFKA_BOOTSTRAP_SERVERS
         if bootstrap_servers:
-            asyncio.create_task(apply_dlq_retention(bootstrap_servers, settings.SERVICE_NAME))
+            app.state.dlq_task = asyncio.create_task(
+                apply_dlq_retention(bootstrap_servers, settings.SERVICE_NAME)
+            )
     logger.info(f"Starting {settings.SERVICE_NAME} v{settings.SERVICE_VERSION}")
     logger.info(f"Environment: {settings.ENVIRONMENT}")
 

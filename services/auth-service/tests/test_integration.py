@@ -27,7 +27,7 @@ def pg():  # noqa: ANN201
             "postgres:16-alpine", username="test", password="test", dbname="test"
         ) as c:
             yield c
-    except Exception:  # noqa: BLE001
+    except Exception:
         pytest.skip("Could not start Postgres testcontainer (Docker unavailable?)")
 
 

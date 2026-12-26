@@ -163,7 +163,7 @@ class AdminService:
             else:
                 try:
                     await asyncio.wait_for(get_event_publisher().publish(event), remaining)
-                except Exception as exc:  # noqa: BLE001 - keep row pending for retry
+                except Exception as exc:
                     logger.exception(
                         "outbox publish failed for event %s (topic=%s)", row_id, event.topic
                     )
@@ -348,7 +348,7 @@ class AdminService:
         message: str,
         service: str,
         admin_id: str | None = None,
-        ip_address: str = "0.0.0.0",
+        ip_address: str = "0.0.0.0",  # noqa: S104 - placeholder address, nothing binds it
     ) -> dict:
         alert = await self.alert_repo.create(alert_type, severity, message, service)
         if admin_id:

@@ -90,7 +90,7 @@ async def get_current_user_claims(
     except ValueError:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject"
-        )
+        ) from None
     return {"user_id": user_id, "role": payload.get("role", "user")}
 
 
@@ -184,7 +184,7 @@ async def get_analytics_service(
     # response is sent, so a failed commit is a 500. With the default "request"
     # scope the commit ran after the response had gone out, and a rolled-back
     # event was still answered "recorded" (#1143).
-    db: AsyncSession = Depends(get_db, scope="function"),  # noqa: B008
+    db: AsyncSession = Depends(get_db, scope="function"),
 ) -> AnalyticsService:
     return AnalyticsService(
         EventRepository(db),
@@ -198,7 +198,7 @@ async def get_analytics_service(
 async def log_event(
     current_user: Annotated[UUID, Depends(get_current_user_id)],
     request: LogEventRequest,
-    service: AnalyticsService = Depends(get_analytics_service),  # noqa: B008
+    service: AnalyticsService = Depends(get_analytics_service),
 ):
     """Log analytics event."""
     if request.user_id != current_user:
@@ -221,7 +221,7 @@ async def log_event(
 @router.get("/user-events/{user_id}")
 async def get_user_events(
     user_id: Annotated[UUID, Depends(require_self)],
-    service: AnalyticsService = Depends(get_analytics_service),  # noqa: B008
+    service: AnalyticsService = Depends(get_analytics_service),
     limit: int = Query(default=100, ge=1, le=MAX_EVENT_LIMIT),
 ):
     """Get user events."""
@@ -233,7 +233,7 @@ async def get_user_events(
 async def record_view_event(
     current_user: Annotated[UUID, Depends(get_current_user_id)],
     request: RecordViewEventRequest,
-    service: AnalyticsService = Depends(get_analytics_service),  # noqa: B008
+    service: AnalyticsService = Depends(get_analytics_service),
 ):
     """Record a content view/playback event."""
     if request.viewer_id != current_user:
@@ -261,7 +261,7 @@ async def record_view_event(
 async def get_creator_analytics(
     creator_id: UUID,
     _access: Annotated[UUID, Depends(require_creator_access)],
-    service: AnalyticsService = Depends(get_analytics_service),  # noqa: B008
+    service: AnalyticsService = Depends(get_analytics_service),
 ):
     """Get analytics for a creator.
 
@@ -278,7 +278,7 @@ async def get_creator_analytics(
 async def get_content_performance(
     content_id: UUID,
     _access: Annotated[UUID, Depends(require_content_access)],
-    service: AnalyticsService = Depends(get_analytics_service),  # noqa: B008
+    service: AnalyticsService = Depends(get_analytics_service),
 ):
     """Get performance metrics for content.
 

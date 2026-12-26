@@ -132,25 +132,63 @@ line_length = 100
 skip_glob = ["*/migrations/*"]
 
 # Lint is pinned so an unpinned `pip install ruff` in CI cannot change the
-# result between runs (ruff has been changing its default select set between
-# releases). We enforce the stable, real-code rules and fix violations rather
-# than chase flaky floaters (DTZ, I001, preview) that newer ruff enables by
-# default.
+# result between runs. Two layers, both required in CI (AGENTS.md section 18):
+#   1. `ruff check .`               the groups below, zero findings allowed.
+#   2. scripts/ci/lint_ratchet.py   every other ruff rule; findings that existed
+#      when it was added are frozen per file and rule, new ones fail.
+# tests/contract/test_lint_policy.py fails if either layer is weakened.
 [tool.ruff]
 target-version = "py311"
 line-length = 120
 extend-exclude = ["*/migrations/*"]
 
 [tool.ruff.lint]
-select = ["E", "F"]
-# E402 (module-level import placed after a docstring/code): legacy cosmetic
-# decoration used across the 15 services' app entrypoints.
-ignore = ["E402"]
+select = [
+    "E", "F", "B", "ASYNC", "DTZ", "LOG", "C4", "S", "BLE", "G201",
+    "PERF", "RUF006", "RUF100", "PT", "T20",
+]
+ignore = [
+    "E402", # module imports after a docstring or setup code in the app entrypoints
+    "ASYNC109", # an explicit `timeout` parameter is part of our own async APIs
+    "S101", # existing asserts that narrow types for mypy
+    "B007", "B017", "B905", # existing loose test code
+    "PERF102", "PERF401", "PERF403", # style
+    "PT001", "PT003", "PT006", "PT011", "PT012", "PT017", "PT018", "PT019", "PT022",
+]
+# noqa codes that only the ratchet run enables.
+external = ["ANN", "ARG", "C90", "FBT", "N8", "PL", "SIM", "SLF", "TRY"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI reads these markers from argument defaults.
+extend-immutable-calls = ["fastapi.Body", "fastapi.Depends", "fastapi.Query"]
 
 [tool.ruff.lint.per-file-ignores]
 # E712 `col == True` is the *correct* SQLAlchemy expression in where() clauses;
 # `if col:` would pass the Column object truthily and never filter.
 "**/repositories/**/*.py" = ["E712", "E711"]
+# Tests use asserts, fake credentials, fixed temp paths, naive datetimes matching
+# the naive UTC columns, small blocking file calls and print; they need no
+# annotations, may reach private members, and compare with literal numbers.
+"{**/tests/**,**/test_*.py,**/conftest.py}" = [
+    "S101", "S105", "S106", "S107", "S108", "S311", "S603", "S607", "S608",
+    "DTZ", "ASYNC230", "ASYNC240", "T20", "BLE001", "B904", "C408", "C416", "ANN", "ARG", "D", "FBT", "INP001",
+    "PLC0415", "PLR2004", "SLF001",
+]
+# The local stack's certificate is self-signed.
+"tests/integration/**" = ["S501"]
+# Command line tools: printing is their output, and they run fixed argument lists.
+"{scripts,.github/scripts,load-tests}/**" = ["T20", "S603", "S607"]
+# Load generation picks random content; nothing here is a secret.
+"load-tests/**" = ["T20", "S603", "S607", "S311"]
+# These asserts only narrow an optional factory for mypy.
+"services/*/app/core/database.py" = ["S101"]
+# A container has to bind all interfaces.
+"services/*/app/core/settings.py" = ["S104", "S108"]
+# Container-private media work directories.
+"services/media-pipeline/app/core/{ffmpeg,stages}.py" = ["S108"]
+# The 500 handlers run inside Starlette's `except` block, so the traceback is there.
+"services/*/app/main.py" = ["LOG004"]
+
 [tool.mypy]
 python_version = "3.11"
 warn_return_any = true

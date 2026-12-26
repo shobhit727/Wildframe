@@ -205,8 +205,8 @@ def content_to_doc(item: dict) -> dict:
     if rd := item.get("release_date"):
         try:
             release_year = int(rd[:4])
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception:  # noqa: BLE001 - bad date from upstream
+            logger.debug("Unreadable release_date %r", item.get("release_date"))
 
     rating = item.get("audience_score") or item.get("imdb_rating") or 0.0
 
@@ -275,7 +275,7 @@ class SearchService:
             await self.es.cluster.put_settings(
                 body={"persistent": {"indices.id_field_data.enabled": True}}
             )
-        except Exception:
+        except Exception:  # noqa: BLE001 - best effort, logged
             logger.warning("Could not enable indices.id_field_data; _id sort may fail")
         name = f"{CONTENT_INDEX_PREFIX}1"
         if not await self.es.indices.exists(index=name):
@@ -305,7 +305,7 @@ class SearchService:
                 index=f"{CONTENT_INDEX_PREFIX}*", ignore_unavailable=True
             )
             return sorted(resp.keys())
-        except Exception:
+        except Exception:  # noqa: BLE001 - any failure means the fallback value
             return []
 
     async def _next_version(self, current: str | None) -> int:
@@ -491,7 +491,7 @@ class SearchService:
             if old_target and self._is_versioned_index(old_target):
                 try:
                     await self.es.indices.delete(index=old_target)
-                except Exception:
+                except Exception:  # noqa: BLE001 - best effort, logged
                     logger.warning(
                         "Failed to delete old index %s (manual cleanup required)", old_target
                     )

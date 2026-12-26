@@ -133,12 +133,12 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
                 f"{settings.AUTH_SERVICE_URL}/api/v1/auth/me",
                 headers={"Authorization": authorization},
             )
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means unauthorized
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from None
     if resp.status_code != 200:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -147,7 +147,7 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
         )
     try:
         data = resp.json()
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means the fallback value
         return
     current_av = None
     if isinstance(data, dict):
@@ -173,7 +173,7 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid token",
                 headers={"WWW-Authenticate": "Bearer"},
-            )
+            ) from None
 
 
 async def _decode_token(token: str) -> dict:
@@ -261,7 +261,7 @@ async def create_genre(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Genre with this name or slug already exists",
-        )
+        ) from None
 
 
 @router.get("/genres", response_model=list[GenreResponse])

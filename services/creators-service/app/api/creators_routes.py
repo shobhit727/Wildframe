@@ -105,7 +105,7 @@ def _subject(payload: dict) -> UUID:
     except (ValueError, TypeError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token subject"
-        )
+        ) from None
 
 
 async def current_user(
@@ -493,7 +493,7 @@ async def admin_accrue_payout(
             stripe_fee_cents=payload.stripe_fee_cents,
         )
     except CreatorSuspendedError:
-        raise HTTPException(status_code=403, detail="creator suspended")
+        raise HTTPException(status_code=403, detail="creator suspended") from None
     return _to_payout_response(row)
 
 
@@ -550,7 +550,7 @@ async def admin_release_tranche(
     mid: UUID,
     admin_id: Annotated[UUID, Depends(current_admin)],
     threshold: int = Body(...),
-    service: CreatorService = Depends(get_service),  # noqa: B008
+    service: CreatorService = Depends(get_service),
 ):
     ms = await service.milestone_repo.get(mid)
     if ms is None or ms.creator_id != creator_id:
@@ -570,7 +570,7 @@ async def admin_kill_milestone(
     mid: UUID,
     admin_id: Annotated[UUID, Depends(current_admin)],
     reason: str | None = Body(None),
-    service: CreatorService = Depends(get_service),  # noqa: B008
+    service: CreatorService = Depends(get_service),
 ):
     ms = await service.milestone_repo.get(mid)
     if ms is None or ms.creator_id != creator_id:

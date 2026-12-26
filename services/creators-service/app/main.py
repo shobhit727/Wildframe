@@ -72,7 +72,7 @@ async def _drain_inbound_events_worker() -> None:
         except asyncio.CancelledError:
             logger.info("Inbound event consumer worker cancelled")
             raise
-        except Exception:  # noqa: BLE001 - worker must survive transient errors
+        except Exception:
             logger.exception("inbound event drain iteration failed")
 
 

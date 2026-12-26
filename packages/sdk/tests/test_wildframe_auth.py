@@ -33,7 +33,7 @@ _AUTH_ROOT = _SDK / "wildframe_auth"
 if str(_AUTH_ROOT) not in sys.path:
     sys.path.insert(0, str(_AUTH_ROOT))
 
-from wildframe_auth.verifier import (  # noqa: E402
+from wildframe_auth.verifier import (
     ALLOWED_ALGORITHMS,
     ExpiredSignatureError,
     JWTError,

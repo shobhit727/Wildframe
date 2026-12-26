@@ -162,6 +162,7 @@ build_san_list() {
   local addr
   local seen="|localhost|127.0.0.1|::1|"
 
+  # shellcheck disable=SC2020 # both separators are meant to become newlines
   while read -r addr; do
     [[ -n "$addr" ]] && candidates+=("$addr")
   done < <(detect_host_addresses; printf '%s\n' "${DEV_CERT_EXTRA_IPS:-}" | tr ', ' '\n\n')

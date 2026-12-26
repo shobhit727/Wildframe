@@ -56,7 +56,7 @@ async def _live_client() -> redis.Redis | None:
         client = redis.from_url(url, socket_connect_timeout=0.5, socket_timeout=2)
         try:
             await client.ping()
-        except Exception:  # noqa: BLE001 -- any connection failure means "try the next"
+        except Exception:
             await client.aclose()
             continue
         return client
