@@ -85,6 +85,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     STRIPE_CANCEL_URL: str = "https://wildframe.com/billing/cancel"
     CREATORS_SERVICE_URL: str = "http://creators-service:8000"
     AUTH_SERVICE_URL: str = "http://auth-service:8000"
+    # Same switch as content-service: a title is then sold only to a buyer in a
+    # country one of its running licences covers.
+    TITLE_LICENCE_ENFORCEMENT: bool = False
 
     @model_validator(mode="before")
     @classmethod

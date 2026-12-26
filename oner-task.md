@@ -84,6 +84,12 @@ Last updated: 25 December 2026.
 - **Lawyer:** fill `blocked_countries` in the same file with the sanctioned countries. They lose account management too.
 - **Needed by:** #1399.
 
+### Enter the title licences
+- **What:** each studio title needs a licence saying where and when it may be shown.
+- **Why:** once `titleLicence.enforce` is on, a title without a licence is hidden. It is off now.
+- **Steps:** have a developer follow `docs/DEPLOYMENT_GUIDE.md`, "Title licences". Switch it on only after the country gate (#1399) is live and playback checks licences (#1403).
+- **Needed by:** #1398.
+
 ## Before charging anyone (launch is paid only, so this comes before launch)
 
 ### 8. Turn on the Stripe events that end access

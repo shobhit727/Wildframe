@@ -26,6 +26,7 @@ def get_content_client() -> httpx.AsyncClient:
     if _client is None:
         _client = httpx.AsyncClient(
             base_url=settings.CONTENT_SERVICE_URL,
+            headers={"X-Viewer-Country": "*"},  # ownership of any title, not one viewer's
             timeout=settings.CONTENT_SERVICE_TIMEOUT_SECONDS,
             limits=httpx.Limits(
                 max_connections=settings.CONTENT_SERVICE_MAX_CONNECTIONS,
