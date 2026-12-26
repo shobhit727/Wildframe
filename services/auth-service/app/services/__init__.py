@@ -52,8 +52,6 @@ class AuthService:
         self.token_manager = token_manager
         self.blacklist_repo = blacklist_repo
         self.session_repo = session_repo
-        self.max_login_attempts = 5
-        self.lockout_minutes = 15
 
     async def register(
         self,
@@ -101,6 +99,11 @@ class AuthService:
                 detail="Failed to create user",
             )
 
+    async def signed_in_before(self, email: str, ip_address: str) -> bool:
+        """Whether this address has signed in to this account recently."""
+        user = await self.user_repo.get_by_email(email)
+        return user is not None and await self.audit_repo.succeeded_from(user.id, ip_address)
+
     async def login(
         self,
         request: UserLoginRequest,
@@ -128,25 +131,6 @@ class AuthService:
                 detail="Invalid email or password",
             )
 
-        # #848: use User.is_locked rather than re-deriving the comparison here.
-        # The property normalises tzinfo, so it is correct whether the stored
-        # locked_until came back from a TIMESTAMP WITH or WITHOUT TIME ZONE
-        # column. Open-coding `locked_until > datetime.now(UTC)` raised
-        # TypeError (naive vs aware) on the stored value, turning the 429 into a
-        # 500 and skipping the "locked" audit row.
-        if user.is_locked:
-            logger.warning(f"Login failed: user locked: {user.id}")
-            await self.audit_repo.create(
-                user_id=user.id,
-                status="locked",
-                ip_address=ip_address,
-            )
-            await self.audit_repo.commit()
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Account temporarily locked due to too many failed attempts",
-            )
-
         # Moderation enforcement (#admin-suspend): a suspended/banned account is
         # deactivated by the user.moderated consumer.
         #
@@ -169,16 +153,6 @@ class AuthService:
         if not self.password_manager.verify_password(request.password, user.password_hash):
             logger.warning(f"Login failed: invalid password: {user.id}")
 
-            # Increment failed attempts
-            user = await self.user_repo.increment_login_attempts(user.id)
-            assert user is not None  # known to exist (fetched at start of login)
-            # Lock user if too many attempts
-            if user.login_attempts >= self.max_login_attempts:
-                locked_until = datetime.now(UTC) + timedelta(minutes=self.lockout_minutes)
-                user = await self.user_repo.update(user.id, locked_until=locked_until)
-                assert user is not None
-            await self.user_repo.commit()
-
             await self.audit_repo.create(
                 user_id=user.id,
                 status="failed",
@@ -190,9 +164,6 @@ class AuthService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid email or password",
             )
-
-        # Reset login attempts on successful login
-        await self.user_repo.reset_login_attempts(user.id)
 
         # Transparent hash upgrade (#437): if the stored bcrypt cost factor is
         # below the configured work factor, rehash now that the password is

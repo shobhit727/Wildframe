@@ -28,6 +28,7 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0019](0019-country-gate-closed-by-default.md) | Country gate: closed by default, one list, checked at the edge | Accepted |
 | [0020](0020-title-licences-decide-where-a-title-shows.md) | Title licences decide where and when a title shows | Accepted |
 | [0021](0021-paid-only-at-launch.md) | Paid plan only at launch, free plan with ads later | Accepted |
+| [0022](0022-sign-in-throttling.md) | Sign-in attempts are throttled by address and account together | Accepted |
 | [0031](0031-launch-before-drm.md) | Launch before DRM; DRM follows as the first large item | Accepted |
 | [0034](0034-viewers-whose-country-is-hidden.md) | Viewers whose country is hidden get what their card's country licenses | Accepted |
 

@@ -88,29 +88,8 @@ class TestRegisterBranches:
 
 
 class TestLoginBranches:
-    async def test_locked_account_429(self, service, repos):
-        user = make_user()
-        user.locked_until = __import__("datetime").datetime.now(UTC) + timedelta(minutes=15)
-        # The real model derives this from locked_until; the mock must say so
-        # explicitly rather than relying on an auto-created attribute.
-        user.is_locked = True
-        repos["user_repo"].get_by_email.return_value = user
-
-        with pytest.raises(HTTPException) as exc:
-            await service.login(
-                UserLoginRequest(email="user@example.com", password="whatever"), "1.2.3.4"
-            )
-
-        assert exc.value.status_code == 429
-
-    async def test_wrong_password_increments_and_locks(self, service, repos):
-        user = _user()
-        incremented = MagicMock()
-        incremented.login_attempts = 5
-        user.locked_until = None
-        repos["user_repo"].get_by_email.return_value = user
-        repos["user_repo"].increment_login_attempts.return_value = incremented
-        repos["user_repo"].update.return_value = incremented
+    async def test_wrong_password_writes_nothing_to_the_account(self, service, repos):
+        repos["user_repo"].get_by_email.return_value = _user()
 
         with pytest.raises(HTTPException) as exc:
             await service.login(
@@ -118,14 +97,11 @@ class TestLoginBranches:
             )
 
         assert exc.value.status_code == 401
-        repos["user_repo"].update.assert_awaited_once()
-        _, kwargs = repos["user_repo"].update.await_args
-        assert kwargs["locked_until"] is not None
+        repos["user_repo"].update.assert_not_awaited()
 
-    async def test_success_resets_attempts(self, service, repos):
+    async def test_success_issues_and_stores_tokens(self, service, repos):
         user = _user()
         repos["user_repo"].get_by_email.return_value = user
-        repos["user_repo"].increment_login_attempts.return_value = user
         repos["user_repo"].update.return_value = user
 
         result = await service.login(
@@ -133,7 +109,6 @@ class TestLoginBranches:
         )
 
         assert result.access_token
-        repos["user_repo"].reset_login_attempts.assert_awaited_once()
         repos["token_repo"].create.assert_awaited_once()
 
 

@@ -1,11 +1,12 @@
 """Repository layer for Auth Service."""
 
 import logging
-from datetime import UTC
+from datetime import UTC, datetime, timedelta
 from typing import cast
-from datetime import datetime
 from typing import Any
 from uuid import UUID
+
+from wildframe_observability.client_ip import limit_key
 
 from app.models import (
     AuthSession,
@@ -269,10 +270,24 @@ class LoginAuditRepository(BaseRepository):
             logger.error(f"Error creating audit: {e!s}")
             raise
 
+    async def succeeded_from(self, user_id: UUID, address: str, days: int = 90) -> bool:
+        """Whether the account signed in from this address (IPv6: its /64) recently."""
+        cutoff = datetime.now(UTC) - timedelta(days=days)
+        stmt = (
+            select(LoginAudit.ip_address)
+            .where(
+                (LoginAudit.user_id == user_id)
+                & (LoginAudit.status == "success")
+                & (LoginAudit.created_at > cutoff)
+            )
+            .order_by(LoginAudit.created_at.desc())
+            .limit(100)
+        )
+        seen = (await self.session.execute(stmt)).scalars()
+        return limit_key(address) in {limit_key(ip) for ip in seen if ip}
+
     async def get_recent_failed_attempts(self, user_id: UUID, minutes: int = 5) -> int:
         """Get count of failed login attempts in last N minutes."""
-        from datetime import datetime, timedelta
-
         cutoff = datetime.now(UTC) - timedelta(minutes=minutes)
 
         stmt = select(LoginAudit).where(
