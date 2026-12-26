@@ -24,6 +24,7 @@ from app.api.billing_routes import router as billing_router
 from app.api.webhook_routes import router as webhook_router
 from app.core.database import DatabaseManager, get_db
 from app.core.logging import setup_logging
+from app.core.reconcile import reconcile_cancellations
 from app.core.settings import settings
 from app.privacy import PRIVACY
 
@@ -50,6 +51,20 @@ def _fallback_lock() -> asyncio.Lock:
 _MAX_DRAIN_SECONDS = 30
 
 
+async def _reconcile_forever(interval: int) -> None:
+    delay = min(interval, 60)  # soon after a deploy, then hourly
+    while True:
+        await asyncio.sleep(delay)
+        delay = interval
+        try:
+            factory = DatabaseManager.session_factory
+            assert factory is not None
+            async with factory() as session:
+                await reconcile_cancellations(session)
+        except Exception:
+            logger.exception("Cancellation reconciliation run failed")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Manage FastAPI application lifespan."""
@@ -70,8 +85,16 @@ async def lifespan(app: FastAPI):
 
     await DatabaseManager.init()
     logger.info("All startup checks passed")
+    reconciler = None
+    if settings.CANCELLATION_RECONCILE_INTERVAL_SECONDS > 0:
+        reconciler = asyncio.create_task(
+            _reconcile_forever(settings.CANCELLATION_RECONCILE_INTERVAL_SECONDS)
+        )
 
     yield
+
+    if reconciler:
+        reconciler.cancel()
 
     # Shutdown (#426): stop accepting new requests, drain in-flight, close DB
     logger.info(f"Shutting down {settings.SERVICE_NAME}")

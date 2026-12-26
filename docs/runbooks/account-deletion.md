@@ -6,9 +6,9 @@ Design: [ADR-0023](../adr/0023-account-deletion-and-export.md).
 
 `ACCOUNT_DATA_ROUTES_ENABLED` is `false` by default, and starting a deletion or
 an export then answers 503. Every service that stores personal data is listed in
-`ERASURE_SERVICES`, but billing does not yet cancel at Stripe: turn the routes on
-only after that change (#1373) is merged, or a deleted account's subscription
-would keep charging.
+`ERASURE_SERVICES`. Turn the routes on once all of them run this release and
+billing has its Stripe key: billing cancels the subscription at Stripe before it
+answers, and withholds the answer while Stripe refuses.
 
 ## What each service does
 
@@ -16,7 +16,7 @@ would keep charging.
 |---|---|---|
 | auth | account, tokens, age checks, moderation state | audit and consent rows, anonymised |
 | user | profiles, teen profiles, devices, preferences | consent records, anonymised |
-| billing | | subscription (cancelled first), purchases, invoices, refunds and payout rows: tax and accounting |
+| billing | checkout and sync working rows | subscription and Stripe customer (cancelled first), purchases, invoices, refunds and payout rows: tax and accounting |
 | streaming | playback and download history | |
 | analytics | viewing events, tracking consents, export records | creators' own totals |
 | recommendation | preferences and recommendations | |

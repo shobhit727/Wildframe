@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 from app.models import MilestoneStatus, RevenueTier, SubscriptionStatus, TrancheStatus
+from app.core.stripe_client import StripeClient
 from app.services import (
     BillingError,
     BillingService,
@@ -87,21 +88,25 @@ class TestSubscribe:
     async def test_cancel_missing_returns_none(self, service):
         service.sub_repo.get_by_user.return_value = None
 
-    async def test_cancel_sets_avod_inactive(self, service):
-        sub = MagicMock()
-        sub.status = SubscriptionStatus.ACTIVE
-        sub.tier = RevenueTier.SVOD
-        sub.monthly_price = Decimal("7.99")
-        sub.is_active = True
-        sub.last_stripe_event_ts = None
+    async def test_cancel_keeps_access_and_marks_the_end(self, service, monkeypatch):
+        live = {"id": "sub_1", "cancel_at_period_end": False, "current_period_end": 1_900_000_000}
+        monkeypatch.setattr(StripeClient, "find_subscriptions", lambda c, s: [live])
+        monkeypatch.setattr(
+            StripeClient,
+            "set_cancel_at_period_end",
+            lambda i, c, k: {**live, "cancel_at_period_end": c},
+        )
+        sub = MagicMock(status=SubscriptionStatus.ACTIVE, tier=RevenueTier.SVOD, is_active=True)
         service.sub_repo.get_by_user.return_value = sub
-        service.sub_repo.save = AsyncMock(return_value=sub)
+        service.sub_repo.get_customer_ids = AsyncMock(return_value=[])
+        service.sub_repo.session.commit = AsyncMock()
+        service.sub_repo.get_by_user_for_update = AsyncMock(return_value=sub)
 
         result = await service.cancel_subscription(uuid4())
 
-        assert result.tier == RevenueTier.AVOD
-        assert result.monthly_price == Decimal("0.00")
-        assert result.is_active is False
+        assert (result.tier, result.is_active) == (RevenueTier.SVOD, True)
+        assert result.cancel_at_period_end is True
+        assert result.access_ends_at == datetime(2030, 3, 17, 17, 46, 40)
 
 
 class TestPurchase:

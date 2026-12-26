@@ -8,14 +8,13 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
+import app.models as models
 import pytest
 import pytest_asyncio
+from app.privacy import PRIVACY
 from sqlalchemy import JSON, func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from wildframe_compliance.erasure import Anonymise, Delete, erase, export, purge
-
-import app.models as models
-from app.privacy import PRIVACY
 
 USER_COLUMNS = {"user_id", "viewer_id", "creator_id", "reported_by"}
 # Tables with such a column that hold no row of their own to act on, and why.
@@ -164,9 +163,8 @@ def test_every_table_with_a_user_column_is_accounted_for():
 
 
 def test_export_route_needs_sign_in():
-    from fastapi.testclient import TestClient
-
     from app.main import app
+    from fastapi.testclient import TestClient
 
     response = TestClient(app, base_url="http://localhost").get("/api/v1/privacy-export/mine")
     assert response.status_code == 401
@@ -177,9 +175,8 @@ async def test_the_subscription_is_cancelled_first_and_a_failure_withholds_the_a
 ):
     import json
 
-    from wildframe_compliance.erasure import handle_deletion
-
     from app.services import BillingService
+    from wildframe_compliance.erasure import handle_deletion
 
     calls, answers, stripe_up = [], [], [False]
 
@@ -203,29 +200,34 @@ async def test_the_subscription_is_cancelled_first_and_a_failure_withholds_the_a
     assert calls == [user_id, user_id] and answers[0]["service"] == "billing-service"
 
 
-async def test_the_real_cancellation_copes_with_no_one_to_cancel_and_redelivery(sessions):
+async def test_the_real_cancellation_stops_stripe_and_copes_with_redelivery(sessions, monkeypatch):
     import json
 
+    from app.models import RevenueTier, Subscription, SubscriptionStatus
     from wildframe_compliance.erasure import handle_deletion
 
-    from app.models import RevenueTier, Subscription, SubscriptionStatus
+    from tests._fake_stripe import install
 
+    fake = install(monkeypatch)
     answers = []
 
     async def publish(service, topic, key, payload):
         answers.append(payload["summary"]["remaining"])
 
     never, subscriber = uuid.uuid4(), uuid.uuid4()
+    fake.add("sub_A", user_id=subscriber)
     async with sessions() as db:
         sub = await row(db, PRIVACY.rules[0], subscriber)
         sub.status, sub.is_active = SubscriptionStatus.ACTIVE, True
-        sub.tier = RevenueTier.SVOD
+        sub.tier, sub.stripe_subscription_id = RevenueTier.SVOD, "sub_A"
         db.add(sub)
         await db.commit()
     for user_id in (never, subscriber, subscriber):
         payload = {"request_id": str(uuid.uuid4()), "user_id": str(user_id)}
-        await handle_deletion(json.dumps({"payload": payload}).encode(), PRIVACY, sessions, publish)
+        event = json.dumps({"payload": payload}).encode()
+        await handle_deletion(event, PRIVACY, sessions, publish)
     assert answers == [0, 0, 0]
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is True
     async with sessions() as db:
         rows = (await db.execute(select(Subscription))).scalars().all()
-    assert [(r.user_id, r.status) for r in rows] == [(subscriber, SubscriptionStatus.CANCELLED)]
+    assert [(r.user_id, r.cancel_at_period_end) for r in rows] == [(subscriber, True)]

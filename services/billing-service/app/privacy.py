@@ -3,7 +3,7 @@
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
-from wildframe_compliance.erasure import Keep, PrivacyMap
+from wildframe_compliance.erasure import Delete, Keep, PrivacyMap
 
 from app.api.billing_routes import get_billing_service
 from app.models import (
@@ -11,8 +11,11 @@ from app.models import (
     Invoice,
     Milestone,
     PayoutLedger,
+    PendingCheckout,
     Purchase,
     Refund,
+    StripeCustomer,
+    StripeSyncTicket,
     Subscription,
 )
 
@@ -30,6 +33,9 @@ PRIVACY = PrivacyMap(
     before=(cancel_subscription,),
     rules=(
         Keep(Subscription, reason=_MONEY),
+        Keep(StripeCustomer, reason="needed to stop and account for billing"),
+        Delete(PendingCheckout),
+        Delete(StripeSyncTicket),
         Keep(Purchase, reason=_MONEY),
         Keep(Invoice, reason=_MONEY),
         Keep(Refund, reason=_MONEY),
