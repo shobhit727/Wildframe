@@ -15,20 +15,16 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import stack
+from seed_ids import LOAD_USERS, PASSWORD, email, uid
 
-USERS, TITLES, SESSIONS, CREATORS, LOAD_USERS = 20_000, 5_500, 200_000, 200, 200
+USERS, TITLES, SESSIONS, CREATORS = 20_000, 5_500, 200_000, 200
 DATABASES = "auth users content streaming billing recommendation creators".split()
-PASSWORD = "Bench-Passw0rd!2026"  # synthetic users in a throwaway database
 NOW = datetime(2026, 12, 1, tzinfo=UTC)
 RNG = random.Random(7)
 WORDS = (
     "action drama comedy space love king night city river shadow garden dragon robot "
     "island winter summer signal archive echo orbit harbor forest engine crown"
 ).split()
-
-
-def uid(kind, n):
-    return str(uuid.uuid5(uuid.NAMESPACE_OID, f"{kind}-{n}"))
 
 
 def title_id(n):
@@ -78,7 +74,7 @@ def seed_auth():
         "id,email,password_hash,first_name,last_name,email_verified,login_attempts,"
         "auth_version,mfa_enabled,created_at,updated_at,is_active",
         (
-            (user_id(n), f"bench{n}@example.com", hashed, "Bench", f"User{n}", "t", 0, 1,
+            (user_id(n), email(n), hashed, "Bench", f"User{n}", "t", 0, 1,
              "f", naive(), naive(), "t")
             for n in range(USERS)
         ),
