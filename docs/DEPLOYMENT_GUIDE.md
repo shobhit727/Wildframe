@@ -653,7 +653,7 @@ which period a title may be shown. Administrators manage them; the reasons are i
 | `POST /content/api/v1/rights/licenses` | One licence: title, holder, territory, `avail_start`, `avail_end` (with time zone) |
 | `GET /content/api/v1/rights/licenses?content_id=` | A title's licences |
 | `PUT`, `DELETE /content/api/v1/rights/licenses/{id}` | Change the period, or remove |
-| `GET /content/api/v1/rights/unlicensed` | Published titles with no licence running now, hidden everywhere under enforcement |
+| `GET /content/api/v1/rights/unlicensed` | Published titles with no licence running now for a country we serve (or `GLOBAL`), hidden from every viewer under enforcement |
 
 Enforcement is off by default. **To switch it on:**
 
@@ -667,7 +667,10 @@ With it on, lists, detail pages and search leave out titles with no running
 licence for the viewer's country, and
 `GET /content/api/v1/content/{id}/availability?country=` says whether a title may
 be played. A missing or malformed country counts as unknown: only titles with a
-`GLOBAL` licence show. Services that read the catalogue for themselves send
+`GLOBAL` licence show. `POST /billing/api/v1/billing/purchase` sells a title only
+when it is licensed in the buyer's country: otherwise 403, also for an unknown
+country (even with a `GLOBAL` licence), and 503 if content-service cannot answer.
+A checkout already opened is recorded when Stripe reports the payment. Services that read the catalogue for themselves send
 `X-Viewer-Country: *`; this is safe only once the country gate is live, because
 the gate removes that header from client requests.
 

@@ -291,7 +291,7 @@ Source: `services/auth-service/app/core/settings.py` (87 settings, case-sensitiv
 
 ## billing-service
 
-Source: `services/billing-service/app/core/settings.py` (48 settings, case-insensitive).
+Source: `services/billing-service/app/core/settings.py` (49 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -334,6 +334,7 @@ Source: `services/billing-service/app/core/settings.py` (48 settings, case-insen
 | `STRIPE_CANCEL_URL` | `str` | `'https://wildframe.com/billing/cancel'` | no | - |
 | `CREATORS_SERVICE_URL` | `str` | `'http://creators-service:8000'` | no | - |
 | `AUTH_SERVICE_URL` | `str` | `'http://auth-service:8000'` | no | - |
+| `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | Same switch as content-service: a title is then sold only to a buyer in a country one of its running licences covers. |
 | `EMAIL_PROVIDER_DAILY_QUOTA` | `dict[str, int]` | `{}` | no | - |
 | `PIPELINE_MAX_JOBS_PER_CREATOR` | `int` | `2` | no | - |
 | `CLOUDFRONT_DISTRIBUTION_ID` | `str \| None` | `None` | no | - |
@@ -346,7 +347,7 @@ Source: `services/billing-service/app/core/settings.py` (48 settings, case-insen
 
 ## content-service
 
-Source: `services/content-service/app/core/settings.py` (39 settings, case-sensitive).
+Source: `services/content-service/app/core/settings.py` (41 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -356,6 +357,8 @@ Source: `services/content-service/app/core/settings.py` (39 settings, case-sensi
 | `ENVIRONMENT` | `str` | `'development'` | no | - |
 | `DEBUG` | `bool` | `False` | no | - |
 | `TITLE_LICENCE_ENFORCEMENT` | `bool` | `False` | no | When on, a title is listed, shown and searchable only in a country and period one of its licences covers; a title without a licence is hidden. Playback does not check licences yet. Check GET /api/v1/rights/unlicensed before switching it on. |
+| `ALLOWED_COUNTRIES` | `str` | `''` | no | The countries Wildframe serves and those it blocks, comma separated (the gateway's settings of the same name). Used by /rights/unlicensed only; with no served countries given, a licence for any country counts. |
+| `BLOCKED_COUNTRIES` | `str` | `''` | no | - |
 | `DATABASE_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |

@@ -108,8 +108,8 @@ countryGate:
   # client can send that header itself.
   header: ""
 
-# Title licences: when true, a title is listed and searchable only where and while
-# a licence covers it (playback does not check yet). Read docs/DEPLOYMENT_GUIDE.md, "Title licences", first.
+# Title licences: when true, a title is listed, searchable and sold only where and
+# while a licence covers it (playback does not check yet). Read docs/DEPLOYMENT_GUIDE.md, "Title licences", first.
 titleLicence:
   enforce: false
 services:

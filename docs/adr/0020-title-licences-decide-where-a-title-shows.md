@@ -13,7 +13,8 @@ territories and dates. This is narrower than the countries Wildframe is open in.
   is running. No licence means not available.
 - content-service holds the licences and answers. Lists filter in the database;
   search asks content-service about its hits; playback is to ask per title
-  (the streaming routes do not yet).
+  (the streaming routes do not yet). Billing asks before it sells a title, and
+  sells none to a buyer in an unknown country.
 - An unknown country sees only `GLOBAL` titles. Services reading the catalogue
   for themselves say so with `X-Viewer-Country: *`.
 - Licence and rights holder writes are recorded in `content_audits`.
