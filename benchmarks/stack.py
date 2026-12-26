@@ -106,6 +106,10 @@ def service_env(service):
         out["CORS_ALLOWED_ORIGINS"] = f'["https://localhost:{WEB_PORT}"]'
     if service == "auth-service":
         out["JWT_PRIVATE_KEY"] = (STATE / "jwt.pem").read_text()
+    if service == "billing-service" and os.environ.get("BENCH_RECONCILE") != "1":
+        # The Stripe reconciliation would call api.stripe.com and work through every
+        # seeded subscription during the timings. Its cost is measured on its own.
+        out["CANCELLATION_RECONCILE_INTERVAL_SECONDS"] = "0"
     for key, value in out.items():
         if SHARED_PORTS.search(value):
             raise SystemExit(f"{service}: {key} points at a port of the shared stack")

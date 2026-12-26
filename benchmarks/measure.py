@@ -30,7 +30,9 @@ SERVICES = stack.CORE
 
 def client():
     # http2 off and one kept-alive connection, like a browser that already connected.
-    return httpx.Client(base_url=stack.GATEWAY, verify=False, timeout=60)  # noqa: S501
+    # gunicorn's workers close an idle connection after 2 s: give it up before they do.
+    limits = httpx.Limits(keepalive_expiry=1.0)
+    return httpx.Client(base_url=stack.GATEWAY, verify=False, timeout=60, limits=limits)  # noqa: S501
 
 
 def sign_in(http, n):
@@ -183,7 +185,7 @@ def warm(rounds=7, count=30):
                 n = max(10, count // 3) if route[0] == "sign_in" else count
                 # Unmeasured requests first: fill caches. Each user has its own
                 # connection so that all four workers of a service are warmed.
-                for user in users * (1 if route[0] == "sign_in" else 4):
+                for user in users * (1 if route[0] == "sign_in" else 2):
                     with client() as fresh:
                         send(fresh, route, user)
                     send(http, route, user)
@@ -199,7 +201,11 @@ def warm(rounds=7, count=30):
                     encoding=results[0][2],
                 )
                 seen[route[0]].append(costs)
+        save(seen, idle, turn + 1, count)  # an interrupted run keeps its rounds
         print("round", turn + 1, "done", flush=True)
+
+
+def save(seen, idle, rounds, count):
     out = {}
     for name, got in seen.items():
         keys = ("p50_ms", "p95_ms", "cpu_ms_services", "cpu_ms_total", "statements", "redis_commands")

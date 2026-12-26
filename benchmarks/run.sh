@@ -26,6 +26,7 @@ b stack up
 b db
 b micro
 b startup
+b memory 5
 
 # Website: production build against the bench gateway.
 (cd apps/web && NEXT_PUBLIC_API_URL=https://localhost:8743 NEXT_TELEMETRY_DISABLED=1 npx next build)

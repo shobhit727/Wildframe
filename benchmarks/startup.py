@@ -1,4 +1,4 @@
-"""Start-up time (until /health answers) and idle memory per service, 7 starts each.
+"""Start-up time until all workers are ready, 7 starts each (3 when one takes over 30 s).
 
     python benchmarks/startup.py [service...]     # writes <BENCH_STATE>/startup.json
 """
@@ -7,31 +7,29 @@ import json
 import statistics
 import sys
 import time
-from pathlib import Path
 
 import stack
 
 
-def rss_mb(number):
-    status = Path(f"/proc/{number}/status").read_text()
-    return int(status.split("VmRSS:")[1].split()[0]) / 1024
-
-
 def once(service):
+    log = stack.STATE / "logs" / f"{service}.log"
     stack.stop(service)
+    log.write_text("")
     started = time.monotonic()
+    first = None
     stack.start(service, wait_ready=False)
     while True:
         try:
-            stack.healthy(service)
+            if first is None:
+                stack.healthy(service)
+                first = time.monotonic() - started
+            stack.ready(service)
             break
         except OSError:
-            if time.monotonic() - started > 60 or not stack.pid(service):
+            if time.monotonic() - started > 420 or not stack.pid(service):
                 raise
             time.sleep(0.05)
-    took = time.monotonic() - started
-    time.sleep(2)
-    return took, rss_mb(stack.pid(service))
+    return first, time.monotonic() - started
 
 
 def main(names, runs=7):
@@ -39,10 +37,12 @@ def main(names, runs=7):
     out = json.loads(path.read_text()) if path.exists() else {}
     for service in names or stack.SERVICES:
         was_up = stack.pid(service)
-        got = [once(service) for _ in range(runs)]
-        times, memory = zip(*got, strict=True)
-        out[service] = {"start_s": round(statistics.median(times), 2), "min_s": round(min(times), 2),
-                        "max_s": round(max(times), 2), "idle_rss_mb": round(statistics.median(memory), 1)}  # fmt: skip
+        got = [once(service)]
+        while len(got) < (3 if got[0][1] > 30 else runs):
+            got.append(once(service))
+        firsts, alls = zip(*got, strict=True)
+        out[service] = {"first_health_s": round(statistics.median(firsts), 2), "all_workers_s": round(statistics.median(alls), 2),
+                        "min_s": round(min(alls), 2), "max_s": round(max(alls), 2), "starts": len(got)}  # fmt: skip
         if not was_up:
             stack.stop(service)
         path.write_text(json.dumps(out, indent=1))
