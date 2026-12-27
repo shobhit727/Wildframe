@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from wildframe_observability.client_ip import client_ip
 from app.core.database import get_db
 from app.models import User
-from app.core.rate_limit import allow
+from app.core.rate_limit import allow, forget
 from app.core.settings import settings
 from app.repositories import (
     LoginAuditRepository,
@@ -245,6 +245,12 @@ async def register(
         await AuthSessionRepository(db).start(
             session_id, user_id, ["pwd"], http_request.headers.get("user-agent")
         )
+        # Registering counts as signing in from this address (ADR-0022).
+        await LoginAuditRepository(db).create(
+            user_id=user_id,
+            status="success",
+            ip_address=client_ip(http_request, settings.TRUSTED_PROXIES),
+        )
         await db.commit()
 
         return TokenResponse(
@@ -292,15 +298,48 @@ async def login(
         when the user has MFA enabled.
 
     Raises:
-        HTTPException: If credentials invalid or account locked
+        HTTPException: If credentials are invalid or attempts are throttled
     """
     try:
         # Extract client info
         ip_address = client_ip(http_request, settings.TRUSTED_PROXIES)
 
-        token_response = await auth_service.login(
-            request, ip_address=ip_address, device=http_request.headers.get("user-agent")
-        )
+        # Sign-in is slowed by address and account together, so attempts from
+        # elsewhere do not stand in the account owner's way (docs/adr).
+        email = normalize_email(request.email)
+        attempts = f"login:pair:{ip_address}|{email}"
+        if not await allow(
+            attempts,
+            max_requests=settings.LOGIN_RATE_LIMIT_ATTEMPTS,
+            window_seconds=settings.LOGIN_RATE_LIMIT_WINDOW,
+        ) or (
+            not await allow(
+                f"login:account:{email}",
+                max_requests=settings.LOGIN_ACCOUNT_RATE_LIMIT_ATTEMPTS,
+                window_seconds=settings.LOGIN_ACCOUNT_RATE_LIMIT_WINDOW,
+            )
+            # Past the ceiling others' attempts must still not shut the owner
+            # out: a new network keeps a few tries, a known address all of its.
+            and not await allow(
+                f"login:new:{ip_address}|{email}",
+                max_requests=settings.LOGIN_ABOVE_CEILING_ATTEMPTS,
+                window_seconds=settings.LOGIN_RATE_LIMIT_WINDOW,
+            )
+            and not await auth_service.signed_in_before(email, ip_address)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many sign-in attempts. Try again later.",
+            )
+
+        try:
+            token_response = await auth_service.login(
+                request, ip_address=ip_address, device=http_request.headers.get("user-agent")
+            )
+        except MfaChallengeRequired:
+            await forget(attempts)  # the password was right
+            raise
+        await forget(attempts)
 
         await db.commit()
 

@@ -12,7 +12,7 @@ SQLite ignores the ``FOR UPDATE SKIP LOCKED`` the concurrent-drain test needs.
 import asyncio
 import os
 from collections.abc import AsyncIterator, Iterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
@@ -25,6 +25,7 @@ from app.core import events as core_events
 from app.models import Base, OutboxEvent, OutboxEventStatus
 from app.schemas import ContentCreateRequest, ContentPublishRequest
 from app.services import ContentService
+from app.services.media import approve_version, record_version
 
 
 @pytest.fixture(scope="module")
@@ -91,6 +92,18 @@ async def _published_title(factory) -> str:
                 title="T", slug=f"s-{uuid4().hex[:8]}", description="d", content_type="movie"
             )
         )
+        # Publishing needs ready media.
+        upload_id = uuid4()
+        await record_version(
+            session,
+            content_id=created.id,
+            episode_id=None,
+            upload_id=upload_id,
+            job_id=uuid4(),
+            sha256="a" * 64,
+            uploaded_at=datetime.now(UTC),
+        )
+        await approve_version(session, upload_id, uuid4())
         await svc.publish_content(created.id, ContentPublishRequest(status="published"))
         return str(created.id)
 

@@ -603,6 +603,10 @@ Terraform. The reasons are in
 [ADR-0019](adr/0019-country-gate-closed-by-default.md). Territories with their
 own country code (such as `PR`, `JE` or `RE`) are closed unless listed.
 
+Viewers whose country is hidden will be treated differently
+([ADR-0034](adr/0034-viewers-whose-country-is-hidden.md)). That is decided, not
+built: the table below is what runs now.
+
 | Layer | What it does with any other country |
 |---|---|
 | CloudFront (video) | 403. CloudFront serves a viewer whose location it cannot determine. |

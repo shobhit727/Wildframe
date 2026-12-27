@@ -15,7 +15,6 @@ code path could not produce.
 """
 
 import uuid
-from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -165,42 +164,6 @@ class TestUnaffectedPathsStillWork:
         # Fails at the password, i.e. it got all the way through the lookup.
         assert exc.value.status_code == 401
         assert "not found" not in exc.value.detail
-
-    async def test_locked_account_is_429(self, make_service, session_factory):
-        """A real stored lock still produces 429, not a 500 or a 403.
-
-        ``locked_until`` is stored naive; ``User.is_locked`` normalises tzinfo,
-        so a lock read back from the database is honoured (#848). This is the
-        control for the suspension cases above: the suspension 401 is about the
-        ``is_active`` filter, and must not be mistaken for a lockout.
-        """
-        user, service = await make_service("locked@wildframe.com", is_active=True)
-
-        async with session_factory() as session:
-            repo = UserRepository(session)
-            row = await repo.get_by_email("locked@wildframe.com")
-            row.locked_until = datetime.now(UTC).replace(tzinfo=None) + timedelta(minutes=10)
-            await repo.commit()
-
-        # A fresh session: the lock must be the value read back from storage.
-        async with session_factory() as session:
-            repo = UserRepository(session)
-            fresh = AuthService(
-                user_repo=repo,
-                token_repo=RefreshTokenRepository(session),
-                audit_repo=LoginAuditRepository(session),
-                password_manager=PasswordManager(),
-                token_manager=TokenManager(),
-            )
-            with pytest.raises(HTTPException) as exc:
-                await fresh.login(
-                    UserLoginRequest(email="locked@wildframe.com", password=GOOD_PASSWORD),
-                    ip_address="127.0.0.1",
-                )
-
-        assert exc.value.status_code == 429
-        assert "temporarily locked" in exc.value.detail
-        assert user.email == "locked@wildframe.com"
 
 
 def _returns_uuid():
