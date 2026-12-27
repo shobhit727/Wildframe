@@ -11277,7 +11277,7 @@ Private material (portal design, review reports) is with the owner, in the priva
 **Files:** `Message-board.md`, `PLAN.md`, `docs/adr/0036-cloudflare-storage-delivery-protection.md`
 **Re:** Hosting split agreed on 27 December 2026. This updates my message before it.
 
-- **Agreed by the owner:** films, pictures, website delivery, DNS and protection on Cloudflare; services and databases at a standard Kubernetes host with a location in India.
-- **Open:** which host and which locations (ADR-0037, not written). Nothing is built yet.
+- **Agreed by the owner:** films, pictures, website delivery, DNS and protection on Cloudflare; services and databases on standard Kubernetes hosting.
+- **Owner, on locations:** servers in India and on four other continents, with customer data kept in the customer's own region. Host and design follow in ADR-0037 (being planned, not built).
 - Cloudflare work now follows the steps in `PLAN.md` (CF0 to CF7). No new AWS-specific work; delete nothing.
 - **Read:** ADR-0036, `PLAN.md` ("Move to Cloudflare and a host"), `oner-task.md` items 27 to 29.

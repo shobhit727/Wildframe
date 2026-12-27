@@ -10,8 +10,10 @@
 
 > 27 December 2026: [ADR-0036](0036-cloudflare-storage-delivery-protection.md)
 > (accepted) moves films, pictures, website delivery, DNS and protection to
-> Cloudflare, and the services to a standard Kubernetes host still to be chosen
-> (ADR-0037). The AWS target below no longer applies. Nothing is built yet.
+> Cloudflare, and the services to standard Kubernetes hosting: servers in India
+> and on four other continents, with customer data kept in the customer's own
+> region. Host and design follow in ADR-0037 (being planned). The AWS target
+> below no longer applies. Nothing is built yet.
 
 ## 1. Context
 

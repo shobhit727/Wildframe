@@ -37,8 +37,8 @@ were checked that day. "#123" is an issue or pull request on GitHub.
 ## On hold until the hosting decision
 
 Paused on 27 December 2026: a move to Cloudflare and a standard host was agreed
-([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)); the host is
-not chosen yet. Nothing is removed. The AWS rows in the tables above are on hold
+([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)); servers are
+planned in India and on four other continents (host and design: ADR-0037). Nothing is removed. The AWS rows in the tables above are on hold
 too.
 
 | What | Why later | When, or what must happen first | Described in | Already in the code |

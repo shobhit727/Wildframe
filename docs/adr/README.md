@@ -35,5 +35,5 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0036](0036-cloudflare-storage-delivery-protection.md) | Cloudflare for storage, delivery and protection | Accepted |
 
 ADR-0002 (post-quantum cryptography) is in #1383. Numbers 0023 to 0030,
-0032 (customer mail), 0033 (password reset), 0035 (own web layer) and 0037 (host and locations) are taken by
-open or planned work.
+0032 (customer mail), 0033 (password reset), 0035 (own web layer) and 0037 (host
+and server locations) are taken by open or planned work.

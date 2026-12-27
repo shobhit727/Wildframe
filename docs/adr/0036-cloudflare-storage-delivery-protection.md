@@ -1,7 +1,7 @@
 # 0036. Cloudflare for storage, delivery and protection
 
 Status: **Accepted** for the split below. Nothing is built yet. The host and the
-data locations are open and get ADR-0037.
+design of the server locations follow in ADR-0037 (being planned).
 
 Date: 27 December 2026
 
@@ -20,10 +20,12 @@ move that way and compare hosts".
 ## Decision
 
 - Films, pictures, website delivery, DNS and protection on Cloudflare.
-- The services and their databases at a standard Kubernetes host with a location
-  in India.
-- Which host, and which locations, is open (ADR-0037). The storage place for data
-  of customers in the EU and India is to be checked by counsel.
+- The services and their databases on standard Kubernetes hosting: servers in
+  India and on four other continents, with customer data kept in the customer's
+  own region. The owner, 27 December 2026: "We can't have data centers only in
+  India. We need data centers in 4 other continents of the world."
+- Host and design follow in ADR-0037 (being planned, not built). The storage
+  place for data of customers in the EU and India is to be checked by counsel.
 
 | Part | Goes to | Condition |
 |---|---|---|
