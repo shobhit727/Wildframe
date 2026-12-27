@@ -5,7 +5,8 @@ postpones something adds it here in the same change; whoever builds it removes
 it.** Work already in progress in an open pull request is not listed, only what
 it leaves for later. Tasks only the owner can do are in [`oner-task.md`](oner-task.md).
 
-Checked against `main` on 25 December 2026. "#123" is an issue or pull request on GitHub.
+Checked against `main` on 25 December 2026; rows added or changed on 26 December
+were checked that day. "#123" is an issue or pull request on GitHub.
 
 ## First after launch
 
@@ -67,11 +68,15 @@ delete it. The switch, `FREE_PLAN_ENABLED`, is not built yet.
 | Lint rules, second step: import order, newer syntax, log format | First step comes first | Unless the first lint change already adds it | Owner decision, 25 December 2026 | Ruff settings in `pyproject.toml` |
 | Yearly plans, free trials and intro discounts | Monthly plans only at launch | Owner decides to add them | Owner decision, 25 December 2026 | A trial-length field on plans |
 | 18+ titles in India and Germany | Hidden until there is an ID check | After the ID check provider | Owner decision, 25 December 2026 | Nothing |
-| More countries | Day one is India, US, UK, Australia and the EU | Owner opens a country | ADR-0012, #1399 | Country setting in #1399 |
+| More countries | Day one is India, US, UK, Australia and the EU | Owner opens a country | ADR-0012, #1399 | Country setting (#1399) |
 | Small territories such as Puerto Rico and Jersey | Not part of day one | With more countries | ADR-0012, #1399 | Nothing specific |
-| Settle the list of countries that are blocked completely | Not settled | With the country setting | #1399 | In #1399 |
+| Settle the list of countries that are blocked completely | Not settled | With the country setting | #1399 | `blocked_countries` in the country file (#1399), empty |
 | UPI payments in India | Card payments first | Owner decides, then a later change | #1373 | Nothing |
 | Switch on title licence enforcement | No real licences entered yet | After real licences are entered and the country setting is live | #1398 | Licence tables; the check is in #1398 |
+| Our own Tor onion address (`.onion`) | Not needed to use the site with Tor | No date set | Lead agent's plan, 26 December 2026 | Nothing |
+| Unsubscribe link | No advertising mail is sent | Before any advertising mail is sent | Lead agent's plan, 26 December 2026 | Nothing |
+| Push and SMS notifications | No provider chosen | No date set | Lead agent's plan, 26 December 2026 | Channel classes in notification-service that answer "not configured" |
+| Filters by year and rating | Not needed for launch | No date set | Lead agent's plan, 26 December 2026 | Search filters by content type only |
 | Text reviews | Star ratings only at launch | Owner decides to add them | ADR-0015 | Review table; old text is kept but not shown |
 | Post-quantum cryptography, later phases | Some wait on suppliers or a trigger | After ADR-0002 is accepted | #1375 to #1380 | Nothing from these phases |
 | Full end-to-end test work | Still being finished | #1233, then #1250 | ADR-0011 | In those pull requests |

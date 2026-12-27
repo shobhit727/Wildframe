@@ -20,6 +20,7 @@ DATABASE_URL points to a non-disposable host unless DEV_SEED_ALLOWED=true.
 import os
 import secrets
 import sys
+import uuid
 from urllib.parse import urlparse
 
 import httpx
@@ -28,6 +29,11 @@ GATEWAY = os.getenv("WF_API_URL") or os.getenv("WILDFRAME_GATEWAY") or "https://
 DEMO_USER_ID = "e4019888-fc5b-4264-9952-39c44f869686"
 AUTH = f"{GATEWAY}/auth"
 CONTENT = f"{GATEWAY}/content"
+# content-service itself: publishing needs playable media, and demo titles have
+# none, so the seed records it through an internal route the gateway hides.
+CONTENT_DIRECT = os.getenv("WF_CONTENT_URL", "http://localhost:8003")
+CONTENT_INTERNAL_TOKEN = os.getenv("CONTENT_INTERNAL_TOKEN", "wildframe-content-internal-dev")
+DEMO_CREATOR_ID = "00000000-0000-4000-8000-000000000001"
 
 BOLD, RED, GREEN, YELLOW, END = "\033[1m", "\033[31m", "\033[32m", "\033[33m", "\033[0m"
 
@@ -280,6 +286,7 @@ def main() -> None:
             genre = [g[slug.lower()]]
             cid = create_content(client, title, slug, desc, "movie", genre, duration=dur)
             if cid:
+                publish_demo(client, cid)
                 ok(f"movie {title}")
 
         for show in SHOWS:
@@ -322,6 +329,11 @@ def main() -> None:
                         },
                     )
                 ok(f"  Season {s_no} ({ep_count} episodes)")
+            first_season = existing_seasons.get(1)
+            if first_season:
+                r = client.get(f"{CONTENT}/api/v1/content/{cid}/seasons/{first_season}/episodes")
+                if r.status_code == 200 and r.json():
+                    publish_demo(client, cid, r.json()[0]["id"])
 
         if is_generated:
             print(
@@ -412,21 +424,50 @@ def create_content(
         "poster_url": f"https://picsum.photos/seed/{slug}/300/450",
         "backdrop_url": f"https://picsum.photos/seed/{slug}/1280/720",
         "genre_ids": [g["id"] for g in genres],
+        "creator_id": DEMO_CREATOR_ID,
     }
     if duration:
         payload["duration_minutes"] = duration
     r = client.post(f"{CONTENT}/api/v1/content", json=payload)
     if r.status_code in (200, 201):
-        cid = r.json()["id"]
-        pr = client.post(f"{CONTENT}/api/v1/content/{cid}/publish", json={"status": "published"})
-        if pr.status_code not in (200, 201):
-            warn(f"publish failed {pr.status_code}")
-        return cid
+        return r.json()["id"]
     existing = find_by_slug(client, slug)
     if existing:
         return existing["id"]
     warn(f"content create failed {r.status_code} {r.text[:140]}")
     return None
+
+
+def publish_demo(client: httpx.Client, cid: str, episode_id: str | None = None) -> None:
+    """Attach placeholder media (development only), approve it and publish the title."""
+    upload_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"demo-upload/{cid}/{episode_id}"))
+    try:
+        marked = httpx.put(
+            f"{CONTENT_DIRECT}/api/v1/internal/titles/{cid}/media",
+            headers={"X-Internal-Token": CONTENT_INTERNAL_TOKEN},
+            json={
+                "creator_id": DEMO_CREATOR_ID,
+                "episode_id": episode_id,
+                "upload_id": upload_id,
+                "job_id": DEMO_CREATOR_ID,
+                "sha256": "0" * 64,
+                "uploaded_at": "2000-01-01T00:00:00+00:00",
+            },
+            timeout=10,
+        )
+    except httpx.HTTPError as exc:
+        warn(f"could not reach content-service at {CONTENT_DIRECT}: {type(exc).__name__}")
+        return
+    if marked.status_code >= 300:
+        warn(f"could not attach demo media: {marked.status_code}")
+        return
+    approved = client.post(f"{CONTENT}/api/v1/title-versions/{upload_id}/approve")
+    if approved.status_code != 200:
+        warn(f"could not approve demo media: {approved.status_code}")
+        return
+    pr = client.post(f"{CONTENT}/api/v1/content/{cid}/publish", json={"status": "published"})
+    if pr.status_code not in (200, 201):
+        warn(f"publish failed {pr.status_code}")
 
 
 def find_by_slug(client: httpx.Client, slug: str) -> dict | None:

@@ -815,7 +815,8 @@ class BillingService:
 
     async def _fetch_content_details(self, content_id: UUID) -> tuple[Decimal, UUID]:
         content_service_url = "http://content-service:8000"
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        # Any title can be priced, whatever the buyer's country.
+        async with httpx.AsyncClient(timeout=5.0, headers={"X-Viewer-Country": "*"}) as client:
             try:
                 response = await client.get(f"{content_service_url}/api/v1/content/{content_id}")
                 response.raise_for_status()

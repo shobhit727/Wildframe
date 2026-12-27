@@ -81,6 +81,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     SERVER_HOST: str = "0.0.0.0"
     SERVER_PORT: int = 8005
     METRICS_TOKEN: str = ""
+    # Same switch as content-service: search then returns only titles licensed in
+    # the viewer's country.
+    TITLE_LICENCE_ENFORCEMENT: bool = False
     compliance_jurisdiction: Jurisdiction = Jurisdiction.GLOBAL
     compliance_additional_jurisdictions: list[Jurisdiction] = [
         Jurisdiction.EU,

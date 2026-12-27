@@ -36,6 +36,7 @@ from app.core.security import (
     is_local_media_path,
     sanitize_metadata,
 )
+from app.core.media_input import ACCEPTED, input_options
 from app.core.stages import (
     MetadataExtractor,
     MultiBitrateEncoder,
@@ -125,6 +126,8 @@ async def run_process(
         raise CommandFailure("nonempty argv and positive timeout required")
     if max_file_bytes < 0 or disk_quota_bytes < 0:
         raise CommandFailure("resource ceilings cannot be negative")
+    if env is None:
+        env = {"PATH": os.environ.get("PATH", os.defpath), "LANG": "C.UTF-8"}
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv,
@@ -209,6 +212,24 @@ def _output_job_root(out_dir: str, work_root: str) -> str:
     return job_root
 
 
+def _positive_seconds(value: object) -> float:
+    """A length from ffprobe, plain or "H:MM:SS". 0 if it is not one."""
+    seconds = 0.0
+    try:
+        for part in str(value).split(":"):
+            seconds = seconds * 60 + float(part)
+    except ValueError:
+        return 0.0
+    return seconds if 0 < seconds < float("inf") else 0.0
+
+
+def _stream_seconds(stream: dict[str, Any] | None) -> float:
+    """A stream's declared length: "duration", or Matroska's DURATION tag."""
+    if stream is None:
+        return 0.0
+    return _positive_seconds(stream.get("duration") or (stream.get("tags") or {}).get("DURATION"))
+
+
 class FFprobeMetadataExtractor(MetadataExtractor):
     """Real ffprobe adapter: fixed argv, hard timeout, sanitized output."""
 
@@ -240,15 +261,15 @@ class FFprobeMetadataExtractor(MetadataExtractor):
             "json",
             "-show_format",
             "-show_streams",
+            *input_options(path),
             path,
         ]
         returncode, _stdout, stderr, _st_total, _err_total = await run_process(
-            argv, timeout=timeout or self.timeout
+            argv, timeout=timeout or self.timeout, cwd=os.path.dirname(path)
         )
         if returncode != 0:
-            raise CommandFailure(
-                f"ffprobe failed (exit {returncode}): {stderr.decode(errors='replace')[:400]}"
-            )
+            logger.warning("ffprobe refused %s: %s", path, stderr.decode(errors="replace")[:400])
+            raise UnsafeInput(f"The file cannot be read as an {ACCEPTED} video")
         if _st_total > MAX_PROBE_OUTPUT_BYTES:
             raise CommandFailure("ffprobe output exceeded capture limit")
         return self._parse(_stdout)
@@ -274,6 +295,18 @@ class FFprobeMetadataExtractor(MetadataExtractor):
         except (TypeError, ValueError):
             duration_seconds = 0.0
 
+        # The picture's own length: a longer sound or subtitle track sets the
+        # container's, and must not make a whole picture look cut short. A
+        # Matroska tag can also overstate it, never beyond the whole file.
+        video_seconds = _stream_seconds(video)
+        if video_seconds and duration_seconds:
+            video_seconds = min(video_seconds, duration_seconds)
+        # Matroska states where the picture ends, not how long it is.
+        start = _positive_seconds(fmt.get("start_time"))
+        if "matroska" in str(fmt.get("format_name")) and start < duration_seconds:
+            duration_seconds -= start
+            video_seconds = max(video_seconds - start, 0.0)
+
         bitrate = fmt.get("bit_rate")
         try:
             bitrate_kbps = (float(bitrate) / 1000.0) if bitrate else 0.0
@@ -295,6 +328,8 @@ class FFprobeMetadataExtractor(MetadataExtractor):
             "has_video": video is not None,
             "has_audio": audio is not None,
         }
+        if video_seconds:
+            raw["video_duration_seconds"] = video_seconds
         metadata = sanitize_metadata(raw)
         enforce_technical_limits(metadata)
         return metadata
@@ -357,6 +392,7 @@ class FFmpegMultiBitrateEncoder(MultiBitrateEncoder):
                 "error",
                 "-threads",
                 str(threads),
+                *input_options(path),
                 "-i",
                 path,
             ]
@@ -386,6 +422,7 @@ class FFmpegMultiBitrateEncoder(MultiBitrateEncoder):
             returncode, _stdout, stderr, _st, _err = await run_process(
                 argv,
                 timeout=timeout or self.timeout,
+                cwd=job_root,
                 memory_limit_bytes=self.memory_limit_bytes,
                 max_file_bytes=size_cap,
                 disk_root=job_root,
@@ -441,6 +478,7 @@ class FFmpegThumbnailGenerator(ThumbnailGenerator):
             "1",
             "-t",
             "1",
+            *input_options(path),
             "-i",
             path,
             "-frames:v",
@@ -452,6 +490,7 @@ class FFmpegThumbnailGenerator(ThumbnailGenerator):
         returncode, _stdout, stderr, _st, _err = await run_process(
             argv,
             timeout=timeout or self.timeout,
+            cwd=job_root,
             memory_limit_bytes=self.memory_limit_bytes,
             disk_root=job_root,
             disk_quota_bytes=self.disk_quota_bytes,
@@ -499,6 +538,7 @@ class FFmpegPackager(Packager):
         code, _, stderr, _, _ = await run_process(
             [self.ffmpeg_bin, "-y", "-v", "error", "-threads", "1", *args],
             timeout=timeout or self.timeout,
+            cwd=job_root,
             memory_limit_bytes=self.memory_limit_bytes,
             disk_root=job_root,
             disk_quota_bytes=self.disk_quota_bytes,
@@ -523,6 +563,7 @@ class FFmpegPackager(Packager):
             playlist = os.path.join(out_dir, f"index_{index}.m3u8")
             await self._package(
                 [
+                    *input_options(source),
                     "-i",
                     source,
                     "-map",
@@ -563,7 +604,7 @@ class FFmpegPackager(Packager):
         manifest = os.path.join(out_dir, "manifest.mpd")
         args: list[str] = []
         for _, source in renditions:
-            args += ["-i", source]
+            args += [*input_options(source), "-i", source]
         for index in range(len(renditions)):
             args += ["-map", f"{index}:v:0"]
         args += [

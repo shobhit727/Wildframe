@@ -25,6 +25,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from app.core.catalog import StubCatalog
 from app.core.events import InMemoryEventPublisher, set_event_publisher
 from app.core.settings import settings
 from app.core.stages import (
@@ -117,6 +118,7 @@ def test_build_ports_returns_the_stub_set_by_default():
         "packager": StubPackager,
         "object_storage": StubObjectStorage,
         "cdn": StubCDN,
+        "catalog": StubCatalog,
     }
 
 
@@ -129,11 +131,8 @@ def test_build_ports_wires_the_ffmpeg_adapters_with_the_configured_ceilings():
     assert isinstance(ports["thumbnail_generator"], FFmpegThumbnailGenerator)
     assert isinstance(ports["encoder"], FFmpegMultiBitrateEncoder)
     assert isinstance(ports["packager"], FFmpegPackager)
-    # S3 is still a stub (adapter TBD), the rest must be the real thing. That
-    # stub is NOT correct behaviour to lock in — it is the cause of #1000, and
-    # it is contained by refusing to publish a job whose media was never
-    # stored, not by treating the stub as fine. See
-    # tests/test_storage_durability.py for the containment.
+    # Storage is chosen by OBJECT_STORAGE_BACKEND, not by the adapter set; the
+    # stub is contained by tests/test_storage_durability.py.
     assert isinstance(ports["object_storage"], StubObjectStorage)
     assert ports["object_storage"].durable is False
 

@@ -107,7 +107,11 @@ spec:
         - name: EVENT_PUBLISHER
           value: {{ . | quote }}
         {{- end }}
-        {{- if eq $name "api-gateway" }}
+        {{- if has $name (list "billing-service" "content-service" "search-service") }}
+        - name: TITLE_LICENCE_ENFORCEMENT
+          value: {{ $.Values.titleLicence.enforce | quote }}
+        {{- end }}
+        {{- if has $name (list "api-gateway" "content-service") }}
         {{- $gate := $.Files.Get "allowed-countries.yaml" | fromYaml }}
         {{- $codes := list }}
         {{- range $region := $gate.open_regions }}
@@ -117,8 +121,10 @@ spec:
           value: {{ join "," $codes | quote }}
         - name: BLOCKED_COUNTRIES
           value: {{ join "," $gate.blocked_countries | quote }}
+        {{- if eq $name "api-gateway" }}
         - name: COUNTRY_HEADER
           value: {{ $.Values.countryGate.header | quote }}
+        {{- end }}
         {{- end }}
         - name: KAFKA_BOOTSTRAP_SERVERS
           value: {{ $.Values.infra.kafkaBootstrap }}
@@ -208,6 +214,24 @@ spec:
         {{- if eq $name "streaming-service" }}
         {{- with trim (default "" $.Values.secrets.playbackUrlSigningSecretKey) }}
         - name: PLAYBACK_URL_SIGNING_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- if or (eq $name "content-service") (eq $name "media-pipeline") }}
+        {{- with trim (default "" $.Values.secrets.contentInternalTokenKey) }}
+        - name: {{ eq $name "media-pipeline" | ternary "CONTENT_INTERNAL_TOKEN" "INTERNAL_API_TOKEN" }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- if or (eq $name "streaming-service") (eq $name "media-pipeline") }}
+        {{- with trim (default "" $.Values.secrets.streamingInternalTokenKey) }}
+        - name: {{ eq $name "media-pipeline" | ternary "STREAMING_INTERNAL_TOKEN" "INTERNAL_API_TOKEN" }}
           valueFrom:
             secretKeyRef:
               name: {{ $.Values.secrets.existingSecret }}

@@ -1,8 +1,8 @@
 """API Gateway routes - proxy requests to backend services."""
 
 import logging
-from urllib.parse import unquote
 from typing import Annotated
+from urllib.parse import unquote
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -135,14 +135,11 @@ async def list_services(_admin: Annotated[dict, Depends(require_gateway_admin)])
     }
 
 
-def _is_internal(path: str) -> bool:
-    """Whether a path asks for a route that is for our own services only.
-
-    Decoded until nothing changes: the service behind decodes once more.
-    """
+def _fully_decoded(path: str) -> str:
+    """``path`` with every layer of percent-encoding removed, as a backend might."""
     while (decoded := unquote(path)) != path:
         path = decoded
-    return any(part.lower() == "internal" for part in path.replace("\\", "/").split("/"))
+    return path
 
 
 @router.api_route("/{service:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
@@ -160,8 +157,11 @@ async def proxy_request(
     """
     # Route to service
     url, path = ServiceRegistry.route_request(f"/{service}")
-    if not url or _is_internal(path):
+    if not url:
         raise _error_response(404, "Service not found", request)
+    # Service-to-service routes are reached directly, never through the gateway.
+    if "internal" in _fully_decoded(path).lower().replace("\\", "/").split("/"):
+        raise _error_response(404, "Not found", request)
 
     # Enforce per-client rate limits (user id when authenticated, IP otherwise).
     from app.main import rate_limiter  # late import: set in startup

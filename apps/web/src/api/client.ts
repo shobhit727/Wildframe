@@ -356,6 +356,15 @@ class APIClient {
     clearTokens();
   }
 
+  async verifyEmail(token: string) {
+    await this.client.post('/auth/api/v1/auth/verify-email', { token });
+  }
+
+  /** The answer is the same whether or not the address needs confirming. */
+  async resendVerification(email: string) {
+    await this.client.post('/auth/api/v1/auth/resend-verification', { email });
+  }
+
   async getMe(): Promise<User> {
     const data = await this.unwrap<Record<string, unknown>>(
       this.client.get('/auth/api/v1/auth/me')

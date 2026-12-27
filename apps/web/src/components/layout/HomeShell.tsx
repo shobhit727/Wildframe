@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Loading } from '@/components/common/Loading';
 import { useIsAuthenticated } from '@/hooks';
 import { Navbar } from './Navbar';
+import { VerifyEmailNotice } from './VerifyEmailNotice';
 
 interface HomeShellProps {
   children: ReactNode;
@@ -27,7 +28,10 @@ export function HomeShell({ children, onSearchChange, requireAuth = true }: Home
   return (
     <div className="min-h-screen bg-night text-white">
       <Navbar onSearchChange={onSearchChange} />
-      <main>{children}</main>
+      <main>
+        <VerifyEmailNotice />
+        {children}
+      </main>
     </div>
   );
 }

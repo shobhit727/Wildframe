@@ -29,7 +29,7 @@ TEMPLATES: dict[str, tuple[str, tuple[str, ...], str | None]] = {
 }
 
 _PAGE = """<!doctype html>
-<html lang="en"><body style="margin:0;padding:32px 16px;background:#0e0d0b;color:#f2ede4;
+<html lang="en"><body style="margin:0;padding:32px 16px;background:#130c33;color:#ffffff;
 font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;line-height:1.5">
 <div style="max-width:480px;margin:0 auto">
 <p style="font-size:20px;font-weight:700;margin:0 0 24px">Wildframe</p>
@@ -39,7 +39,7 @@ font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;line-height:1.5">
 
 _BUTTON = (
     '<p style="margin:24px 0"><a href="{link}" style="display:inline-block;padding:12px 20px;'
-    'border-radius:6px;background:#f2ede4;color:#0e0d0b;font-weight:600;text-decoration:none">'
+    'border-radius:6px;background:#ffffff;color:#0f0928;font-weight:600;text-decoration:none">'
     "{label}</a></p>\n"
     '<p style="font-size:13px;word-break:break-all">Or open this address:<br>{link}</p>'
 )
