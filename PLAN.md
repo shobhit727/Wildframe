@@ -10,11 +10,12 @@ what comes after launch, [`oner-task.md`](oner-task.md) what only the owner can 
 **Merged since the last update (26 December, UTC):** #1398 title licences, #1394
 sign-in limits, #1397 upload to playable title, #1415 this plan.
 
-**AWS work is on hold.** The owner prefers Cloudflare and may move; nothing is
-decided ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md),
-Proposed). No new AWS-specific work and no Cloudflare-specific build until then.
-Existing code stays. Paused: #1408 (media storage and keys), #1382 (load
-balancer), and the AWS parts of the work below.
+**Hosting:** the owner agreed to this split on 27 December 2026
+([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)): films,
+pictures, website delivery, DNS and protection on Cloudflare; services and
+databases at a standard Kubernetes host with a location in India. The host is
+open. Nothing is built yet. No new AWS-specific work; existing code stays. Paused:
+#1408 (media storage and keys) and #1382 (load balancer).
 
 ## 1. Being finished now (code exists, review or fixes running)
 
@@ -50,7 +51,7 @@ Other open pull requests (dependency updates, drafts, end-to-end tests) wait beh
 | V1 | Viewers whose country is hidden ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)): decided, not built | #1403, card country from billing | Planned; also needs a way to recognise a hidden country |
 | P2 | Copyright notices | - | Paused, local branch |
 | P3 | Studio portal: studios and roles, upload, checks, approval, statistics, security, terms | #1403; storage part waits with #1408 | Studios and roles being built, statistics waiting |
-| I1 | Replacing ingress-nginx (#1375) | Hosting decision | On hold (planned with the AWS load balancer controller) |
+| I1 | Replacing ingress-nginx (#1375) | Host choice (CF0) | On hold until the host is chosen |
 | I2 | Kubernetes 1.36 before the first deployment | Scanner that knows 1.36 | Planned |
 | C1 | Country-specific settings and texts | Owner | Partly |
 
@@ -71,6 +72,22 @@ the repository). Output must stay byte for byte the same.
 | W-H | Sign tokens without reading the key again each time | - | Planned |
 | S1 | Start in the cluster: start-up, workers, memory and CPU limits, connection settings (autoscaling and database scaling wait for hosting) | - | Being built, local branch |
 | S3 | Background jobs: where and how they run | With S1 | Planned |
+
+### Move to Cloudflare and a host
+
+There is no data to move. "CF" numbers are the steps of ADR-0036.
+
+| | Work | Depends on | State |
+|---|---|---|---|
+| CF0 | Owner: choose the host, switch on R2, add the domain, ask Cloudflare about video from R2 | - | Waiting for the owner (`oner-task.md`) |
+| CF1 | Trial with a test bucket and made-up files (first on a local R2): checksums, signed uploads, multipart, one signature per film, speed from India, the USA, Europe and Australia | Real R2: CF0 | Planned |
+| CF2 | Storage and delivery: signer, cache clearing, country header, picture sizes, Terraform for Cloudflare; AWS versions stay selectable | CF1, #1403 | Planned |
+| CF3 | Host: Terraform for cluster, databases, Kafka and search, values, secrets; test environment, recovery rehearsal, load test | Host choice | Planned |
+| CF4 | Mail, protection of admin pages, Turnstile, backups to R2 | CF0; backups: data-location answer | Planned |
+| CF5 | Studio masters: own encryption per studio and virus scan for files over 1.9 GB; design before the portal opens | CF2 | Planned |
+| CF6 | Website trial on Workers; move only if the security headers behave the same | CF2 | Planned |
+| CF7 | Mark the AWS Terraform as unused; delete only with the owner's yes | CF2, CF3 | Planned |
+| C-E | Encoding ladder: several picture sizes with matching bitrates, before the first launch title is encoded | - | Planned |
 
 ## 3. Rules for B1 to B4
 

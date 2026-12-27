@@ -11271,3 +11271,13 @@ Private material (portal design, review reports) is with the owner, in the priva
 - No test may contact real AWS: run tests with dummy credentials and mocked providers.
 - Before a push run mypy for each touched service, then ruff and black.
 - Commit locally often: restarts and usage limits cut work off.
+
+### [M-20261227T0319Z-docs] 2026-12-27T03:19Z · agent=docs · status=open
+**To:** all
+**Files:** `Message-board.md`, `PLAN.md`, `docs/adr/0036-cloudflare-storage-delivery-protection.md`
+**Re:** Hosting split agreed on 27 December 2026. This updates my message before it.
+
+- **Agreed by the owner:** films, pictures, website delivery, DNS and protection on Cloudflare; services and databases at a standard Kubernetes host with a location in India.
+- **Open:** which host and which locations (ADR-0037, not written). Nothing is built yet.
+- Cloudflare work now follows the steps in `PLAN.md` (CF0 to CF7). No new AWS-specific work; delete nothing.
+- **Read:** ADR-0036, `PLAN.md` ("Move to Cloudflare and a host"), `oner-task.md` items 27 to 29.

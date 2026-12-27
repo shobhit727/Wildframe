@@ -15,8 +15,9 @@ What happens next: [`PLAN.md`](PLAN.md). What was put off for later: [`POSTPONED
   in every service (#1404), cluster network rules and pod roles (#1413), title
   licences (#1398), plan (#1415), sign-in limits (#1394), upload to playable title
   (#1397).
-- **Hosting:** AWS work is on hold while a move to Cloudflare is considered;
-  nothing is decided ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
+- **Hosting:** films, delivery and protection move to Cloudflare, services and
+  databases to a standard Kubernetes host that is not chosen yet; nothing is built
+  ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
 - **Merged on 25 December (UTC):** JWT library change (#1400), documentation
   (#1402, #1412), contracted creators only (#1392), shared test clock (#1406),
   limits by real client address (#1388), cancellation at Stripe (#1373), web

@@ -175,19 +175,36 @@ Last updated: 27 December 2026.
 - **Steps:** choose or create the address, decide who reads it, and tell a developer. See [`PLAN.md`](PLAN.md), M7.
 
 ### 22. A mail service for customer mail
-- **On hold until the hosting decision** ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)): the choice of Amazon SES. A sending domain is needed with any provider.
-- **What:** Amazon SES, to send mail to customers.
-- **Why:** address verification, password reset and notices need it. Do this once you have the AWS account (item 1).
+- **Amazon SES is replaced** by any SMTP provider; Cloudflare Email Service is a candidate (beta). See [ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md).
+- **What:** a mail provider with SMTP, to send mail to customers.
+- **Why:** address verification, password reset and notices need it.
 - **Steps:**
-  1. Choose the domain mail is sent from.
-  2. Verify it in Amazon SES and add its SPF, DKIM and DMARC records where the domain's DNS is managed.
-  3. Ask AWS to move SES out of its test mode (sandbox), so mail reaches any address.
+  1. Choose the provider and the domain mail is sent from.
+  2. Verify the domain with the provider and add its SPF, DKIM and DMARC records where the domain's DNS is managed.
+  3. Check the provider's sending limit is high enough.
   4. Tell a developer the sending address, and store the sending credentials with the other production secrets (item 3).
 
-### 23. Studio contracts and viewers whose country is hidden
-- **What:** contracts with studios must allow this: a paying viewer whose country is hidden (Tor, VPN) watches what is licensed in the country of their payment card.
-- **Why:** you decided so on 26 December 2026 ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)).
-- **Steps:** have this written into the studio contracts before they are signed. If one is already signed, agree it as an addition.
+### 27. Switch on R2 in Cloudflare
+- **What:** switch on R2, Cloudflare's file storage, in your Cloudflare account.
+- **Why:** films and pictures will be stored there, and the first tests need it.
+- **Steps:**
+  1. In the Cloudflare dashboard open R2 and switch it on. It needs a payment card; use is free up to 10 GB.
+  2. Never put keys in chat or in the repository. A developer says where to store them.
+
+### 28. Add the domain to Cloudflare
+- **What:** add the website's domain to Cloudflare.
+- **Why:** DNS, certificates, protection and video delivery run through it.
+- **Steps:**
+  1. In the Cloudflare dashboard add the domain.
+  2. Ask a developer to compare the DNS records Cloudflare found with the current ones.
+  3. Then change the name servers where the domain was bought.
+
+### 29. Ask Cloudflare about video from R2
+- **What:** a written answer that our films may be delivered this way.
+- **Why:** Cloudflare's terms restrict video; we need it in writing before launch.
+- **Steps:** send this to Cloudflare sales or support and keep the answer:
+
+  > We plan to store our own licensed films in R2 and serve them through your CDN on our own domain, with signed links, to our viewers. May we do this on a Pro or Business plan? Are there limits on traffic or requests we should know about? Please confirm in writing.
 
 ## Before uploads can become playable titles
 
@@ -198,7 +215,7 @@ Last updated: 27 December 2026.
 ### 25. Set up the virus scanner's limits
 - **What:** in `clamd.conf` set `AlertExceedsMax yes`, `ScanArchive yes`, `MaxFileSize 2000M`, `MaxScanSize 2000M`, `StreamMaxLength 2000M` and `MaxScanTime 600000` (10 minutes, in milliseconds).
 - **Why:** without the first two no video is processed, because the scanner would not say which files it skipped. A file above any of the limits is refused. Where several scanners answer at one address, give all of them the same settings.
-- **Very large files:** those above 1.9 GB are refused until the studio portal has Amazon GuardDuty Malware Protection for S3 scan large masters (up to 100 GB per file); nothing to decide now. The GuardDuty part is on hold until the hosting decision ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
+- **Very large files:** those above 1.9 GB are refused until the studio portal has Amazon GuardDuty Malware Protection for S3 scan large masters (up to 100 GB per file); nothing to decide now. Amazon GuardDuty is replaced: a scan for large files will be designed before the studio portal opens ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
 
 ### 26. Approve each new video
 - **What:** an admin approves every new or replaced file before viewers can play it (`POST /api/v1/title-versions/{upload_id}/approve` on content-service).

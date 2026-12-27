@@ -1,6 +1,7 @@
 # 0036. Cloudflare for storage, delivery and protection
 
-Status: **Proposed**. Nothing is decided and nothing is built.
+Status: **Accepted** for the split below. Nothing is built yet. The host and the
+data locations are open and get ADR-0037.
 
 Date: 27 December 2026
 
@@ -13,12 +14,32 @@ country check, EKS, Aurora and ElastiCache for the services
 On 27 December 2026 the owner said: "I prefer Cloudflare from a business point of
 view", asked to stop further AWS work, and said there might be a migration.
 
-## Proposal (the lead agent's recommendation)
+On the same day, after the recommendation below, the owner said: "Yes, plan the
+move that way and compare hosts".
+
+## Decision
 
 - Films, pictures, website delivery, DNS and protection on Cloudflare.
-- The 15 services and their databases on ordinary Kubernetes at a host with a
-  region in India.
-- Not everything on Cloudflare.
+- The services and their databases at a standard Kubernetes host with a location
+  in India.
+- Which host, and which locations, is open (ADR-0037). The storage place for data
+  of customers in the EU and India is to be checked by counsel.
+
+| Part | Goes to | Condition |
+|---|---|---|
+| Films, pictures, uploads | R2 | Checksums, signed upload links and multipart tested |
+| Video delivery, signed links | Cloudflare CDN with a signature check (Pro plan) | New signer behind the interface of #1403; written answer on video from R2 |
+| DNS, certificates, attack protection | Cloudflare | Domain added to Cloudflare |
+| Viewer's country, Tor | Cloudflare's country header | Trusted only from the edge ([ADR-0034](0034-viewers-whose-country-is-hidden.md)) |
+| Customer mail | Any SMTP provider; Cloudflare Email Service is a candidate | It is in beta; keep a second provider ready |
+| Picture sizes | Cloudflare Images | - |
+| Bots at sign-up and sign-in | Turnstile | A fallback for Tor and VPN users |
+| Admin pages, Grafana | Cloudflare Access and Tunnel | On top of our own sign-in |
+| Backups, old logs | R2, own bucket with bucket lock | Only after the data-location answer |
+| Catalogue answers | Cloudflare cache per country | Country, licence and removed titles stay correct |
+| Website (Next.js) | First at the host behind the CDN, later perhaps Workers | Security headers behave the same |
+| Video conversion | Host; Containers possibly later | - |
+| The services, PostgreSQL, Redis, Kafka, search | Host | - |
 
 ## Checked facts
 
@@ -95,14 +116,15 @@ traffic.
    location requirement for India, and R2 offers no guaranteed place there.
 6. Which host runs the services and databases, and what it costs.
 
-## Until the owner decides
+## Until it is built
 
 - No new AWS-specific work. Existing AWS code stays; nothing is deleted.
-- No Cloudflare-specific build either.
 - Storage (S3 API with a configurable endpoint), link signing and mail (SMTP)
-  stay replaceable.
+  stay replaceable, and the AWS versions stay selectable.
+- The steps are in [`PLAN.md`](../../PLAN.md).
 
-## If it is accepted
+## Consequences
 
 The AWS-specific parts on `main` (Terraform, CloudFront delivery, the WAF country
-check) need replacements, and ADR-0001 and ADR-0019 need new records.
+check) need replacements. The AWS target of ADR-0001 no longer applies, and
+ADR-0019 needs a new record for where the country comes from.

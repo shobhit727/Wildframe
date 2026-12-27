@@ -32,8 +32,8 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0022](0022-sign-in-throttling.md) | Sign-in attempts are throttled by address and account together | Accepted |
 | [0031](0031-launch-before-drm.md) | Launch before DRM; DRM follows as the first large item | Accepted |
 | [0034](0034-viewers-whose-country-is-hidden.md) | Viewers whose country is hidden get what their card's country licenses | Accepted |
-| [0036](0036-cloudflare-storage-delivery-protection.md) | Cloudflare for storage, delivery and protection | Proposed |
+| [0036](0036-cloudflare-storage-delivery-protection.md) | Cloudflare for storage, delivery and protection | Accepted |
 
 ADR-0002 (post-quantum cryptography) is in #1383. Numbers 0023 to 0030,
-0032 (customer mail), 0033 (password reset) and 0035 (own web layer) are taken by
+0032 (customer mail), 0033 (password reset), 0035 (own web layer) and 0037 (host and locations) are taken by
 open or planned work.

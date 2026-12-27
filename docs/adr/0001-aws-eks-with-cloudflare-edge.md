@@ -9,20 +9,9 @@
 | Supersedes | — |
 
 > 27 December 2026: [ADR-0036](0036-cloudflare-storage-delivery-protection.md)
-> (Cloudflare instead of AWS for storage, delivery and protection) is under
-> discussion. Nothing is decided.
-
-Vendor facts below were retrieved from primary vendor documentation on
-**2026-11-17**; each carries a source tag `[Sn]` resolved in [§11](#11-sources).
-Prices, plan limits and support dates change — re-check them before acting.
-Anything that could not be confirmed from a primary source is marked
-**UNVERIFIED**. Inputs nobody has supplied are marked **NOT PROVIDED**; this
-ADR does not invent them.
-
-This is a documentation-only record. It changes no Terraform, Helm or CI
-configuration, and nothing here has been applied to any live account.
-
----
+> (accepted) moves films, pictures, website delivery, DNS and protection to
+> Cloudflare, and the services to a standard Kubernetes host still to be chosen
+> (ADR-0037). The AWS target below no longer applies. Nothing is built yet.
 
 ## 1. Context
 
