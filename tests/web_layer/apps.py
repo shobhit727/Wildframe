@@ -110,6 +110,7 @@ def build(variant: str) -> FastAPI:
         await asyncio.sleep(0.02)
         done = waiter.done()
         waiter.cancel()
+        await asyncio.gather(waiter, return_exceptions=True)
         return {"done": done}
 
     @app.get("/limit/{code}")

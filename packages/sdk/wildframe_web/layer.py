@@ -19,9 +19,11 @@ pass. Each stays a middleware of its own in ``app.user_middleware``.
 
 from __future__ import annotations
 
+import math
 from contextvars import Context, copy_context
 from typing import Any
 
+import anyio
 import anyio.lowlevel
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
@@ -88,6 +90,9 @@ class _Exchange:
         "_completed",
         "_sent",
         "_broken",
+        "_receiving",
+        "_listening",
+        "_received",
     )
 
     def __init__(
@@ -108,6 +113,9 @@ class _Exchange:
         self._completed = False  # the application sent its last body message
         self._sent = False  # that message has gone out
         self._broken = False  # sending failed, so nothing more may be sent
+        self._receiving = False  # the application is inside ``receive``
+        self._received: anyio.Event | None = None  # set when it leaves it
+        self._listening = False  # that call has reached the server
 
     async def run(self, app: ASGIApp) -> None:
         # What the layers set while entering is in both copies. ``_context`` is
@@ -168,7 +176,20 @@ class _Exchange:
                     {"type": "http.response.body", "body": body, "more_body": True}
                 )
             if not message.get("more_body", False):
-                await self._end_body()
+                await self._finish()
+
+    async def _finish(self) -> None:
+        """End the body at the application's request."""
+        # A listener that is about to wait for the client gets there first, so
+        # that it hears of the end before a pipelined request starts.
+        while self._receiving and not self._listening:
+            await anyio.lowlevel.checkpoint()
+        await self._end_body()
+        # Someone still listens for the client: it hears that the response is
+        # over before the application carries on.
+        if self._receiving:
+            self._received = anyio.Event()
+            await self._received.wait()
 
     def _response_start(self, message: Message) -> None:
         for layer, state in reversed(self._entered):
@@ -177,7 +198,22 @@ class _Exchange:
     async def receive(self) -> Message:
         if self._sent or self._disconnected:
             return {"type": "http.disconnect"}
-        message = await self._read()
+        self._receiving = True
+        try:
+            # Waiting for the client to leave: let others run first, so a waiter
+            # that is about to be cancelled never reaches the server, as before.
+            # A caller that is cancelled already (``is_disconnected()``) does.
+            # Two turns: a failing sibling task needs one to end and one to
+            # cancel its group.
+            if self._body_read and anyio.current_effective_deadline() != -math.inf:
+                await anyio.lowlevel.checkpoint()
+                await anyio.lowlevel.checkpoint()
+            self._listening = True
+            message = await self._read()
+        finally:
+            self._receiving = self._listening = False
+            if self._received is not None:
+                self._received.set()
         # A caller that is already cancelled (``request.is_disconnected()``)
         # gets nothing, although the server's message has been taken.
         await anyio.lowlevel.checkpoint_if_cancelled()

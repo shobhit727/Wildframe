@@ -337,6 +337,33 @@ def normalise(line: str) -> str:
     return re.sub(r"(b'content-length', b')\d{4,6}'", r"\1N'", line)
 
 
+def number_ids(lines: list[str]) -> list[str]:
+    """Name trace and span IDs by where they first appear. They are random in
+    production; which span is whose parent is what has to agree."""
+    names: dict[str, str] = {"0": "0", "-": "-", "": ""}
+
+    def name(value: str) -> str:
+        return names.setdefault(value.lstrip("0") or "0", f"S{len(names)}")
+
+    def one(line: str) -> str:
+        if line.startswith("span "):
+            return re.sub(
+                r"^(span .*? (?:INTERNAL|SERVER|CLIENT)) (\S+) (\S+)",
+                lambda m: f"{m[1]} {name(m[2])} {name(m[3])}",
+                line,
+            )
+        line = re.sub(r"\bspan=([0-9a-f]+)$", lambda m: "span=" + name(m[1]), line)
+        return re.sub(
+            r'("(?:trace|span)_id": ")([0-9a-f]+)"', lambda m: f'{m[1]}{name(m[2])}"', line
+        )
+
+    # Spans first: they carry both ends of every parent link.
+    for line in lines:
+        if line.startswith("span "):
+            one(line)
+    return [one(line) for line in lines]
+
+
 async def serve(app, cases: dict, out: dict) -> None:
     import uvicorn
 
@@ -359,9 +386,12 @@ async def serve(app, cases: dict, out: dict) -> None:
     out["lifespan-start"] = journal[:]
     for name, steps in cases.items():
         journal.clear()
-        await run_case(server, port, steps)
+        if os.environ.get("WEB_LAYER_PROGRESS"):
+            print("case", name, file=sys.stderr, flush=True)
+        await asyncio.wait_for(run_case(server, port, steps), 60)
         # The port differs from run to run.
-        out[name] = [normalise(line.replace(str(port), "PORT")) for line in journal]
+        lines = [normalise(line.replace(str(port), "PORT")) for line in journal]
+        out[name] = number_ids(lines)
     journal.clear()
     server.should_exit = True
     await running
