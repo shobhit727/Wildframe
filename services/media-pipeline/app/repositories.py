@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -50,6 +50,26 @@ class PipelineJobRepository:
             .where(PipelineJob.id == job_id, PipelineJob.leased_by == owner)
             .with_for_update()
             .execution_options(populate_existing=True)
+        )
+        return result.scalar_one_or_none()
+
+    async def renew_lease(self, job_id: UUID, owner: str) -> None:
+        await self.session.execute(
+            update(PipelineJob)
+            .where(PipelineJob.id == job_id, PipelineJob.leased_by == owner)
+            .values(leased_at=datetime.now(UTC))
+        )
+
+    async def next_runnable(self, stale_before: datetime) -> PipelineJob | None:
+        """The least recently touched job no live worker is advancing."""
+        result = await self.session.execute(
+            select(PipelineJob)
+            .where(
+                PipelineJob.status.in_([PipelineJobStatus.PENDING, PipelineJobStatus.RUNNING]),
+                or_(PipelineJob.leased_at.is_(None), PipelineJob.leased_at < stale_before),
+            )
+            .order_by(PipelineJob.updated_at)
+            .limit(1)
         )
         return result.scalar_one_or_none()
 

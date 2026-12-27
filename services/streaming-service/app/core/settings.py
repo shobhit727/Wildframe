@@ -75,6 +75,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     )
     PLAYBACK_URL_TTL_SECONDS: int = 3600
     METRICS_TOKEN: str = ""
+    # Shared with the services allowed to call /api/v1/internal. Empty turns
+    # those routes off.
+    INTERNAL_API_TOKEN: str = ""
 
     @model_validator(mode="before")
     @classmethod
@@ -123,6 +126,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
                 "PLAYBACK_URL_SIGNING_SECRET must be set to a strong random value "
                 "when ENVIRONMENT is not development."
             )
+        if self.INTERNAL_API_TOKEN and len(self.INTERNAL_API_TOKEN) < 32:
+            raise ValueError("INTERNAL_API_TOKEN must be at least 32 characters long.")
         return self
 
     class Config:

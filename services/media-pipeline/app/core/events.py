@@ -3,6 +3,7 @@ from typing import Any
 import json
 import logging
 from aiokafka import AIOKafkaProducer
+from wildframe_events.publisher import kafka_security_kwargs
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -78,6 +79,7 @@ class KafkaEventPublisher(EventPublisher):
                 client_id=self.client_id,
                 value_serializer=lambda v: json.dumps(v).encode("utf-8"),
                 key_serializer=lambda k: k.encode("utf-8") if k else None,
+                **kafka_security_kwargs(),
             )
             await self._producer.start()
         return self._producer
