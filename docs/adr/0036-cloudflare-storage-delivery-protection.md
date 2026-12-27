@@ -1,7 +1,7 @@
 # 0036. Cloudflare for storage, delivery and protection
 
 Status: **Accepted** for the split below. Nothing is built yet. The host and the
-design of the server locations follow in ADR-0037 (being planned).
+design of the server locations are in [ADR-0037](0037-servers-on-five-continents.md) (planned).
 
 Date: 27 December 2026
 
@@ -24,8 +24,8 @@ move that way and compare hosts".
   India and on four other continents, with customer data kept in the customer's
   own region. The owner, 27 December 2026: "We can't have data centers only in
   India. We need data centers in 4 other continents of the world."
-- Host and design follow in ADR-0037 (being planned, not built). The storage
-  place for data of customers in the EU and India is to be checked by counsel.
+- Host and design are in [ADR-0037](0037-servers-on-five-continents.md) (planned,
+  not built).
 
 | Part | Goes to | Condition |
 |---|---|---|
@@ -37,7 +37,7 @@ move that way and compare hosts".
 | Picture sizes | Cloudflare Images | - |
 | Bots at sign-up and sign-in | Turnstile | A fallback for Tor and VPN users |
 | Admin pages, Grafana | Cloudflare Access and Tunnel | On top of our own sign-in |
-| Backups, old logs | R2, own bucket with bucket lock | Only after the data-location answer |
+| Backups, logs | Host, in the customer's zone | Not in R2 ([ADR-0037](0037-servers-on-five-continents.md)) |
 | Catalogue answers | Cloudflare cache per country | Country, licence and removed titles stay correct |
 | Website (Next.js) | First at the host behind the CDN, later perhaps Workers | Security headers behave the same |
 | Video conversion | Host; Containers possibly later | - |
@@ -113,10 +113,7 @@ traffic.
 3. One signed path prefix for a whole HLS playback.
 4. The viewer's country from Cloudflare instead of AWS WAF, trusted only from the
    edge, and a signal for hidden countries ([ADR-0034](0034-viewers-whose-country-is-hidden.md)).
-5. Where data about viewers in India may be stored.
-   [ADR-0001](0001-aws-eks-with-cloudflare-edge.md), section 1.2, records a
-   location requirement for India, and R2 offers no guaranteed place there.
-6. Which host runs the services and databases, and what it costs.
+5. The host account: proposed in ADR-0037, not opened yet.
 
 ## Until it is built
 

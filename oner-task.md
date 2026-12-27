@@ -226,3 +226,12 @@ Last updated: 27 December 2026.
 - **Steps:** send this to Cloudflare sales or support and keep the answer:
 
   > We plan to store our own licensed films in R2 and serve them through your CDN on our own domain, with signed links, to our viewers. May we do this on a Pro or Business plan? Are there limits on traffic or requests we should know about? Please confirm in writing.
+
+### 30. Open the account at the chosen server host
+- **What:** an organisation and billing account at the server host. The host is open: Google Cloud is proposed and is being compared with Amazon Web Services.
+- **Why:** the services and databases need servers in five places ([ADR-0037](docs/adr/0037-servers-on-five-continents.md)).
+- **Steps:**
+  1. Create an organisation and a billing account in your own name.
+  2. Set a budget alert.
+  3. Do not create servers by hand.
+  4. Never put keys in chat or in the repository.

@@ -12,8 +12,9 @@
 > (accepted) moves films, pictures, website delivery, DNS and protection to
 > Cloudflare, and the services to standard Kubernetes hosting: servers in India
 > and on four other continents, with customer data kept in the customer's own
-> region. Host and design follow in ADR-0037 (being planned). The AWS target
-> below no longer applies. Nothing is built yet.
+> region. Design: [ADR-0037](0037-servers-on-five-continents.md) (planned). The host is
+> not chosen yet (Google Cloud proposed, AWS being compared); the AWS delivery
+> design below no longer applies. Nothing is built yet.
 
 Vendor facts below were retrieved from primary vendor documentation on
 **2026-11-17**; each carries a source tag `[Sn]` resolved in [§11](#11-sources).

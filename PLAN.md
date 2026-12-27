@@ -15,7 +15,7 @@ sign-in limits, #1397 upload to playable title, #1415 this plan.
 pictures, website delivery, DNS and protection on Cloudflare; services and
 databases on standard Kubernetes hosting. Servers in India and on four other
 continents, with customer data kept in the customer's own region; host and design
-follow in ADR-0037 (being planned, not built). No new AWS-specific work; existing code stays. Paused:
+are in [ADR-0037](docs/adr/0037-servers-on-five-continents.md) (planned, not built). No new AWS-specific work; existing code stays. Paused:
 #1408 (media storage and keys) and #1382 (load balancer).
 
 ## 1. Being finished now (code exists, review or fixes running)
@@ -84,8 +84,15 @@ There is no data to move. "CF" numbers are the steps of ADR-0036.
 | CF1 | Trial with a test bucket and made-up files (first on a local R2): checksums, signed uploads, multipart, one signature per film, speed from India, the USA, Europe and Australia | Real R2: CF0 | Planned |
 | CF2 | Storage and delivery: signer, cache clearing, country header, picture sizes, Terraform for Cloudflare; AWS versions stay selectable | CF1, #1403 | Planned |
 | CF3 | Host: Terraform for cluster, databases, Kafka and search, values, secrets; test environment, recovery rehearsal, load test | Host choice | Planned |
-| CF-L | Several server locations: customer data stays in its region | ADR-0037 | Being planned |
-| CF4 | Mail, protection of admin pages, Turnstile, backups to R2 | CF0; backups: data-location answer | Planned |
+| Z1 | Zone on the account and in the token, table zone to site, settings per zone; one site serves all zones at first; with test data only: no real customer before the site of their zone is open | #1414, #1403, #1401 | Planned |
+| Z2 | Catalogue separated from customer tables; read copy per site; each site raises its own change events and builds its own search index; a removed title disappears everywhere | Z1 | Planned |
+| Z3 | Sign-in across sites; tool to move a customer | Z1 | Planned |
+| Z4 | Keeping times, deletion and legal hold per zone | #1401, #1410, Z1 | Planned |
+| Z5 | Settings for minors per zone | Profiles, Z1 | Planned |
+| Z6 | Payments per site, totals for payouts | Z1 | Planned |
+| Z7 | Server host: one site definition, five sets of values; own Kafka and search where the host has none; storage places enforced | After the host is chosen | Planned |
+| Z8 | Staff access and emergency look per zone | Z1 | Planned |
+| CF4 | Mail, protection of admin pages, Turnstile | CF0 | Planned |
 | CF5 | Studio masters: own encryption per studio and virus scan for files over 1.9 GB; design before the portal opens | CF2 | Planned |
 | CF6 | Website trial on Workers; move only if the security headers behave the same | CF2 | Planned |
 | CF7 | Mark the AWS Terraform as unused; delete only with the owner's yes | CF2, CF3 | Planned |

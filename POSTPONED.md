@@ -47,6 +47,7 @@ too.
 | Load balancer in front of the API, and replacing ingress-nginx | AWS-specific | Hosting decision | #1382, #1375 | In an open pull request only |
 | Delivery set-up for video, pictures and the website | Was planned on CloudFront; moves to Cloudflare | `PLAN.md`, CF2 | [`PLAN.md`](PLAN.md) | Video distribution in Terraform |
 | Autoscaling and database scaling in the cluster | Depends on the host | Hosting decision | [`PLAN.md`](PLAN.md), S1 | Partly, in `infrastructure/` |
+| Server site in Sao Paulo (decided by the owner on 27 December 2026) | Planned | Opens when South America opens | [ADR-0037](docs/adr/0037-servers-on-five-continents.md) | Nothing |
 | Amazon SES for customer mail | Replaced by any SMTP provider | Not planned | `oner-task.md`, item 22 | Nothing |
 
 ## Before the first payout to a studio

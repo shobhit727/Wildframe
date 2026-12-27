@@ -18,7 +18,7 @@ What happens next: [`PLAN.md`](PLAN.md). What was put off for later: [`POSTPONED
 - **Hosting:** films, delivery and protection move to Cloudflare, services and
   databases to standard Kubernetes hosting, with servers in India and on four
   other continents and customer data kept in the customer's own region (host and
-  design: ADR-0037, being planned); nothing is built
+  design: [ADR-0037](docs/adr/0037-servers-on-five-continents.md), planned); nothing is built
   ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
 - **Merged on 25 December (UTC):** JWT library change (#1400), documentation
   (#1402, #1412), contracted creators only (#1392), shared test clock (#1406),
