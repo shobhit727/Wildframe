@@ -11,7 +11,6 @@ import contextvars
 import io
 import json
 import logging
-import os
 
 import pytest
 
@@ -33,7 +32,7 @@ pytestmark = pytest.mark.unit
 def _restore_root_logger():
     """setup_logging() rewrites the root logger via dictConfig — undo that.
 
-    Without this the JSON file/console handlers installed by one test would
+    Without this the JSON console handler installed by one test would
     leak into every later test in the session.
     """
     root = logging.getLogger()
@@ -120,32 +119,20 @@ class TestContextFilter:
 
 
 class TestSetupLogging:
-    def test_under_pytest_no_file_handler_is_installed(self, monkeypatch):
-        """PYTEST_CURRENT_TEST is set while tests run, so no log file is opened."""
-        monkeypatch.setenv("PYTEST_CURRENT_TEST", "test::case (call)")
-
-        setup_logging()
-
-        root = logging.getLogger()
-        classes = {type(h).__name__ for h in root.handlers}
-        assert "StreamHandler" in classes
-        assert "FileHandler" not in classes
-
-    def test_outside_pytest_a_file_handler_is_written(self, monkeypatch, tmp_path):
+    def test_logs_go_to_stdout_only_and_open_no_file(self, monkeypatch, tmp_path, capsys):
+        """The pod's root filesystem is read-only: opening a log file stops the start."""
         monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
         monkeypatch.chdir(tmp_path)
 
         setup_logging()
+        logging.getLogger("app.probe").info("once-only")
 
-        root = logging.getLogger()
-        file_handlers = [h for h in root.handlers if isinstance(h, logging.FileHandler)]
-        assert file_handlers, "expected a file handler outside the test environment"
-        assert file_handlers[0].level == logging.INFO
-        assert os.path.basename(file_handlers[0].baseFilename) == "content_service.log"
-        assert os.path.exists(os.path.join(tmp_path, "content_service.log"))
+        handlers = logging.getLogger().handlers
+        assert [type(h) for h in handlers] == [logging.StreamHandler]
+        assert capsys.readouterr().out.count("once-only") == 1
+        assert list(tmp_path.iterdir()) == []
 
-    def test_console_handler_writes_json_with_correlation_ids(self, monkeypatch):
-        monkeypatch.setenv("PYTEST_CURRENT_TEST", "test::case (call)")
+    def test_console_handler_writes_json_with_correlation_ids(self):
         setup_logging()
         # The shared SDK formatter reads the SDK contextvars (#1300).
         import wildframe_observability.logging as sdk_logging
@@ -170,18 +157,14 @@ class TestSetupLogging:
         assert payload["request_id"] == "rid-json"
         assert "timestamp" in payload and "trace_id" in payload
 
-    def test_root_logger_and_noisy_loggers_are_tuned(self, monkeypatch):
-        monkeypatch.setenv("PYTEST_CURRENT_TEST", "test::case (call)")
-
+    def test_root_logger_and_noisy_loggers_are_tuned(self):
         setup_logging()
 
         assert logging.getLogger().level == logging.DEBUG
         assert logging.getLogger("sqlalchemy.engine").level == logging.WARNING
         assert logging.getLogger("sqlalchemy.pool").level == logging.WARNING
 
-    def test_setup_logging_is_idempotent(self, monkeypatch):
-        monkeypatch.setenv("PYTEST_CURRENT_TEST", "test::case (call)")
-
+    def test_setup_logging_is_idempotent(self):
         setup_logging()
         first = logging.getLogger().handlers[:]
         setup_logging()

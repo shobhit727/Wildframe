@@ -14,7 +14,6 @@ import logging
 import logging.config
 import uuid
 from contextvars import ContextVar
-from pathlib import Path
 
 import pytest
 
@@ -358,24 +357,16 @@ def test_get_logger_returns_named_logger():
 
 
 @pytest.fixture
-def restore_global_logging():
-    """Undo the global logging reconfiguration ``setup_logging`` performs.
-
-    ``setup_logging`` calls ``logging.config.dictConfig`` with
-    ``disable_existing_loggers=False``, which re-points the *root* logger and
-    the sqlalchemy/asyncio loggers at handlers writing to
-    ``logs/auth-service.log``. Without this every other test in the suite
-    would inherit those handlers. Restoration is also needed when
-    ``setup_logging`` raises partway through, which is itself a case under
-    test.
-    """
+def isolated_logging(tmp_path, monkeypatch):
+    """Undo the global reconfiguration ``setup_logging`` performs, in an empty cwd."""
     root = logging.getLogger()
     saved_handlers = root.handlers[:]
     saved_level = root.level
     named = {name: logging.getLogger(name) for name in ("sqlalchemy", "asyncio")}
     named_state = {name: (lg.handlers[:], lg.level, lg.propagate) for name, lg in named.items()}
+    monkeypatch.chdir(tmp_path)
 
-    yield
+    yield tmp_path
 
     root.handlers[:] = saved_handlers
     root.setLevel(saved_level)
@@ -384,67 +375,27 @@ def restore_global_logging():
         lg.handlers[:] = handlers
         lg.setLevel(level)
         lg.propagate = propagate
-    # Drop the file handlers dictConfig installed so pytest keeps its own.
-    for handler in list(root.handlers):
-        if isinstance(handler, logging.FileHandler):
-            handler.close()
-
-
-@pytest.fixture
-def isolated_logging(tmp_path, monkeypatch, restore_global_logging):
-    """A throwaway cwd that *already* contains ``logs/``."""
-    workdir = tmp_path / "logsdir"
-    (workdir / "logs").mkdir(parents=True)
-    monkeypatch.chdir(workdir)
-
-    yield workdir
-
-
-@pytest.fixture
-def cwd_without_log_dir(tmp_path, monkeypatch, restore_global_logging):
-    """A throwaway cwd that deliberately *lacks* ``logs/``.
-
-    ``isolated_logging`` pre-creates the directory, which is exactly the
-    condition ``setup_logging`` must not depend on. A fresh checkout has no
-    ``logs/`` directory (git does not track empty directories), and
-    ``docker-compose.dev.yml`` bind-mounts ``services/auth-service`` over
-    ``/app``, shadowing the ``logs/`` directory the Dockerfile creates.
-    """
-    workdir = tmp_path / "bare"
-    workdir.mkdir()
-    monkeypatch.chdir(workdir)
-
-    yield workdir
 
 
 class TestSetupLogging:
-    def test_installs_console_and_file_handlers_on_root(self, isolated_logging):
+    def test_logs_go_to_stdout_only_and_open_no_file(self, isolated_logging, capsys):
         setup_logging()
+        set_correlation_id("stdout-correlation")
+        logging.getLogger("probe").info("once-only", extra={"authorization": "Bearer x"})
 
-        root = logging.getLogger()
-        kinds = {type(h).__name__ for h in root.handlers}
-        assert "StreamHandler" in kinds
-        assert "RotatingFileHandler" in kinds
-
-    def test_writes_json_records_to_the_configured_log_file(self, isolated_logging):
-        setup_logging()
-        set_correlation_id("file-correlation")
-        logging.getLogger("probe").info("file-handler-check", extra={"authorization": "Bearer x"})
-
-        written = (isolated_logging / "logs" / "auth-service.log").read_text()
-        record = json.loads(written.strip().splitlines()[-1])
-
-        assert record["message"] == "file-handler-check"
-        assert record["correlation_id"] == "file-correlation"
+        lines = [line for line in capsys.readouterr().out.splitlines() if "once-only" in line]
+        assert len(lines) == 1
+        record = json.loads(lines[0])
+        assert record["correlation_id"] == "stdout-correlation"
         assert record["authorization"] == "[REDACTED]"
+        assert [type(h) for h in logging.getLogger().handlers] == [logging.StreamHandler]
+        assert list(isolated_logging.iterdir()) == []
 
     def test_uses_json_formatter_in_development_too(self, isolated_logging):
         """Plain-text dev logs carried no request/trace IDs (#1300)."""
         setup_logging()
 
-        console = next(
-            h for h in logging.getLogger().handlers if not isinstance(h, logging.FileHandler)
-        )
+        (console,) = logging.getLogger().handlers
         assert isinstance(console.formatter, CorrelationIdJsonFormatter)
 
     def test_uses_json_formatter_outside_development(self, isolated_logging, monkeypatch):
@@ -452,9 +403,7 @@ class TestSetupLogging:
 
         setup_logging()
 
-        console = next(
-            h for h in logging.getLogger().handlers if not isinstance(h, logging.FileHandler)
-        )
+        (console,) = logging.getLogger().handlers
         assert isinstance(console.formatter, CorrelationIdJsonFormatter)
 
     def test_attaches_the_header_redaction_filter(self, isolated_logging):
@@ -496,63 +445,6 @@ class TestSetupLogging:
         assert core_logging.CorrelationIdJsonFormatter is CorrelationIdJsonFormatter
 
 
-class TestMissingLogDirectory:
-    """``setup_logging`` must not depend on ``logs/`` pre-existing.
-
-    ``RotatingFileHandler`` inherits ``FileHandler``'s ``delay=False``, so
-    ``dictConfig`` opens the file eagerly. When the parent directory is
-    missing that open raises ``FileNotFoundError`` inside ``dictConfig``,
-    which surfaces as ``ValueError: Unable to configure handler 'file'`` and
-    aborts application startup — leaving the container ``running`` but
-    permanently ``unhealthy`` under ``uvicorn --reload``.
-    """
-
-    def test_setup_logging_creates_the_missing_log_directory(self, cwd_without_log_dir):
-        setup_logging()
-
-        assert (cwd_without_log_dir / "logs").is_dir()
-
-    def test_writes_a_record_when_log_directory_did_not_exist(self, cwd_without_log_dir):
-        # Assert the side effect, not merely the absence of an exception: a
-        # test that only asserts "setup_logging did not raise" would also pass
-        # against a build that silently disabled file logging.
-        setup_logging()
-        set_correlation_id("mkdir-correlation")
-        logging.getLogger("probe").info("created-dir-check")
-
-        written = (cwd_without_log_dir / "logs" / "auth-service.log").read_text()
-        record = json.loads(written.strip().splitlines()[-1])
-
-        assert record["message"] == "created-dir-check"
-        assert record["correlation_id"] == "mkdir-correlation"
-
-    def test_file_handler_is_installed_when_log_directory_is_created(self, cwd_without_log_dir):
-        setup_logging()
-
-        file_handlers = [
-            h for h in logging.getLogger().handlers if isinstance(h, logging.FileHandler)
-        ]
-        assert len(file_handlers) == 1
-        assert Path(file_handlers[0].baseFilename).name == "auth-service.log"
-
-    def test_creates_nested_log_directories(self, tmp_path, monkeypatch, restore_global_logging):
-        # The invariant must follow the configured filename, not assume one
-        # level of nesting, so a deeper path is created too.
-        monkeypatch.chdir(tmp_path)
-        monkeypatch.setattr(core_logging, "_LOG_FILENAME", "nested/deeper/service.log")
-
-        setup_logging()
-
-        assert (tmp_path / "nested" / "deeper").is_dir()
-
-    def test_existing_log_directory_is_reused_without_error(self, cwd_without_log_dir):
-        (cwd_without_log_dir / "logs").mkdir()
-
-        setup_logging()
-
-        assert (cwd_without_log_dir / "logs").is_dir()
-
-
 def test_json_formatter_uses_stdlib_json_serialisation():
     """The formatter must emit parseable JSON even with a stdlib StreamHandler."""
     stream = io.StringIO()
@@ -573,11 +465,6 @@ def test_json_formatter_uses_stdlib_json_serialisation():
 def test_redaction_constants_match_documented_policy():
     assert core_logging._REDACTED_VALUE == "[REDACTED]"
     assert core_logging._REDACTED_HEADERS == frozenset({"authorization", "cookie", "set-cookie"})
-
-
-def test_logs_directory_is_configured_relative_to_cwd():
-    """The handler filename in the config is the documented 'logs/...path'."""
-    assert Path("logs").name == "logs"
 
 
 def test_auth_lines_carry_trace_ids_and_unified_keys():

@@ -68,12 +68,8 @@ stack rather than by reading code:
 - **Bound the build parallelism.** Unbounded `docker compose build` over 16
   images wedged a 4-vCPU/2.8 GB VM (daemon stops answering). Use
   `COMPOSE_PARALLEL_LIMIT=3` and expect tens of minutes.
-- **A bind-mounted service directory shadows the image's `/app/logs`.** Compose
-  mounts `../services/<svc>` over `/app`, so the `RotatingFileHandler` in
-  `app/core/logging.py` resolves into a host dir Docker creates as root, and a
-  uid-1000 container dies with `Unable to configure handler 'file'`. Every
-  service goes unhealthy while the image is fine. Check `ls -ld
-  services/<svc>/logs` before debugging application code.
+- **Services log to stdout only.** A production pod's root filesystem is
+  read-only, so a file handler stops the service at start. Do not add one.
 
 The bugs worth finding here are mostly plumbing bugs — a value that should have
 arrived somewhere and did not. When something passes a test and fails in the app,

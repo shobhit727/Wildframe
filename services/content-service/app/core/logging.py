@@ -24,26 +24,19 @@ class ContextFilter(logging.Filter):
 
 
 def setup_logging():
-    """Configure JSON logging with correlation IDs."""
-    import os
+    """Configure JSON logging with correlation IDs, on stdout only.
 
-    # Skip file handler in test environments to avoid permission issues
-    in_test = os.getenv("PYTEST_CURRENT_TEST") is not None
+    The container's root filesystem is read-only, so no handler may open a file.
+    """
 
     handlers = {
         "console": {
             "class": "logging.StreamHandler",
             "level": "DEBUG",
             "formatter": "json",
+            "stream": "ext://sys.stdout",
         },
     }
-    if not in_test:
-        handlers["file"] = {
-            "class": "logging.FileHandler",
-            "level": "INFO",
-            "formatter": "json",
-            "filename": "content_service.log",
-        }
 
     logging.config.dictConfig(
         {

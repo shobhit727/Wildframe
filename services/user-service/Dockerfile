@@ -101,8 +101,10 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 EXPOSE 8002
 
 # Run with gunicorn for production
+# Longer than any client keeps an idle connection (httpx: 5 s), or a request can meet a closing one.
 CMD ["gunicorn", \
      "--workers", "4", \
+     "--keep-alive", "20", \
      "--worker-class", "uvicorn.workers.UvicornWorker", \
      "--bind", "0.0.0.0:8002", \
      "--access-logfile", "-", \

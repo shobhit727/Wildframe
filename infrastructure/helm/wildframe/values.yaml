@@ -242,6 +242,10 @@ ingress:
   className: nginx
   host: wildframe.example.com
   controllerNamespace: ingress-nginx
+  # How long the load balancer keeps an idle connection to the gateway. The
+  # gateway keeps it 75 s (its Dockerfile), which must stay longer. Applied as an
+  # annotation for className alb; 60 is also ingress-nginx's upstream default.
+  idleTimeoutSeconds: 60
   # Subnets of a load balancer that reaches the gateway pods directly (AWS ALB
   # with IP targets). The nginx controller above needs none.
   loadBalancerCidrs: []

@@ -101,8 +101,10 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
 EXPOSE 8000
 
 # Run with gunicorn for production
+# Longer than the load balancer keeps an idle connection (chart ingress.idleTimeoutSeconds).
 CMD ["gunicorn", \
      "--workers", "4", \
+     "--keep-alive", "75", \
      "--worker-class", "uvicorn.workers.UvicornWorker", \
      "--bind", "0.0.0.0:8000", \
      "--access-logfile", "-", \
