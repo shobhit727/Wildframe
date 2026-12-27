@@ -703,7 +703,7 @@ Source: `services/search-service/app/core/settings.py` (37 settings, case-insens
 
 ## streaming-service
 
-Source: `services/streaming-service/app/core/settings.py` (53 settings, case-sensitive).
+Source: `services/streaming-service/app/core/settings.py` (55 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -741,6 +741,8 @@ Source: `services/streaming-service/app/core/settings.py` (53 settings, case-sen
 | `PLAYBACK_URL_TTL_SECONDS` | `int` | `3600` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
 | `INTERNAL_API_TOKEN` | `str` | `''` | yes | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
+| `ALLOWED_COUNTRIES` | `str` | `''` | no | The countries Wildframe is open in, as the gateway has them (empty: any). |
+| `BLOCKED_COUNTRIES` | `str` | `''` | no | - |
 | `BILLING_SERVICE_URL` | `str` | `'http://billing-service:8000'` | no | - |
 | `CONTENT_INTERNAL_TOKEN` | `str` | `''` | no | INTERNAL_API_TOKEN of content-service and of billing-service. Without them no title can be played. |
 | `BILLING_INTERNAL_TOKEN` | `str` | `''` | no | - |

@@ -17,6 +17,7 @@ from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 from app.core.catalog import ensure_content_available
 from app.core.database import db_manager
 from app.core.settings import settings
+from app.signing import DeliveryNotConfigured
 from app.schemas import (
     CDNRegionCreateRequest,
     CDNRegionResponse,
@@ -340,7 +341,7 @@ async def get_playlist(
         raise HTTPException(status_code=404, detail="Playlist not found")
     try:
         playlist = await delivery.render_playlist(asset.hls_master_key, name, expires)
-    except delivery.DeliveryNotConfigured as exc:
+    except DeliveryNotConfigured as exc:
         raise HTTPException(status_code=503, detail="Media delivery is not configured") from exc
     except Exception as exc:
         logger.exception("could not serve playlist %s of job %s", name, asset.job_id)

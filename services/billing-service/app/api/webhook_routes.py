@@ -36,6 +36,7 @@ from app.models import (
     RevenueTier,
 )
 from app.repositories import (
+    CardCountryRepository,
     CreatorPoolRepository,
     InvoiceRepository,
     MilestoneRepository,
@@ -599,12 +600,32 @@ async def _handle_dispute_closed(event: dict[str, Any], service: BillingService)
     await end_for_charge(service.sub_repo, str(dispute["charge"]), lost=True)
 
 
+async def _handle_charge_succeeded(event: dict[str, Any], service: BillingService) -> None:
+    """Keep the country of the card that paid (ADR-0034)."""
+    charge = event["data"]["object"]
+    card = (charge.get("payment_method_details") or {}).get("card") or {}
+    country = str(card.get("country") or "").upper()
+    owner = charge.get("customer")
+    user_id = (charge.get("metadata") or {}).get("user_id")
+    if user_id:
+        try:
+            owner = f"user:{UUID(str(user_id))}"
+        except ValueError:
+            return
+    if len(country) != 2 or not isinstance(owner, str):
+        return
+    await CardCountryRepository(service.sub_repo.session).record(
+        owner, country, int(event.get("created") or 0)
+    )
+
+
 # ---------------------------------------------------------------------------
 # Event dispatcher
 # ---------------------------------------------------------------------------
 
 _EVENT_HANDLERS = {
     "checkout.session.completed": _handle_checkout_session_completed,
+    "charge.succeeded": _handle_charge_succeeded,
     "customer.subscription.updated": _handle_subscription_updated,
     "customer.subscription.deleted": _handle_subscription_deleted,
     "invoice.paid": _handle_invoice_paid,

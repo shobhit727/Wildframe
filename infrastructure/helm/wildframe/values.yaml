@@ -164,8 +164,8 @@ services:
     db: streaming_db
     env:
       MEDIA_URL_SIGNER: cloudfront
-      # The bucket media-pipeline writes to, and the Terraform outputs
-      # video_cdn_domain and playback_key_pair_id.
+      # The bucket media-pipeline writes to, the media host and the id of the
+      # signing key. While the last two are empty, playback is refused.
       MEDIA_BUCKET: wildframe-media
       CLOUDFRONT_MEDIA_DOMAIN: ""
       CLOUDFRONT_KEY_PAIR_ID: ""

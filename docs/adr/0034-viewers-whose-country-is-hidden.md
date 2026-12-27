@@ -1,6 +1,6 @@
 # 0034. Viewers whose country is hidden
 
-Status: accepted (decided, not built)
+Status: accepted (partly built)
 
 Date: 26 December 2026
 
@@ -36,5 +36,7 @@ titles licensed worldwide.
 - Billing has to keep the card's country, and the country gate, title licences
   (#1398) and playback (#1403) have to use it.
 - How a hidden country is recognised is not decided yet.
-- **Not built.** Until it is, the country gate works as ADR-0019 describes. The
-  work is in [`PLAN.md`](../../PLAN.md).
+- **Partly built.** Billing keeps the card's country and playback uses it when a
+  request has no country. The country gate still works as ADR-0019 describes, so
+  such a request does not reach playback yet, and nothing marks a Tor or VPN
+  address. That work is in [`PLAN.md`](../../PLAN.md).

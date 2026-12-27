@@ -93,9 +93,9 @@ Last updated: 25 December 2026.
 ## Before charging anyone (launch is paid only, so this comes before launch)
 
 ### 8. Turn on the Stripe events that end access
-- **What:** three more events on the Stripe webhook endpoint.
-- **Why:** refunds and lost disputes reach Wildframe only through them.
-- **Steps:** in the Stripe dashboard, open the webhook endpoint and add `charge.dispute.closed`, `charge.refunded` and `refund.created` to the checkout and subscription events. Details: `docs/billing-state.md`.
+- **What:** four more events on the Stripe webhook endpoint.
+- **Why:** refunds, lost disputes and the country of the payment card reach Wildframe only through them.
+- **Steps:** in the Stripe dashboard, open the webhook endpoint and add `charge.succeeded`, `charge.dispute.closed`, `charge.refunded` and `refund.created` to the checkout and subscription events. Details: `docs/billing-state.md`.
 - **Needed by:** #1373 (merged).
 
 ## GitHub settings
@@ -200,6 +200,6 @@ Last updated: 25 December 2026.
 ## Before viewers can play
 
 ### 27. Playback keys and settings
-- **What:** generate an RSA-2048 key pair (public half: Terraform `playback_public_key_pem`; private half: `CLOUDFRONT_PRIVATE_KEY` in the `wildframe-runtime` Secret); add `BILLING_INTERNAL_TOKEN` (32+ characters) to the same Secret; set `playback_web_origins` in Terraform and `MEDIA_BUCKET`, `CLOUDFRONT_MEDIA_DOMAIN` and `CLOUDFRONT_KEY_PAIR_ID` for streaming-service in Helm; give streaming-service read access to the media bucket and its key.
-- **Why:** without these streaming-service does not start outside development, and Terraform refuses a production apply.
+- **What:** decide where video is delivered from. Then a developer sets `MEDIA_BUCKET`, `CLOUDFRONT_MEDIA_DOMAIN` and `CLOUDFRONT_KEY_PAIR_ID` for streaming-service in Helm, the signing key `CLOUDFRONT_PRIVATE_KEY` and `BILLING_INTERNAL_TOKEN` (32+ characters) in the `wildframe-runtime` Secret, and lets the media host accept only signed links from the site's own origins.
+- **Why:** until then playback is refused; no unsigned link is handed out. CloudFront is the only link signer written so far.
 - **Free plan:** `freePlan.enabled` stays `false` until the free plan starts.

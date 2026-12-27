@@ -45,7 +45,7 @@ Other open pull requests (dependency updates, drafts, end-to-end tests) wait beh
 | F1 | Speed: measure everything first (benchmarks and flame graphs) | - | Measuring stack runs; first flame graphs of the gateway and the catalogue service exist, not committed yet |
 | F2 | Speed: fix what the measurements show, one pull request each, measured before and after | F1 | Planned |
 | P1 | Profiles: adult and teen (13 to 17) | - | Paused, local branch |
-| V1 | Viewers whose country is hidden ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)): decided, not built | #1398, #1403, card country from billing | Planned |
+| V1 | Viewers whose country is hidden ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)): billing and playback built; the country gate and recognising a hidden address are open | #1398, #1403, card country from billing | Planned |
 | P2 | Copyright notices | #1397 | Paused, local branch |
 | P3 | Studio portal: studios and roles, upload, checks, approval, statistics, security, terms | #1397, #1403, #1408 (#1404 is merged) | Studios and roles being built, statistics waiting |
 | I1 | AWS load balancer controller instead of ingress-nginx (#1375) | #1399, #1413 (both merged) | Planned |

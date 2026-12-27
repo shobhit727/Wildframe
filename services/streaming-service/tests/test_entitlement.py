@@ -188,3 +188,32 @@ async def test_require_play_maps_a_refusal_to_a_status(monkeypatch, reason, stat
     with pytest.raises(Exception) as exc:
         await entitlement.require_play(USER, TITLE, None)
     assert exc.value.status_code == status
+
+
+# ADR-0034: the gateway sends no country when it cannot tell where the viewer is.
+
+
+@pytest.mark.parametrize("rights", ["subscribed", "purchased"])
+async def test_a_hidden_viewer_who_paid_gets_what_the_card_country_licenses(platform, rights):
+    platform.rights.update({rights: True, "card_country": "IN"})
+    platform.terms.update(is_premium=rights == "subscribed", price_usd=3.99)
+    assert (await _ask(None)).allowed
+    assert (await _ask(None)).allowed  # from the cache too
+
+
+async def test_a_known_country_wins_over_the_card(platform):
+    platform.rights.update(subscribed=True, card_country="IN")
+    assert await _ask("FR") == entitlement.Decision(False, "not_licensed_here")
+
+
+@pytest.mark.parametrize("card_country", [None, "FR"])
+async def test_a_hidden_viewer_without_a_usable_card_gets_no_country(platform, card_country):
+    platform.rights.update(subscribed=True, card_country=card_country)
+    assert await _ask(None) == entitlement.Decision(False, "not_licensed_here")
+
+
+@pytest.mark.parametrize("setting", ["ALLOWED_COUNTRIES", "BLOCKED_COUNTRIES"])
+async def test_the_card_country_must_be_one_we_serve(platform, monkeypatch, setting):
+    monkeypatch.setattr(settings, setting, "GB" if setting == "ALLOWED_COUNTRIES" else "IN")
+    platform.rights.update(subscribed=True, card_country="IN")
+    assert await _ask(None) == entitlement.Decision(False, "not_licensed_here")

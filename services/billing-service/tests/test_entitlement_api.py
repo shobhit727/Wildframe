@@ -49,7 +49,8 @@ async def _ask(client, user_id, content_id=None):
 
 
 async def test_an_account_with_nothing_has_nothing(client):
-    assert await _ask(client, uuid4(), uuid4()) == {"subscribed": False, "purchased": False}
+    nothing = {"subscribed": False, "purchased": False, "card_country": None}
+    assert await _ask(client, uuid4(), uuid4()) == nothing
 
 
 @pytest.mark.parametrize(

@@ -205,6 +205,21 @@ class StripeCustomer(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False, index=True)
 
 
+class CardCountry(Base):
+    """The country that issued the card of the latest charge.
+
+    ``owner`` is a Stripe customer id, or ``user:<id>`` for a charge that names
+    the account itself. A viewer whose country is hidden watches what is
+    licensed there (ADR-0034).
+    """
+
+    __tablename__ = "card_countries"
+
+    owner: Mapped[str] = mapped_column(String(255), primary_key=True)
+    country: Mapped[str] = mapped_column(String(2), nullable=False)
+    charged_at: Mapped[int] = mapped_column(BigInteger, nullable=False)
+
+
 class Subscription(Base):
     """A user's subscription to a revenue tier.
 
@@ -315,7 +330,8 @@ class Purchase(Base):
     )
     purchased_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: naive_utc_now())
 
-    __table_args__ = (Index("idx_purchase_user_content", "user_id", "content_id", unique=True),)
+    # Not unique: every paid checkout is its own purchase, so each can be refunded.
+    __table_args__ = (Index("idx_purchase_user_content", "user_id", "content_id"),)
 
 
 # ---------------------------------------------------------------------------

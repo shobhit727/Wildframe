@@ -115,7 +115,7 @@ spec:
         - name: FREE_PLAN_ENABLED
           value: {{ $.Values.freePlan.enabled | quote }}
         {{- end }}
-        {{- if has $name (list "api-gateway" "content-service") }}
+        {{- if has $name (list "api-gateway" "content-service" "streaming-service") }}
         {{- $gate := $.Files.Get "allowed-countries.yaml" | fromYaml }}
         {{- $codes := list }}
         {{- range $region := $gate.open_regions }}

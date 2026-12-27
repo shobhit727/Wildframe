@@ -854,8 +854,8 @@ class BillingService:
     ) -> Purchase:
         """Record a one-off TVOD purchase (pay-per-view).
 
-        Uses a deterministic idempotency key derived from user+content
-        so duplicate requests are safe. Currency validated against ISO-4217.
+        One row per payment: a redelivered payment finds its row, and a second
+        payment for the same title gets its own, so it can be refunded. Currency validated against ISO-4217.
         Price is fetched from the content service (canonical source).
         """
         validate_currency(currency)
@@ -864,9 +864,24 @@ class BillingService:
         price = await self._fetch_content_price(content_id)
 
         idem_key = f"tvod:{user_id}:{content_id}"
-        existing = await self.purchase_repo.get_by_user_and_content(user_id, content_id)
-        if existing:
-            return existing
+        if stripe_payment_intent_id:
+            same = await self.purchase_repo.get_by_stripe_payment_intent_id(
+                stripe_payment_intent_id
+            )
+            if same:
+                return same
+            if await self.purchase_repo.live_purchase(user_id, content_id):
+                self._logger.warning(
+                    "Title %s paid for twice by user %s (payment %s): a refund is due",
+                    content_id,
+                    user_id,
+                    stripe_payment_intent_id,
+                )
+            idem_key = f"{idem_key}:{stripe_payment_intent_id}"
+        else:
+            existing = await self.purchase_repo.get_by_user_and_content(user_id, content_id)
+            if existing:
+                return existing
 
         purchase = await self.purchase_repo.create(
             user_id=user_id,

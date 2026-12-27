@@ -19,7 +19,7 @@ from uuid import UUID
 
 import asyncio
 import time
-from sqlalchemy import and_, func, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -39,6 +39,7 @@ from app.models import (
     RevenueTier,
     StripeWebhookEvent,
     PendingCheckout,
+    CardCountry,
     StripeCustomer,
     StripeSubscriptionState,
     StripeSyncTicket,
@@ -442,6 +443,31 @@ class SubscriptionRepository:
         return sub
 
 
+class CardCountryRepository:
+    def __init__(self, session: AsyncSession):
+        self.session = session
+
+    async def record(self, owner: str, country: str, charged_at: int) -> None:
+        """Keep the newest charge's country; Stripe delivers in any order."""
+        insert = pg_insert(CardCountry).values(owner=owner, country=country, charged_at=charged_at)
+        await self.session.execute(
+            insert.on_conflict_do_update(
+                index_elements=["owner"],
+                set_={"country": country, "charged_at": charged_at},
+                where=CardCountry.charged_at <= insert.excluded.charged_at,
+            )
+        )
+
+    async def latest(self, owners: list[str]) -> str | None:
+        stmt = (
+            select(CardCountry.country)
+            .where(CardCountry.owner.in_(owners))
+            .order_by(CardCountry.charged_at.desc())
+            .limit(1)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+
 class PurchaseRepository:
     """CRUD for TVOD purchase records."""
 
@@ -449,8 +475,27 @@ class PurchaseRepository:
         self.session = session
 
     async def get_by_user_and_content(self, user_id: UUID, content_id: UUID) -> Purchase | None:
-        stmt = select(Purchase).where(
-            and_(Purchase.user_id == user_id, Purchase.content_id == content_id)
+        """The newest payment for this title, refunded or not."""
+        stmt = (
+            select(Purchase)
+            .where(and_(Purchase.user_id == user_id, Purchase.content_id == content_id))
+            .order_by(Purchase.purchased_at.desc())
+            .limit(1)
+        )
+        return (await self.session.execute(stmt)).scalar_one_or_none()
+
+    async def live_purchase(self, user_id: UUID, content_id: UUID) -> Purchase | None:
+        """A purchase of this title whose money has not all gone back."""
+        stmt = (
+            select(Purchase)
+            .outerjoin(Invoice, Invoice.purchase_id == Purchase.id)
+            .where(
+                Purchase.user_id == user_id,
+                Purchase.content_id == content_id,
+                Purchase.refunded_at.is_(None),
+                or_(Invoice.id.is_(None), Invoice.refunded_amount < Invoice.amount),
+            )
+            .limit(1)
         )
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()

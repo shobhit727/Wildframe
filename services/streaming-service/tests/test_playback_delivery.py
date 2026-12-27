@@ -22,7 +22,7 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from httpx import ASGITransport, AsyncClient
 from moto.server import ThreadedMotoServer
 
-from app import delivery
+from app import delivery, signing
 from app.api.routes import get_current_user_id
 from app.core.settings import settings
 from app.entitlement import Decision
@@ -201,7 +201,7 @@ def cloudfront(monkeypatch):
             signed.append(message)
             return key.sign(message, *args)
 
-    monkeypatch.setattr(delivery, "_private_key", lambda _pem: Counting())
+    monkeypatch.setattr(signing, "_private_key", lambda _pem: Counting())
     monkeypatch.setattr(settings, "MEDIA_URL_SIGNER", "cloudfront")
     monkeypatch.setattr(settings, "CLOUDFRONT_MEDIA_DOMAIN", "media.example.net")
     monkeypatch.setattr(settings, "CLOUDFRONT_KEY_PAIR_ID", "K1")
@@ -218,7 +218,9 @@ async def test_a_playlist_takes_one_signature_however_long_it_is(cloudfront):
     playlist = '#EXTM3U\n#EXT-X-MAP:URI="init.mp4"\n' + "".join(
         f"#EXTINF:6.0,\nseg_{i:04}.ts\n" for i in range(1100)
     )
-    lines = delivery._rewrite(playlist, "media/j/hls", 2_000_000_000).splitlines()
+    lines = delivery._rewrite(
+        playlist, "media/j/hls", 2_000_000_000, signing.configured_signer(delivery._now)
+    ).splitlines()
     urls = [line for line in lines if not line.startswith("#")]
     urls.append(lines[1].split('"')[1])
     assert len(urls) == 1101 and len(signed) == 1
@@ -246,7 +248,12 @@ async def test_a_playlist_takes_one_signature_however_long_it_is(cloudfront):
 async def test_a_playlist_of_playlists_needs_no_signature(cloudfront):
     _, signed = cloudfront
     master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nindex_0.m3u8\n"
-    assert delivery._rewrite(master, "media/j/hls", 2_000_000_000) == master
+    assert (
+        delivery._rewrite(
+            master, "media/j/hls", 2_000_000_000, signing.configured_signer(delivery._now)
+        )
+        == master
+    )
     assert signed == []
 
 
@@ -258,3 +265,28 @@ async def test_a_playlist_is_compressed_for_a_player_that_can_read_it(viewer):
     assert "Accept-Encoding" in packed.headers["vary"] and "seg_0_000.ts" in packed.text
     plain = await http.get(url, headers={"Accept-Encoding": "identity"})
     assert "content-encoding" not in plain.headers and "seg_0_000.ts" in plain.text
+
+
+@pytest.mark.parametrize("name", ["index_0.m3u8", "master.m3u8"])
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "MEDIA_URL_SIGNER",
+        "CLOUDFRONT_MEDIA_DOMAIN",
+        "CLOUDFRONT_KEY_PAIR_ID",
+        "CLOUDFRONT_PRIVATE_KEY",
+    ],
+)
+async def test_without_a_configured_signer_no_playlist_is_served(
+    viewer, cloudfront, monkeypatch, missing, name
+):
+    http, started, _ = viewer
+    monkeypatch.setattr(settings, missing, "")
+    response = await http.get(started["playback_url"].replace("master.m3u8", name))
+    assert response.status_code == 503 and "seg_0" not in response.text
+
+
+async def test_the_local_store_signer_is_for_development_only(media, monkeypatch):
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    with pytest.raises(signing.DeliveryNotConfigured):
+        signing.configured_signer(delivery._now)

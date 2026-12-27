@@ -24,13 +24,15 @@
   minutes. Refusals are never cached. The cache is per process, so after a
   restart, or on another replica, there is nothing to fall back on.
 - Playlists are served by streaming-service under a grant in the URL path. Every
-  segment URL is signed and lives 6 hours, to outlast a film with pauses. In
-  deployments one CloudFront signature over `media/{job}/hls/*` covers all
-  segments of a playlist, so its cost does not grow with the length of a title;
-  the playlist is sent compressed. A local store presigns each object.
-- A deployment does not start without the CloudFront signer and its settings,
-  and Terraform refuses production video delivery without the public key and
-  the web origins. Segments are stored as immutable for a year.
+  segment URL is signed and lives 6 hours, to outlast a film with pauses. The
+  signer is one small interface: sign one path prefix once per playback, with an
+  expiry. CloudFront is its only production implementation (a local S3 store is
+  presigned object by object in development). One signature covers all segments
+  of a playlist, which is sent compressed. Segments are stored as immutable.
+- Without a configured signer no playlist is served. No unsigned link is made.
+- A paying viewer for whom the request carries no country is matched against the
+  licences of the payment card's country, if Wildframe is open there
+  ([ADR-0034](0034-viewers-whose-country-is-hidden.md)).
 
 ## Rejected
 

@@ -77,6 +77,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # Shared with the services allowed to call /api/v1/internal. Empty turns
     # those routes off.
     INTERNAL_API_TOKEN: str = ""
+    # The countries Wildframe is open in, as the gateway has them (empty: any).
+    ALLOWED_COUNTRIES: str = ""
+    BLOCKED_COUNTRIES: str = ""
     BILLING_SERVICE_URL: str = "http://billing-service:8000"
     # INTERNAL_API_TOKEN of content-service and of billing-service. Without them
     # no title can be played.
@@ -152,26 +155,27 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
             )
         if self.INTERNAL_API_TOKEN and len(self.INTERNAL_API_TOKEN) < 32:
             raise ValueError("INTERNAL_API_TOKEN must be at least 32 characters long.")
-        self._require_media_signing()
+        self._check_media_signing()
         return self
 
-    def _require_media_signing(self) -> None:
-        """A deployment hands out signed CloudFront URLs and nothing else."""
-        if self.MEDIA_URL_SIGNER != "cloudfront":
+    def _check_media_signing(self) -> None:
+        """A deployment never signs for a local store, nor with a broken key.
+
+        With the CloudFront settings left empty the service starts and refuses
+        playback (``app.signing``).
+        """
+        if self.MEDIA_URL_SIGNER not in ("", "cloudfront"):
             raise ValueError(
-                "MEDIA_URL_SIGNER must be 'cloudfront' when ENVIRONMENT is not development."
+                "MEDIA_URL_SIGNER must be 'cloudfront' or empty when ENVIRONMENT is "
+                "not development."
             )
-        for name in (
-            "CLOUDFRONT_MEDIA_DOMAIN",
-            "CLOUDFRONT_KEY_PAIR_ID",
-            "CLOUDFRONT_PRIVATE_KEY",
-        ):
-            if not getattr(self, name).strip():
-                raise ValueError(f"{name} must be set when ENVIRONMENT is not development.")
-        try:
-            load_pem_private_key(self.CLOUDFRONT_PRIVATE_KEY.encode(), password=None)
-        except (ValueError, TypeError) as exc:
-            raise ValueError("CLOUDFRONT_PRIVATE_KEY is not a readable PEM private key.") from exc
+        if self.CLOUDFRONT_PRIVATE_KEY.strip():
+            try:
+                load_pem_private_key(self.CLOUDFRONT_PRIVATE_KEY.encode(), password=None)
+            except (ValueError, TypeError) as exc:
+                raise ValueError(
+                    "CLOUDFRONT_PRIVATE_KEY is not a readable PEM private key."
+                ) from exc
 
     class Config:
         env_file = ".env"

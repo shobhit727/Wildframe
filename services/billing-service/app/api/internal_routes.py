@@ -12,7 +12,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import get_db
 from app.core.settings import settings
 from app.models import RevenueTier, SubscriptionStatus
-from app.repositories import InvoiceRepository, PurchaseRepository, SubscriptionRepository
+from app.repositories import (
+    CardCountryRepository,
+    PurchaseRepository,
+    SubscriptionRepository,
+)
 
 internal_token = APIKeyHeader(name="X-Internal-Token", auto_error=False)
 
@@ -39,8 +43,8 @@ async def entitlements(
     user_id: UUID,
     db: Annotated[AsyncSession, Depends(get_db)],
     content_id: UUID | None = None,
-) -> dict[str, bool]:
-    """Whether this account has a live paid plan, or bought this title."""
+) -> dict[str, bool | str | None]:
+    """Whether this account has a live paid plan or bought this title, and its card's country."""
     sub = await SubscriptionRepository(db).get_by_user(user_id)
     subscribed = bool(
         sub
@@ -48,12 +52,10 @@ async def entitlements(
         and sub.status == SubscriptionStatus.ACTIVE
         and sub.is_active
     )
-    purchased = False
-    if content_id is not None:
-        purchase = await PurchaseRepository(db).get_by_user_and_content(user_id, content_id)
-        if purchase is not None and purchase.refunded_at is None:
-            # A refund is recorded on the purchase's invoice. All of the money
-            # back ends the access; part of it does not.
-            invoice = await InvoiceRepository(db).get_by_purchase_id(purchase.id)
-            purchased = invoice is None or invoice.refunded_amount < invoice.amount
-    return {"subscribed": subscribed, "purchased": purchased}
+    purchased = (
+        content_id is not None
+        and await PurchaseRepository(db).live_purchase(user_id, content_id) is not None
+    )
+    customers = await SubscriptionRepository(db).get_customer_ids(user_id)
+    card_country = await CardCountryRepository(db).latest([f"user:{user_id}", *customers])
+    return {"subscribed": subscribed, "purchased": purchased, "card_country": card_country}

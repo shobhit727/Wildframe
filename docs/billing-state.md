@@ -39,6 +39,7 @@ true. No database connection, transaction or lock is held while Stripe is asked:
 | `checkout.session.completed` | check for a second subscription, then `sync_access` |
 | `customer.subscription.updated` / `deleted` | `sync_access`; `deleted` for nobody known records the end |
 | cancel request | stop every live subscription at Stripe (below), then record it and when it was asked |
+| `charge.succeeded` | keep the card's country (ADR-0034) |
 | `charge.refunded` / `refund.created` | a full refund made while the charged period was running counts (below); a part refund, or a refund of a period already over, changes nothing |
 | `charge.dispute.closed` | `lost` counts (below); an open or won dispute changes nothing |
 | read of `GET /subscription` | `access_ends_at` in the past ends access |
@@ -60,7 +61,11 @@ true. No database connection, transaction or lock is held while Stripe is asked:
   later (another customer, from before customers were stored) is stopped then,
   once. A resume made at Stripe afterwards is left alone.
 - These are defaults the owner can change. Enable `charge.dispute.closed`,
-  `charge.refunded` and `refund.created` on the Stripe webhook endpoint.
+  `charge.refunded`, `refund.created` and `charge.succeeded` on the Stripe
+  webhook endpoint.
+- A title bought once is one row per payment. A second payment for the same
+  title is recorded and logged as due for a refund; a full refund of every
+  payment ends the access.
 
 ## Cancelled here only
 

@@ -226,17 +226,10 @@ def test_no_pragma_no_cover_in_settings_module():
 
 @pytest.mark.parametrize(
     "name,value",
-    [
-        ("MEDIA_URL_SIGNER", ""),
-        ("MEDIA_URL_SIGNER", "s3"),  # the local store's signer
-        ("CLOUDFRONT_MEDIA_DOMAIN", " "),
-        ("CLOUDFRONT_KEY_PAIR_ID", ""),
-        ("CLOUDFRONT_PRIVATE_KEY", ""),
-        ("CLOUDFRONT_PRIVATE_KEY", "not a key"),
-    ],
+    [("MEDIA_URL_SIGNER", "s3"), ("CLOUDFRONT_PRIVATE_KEY", "not a key")],
 )
 @pytest.mark.parametrize("environment", ["production", "staging"])
-def test_a_deployment_needs_everything_that_signs_media(environment, name, value):
+def test_a_deployment_refuses_a_signer_it_cannot_trust(environment, name, value):
     with pytest.raises(ValidationError, match=name):
         Settings(_env_file=None, **prod_settings(ENVIRONMENT=environment, **{name: value}))
 

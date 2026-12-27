@@ -188,6 +188,10 @@ class StripeClient:
                 success_url=success_url,
                 cancel_url=cancel_url,
                 client_reference_id=str(user_id),
+                # The charge copies these, so it names the account that paid.
+                payment_intent_data={
+                    "metadata": {"user_id": str(user_id), "content_id": str(content_id)}
+                },
                 metadata={
                     "user_id": str(user_id),
                     "content_id": str(content_id),
