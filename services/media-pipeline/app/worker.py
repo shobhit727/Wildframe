@@ -89,11 +89,8 @@ async def sweep_orphans(sessions: async_sessionmaker) -> None:
             )
         )
     for root in (settings.PIPELINE_WORK_ROOT, settings.PIPELINE_QUARANTINE_ROOT):
-        for name in (
-            os.listdir(root)
-            if os.path.isdir(root)
-            else []  # noqa: ASYNC240 - local scratch path, quick
-        ):
+        names = os.listdir(root) if os.path.isdir(root) else []  # noqa: ASYNC240 - quick local stat
+        for name in names:
             try:
                 job_id = UUID(name)
             except ValueError:
