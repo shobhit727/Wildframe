@@ -914,6 +914,18 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Set up Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v3.22.2
+
+      # The image just built, started as the chart starts it: read-only root,
+      # its mounts, user and limits, production settings with dummy secrets.
+      - name: Start the image as the chart does
+        run: |
+          python3 -c "import yaml" || python3 -m pip install "PyYAML==6.0.2"
+          python3 scripts/boot_production_image.py ${{ matrix.service }} ${{ matrix.service }}:ci-smoke
+
   docker-build-frontend-smoke:
     name: Docker Build Smoke (frontend)
     runs-on: ubuntu-latest

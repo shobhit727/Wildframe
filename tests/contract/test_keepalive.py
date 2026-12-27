@@ -44,6 +44,7 @@ def test_gateway_outlasts_whatever_stands_in_front():
     # A command-line flag would beat the chart's value.
     command = (ROOT / "services" / "api-gateway" / "Dockerfile").read_text().split("CMD [")[-1]
     assert "--keep-alive" not in command
-    assert '"--keep-alive {{ add $.Values.ingress.idleTimeoutSeconds 15 }}"' in (
-        CHART / "templates" / "deployment.yaml"
-    ).read_text()
+    assert (
+        '"--keep-alive {{ add $.Values.ingress.idleTimeoutSeconds 15 }}"'
+        in (CHART / "templates" / "deployment.yaml").read_text()
+    )

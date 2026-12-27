@@ -205,7 +205,7 @@ curl -skG 'https://localhost:9090/api/v1/query' \
 
 ### Log format
 
-Services log to the console (stdout for auth-service and SDK-configured services; stderr for user-service and content-service); auth-service and content-service also write a log file. The format depends on the service:
+Services log to the console only (stderr for user-service, stdout for the others) and write no log file: the pod's root filesystem is read-only. The format depends on the service:
 
 - **SDK `JSONFormatter`** (`packages/sdk/wildframe_observability/logging.py`), installed by `wire_observability`. One JSON object per line with `timestamp`, `level`, `logger`, `message`, `request_id`, `correlation_id`, `service_name`, plus any `extra={...}` fields and `exception` when an exception is attached. Keys matching `REDACT_FIELDS` (passwords, tokens, secrets, …) are replaced with `***REDACTED***`; values are stripped of control characters and ANSI colour codes.
 - **user-service, content-service** replace it at startup with their own `dictConfig` (`app/core/logging.py`) using `pythonjsonlogger` (fields such as `asctime`, `levelname`, `name`), without `service_name` and without the SDK redaction.

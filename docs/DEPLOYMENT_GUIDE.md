@@ -237,6 +237,16 @@ sha-<GITHUB_SHA>
 
 This prevents a deployment from silently changing because a mutable `latest` tag was overwritten.
 
+CI starts each image as soon as it is built, the way the chart starts it
+(`scripts/boot_production_image.py`: read-only root, the chart's mounts, user,
+memory and CPU limit, production values with dummy secrets) and waits for
+`/health`.
+
+A server must keep an idle connection longer than its client, or a request can
+meet a closing one (502). The services keep it 20 s (their callers use httpx:
+5 s). The gateway keeps it `ingress.idleTimeoutSeconds` + 15 s; set that value
+to the idle timeout of whatever stands in front of the gateway.
+
 ## Kubernetes deployment
 
 Helm chart:
