@@ -667,7 +667,7 @@ async def verify_email(
         )
     ).first()
     user = await UserRepository(db).get_by_id(claimed.user_id) if claimed else None
-    if user is None or not user.is_active or user.email != claimed.email:
+    if claimed is None or user is None or not user.is_active or user.email != claimed.email:
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

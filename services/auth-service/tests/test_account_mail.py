@@ -1,5 +1,7 @@
 """Account mail: written with its cause, sent by a worker, no secret at rest."""
 
+# ruff: noqa: F811 - pytest fixtures are imported by name
+
 import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -7,14 +9,14 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi import HTTPException
 from sqlalchemy import select, update
-from wildframe_auth import revocation
+
 
 from app.api.routes.auth import verify_email
 from app.core import mail
 from app.core.settings import settings
 from app.models import AccountMail, User
 from app.schemas import VerifyEmailRequest
-from test_logout_ends_session import (  # noqa: F401 - fixtures
+from test_logout_ends_session import (  # noqa: F401, F811 - fixtures
     _bearer,
     _login,
     _register,
@@ -38,7 +40,9 @@ class Outbox:
 
 async def _rows(sessions):
     async with sessions() as db:
-        return list((await db.execute(select(AccountMail).order_by(AccountMail.created_at))).scalars())
+        return list(
+            (await db.execute(select(AccountMail).order_by(AccountMail.created_at))).scalars()
+        )
 
 
 async def _make_due(sessions):
@@ -119,9 +123,7 @@ async def test_a_refused_address_is_listed_as_dead(client, store, test_session_f
     assert mail.DEAD._value.get() == 1
 
 
-async def test_a_mail_is_given_up_after_enough_tries_and_a_day(
-    client, store, test_session_factory
-):
+async def test_a_mail_is_given_up_after_enough_tries_and_a_day(client, store, test_session_factory):
     await _register(client)
     async with test_session_factory() as db:
         await db.execute(

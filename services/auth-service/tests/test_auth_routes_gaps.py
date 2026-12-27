@@ -35,7 +35,6 @@ from app.repositories import TokenBlacklistRepository, UserRepository
 from app.security import PasswordManager, SecretCipher, TokenManager
 from fastapi.testclient import TestClient
 from sqlalchemy import update
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 GOOD_PASSWORD = "SecurePass123!"
@@ -1331,6 +1330,7 @@ class TestWrongTypeTokenIsAnInvalidToken:
 
         assert response.status_code == 401
         assert response.json()["detail"] == "Invalid or expired token"
+
 
 class TestRollbackBranches:
     def test_login_http_exception_rolls_back_and_returns_401(self, client):

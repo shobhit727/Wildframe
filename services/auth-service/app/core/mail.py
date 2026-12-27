@@ -138,7 +138,9 @@ async def _deliver(db: AsyncSession, mail_id: uuid.UUID, send: Send) -> None:
         if dead:
             mail.status = "dead"
         else:
-            mail.next_attempt_at = now + min(timedelta(seconds=15 * 2 ** min(attempts, 12)), MAX_WAIT)
+            mail.next_attempt_at = now + min(
+                timedelta(seconds=15 * 2 ** min(attempts, 12)), MAX_WAIT
+            )
         MAILS.labels(kind, "dead" if dead else "retry").inc()
         # Never the exception text: it can carry the address or the request body.
         logger.log(
@@ -188,7 +190,9 @@ async def run_once(
                 select(func.min(AccountMail.created_at)).where(AccountMail.status == "pending")
             )
         ).scalar_one()
-        OLDEST.set((now - oldest.replace(tzinfo=oldest.tzinfo or UTC)).total_seconds() if oldest else 0)
+        OLDEST.set(
+            (now - oldest.replace(tzinfo=oldest.tzinfo or UTC)).total_seconds() if oldest else 0
+        )
 
 
 async def run_mail_worker(sessions: async_sessionmaker[AsyncSession]) -> None:
