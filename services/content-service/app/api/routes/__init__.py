@@ -18,6 +18,7 @@ from app.core.licensing import country_code
 from app.core.settings import settings
 from app.models import ContentStatus
 from app.schemas import (
+    TitleVersionResponse,
     CastMemberCreateRequest,
     CastMemberResponse,
     ContentCreateRequest,
@@ -40,6 +41,7 @@ from app.schemas import (
     SeasonUpdateRequest,
 )
 from app.services import ContentService
+from app.services.media import ApprovalRefused, NotPlayable, approve_version
 
 router = APIRouter(prefix="/api/v1", tags=["content"])
 
@@ -487,7 +489,10 @@ async def publish_content(
     service: Annotated[ContentService, Depends(get_content_service)],
 ):
     """Publish content."""
-    content = await service.publish_content(content_id, request)
+    try:
+        content = await service.publish_content(content_id, request)
+    except NotPlayable as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if not content:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Content not found")
     return content
@@ -810,3 +815,22 @@ async def start_reindex() -> None:
             "use search-service POST /api/v1/search/reindex"
         ),
     )
+
+
+@router.post("/title-versions/{upload_id}/approve", response_model=TitleVersionResponse)
+async def approve_title_version(
+    upload_id: UUID,
+    admin_id: Annotated[str, Depends(get_admin_identity)],
+    session: Annotated[AsyncSession, Depends(db_manager.get_session)],
+):
+    """Make one processed upload the version viewers play (admin-only).
+
+    Until then a new or replaced file is not playable, and the previous
+    approved version keeps playing.
+    """
+    try:
+        return await approve_version(session, upload_id, UUID(admin_id))
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ApprovalRefused as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc

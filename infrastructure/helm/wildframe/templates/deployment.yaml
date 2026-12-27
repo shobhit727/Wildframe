@@ -122,6 +122,8 @@ spec:
         - name: BLOCKED_COUNTRIES
           value: {{ join "," $gate.blocked_countries | quote }}
         {{- if eq $name "api-gateway" }}
+        - name: GUNICORN_CMD_ARGS
+          value: "--keep-alive {{ add $.Values.ingress.idleTimeoutSeconds 15 }}"
         - name: COUNTRY_HEADER
           value: {{ $.Values.countryGate.header | quote }}
         {{- end }}
@@ -196,6 +198,24 @@ spec:
         {{- if eq $name "streaming-service" }}
         {{- with trim (default "" $.Values.secrets.playbackUrlSigningSecretKey) }}
         - name: PLAYBACK_URL_SIGNING_SECRET
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- if or (eq $name "content-service") (eq $name "media-pipeline") }}
+        {{- with trim (default "" $.Values.secrets.contentInternalTokenKey) }}
+        - name: {{ eq $name "media-pipeline" | ternary "CONTENT_INTERNAL_TOKEN" "INTERNAL_API_TOKEN" }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+        {{- end }}
+        {{- end }}
+        {{- if or (eq $name "streaming-service") (eq $name "media-pipeline") }}
+        {{- with trim (default "" $.Values.secrets.streamingInternalTokenKey) }}
+        - name: {{ eq $name "media-pipeline" | ternary "STREAMING_INTERNAL_TOKEN" "INTERNAL_API_TOKEN" }}
           valueFrom:
             secretKeyRef:
               name: {{ $.Values.secrets.existingSecret }}

@@ -6,10 +6,6 @@ metadata:
   namespace: {{ .Values.namespace }}
   labels:
     app: api-gateway
-  {{- if eq .Values.ingress.className "alb" }}
-  annotations:
-    alb.ingress.kubernetes.io/load-balancer-attributes: idle_timeout.timeout_seconds={{ .Values.ingress.idleTimeoutSeconds }}
-  {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:

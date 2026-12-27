@@ -215,3 +215,25 @@ tests:
               summary: "A title has been missing from search for over an hour"
               description: "The oldest parked content event has waited more than 1 hour: automatic retries are not recovering it."
               runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-searchcontenteventsparkedtoolong"
+
+  # A failed pipeline job alerts; the zero-valued series of a healthy stage does not.
+  - interval: 1m
+    input_series:
+      - series: 'wildframe_pipeline_jobs_failed_total{stage="virus_scan"}'
+        values: "0+0x5 1+0x25"
+      - series: 'wildframe_pipeline_jobs_failed_total{stage="hls_package"}'
+        values: "0+0x30"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: WildframePipelineJobFailed
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: WildframePipelineJobFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              stage: virus_scan
+            exp_annotations:
+              summary: "media-pipeline: a job failed at virus_scan"
+              description: "At least one uploaded title failed processing in the last 15 minutes (stage virus_scan)."
+              runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframepipelinejobfailed"

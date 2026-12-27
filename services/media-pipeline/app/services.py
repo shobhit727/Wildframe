@@ -76,9 +76,23 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
-from app.core.events import Event, EventPublisher, get_event_publisher
+from app.core.catalog import (
+    Catalog,
+    HttpCatalog,
+    StubCatalog,
+    UnconfiguredCatalog,
+)
+from app.core.ffmpeg import CommandFailure
+from app.core.events import (
+    Event,
+    EventPublisher,
+    KafkaEventPublisher,
+    get_event_publisher,
+)
+from app.core.metrics import PIPELINE_FAILURES
+from app.core.security import UnsafeInput
 from app.core.settings import settings
-from app.core.stages import Stage, StageRegistry
+from app.core.stages import ObjectStorage, Stage, StageInputError, StageRegistry, StubObjectStorage
 from app.core.stages import registry as default_registry
 from app.models import (
     PipelineJob,
@@ -87,6 +101,7 @@ from app.models import (
     PipelineStageStatus,
 )
 from app.repositories import PipelineJobRepository, PipelineStageLogRepository
+from wildframe_events.topics import all_topics
 
 logger = logging.getLogger(__name__)
 
@@ -124,6 +139,7 @@ def _is_port(value: Any) -> bool:
             Packager,
             ObjectStorage,
             CDN,
+            Catalog,
         ),
     )
 
@@ -193,11 +209,19 @@ class TotalRetryTimeExceeded(PipelineError):
     """Raised when a job's cumulative retry time exceeds the cap."""
 
 
+def _retry_cap(ctx: dict[str, Any]) -> float:
+    """The cap on a job's retry time: at least two runs of its longest stage."""
+    cap = settings.PIPELINE_MAX_TOTAL_RETRY_TIME_SECONDS
+    limit = ctx.get("stage_timeout") or 0.0
+    return max(cap, 2 * limit) if limit > settings.PIPELINE_STAGE_TIMEOUT_SECONDS else cap
+
+
 class MediaPipelineService:
     """Orchestrates the animation pipeline as a retryable state machine."""
 
     # Circuit breaker state: stage_name -> consecutive_failures
     _circuit_breaker: dict[str, int] = defaultdict(int)
+    _breaker_opened: dict[str, float] = {}
     # Per-content active job count: content_id -> count
     _content_concurrency: dict[UUID, int] = defaultdict(int)
     # Per-creator active job count: creator_id -> count (#488/#545)
@@ -238,6 +262,39 @@ class MediaPipelineService:
     # ------------------------------------------------------------------
     def _build_ports(self) -> dict[str, Any]:
         """Build the port instances based on the active adapter selection."""
+        return {
+            **self._build_media_ports(),
+            "object_storage": self._build_storage(),
+            "catalog": self._build_catalog(),
+        }
+
+    @staticmethod
+    def _build_storage() -> ObjectStorage:
+        if settings.OBJECT_STORAGE_BACKEND != "s3":
+            return StubObjectStorage()
+        from app.core.storage import S3ObjectStorage
+
+        return S3ObjectStorage(
+            source_bucket=settings.MEDIA_SOURCE_BUCKET,
+            media_bucket=settings.MEDIA_BUCKET,
+            region=settings.S3_REGION,
+            endpoint_url=settings.S3_ENDPOINT_URL,
+        )
+
+    @staticmethod
+    def _build_catalog() -> Catalog:
+        if settings.CONTENT_INTERNAL_TOKEN and settings.STREAMING_INTERNAL_TOKEN:
+            return HttpCatalog(
+                content_url=settings.CONTENT_SERVICE_URL,
+                content_token=settings.CONTENT_INTERNAL_TOKEN,
+                streaming_url=settings.STREAMING_SERVICE_URL,
+                streaming_token=settings.STREAMING_INTERNAL_TOKEN,
+            )
+        if settings.MEDIA_PIPELINE_ADAPTERS == "stub":
+            return StubCatalog()
+        return UnconfiguredCatalog()
+
+    def _build_media_ports(self) -> dict[str, Any]:
         if settings.MEDIA_PIPELINE_ADAPTERS == "ffmpeg":
             from app.core.ffmpeg import (
                 FFprobeMetadataExtractor,
@@ -245,7 +302,7 @@ class MediaPipelineService:
                 FFmpegPackager,
                 FFmpegThumbnailGenerator,
             )
-            from app.core.stages import CloudFrontCDN, ClamavScanner, StubCDN, StubObjectStorage
+            from app.core.stages import CloudFrontCDN, ClamavScanner, StubCDN
 
             # Use CloudFront CDN if distribution ID is configured, else stub (#495)
             cdn = (
@@ -254,22 +311,30 @@ class MediaPipelineService:
                 else StubCDN()
             )
 
+            work, quarantine = settings.PIPELINE_WORK_ROOT, settings.PIPELINE_QUARANTINE_ROOT
             return {
-                "virus_scanner": ClamavScanner(),
-                "metadata_extractor": FFprobeMetadataExtractor(),
+                "virus_scanner": ClamavScanner(settings.CLAMAV_ADDRESS),
+                "metadata_extractor": FFprobeMetadataExtractor(
+                    work_root=work, quarantine_root=quarantine
+                ),
                 "thumbnail_generator": FFmpegThumbnailGenerator(
+                    work_root=work,
+                    quarantine_root=quarantine,
                     memory_limit_bytes=settings.PIPELINE_MAX_MEMORY_BYTES,
                 ),
                 "encoder": FFmpegMultiBitrateEncoder(
+                    work_root=work,
+                    quarantine_root=quarantine,
                     cpu_threads=settings.PIPELINE_MAX_CPU_THREADS,
                     max_output_bytes=settings.PIPELINE_MAX_OUTPUT_BYTES,
                     max_duration_seconds=settings.PIPELINE_MAX_DURATION_SECONDS,
                     memory_limit_bytes=settings.PIPELINE_MAX_MEMORY_BYTES,
                 ),
                 "packager": FFmpegPackager(
+                    work_root=work,
+                    quarantine_root=quarantine,
                     memory_limit_bytes=settings.PIPELINE_MAX_MEMORY_BYTES,
                 ),
-                "object_storage": StubObjectStorage(),  # S3 adapter TBD
                 "cdn": cdn,
             }
         # Default: stubs
@@ -278,7 +343,6 @@ class MediaPipelineService:
             StubCDN,
             StubMetadataExtractor,
             StubMultiBitrateEncoder,
-            StubObjectStorage,
             StubPackager,
             StubThumbnailGenerator,
             StubVirusScanner,
@@ -296,7 +360,6 @@ class MediaPipelineService:
             "thumbnail_generator": StubThumbnailGenerator(),
             "encoder": StubMultiBitrateEncoder(),
             "packager": StubPackager(),
-            "object_storage": StubObjectStorage(),
             "cdn": cdn,
         }
 
@@ -399,6 +462,10 @@ class MediaPipelineService:
     def _check_circuit_breaker(self, stage_name: str) -> None:
         """Raise if the circuit breaker is open for this stage."""
         threshold = settings.PIPELINE_CIRCUIT_BREAKER_THRESHOLD
+        opened = self._breaker_opened.get(stage_name)
+        cooldown = settings.PIPELINE_CIRCUIT_BREAKER_COOLDOWN_SECONDS
+        if opened is not None and time.monotonic() - opened >= cooldown:
+            return  # let one run find out whether the fault is gone
         if self._circuit_breaker[stage_name] >= threshold:
             raise CircuitBreakerOpen(
                 f"circuit breaker open for stage {stage_name} "
@@ -408,10 +475,12 @@ class MediaPipelineService:
     def _record_stage_success(self, stage_name: str) -> None:
         """Reset the circuit breaker counter on success."""
         self._circuit_breaker[stage_name] = 0
+        self._breaker_opened.pop(stage_name, None)
 
     def _record_stage_failure(self, stage_name: str) -> None:
         """Increment the circuit breaker counter on failure."""
         self._circuit_breaker[stage_name] += 1
+        self._breaker_opened[stage_name] = time.monotonic()
 
     # ------------------------------------------------------------------
     # Disk quota helper.
@@ -505,9 +574,6 @@ class MediaPipelineService:
                 existing_by_upload, content_id, upload_session_id, storage_key, creator_id
             )
             return existing_by_upload
-
-        # Concurrency limits (including per-creator quota #488/#545).
-        await self._check_concurrency_limits(content_id, creator_id)
 
         job = PipelineJob(
             content_id=content_id,
@@ -617,7 +683,7 @@ class MediaPipelineService:
         # Track per-job total retry time across all stages.
         # We store the cumulative retry time in ctx so it persists across advances.
         total_retry_time = ctx.get("_total_retry_time_seconds", 0.0)
-        max_total_retry = settings.PIPELINE_MAX_TOTAL_RETRY_TIME_SECONDS
+        max_total_retry = _retry_cap(ctx)
         if total_retry_time >= max_total_retry:
             await self._release_lease(job)
             await self._fail_job(
@@ -631,20 +697,23 @@ class MediaPipelineService:
         # Determine which stages are already done.
         done = set(job.stage_versions.keys())
 
+        # Limits are checked before the job is marked as running.
+        content_id = job.content_id
+        creator_id_str = job.context.get("_creator_id")
+        creator_id = UUID(creator_id_str) if creator_id_str else None
+        try:
+            await self._check_concurrency_limits(content_id, creator_id)
+        except ConcurrencyLimitExceeded:
+            await self._release_lease(job)
+            await self.job_repo.save(job)  # to the back of the queue
+            await self.job_repo.session.commit()
+            raise
+
         job.status = PipelineJobStatus.RUNNING
         if job.started_at is None:
             job.started_at = datetime.now(UTC)  # type: ignore[unreachable]
         await self.job_repo.save(job)
 
-        # Increment concurrency counters now that we're actively running.
-        creator_id_str = job.context.get("_creator_id")
-        creator_id = UUID(creator_id_str) if creator_id_str else None
-        try:
-            await self._check_concurrency_limits(job.content_id, creator_id)
-        except ConcurrencyLimitExceeded:
-            await self._release_lease(job)
-            await self.job_repo.session.commit()
-            raise
         self._increment_concurrency(job.content_id, creator_id)
         try:
             for stage_name in self.registry.order:
@@ -781,14 +850,6 @@ class MediaPipelineService:
             job.current_stage = None  # type: ignore[assignment]
             job.error = None  # type: ignore[assignment]
             await self.job_repo.save(job)
-            await self.job_repo.enqueue_event(
-                topic="content.published",
-                event_key=str(job.id),
-                payload={
-                    "job_id": str(job.id),
-                    "content_id": str(job.content_id),
-                },
-            )
             logger.info("pipeline job %s completed", job.id)
             # Job state + all outbox events enqueued above commit atomically.
             await self.job_repo.session.commit()
@@ -796,13 +857,15 @@ class MediaPipelineService:
             self._cleanup_job_dirs(job)
             return job
         finally:
-            # Always decrement concurrency and release lease.
-            creator_id_str = job.context.get("_creator_id")
-            creator_id = UUID(creator_id_str) if creator_id_str else None
-            self._decrement_concurrency(job.content_id, creator_id)
-            await self._release_lease(job)
-            # Persist the lease release so the job is immediately resumable.
-            await self.job_repo.session.commit()
+            # The counters go first: they must be freed even if the database is away.
+            self._decrement_concurrency(content_id, creator_id)
+            try:
+                await self._release_lease(job)
+                # Persist the lease release so the job is immediately resumable.
+                await self.job_repo.session.commit()
+            except Exception:  # noqa: BLE001 - the lease expires by itself
+                logger.exception("could not release the lease on a job")
+                await self.job_repo.session.rollback()
 
     async def _run_stage_with_retries(
         self,
@@ -821,7 +884,7 @@ class MediaPipelineService:
         attempt = 0
         last_error: Exception | None = None
         stage_retry_time = 0.0
-        max_total_retry = settings.PIPELINE_MAX_TOTAL_RETRY_TIME_SECONDS
+        max_total_retry = _retry_cap(ctx)
 
         while attempt < self.max_attempts:
             attempt += 1
@@ -846,18 +909,29 @@ class MediaPipelineService:
 
             start = time.monotonic()
             failure: Exception | None = None
+            stop = asyncio.Event()
+            heartbeat = asyncio.create_task(self._keep_lease(job.id, stop))
             try:
-                async with asyncio.timeout(settings.PIPELINE_STAGE_TIMEOUT_SECONDS):
+                limit = ctx.get("stage_timeout") or 0.0
+                async with asyncio.timeout(max(limit, settings.PIPELINE_STAGE_TIMEOUT_SECONDS)):
                     ctx = await stage.run(ctx)
                 self._check_disk_quota(job)
             except Exception as exc:  # noqa: BLE001 — surface via stage log
                 failure = exc
+            finally:
+                # Let an in-flight renewal finish: the session is shared.
+                stop.set()
+                if await heartbeat:
+                    # A renewal was rolled back, which expired the job object.
+                    await self.job_repo.session.refresh(job)
             duration_ms = int((time.monotonic() - start) * 1000)
 
             # Record the outcome in a new transaction that opens with the lease
             # fence, so a worker whose lease expired or was taken never
             # overwrites the new owner's state.
             await self._fence_lease(job)
+            if isinstance(failure, StageInputError):
+                failure = PipelineNonRetryable(str(failure))
             if isinstance(failure, PipelineNonRetryable):
                 raise failure
 
@@ -910,7 +984,8 @@ class MediaPipelineService:
 
         # Retries exhausted.
         # Record circuit breaker failure.
-        self._record_stage_failure(stage.name)
+        if not isinstance(last_error, (CommandFailure, UnsafeInput)):
+            self._record_stage_failure(stage.name)
 
         if stage.critical:
             # Fail the job and emit the DLQ event. ``advance()`` checks
@@ -931,6 +1006,53 @@ class MediaPipelineService:
             f"skipped after {self.max_attempts} failed attempts: {last_error}",
         )
         return ctx, stage_retry_time
+
+    async def _keep_lease(self, job_id: UUID, stop: asyncio.Event) -> bool:
+        """Renew the lease while a long stage (an encode) runs.
+
+        The stage issues no SQL, so this task has the session to itself.
+        True if a renewal had to be rolled back.
+        """
+        rolled_back = False
+        while True:
+            try:
+                await asyncio.wait_for(stop.wait(), settings.PIPELINE_JOB_LEASE_SECONDS / 3)
+                return rolled_back
+            except asyncio.TimeoutError:
+                pass
+            try:
+                await self.job_repo.renew_lease(job_id, self.worker_id)
+                await self.job_repo.session.commit()
+            except Exception:  # noqa: BLE001 - the fence after the stage decides
+                logger.exception("could not renew the lease on job %s", job_id)
+                await self.job_repo.session.rollback()
+                rolled_back = True
+
+    async def fail_job(self, job_id: UUID, stage_name: str, message: str) -> None:
+        """Fail a queued job that must not run (nothing else holds it)."""
+        job = await self.job_repo.lock(job_id)
+        if job is not None:
+            await self._fail_job(job, stage_name, message)
+
+    async def retry_job(self, job_id: UUID) -> PipelineJob:
+        """Queue a failed job again; the worker picks it up."""
+        job = await self.job_repo.lock(job_id)
+        if job is None or job.status != PipelineJobStatus.FAILED:
+            raise PipelineError(f"pipeline job {job_id} is not in a failed state")
+        self._circuit_breaker[job.current_stage or ""] = 0  # type: ignore[index]
+        # Before the upload the only copy of the output was the (now removed)
+        # work directory, so start again from the source.
+        if "s3_upload" not in job.stage_versions:
+            job.stage_versions = {}  # type: ignore[assignment]
+        job.context = {**(job.context or {}), "_total_retry_time_seconds": 0.0}
+        job.status = PipelineJobStatus.PENDING
+        job.current_stage = None  # type: ignore[assignment]
+        job.error = None  # type: ignore[assignment]
+        job.retries = 0  # type: ignore[assignment]
+        job.leased_by = job.leased_at = None
+        await self.job_repo.save(job)
+        await self.job_repo.session.commit()
+        return job
 
     async def _fail_job(self, job: PipelineJob, stage_name: str, message: str) -> PipelineJob:
         """Mark a job failed and emit the ``content.pipeline.failed`` DLQ event.
@@ -956,6 +1078,7 @@ class MediaPipelineService:
         logger.error("pipeline job %s FAILED at stage %s: %s", job.id, stage_name, message)
         # FAILED status + DLQ outbox event commit atomically.
         await self.job_repo.session.commit()
+        PIPELINE_FAILURES.labels(stage=stage_name).inc()
         return job
 
     async def _record_stage(
@@ -1014,7 +1137,14 @@ class MediaPipelineService:
         number of rows processed.
         """
         rows = await self.job_repo.pending_events(limit=settings.OUTBOX_BATCH_SIZE)
+        kafka = isinstance(self.publisher, KafkaEventPublisher)
+        topics = all_topics()
         for row in rows:
+            if kafka and row.topic not in topics:
+                # A per-stage progress marker with no Kafka topic. Left pending,
+                # these would fill every batch and starve the real events.
+                await self.job_repo.mark_dispatched(row.id)
+                continue
             try:
                 await self.publisher.publish(
                     Event(
