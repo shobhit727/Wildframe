@@ -134,7 +134,7 @@ async def access_terms(
     if content.status != ContentStatus.PUBLISHED:
         return None
     # None for a series asked for without an episode: it has no media of its own.
-    live = await live_version(session, content.id, episode_id)
+    live = await live_version(session, UUID(str(content.id)), episode_id)
     return {
         "content_id": str(content.id),
         "is_premium": bool(content.is_premium),
