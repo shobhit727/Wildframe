@@ -65,6 +65,20 @@ PER_FILE_IGNORES = {
     "services/media-pipeline/app/core/{ffmpeg,stages}.py": ["S108"],
     "services/*/app/main.py": ["LOG004"],
 }
+# Files that switch a rule off for all their lines.
+FILE_NOQA = {
+    "scripts/readiness/matrix.py": "E501",
+    "services/api-gateway/tests/test_regression_survivors.py": "F401 F811",
+    "services/auth-service/tests/test_regression_survivors.py": "F401 F811",
+    "services/billing-service/tests/test_regression_survivors.py": "F401 F811",
+    "services/billing-service/tests/test_stripe_sync.py": "F811",
+    "services/billing-service/tests/test_stripe_sync_load.py": "F811",
+    "services/streaming-service/tests/test_integration.py": "F811",
+    "services/streaming-service/tests/test_regression_survivors.py": "F401 F811",
+    "services/streaming-service/tests/test_repositories.py": "F811",
+    "services/streaming-service/tests/test_repositories_gaps.py": "F811",
+    "services/streaming-service/tests/test_services_gaps.py": "F811",
+}
 ESLINT_IGNORES = {
     "node_modules/**",
     ".next/**",
@@ -120,6 +134,16 @@ def test_no_nested_ruff_configuration() -> None:
     assert not _tracked("ruff.toml", ".ruff.toml", "*/ruff.toml", "*/.ruff.toml")
     nested = [p for p in _tracked("*/pyproject.toml") if "[tool.ruff" in p.read_text()]
     assert not nested
+
+
+def test_ruff_is_not_switched_off_for_a_file() -> None:
+    blanket = re.compile(r"^\s*#\s*(?:ruff|flake8)\s*:\s*noqa(.*)$", re.MULTILINE | re.IGNORECASE)
+    found = {
+        p.relative_to(REPO).as_posix(): " ".join(re.findall(r"\b[A-Z]+[0-9]+\b", match[1]))
+        for p in _tracked("*.py")
+        if (match := blanket.search(p.read_text(encoding="utf-8")))
+    }
+    assert found == FILE_NOQA
 
 
 def test_eslint_is_not_switched_off_for_a_file() -> None:

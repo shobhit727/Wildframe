@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Bring a branch through lint after merging main. One command:
-#   git merge origin/main && bash scripts/ci/lint_after_merge.sh
+# Bring a branch through lint after merging main:
+#   git merge origin/main
+#   bash scripts/ci/lint_after_merge.sh
+# Resolve any conflict in other files between the two.
 # Takes main's lists of old findings (never solve a conflict in them by hand),
 # reports what your own change still has to fix, and records what you fixed.
 # Leave the ceilings in tests/contract/test_lint_policy.py alone.
