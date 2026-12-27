@@ -9,7 +9,11 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.api.media_pipeline_routes import get_current_user_id, get_pipeline_service
+from app.api.media_pipeline_routes import (
+    get_current_user_id,
+    get_pipeline_service,
+    require_admin,
+)
 from app.core.settings import settings
 from app.main import app
 from app.services import PipelineError
@@ -73,6 +77,7 @@ def make_log():
 def client():
     app.dependency_overrides.clear()
     app.dependency_overrides[get_current_user_id] = lambda: CURRENT_USER
+    app.dependency_overrides[require_admin] = lambda: CURRENT_USER
     yield TestClient(app, base_url="http://localhost")
     app.dependency_overrides.clear()
 
@@ -109,11 +114,13 @@ class TestPipelineAuth:
 
     def test_start_requires_token(self, client):
         app.dependency_overrides.pop(get_current_user_id, None)
+        app.dependency_overrides.pop(require_admin, None)
         response = client.post(f"/api/v1/pipeline/jobs/{uuid4()}/start", json=self._start_payload())
         assert response.status_code == 401
 
     def test_start_rejects_garbage_token(self, client):
         app.dependency_overrides.pop(get_current_user_id, None)
+        app.dependency_overrides.pop(require_admin, None)
         response = client.post(
             f"/api/v1/pipeline/jobs/{uuid4()}/start",
             json=self._start_payload(),
@@ -129,6 +136,7 @@ class TestPipelineAuth:
         one minute ago is still inside the window and is *meant* to be accepted.
         """
         app.dependency_overrides.pop(get_current_user_id, None)
+        app.dependency_overrides.pop(require_admin, None)
         now = datetime.now(timezone.utc)
         token = pyjwt.encode(
             {
@@ -154,6 +162,7 @@ class TestPipelineAuth:
 
     def test_get_job_requires_token(self, client):
         app.dependency_overrides.pop(get_current_user_id, None)
+        app.dependency_overrides.pop(require_admin, None)
         response = client.get(f"/api/v1/pipeline/jobs/{uuid4()}")
         assert response.status_code == 401
 

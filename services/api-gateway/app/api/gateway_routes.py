@@ -2,10 +2,9 @@
 
 import logging
 from typing import Annotated
-
-import httpx
 from urllib.parse import unquote
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from wildframe_observability.client_ip import limit_key
@@ -136,11 +135,11 @@ async def list_services(_admin: Annotated[dict, Depends(require_gateway_admin)])
     }
 
 
-def _is_internal(path: str) -> bool:
-    """Whether any segment is ``internal``, however often it was percent-encoded."""
+def _fully_decoded(path: str) -> str:
+    """``path`` with every layer of percent-encoding removed, as a backend might."""
     while (decoded := unquote(path)) != path:
         path = decoded
-    return "internal" in path.lower().split("/")
+    return path
 
 
 @router.api_route("/{service:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
@@ -156,14 +155,13 @@ async def proxy_request(
     Authentication is delegated to the upstream services; the gateway only
     inspects (and does not require) the bearer token.
     """
-    # Routes between services are never reachable from outside.
-    if _is_internal(service):
-        raise _error_response(404, "Not Found", request)
-
     # Route to service
     url, path = ServiceRegistry.route_request(f"/{service}")
     if not url:
         raise _error_response(404, "Service not found", request)
+    # Service-to-service routes are reached directly, never through the gateway.
+    if "internal" in _fully_decoded(path).lower().replace("\\", "/").split("/"):
+        raise _error_response(404, "Not found", request)
 
     # Enforce per-client rate limits (user id when authenticated, IP otherwise).
     from app.main import rate_limiter  # late import: set in startup

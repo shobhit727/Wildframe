@@ -180,3 +180,19 @@ Last updated: 25 December 2026.
 - **What:** contracts with studios must allow this: a paying viewer whose country is hidden (Tor, VPN) watches what is licensed in the country of their payment card.
 - **Why:** you decided so on 26 December 2026 ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)).
 - **Steps:** have this written into the studio contracts before they are signed. If one is already signed, agree it as an addition.
+
+## Before uploads can become playable titles
+
+### 24. Deployment steps for the upload pipeline
+- **What:** add `CONTENT_INTERNAL_TOKEN` and `STREAMING_INTERNAL_TOKEN` (different, 32+ characters each) to the `wildframe-runtime` Secret; create the media bucket and give media-pipeline read access to the uploads bucket and write access to the media bucket; run `alembic upgrade head` for `content_db`, `uploads_db` and `streaming_db`; run a ClamAV daemon that media-pipeline can reach (`CLAMAV_ADDRESS`). The daemon is not part of the chart, which closes every pod by default: give its pod (label `app: clamav`) a network rule that lets media-pipeline in on port 3310 and one that lets it fetch signature updates.
+- **Why:** without these no upload finishes processing.
+
+### 25. Set up the virus scanner's limits
+- **What:** in `clamd.conf` set `AlertExceedsMax yes`, `ScanArchive yes`, `MaxFileSize 2000M`, `MaxScanSize 2000M`, `StreamMaxLength 2000M` and `MaxScanTime 600000` (10 minutes, in milliseconds).
+- **Why:** without the first two no video is processed, because the scanner would not say which files it skipped. A file above any of the limits is refused. Where several scanners answer at one address, give all of them the same settings.
+- **Very large files:** those above 1.9 GB are refused until the studio portal has Amazon GuardDuty Malware Protection for S3 scan large masters (up to 100 GB per file); nothing to decide now.
+
+### 26. Approve each new video
+- **What:** an admin approves every new or replaced file before viewers can play it (`POST /api/v1/title-versions/{upload_id}/approve` on content-service).
+- **Why:** processing an upload does not publish it.
+- **Care with originals:** never unpack or run anything from an uploaded original; the scan does not open password-protected or embedded compressed data.

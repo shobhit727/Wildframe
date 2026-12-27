@@ -210,7 +210,9 @@ async def test_happy_path_advances_through_all_stages_and_publishes():
     topics = [e.topic for e in service.publisher.sent]
     assert "content.a_done" in topics
     assert "content.b_done" in topics
-    assert topics[-1] == "content.published"
+    assert topics[-1] == "content.b_done"
+    # Publishing is content-service's decision, never the pipeline's.
+    assert "content.published" not in topics
 
 
 @pytest.mark.asyncio
@@ -240,9 +242,9 @@ async def test_per_stage_success_events_for_full_pipeline():
         "content.packaged",
         "content.uploaded_to_storage",
         "content.cdn_invalidated",
-        "content.published",
     ):
         assert expected in topics, f"missing event {expected}"
+    assert "content.published" not in topics
 
 
 @pytest.mark.asyncio
@@ -415,19 +417,19 @@ async def test_drain_publishes_pending_rows_and_marks_dispatched():
     job = await service.advance(job.id)
     assert job.status == PipelineJobStatus.COMPLETED
     pending = await service.job_repo.pending_events()
-    assert len(pending) == 2  # content.a_done + content.published
+    assert len(pending) == 1  # content.a_done
 
     processed = await service.drain_outbox()
 
-    assert processed == 2
-    assert len(service.publisher.sent) == 2
+    assert processed == 1
+    assert len(service.publisher.sent) == 1
     assert all(
         row.status == OutboxEventStatus.DISPATCHED and row.dispatched_at is not None
         for row in pending
     )
     # Already-dispatched rows are not re-published.
     assert await service.drain_outbox() == 0
-    assert len(service.publisher.sent) == 2
+    assert len(service.publisher.sent) == 1
 
 
 @pytest.mark.asyncio
@@ -466,6 +468,7 @@ async def test_drain_publishes_in_fifo_order():
     """PENDING rows are drained oldest-first (out-of-order prevention)."""
     reg = _fresh_registry()
     reg.register(CountingStage("a", success_event="content.a_done"))
+    reg.register(CountingStage("b", success_event="content.b_done"))
     service = make_service(reg)
 
     job = await service.start_job(

@@ -182,7 +182,7 @@ async def test_a_second_worker_cannot_claim_a_job_whose_stage_outlasts_the_idle_
     assert row["status"] == PipelineJobStatus.COMPLETED.name
     assert "long_encode_1141_claim" in row["stage_versions"]
     assert row["leased_by"] is None and row["leased_at"] is None
-    assert (await _outbox_topics(engines["admin"], job.id))[-1] == "content.published"
+    assert "content.published" not in await _outbox_topics(engines["admin"], job.id)
 
 
 async def test_a_retry_attempt_that_outlasts_the_idle_timeout_keeps_the_lease(

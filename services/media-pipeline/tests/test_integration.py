@@ -178,6 +178,7 @@ class TestPipelineStageLogIntegration:
                 "dash_package",
                 "s3_upload",
                 "cdn_invalidate",
+                "register_playback",
             ]
             assert log.message is not None
             assert log.created_at is not None
