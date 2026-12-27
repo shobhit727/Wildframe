@@ -131,25 +131,28 @@ def backend_paths_for(service_key: str) -> set[str]:
     aliases: dict[str, str] = {}
     mounts: dict[str, str] = {}
     router_prefixes: dict[str, str] = {}
-    routes: list[tuple[str, str, str]] = []
+    routes: list[tuple[str, str, str, str | None]] = []
 
     for path in py_files:
         text = path.read_text()
         aliases.update(IMPORT_AS_RE.findall(text))
         mounts.update(APP_INCLUDE_ROUTER_RE.findall(text))
-        router_prefixes.update(APIRouter_RE.findall(text))
-        routes.extend(ROUTE_RE.findall(text))
+        local = dict(APIRouter_RE.findall(text))
+        router_prefixes.update(local)
+        # Every routes module calls its router `router`: its own file's prefix
+        # counts, not that of whichever file was read last.
+        routes.extend((*route, local.get(route[0])) for route in ROUTE_RE.findall(text))
 
     aliases = {alias: real for real, alias in aliases.items()}
     mounts = {aliases.get(name, name): prefix for name, prefix in mounts.items()}
 
     routers = set(mounts) | set(router_prefixes)
     paths: set[str] = set()
-    for name, method, route_path in routes:
+    for name, method, route_path, own_prefix in routes:
         if name not in routers:
             continue
         mount = mounts.get(name, "")
-        prefix = router_prefixes.get(name, "")
+        prefix = router_prefixes.get(name, "") if own_prefix is None else own_prefix
         paths.add(_normalize(f"/{service_key}{mount}{prefix}{route_path}"))
     return paths
 

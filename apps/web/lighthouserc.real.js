@@ -1,5 +1,5 @@
 /**
- * Lighthouse for the signed-in checkout return pages, against a running stack.
+ * Lighthouse for the checkout return and e-mail link pages, against a running stack.
  * Run: npx @lhci/cli@0.15 autorun --config=lighthouserc.real.js
  * (needs `puppeteer` for the sign-in script). Not part of CI, which has no backend.
  */
@@ -11,6 +11,7 @@ module.exports = {
       url: [
         'https://localhost:3000/billing/success',
         'https://localhost:3000/billing/cancel',
+        'https://localhost:3000/verify-email',
       ].map((url) => url.replace('https://localhost:3000', origin)),
       numberOfRuns: 1,
       puppeteerScript: './lighthouse-sign-in.js',

@@ -103,6 +103,7 @@ async def test_the_password_notice_has_no_link(client, sent):
     assert "http" not in sent[0].get_body(("plain",)).get_content()
 
 
+# covers: notification-service | POST /internal/mail | authz
 @pytest.mark.parametrize(
     "claims,expected",
     [
@@ -119,11 +120,13 @@ async def test_only_our_own_mail_sender_may_call(client, sent, claims, expected)
     assert response.status_code == expected and sent == []
 
 
+# covers: notification-service | POST /internal/mail | authn
 async def test_no_token_no_mail(client, sent):
     assert (await client.post("/internal/mail", json=_mail())).status_code == 401
     assert sent == []
 
 
+# covers: notification-service | POST /internal/mail | ratelimit
 @pytest.mark.parametrize(
     "error,expected",
     [
@@ -144,6 +147,22 @@ async def test_a_failure_says_whether_to_try_again(client, monkeypatch, sent, er
 
     monkeypatch.setattr(internal_routes, "send_smtp", sent.append)
     assert (await _post(client, body)).status_code == 200 and len(sent) == 1
+
+
+# covers: notification-service | POST /internal/mail | fuzz
+@pytest.mark.parametrize(
+    "body",
+    [
+        {},
+        {"id": "not-a-uuid", "template": "verify_email", "to": "viewer@example.com"},
+        _mail(template="anything"),
+        _mail(to="viewer@example.com\r\nBcc: other@example.com"),
+        _mail(to="x" * 10_000),
+        _mail(link=["a"]),
+    ],
+)
+async def test_junk_is_refused_and_nothing_is_sent(client, sent, body):
+    assert (await _post(client, body)).status_code == 422 and sent == []
 
 
 async def test_without_a_mail_server_it_is_a_retry_not_a_success(client, monkeypatch):
