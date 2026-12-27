@@ -27,7 +27,8 @@ def _calls():
         for source in (REPO / "services" / caller / "app").rglob("*.py"):
             for name, host, port in URL.findall(source.read_text(encoding="utf-8")):
                 if name in env:
-                    host, port = re.match(r"http://([a-z-]+)(?::(\d+))?", env[name]).groups()
+                    # An https address outside the cluster (the website) is no service.
+                    host, port = re.match(r"https?://([a-z.-]+)(?::(\d+))?", env[name]).groups()
                 if host in SERVICES and host != caller:
                     calls.add((caller, host, int(port or 80)))
     return sorted(calls)

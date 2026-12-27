@@ -79,3 +79,15 @@ class NotificationPreference(Base):
     push_enabled = Column(Boolean, default=True, nullable=False)
     sms_enabled = Column(Boolean, default=True, nullable=False)
     updated_at = Column(DateTime, default=utcnow_naive, onupdate=utcnow_naive)
+
+
+class SentMail(Base):
+    """An account mail the mail server accepted, so that a repeat is not sent.
+
+    The id is auth-service's; nothing else about the mail is kept.
+    """
+
+    __tablename__ = "sent_mails"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow_naive, nullable=False)

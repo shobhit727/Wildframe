@@ -45,6 +45,26 @@ groups:
           description: "The oldest parked content event has waited more than 1 hour: automatic retries are not recovering it."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-searchcontenteventsparkedtoolong"
 
+      - alert: AccountMailUndeliverable
+        # PROPOSED threshold — owner approval required
+        expr: max(auth_mail_dead) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "An account mail was given up on"
+          description: "A verification or security mail did not reach its recipient; it stays listed until someone looks."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-accountmailundeliverable"
+
+      - alert: AccountMailDelayed
+        # PROPOSED threshold — owner approval required
+        expr: max(auth_mail_oldest_pending_seconds) > 900
+        labels:
+          severity: critical
+        annotations:
+          summary: "Account mail is not going out"
+          description: "The oldest unsent account mail has waited more than 15 minutes: check notification-service and the mail server."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-accountmaildelayed"
+
       - alert: PostgresExporterDown
         # PROPOSED threshold — owner approval required
         expr: up{job="postgres"} == 0

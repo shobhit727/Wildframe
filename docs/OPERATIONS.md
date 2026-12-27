@@ -383,6 +383,18 @@ The oldest parked title has waited more than an hour (critical). Fix the cause
 shown in `last_error`. If it has already been fixed, check the search-service
 logs for `parked content reconciliation failed` and restart the service.
 
+#### Alert: AccountMailUndeliverable <a id="alert-accountmailundeliverable"></a>
+The mail server refused an address, or a mail failed for a day. List them in `auth_db`:
+`SELECT id, kind, user_id, attempts, created_at FROM account_mails WHERE status = 'dead';`
+After fixing the cause, send again with
+`UPDATE account_mails SET status = 'pending', attempts = 0, next_attempt_at = now() WHERE id = '<id>';`
+or delete the row. The alert clears when none is left.
+
+#### Alert: AccountMailDelayed <a id="alert-accountmaildelayed"></a>
+Mail waits in `auth_db.account_mails`; nothing is lost. Check that notification-service is ready,
+that it reaches the mail server (`notification_account_mail_total{outcome="failed"}`), and the
+auth-service log lines `mail ... not sent`.
+
 #### Alert: PostgresExporterDown <a id="alert-postgresexporterdown"></a>
 
 - **Rule:** `up{job="postgres"} == 0` for 1m (critical).

@@ -13,6 +13,7 @@ DEV_DEFAULTS = {
     "REDIS_URL": "redis://localhost:6379/0",
     "JWT_SECRET_KEY": "dev-secret-key-change-in-production-min-32-bytes",
     "KAFKA_BOOTSTRAP_SERVERS": "localhost:9092",
+    "MAIL_TOKEN_KEY": "dev-mail-token-key-change-in-production",
 }
 
 KNOWN_INSECURE_DB_CREDENTIALS = ("wildframe:password", "wildframe:wildframe_dev_password")
@@ -144,6 +145,16 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     MFA_ENCRYPTION_KEY: str = ""
     MFA_ENCRYPTION_KEY_PREVIOUS: list[str] = []
     METRICS_TOKEN: str = ""
+    # Account mail (ADR-0032). Links in mails point at PUBLIC_WEB_URL, never at
+    # a host taken from a request.
+    PUBLIC_WEB_URL: str = "http://localhost:3000"
+    # Derives the secret in a mail's link; unlike every other key.
+    MAIL_TOKEN_KEY: str = ""
+    NOTIFICATION_SERVICE_URL: str = "http://notification-service:8000"
+    MAIL_POLL_SECONDS: int = 2
+    # A mail is given up after this many attempts AND this many hours.
+    MAIL_MAX_ATTEMPTS: int = 8
+    MAIL_GIVE_UP_HOURS: int = 24
 
     @model_validator(mode="before")
     @classmethod
@@ -182,6 +193,17 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
             problem = _mfa_key_problem(self.MFA_ENCRYPTION_KEY, self.JWT_SECRET_KEY)
             if problem:
                 raise ValueError(problem)
+        if (
+            len(self.MAIL_TOKEN_KEY) < 32
+            or self.MAIL_TOKEN_KEY == DEV_DEFAULTS["MAIL_TOKEN_KEY"]
+            or self.MAIL_TOKEN_KEY in (self.JWT_SECRET_KEY, self.MFA_ENCRYPTION_KEY)
+        ):
+            raise ValueError(
+                "MAIL_TOKEN_KEY must be a random value of at least 32 characters, "
+                "used for nothing else, when ENVIRONMENT is not development."
+            )
+        if not self.PUBLIC_WEB_URL.startswith("https://"):
+            raise ValueError("PUBLIC_WEB_URL must be an https address outside development.")
         return self
 
     class Config:

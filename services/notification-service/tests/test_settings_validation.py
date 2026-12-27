@@ -24,6 +24,7 @@ from app.core.settings import (
 
 VALID_PROD = {
     "ENVIRONMENT": "production",
+    "SMTP_HOST": "smtp.example.com",
     "DATABASE_URL": "postgresql+asyncpg://appuser:s3cr3t@db.internal:5432/notification_db",
     "REDIS_URL": "redis://cache.internal:6379/0",
     "JWT_SECRET_KEY": "k" * 48,
@@ -218,3 +219,9 @@ def test_metrics_token_is_empty_by_default_so_the_gate_fails_closed():
     settings = Settings(ENVIRONMENT="development")
 
     assert settings.METRICS_TOKEN == ""
+
+
+@pytest.mark.parametrize("bad", [{"SMTP_HOST": ""}, {"SMTP_STARTTLS": False}])
+def test_production_needs_a_mail_server_over_tls(bad):
+    with pytest.raises(ValueError, match="SMTP"):
+        Settings(**_prod(**bad))

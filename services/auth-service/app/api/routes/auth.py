@@ -18,14 +18,14 @@ from wildframe_auth import (
     token_entry,
 )
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
-from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from wildframe_observability.client_ip import client_ip
 from app.core.database import get_db
-from app.models import User
+from app.models import AccountMail, User
 from app.core.rate_limit import allow
+from app.core import mail
 from app.core.settings import settings
 from app.repositories import (
     LoginAuditRepository,
@@ -67,7 +67,7 @@ rate_limiter = RateLimiter()
 
 # Enumeration-safe message used by the verification-resent flow (#54):
 # identical for unknown, verified and unverified addresses.
-_ENUMERATION_SAFE_MESSAGE = "Verification request processed; no email was sent."
+_ENUMERATION_SAFE_MESSAGE = "If this address needs confirming, a link is on its way."
 
 
 async def _get_user_locked(db: AsyncSession, user_id: UUID) -> User:
@@ -588,6 +588,7 @@ async def change_password(
         refresh_token_repo = RefreshTokenRepository(db)
         await refresh_token_repo.revoke_all_for_user(user_id)
         await AuthSessionRepository(db).end_all_for_user(user_id)
+        mail.queue(db, mail.PASSWORD_CHANGED, user.email, user.id)
 
         await db.commit()
         logger.info(f"Password changed for user: {user_id}")
@@ -608,73 +609,36 @@ async def verify_email(
     request: VerifyEmailRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    """Verify email via a signed ownership token.
+    """Confirm an address with the secret from the link mailed to it (ADR-0032).
 
-    The token is a JWT of type ``email_verification`` bound to the user and
-    email. It is only issued after account creation or an explicit resend,
-    so verifying proves possession of the inbox link/address it was sent to.
+    One conditional update claims the link, so of two uses at once one wins.
     """
-    try:
-        payload = TokenManager.verify_token(request.token, token_type="email_verification")
-    except JWTError:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired verification token",
+    now = datetime.now(UTC)
+    claimed = (
+        await db.execute(
+            update(AccountMail)
+            .where(
+                AccountMail.token_hash == mail.token_hash(request.token),
+                AccountMail.kind == mail.VERIFY_EMAIL,
+                AccountMail.used_at.is_(None),
+                AccountMail.expires_at > now,
+            )
+            .values(used_at=now)
+            .returning(AccountMail.user_id, AccountMail.email)
         )
-    if not payload:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired verification token",
-        )
-
-    try:
-        token_user_id = UUID(payload.get("user_id") or payload.get("sub"))
-    except (ValueError, KeyError, TypeError):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid verification token"
-        )
-
-    if payload.get("email") != request.email:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Token email does not match requested email",
-        )
-
-    # Single-use enforcement (#80/#100): the token's hash is recorded in the
-    # blacklist table with the token's own expiry, atomically on success.
-    # A replayed token (or a concurrent second use) hits the unique
-    # constraint and is rejected.
-    token_hash = TokenManager.hash_token(request.token)
-    blacklist_repo = TokenBlacklistRepository(db)
-    if await blacklist_repo.is_blacklisted(token_hash):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired verification token",
-        )
-
-    user_repo = UserRepository(db)
-    user = await user_repo.get_by_id(token_user_id)
-    if not user or user.email != request.email:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-
-    expires_at = datetime.fromtimestamp(payload["exp"], tz=UTC)
-    try:
-        if not user.email_verified:
-            user.email_verified = True
-            user.email_verified_at = datetime.now(UTC)
-        await blacklist_repo.create(
-            token_hash=token_hash, user_id=token_user_id, expires_at=expires_at
-        )
-        await db.commit()
-        logger.info(f"Email verified for user: {user.id}")
-    except IntegrityError:
-        # Concurrent use won the consumption race — treat as replay.
+    ).first()
+    user = await UserRepository(db).get_by_id(claimed.user_id) if claimed else None
+    if user is None or not user.is_active or user.email != claimed.email:
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid or expired verification token",
+            detail="Invalid or expired verification link",
         )
-
+    if not user.email_verified:
+        user.email_verified = True
+        user.email_verified_at = now
+    await db.commit()
+    logger.info("Email verified for user %s", user.id)
     return {"message": "Email verified successfully"}
 
 
@@ -684,10 +648,10 @@ async def resend_verification(
     request_obj: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict:
-    """Issue a development verification token; production delivery is unavailable.
+    """Mail a new verification link, if the address belongs to an unverified account.
 
-    Production fails uniformly before account lookup rather than claiming an
-    undelivered email was sent. Per-IP/email quotas and cooldown remain active.
+    The account is looked up by the worker that sends, not here, so the answer
+    and its timing are the same for every address.
     """
     # `request.email` is already canonical -- `ResendVerificationRequest` uses
     # `CanonicalEmailStr` (NFC + strip + casefold), the same rule
@@ -712,26 +676,9 @@ async def resend_verification(
             detail="Too many requests. Try again later.",
         )
 
-    if settings.ENVIRONMENT == "production":
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Email verification delivery is unavailable",
-        )
-
-    user_repo = UserRepository(db)
-    user = await user_repo.get_by_email(email)
-    if not user or user.email_verified:
-        # Indistinguishable from the real send, for unknown and verified
-        # addresses alike — no 404, no "already verified" signal.
-        logger.info("Resend-verification requested (no email issued)")
-        return {"message": _ENUMERATION_SAFE_MESSAGE}
-
-    token = TokenManager.create_email_verification_token(user.id, user.email)
-    logger.info("Email verification token issued for %s", user.id)
-
-    # Production already returned 503 above, so this is always non-production:
-    # the token is the only delivery path that exists.
-    return {"message": _ENUMERATION_SAFE_MESSAGE, "verification_token": token}
+    mail.queue(db, mail.VERIFY_EMAIL, email)
+    await db.commit()
+    return {"message": _ENUMERATION_SAFE_MESSAGE}
 
 
 @router.post("/mfa/setup")

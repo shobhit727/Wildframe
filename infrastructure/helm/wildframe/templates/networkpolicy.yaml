@@ -13,6 +13,7 @@
 {{- $calls := dict
   "admin-service" (list "auth-service" "content-service")
   "analytics-service" (list "auth-service" "content-service")
+  "auth-service" (list "notification-service")
   "billing-service" (list "auth-service" "content-service" "creators-service")
   "content-service" (list "auth-service")
   "creators-service" (list "auth-service")

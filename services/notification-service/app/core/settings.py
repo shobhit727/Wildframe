@@ -109,6 +109,12 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
             raise ValueError(
                 "JWT_SECRET_KEY must be at least 32 characters long when ENVIRONMENT is not development."
             )
+        # Account mail (verification, password reset) depends on this service.
+        if not self.SMTP_HOST or not self.SMTP_STARTTLS:
+            raise ValueError(
+                "SMTP_HOST must be set and SMTP_STARTTLS on when ENVIRONMENT is not development: "
+                "account mails are sent from here, and never without TLS."
+            )
         return self
 
     @model_validator(mode="after")

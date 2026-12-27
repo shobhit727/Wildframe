@@ -125,6 +125,9 @@ services:
     db: auth_db
     env:
       PASSWORD_BCRYPT_ROUNDS: '12'
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
+      # The website; links in account mails point here (https outside development).
+      PUBLIC_WEB_URL: https://wildframe.example.com
     probes:
       readinessProbe:
         path: /ready
@@ -181,6 +184,10 @@ services:
     containerPort: 8010
     replicas: 1
     db: notification_db
+    env:
+      # notification-service refuses to start in production without a mail server.
+      SMTP_HOST: ''
+      SMTP_PORT: '587'
   media-pipeline:
     containerPort: 8011
     eventPublisher: kafka
@@ -282,6 +289,13 @@ secrets:
   # development it refuses to start without a value of 32+ characters that
   # differs from the JWT secret.
   mfaEncryptionKeyKey: MFA_ENCRYPTION_KEY
+  # Derives the secret in an account mail's link (ADR-0032), auth-service only.
+  # A random value of 32+ characters used for nothing else.
+  mailTokenKeyKey: MAIL_TOKEN_KEY
+  # Mail server login, notification-service only. Empty leaves it out, for a
+  # server that needs none.
+  smtpUsernameKey: ""
+  smtpPasswordKey: ""
   # HMAC secret streaming-service signs playback URLs with, injected into
   # streaming-service only. Rejected outside development when left at the
   # shipped default.

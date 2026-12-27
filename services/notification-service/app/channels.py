@@ -9,6 +9,7 @@ ChannelUnavailable and are skipped, not retried.
 import asyncio
 import logging
 import smtplib
+import ssl
 import threading
 import time
 from email.message import EmailMessage
@@ -34,6 +35,21 @@ class InAppChannel:
 
     async def deliver(self, notification: Notification, recipient=None, template: str = "generic"):
         return None
+
+
+def send_smtp(message: EmailMessage) -> None:
+    """Hand one message to the mail server, over verified TLS when STARTTLS is on."""
+    with smtplib.SMTP(
+        settings.SMTP_HOST, settings.SMTP_PORT, timeout=settings.SMTP_TIMEOUT
+    ) as server:
+        if settings.SMTP_STARTTLS:
+            # Without a context smtplib accepts any certificate.
+            context = ssl.create_default_context()
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
+            server.starttls(context=context)
+        if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
+            server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
+        server.send_message(message)
 
 
 class EmailChannel:
@@ -64,14 +80,7 @@ class EmailChannel:
             raise DeliveryError(f"smtp send failed: {exc}") from exc
 
     def _send_smtp(self, message: EmailMessage) -> None:
-        with smtplib.SMTP(
-            settings.SMTP_HOST, settings.SMTP_PORT, timeout=settings.SMTP_TIMEOUT
-        ) as server:
-            if settings.SMTP_STARTTLS:
-                server.starttls()
-            if settings.SMTP_USERNAME and settings.SMTP_PASSWORD:
-                server.login(settings.SMTP_USERNAME, settings.SMTP_PASSWORD)
-            server.send_message(message)
+        send_smtp(message)
 
 
 class PushChannel:

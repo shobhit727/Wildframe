@@ -67,9 +67,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         run_user_moderation_consumer(DatabaseManager.get_session_factory())
     )
 
+    from app.core.mail import run_mail_worker
     from app.core.revocation_refill import run_revocation_refill
 
     refill_task = asyncio.create_task(run_revocation_refill(DatabaseManager.get_session_factory()))
+    mail_task = asyncio.create_task(run_mail_worker(DatabaseManager.get_session_factory()))
 
     yield
 
@@ -77,6 +79,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     refill_task.cancel()
     with suppress(asyncio.CancelledError):
         await refill_task
+    mail_task.cancel()
+    with suppress(asyncio.CancelledError):
+        await mail_task
     consumer_task.cancel()
     logger.info(f"Shutting down {settings.SERVICE_NAME}")
 

@@ -225,6 +225,27 @@ class TokenManager:
         )
 
     @staticmethod
+    def create_service_token() -> str:
+        """A one-minute token that names auth-service to another service.
+
+        Its audience and type are its own, so no user route accepts it.
+        """
+        now = datetime.now(UTC)
+        return jwt.encode(
+            {
+                "sub": "service:auth-service",
+                "type": "service",
+                "iss": settings.JWT_ISSUER,
+                "aud": "wildframe-internal",
+                "iat": now,
+                "exp": now + timedelta(seconds=60),
+            },
+            _get_signing_key(),
+            algorithm=settings.JWT_ALGORITHM,
+            headers={"kid": settings.JWT_KEY_ID},
+        )
+
+    @staticmethod
     def create_email_verification_token(user_id: UUID, email: str) -> str:
         now = datetime.now(UTC)
         expires_at = now + timedelta(hours=settings.EMAIL_VERIFICATION_EXPIRATION_HOURS)

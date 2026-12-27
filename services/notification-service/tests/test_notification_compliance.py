@@ -100,5 +100,6 @@ def test_both_models_share_the_declarative_base():
     assert issubclass(NotificationPreference, Base)
 
 
-def test_the_metadata_holds_exactly_the_two_service_tables():
-    assert set(Base.metadata.tables) == {"notifications", "notification_preferences"}
+def test_the_metadata_holds_exactly_the_service_tables():
+    # sent_mails holds a mail id and a time, nothing about a person.
+    assert set(Base.metadata.tables) == {"notifications", "notification_preferences", "sent_mails"}

@@ -1,6 +1,7 @@
 """API Gateway routes - proxy requests to backend services."""
 
 import logging
+from urllib.parse import unquote
 from typing import Annotated
 
 import httpx
@@ -134,6 +135,16 @@ async def list_services(_admin: Annotated[dict, Depends(require_gateway_admin)])
     }
 
 
+def _is_internal(path: str) -> bool:
+    """Whether a path asks for a route that is for our own services only.
+
+    Decoded until nothing changes: the service behind decodes once more.
+    """
+    while (decoded := unquote(path)) != path:
+        path = decoded
+    return any(part.lower() == "internal" for part in path.replace("\\", "/").split("/"))
+
+
 @router.api_route("/{service:path}", methods=["GET", "POST", "PUT", "DELETE", "PATCH"])
 async def proxy_request(
     request: Request,
@@ -149,7 +160,7 @@ async def proxy_request(
     """
     # Route to service
     url, path = ServiceRegistry.route_request(f"/{service}")
-    if not url:
+    if not url or _is_internal(path):
         raise _error_response(404, "Service not found", request)
 
     # Enforce per-client rate limits (user id when authenticated, IP otherwise).

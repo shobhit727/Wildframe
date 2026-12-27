@@ -51,6 +51,8 @@ PROD_KWARGS = {
     "REDIS_URL": PROD_REDIS,
     "JWT_PRIVATE_KEY": PROD_JWT,
     "KAFKA_BOOTSTRAP_SERVERS": PROD_KAFKA,
+    "MAIL_TOKEN_KEY": secrets.token_urlsafe(32),
+    "PUBLIC_WEB_URL": "https://www.example.com",
     "MFA_ENCRYPTION_KEY": PROD_MFA_KEY,
 }
 
@@ -240,3 +242,17 @@ class TestSecretCipherDoesNotFallBackInProduction:
         monkeypatch.setattr(settings_module.settings, "MFA_ENCRYPTION_KEY", PROD_MFA_KEY)
         monkeypatch.setattr(settings_module.settings, "MFA_ENCRYPTION_KEY_PREVIOUS", [old])
         assert SecretCipher.decrypt(token) == "seed-v1"
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"MAIL_TOKEN_KEY": ""},
+        {"MAIL_TOKEN_KEY": "dev-mail-token-key-change-in-production"},
+        {"MAIL_TOKEN_KEY": PROD_MFA_KEY},
+        {"PUBLIC_WEB_URL": "http://www.example.com"},
+    ],
+)
+def test_production_refuses_an_unsafe_mail_configuration(bad):
+    with pytest.raises(ValueError, match="MAIL_TOKEN_KEY|PUBLIC_WEB_URL"):
+        Settings(**{**PROD_KWARGS, "MFA_ENCRYPTION_KEY": PROD_MFA_KEY, **bad})

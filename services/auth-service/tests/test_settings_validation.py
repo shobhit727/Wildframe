@@ -73,6 +73,8 @@ PROD_KWARGS = {
     "JWT_PRIVATE_KEY": PROD_JWT,
     "KAFKA_BOOTSTRAP_SERVERS": "kafka.example.com:9092",
     "MFA_ENCRYPTION_KEY": PROD_MFA_KEY,
+    "MAIL_TOKEN_KEY": secrets.token_urlsafe(32),
+    "PUBLIC_WEB_URL": "https://www.example.com",
 }
 
 
@@ -278,35 +280,6 @@ def _register(client, email: str) -> str:
 
 
 class TestProductionEnvironmentGates:
-    def test_resend_verification_is_503_in_production_for_every_account(
-        self, env_client, monkeypatch
-    ):
-        _register(env_client, "gates-prod@example.com")
-        monkeypatch.setattr(auth_routes.settings, "ENVIRONMENT", "production")
-
-        known = env_client.post(
-            "/api/v1/auth/resend-verification", json={"email": "gates-prod@example.com"}
-        )
-        unknown = env_client.post(
-            "/api/v1/auth/resend-verification", json={"email": "nobody@example.com"}
-        )
-
-        assert known.status_code == unknown.status_code == 503
-        assert known.json() == unknown.json()
-        assert known.json()["detail"] == "Email verification delivery is unavailable"
-        assert "verification_token" not in known.json()
-
-    def test_resend_verification_issues_a_token_outside_production(self, env_client):
-        _register(env_client, "gates-dev@example.com")
-
-        response = env_client.post(
-            "/api/v1/auth/resend-verification", json={"email": "gates-dev@example.com"}
-        )
-
-        assert response.status_code == 202
-        assert response.json()["verification_token"]
-        assert response.json()["message"] == "Verification request processed; no email was sent."
-
     def test_mfa_setup_still_works_in_production_but_never_leaks_a_secret(
         self, env_client, monkeypatch
     ):

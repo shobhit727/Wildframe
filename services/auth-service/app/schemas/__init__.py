@@ -230,15 +230,9 @@ class ChangePasswordRequest(BaseModel):
 
 
 class VerifyEmailRequest(BaseModel):
-    """Email verification request.
+    """The secret from the link in a verification mail."""
 
-    Attributes:
-        email: Email to verify
-        token: Verification token
-    """
-
-    email: CanonicalEmailStr
-    token: str
+    token: str = Field(min_length=20, max_length=200)
 
 
 class MFAVerifyRequest(BaseModel):

@@ -19,6 +19,7 @@ from app.schemas import (
 )
 from app.security import PasswordManager, TokenManager
 from app.core.settings import settings
+from app.core import mail
 from fastapi import HTTPException, status
 
 logger = logging.getLogger(__name__)
@@ -80,6 +81,8 @@ class AuthService:
                 first_name=request.first_name,
                 last_name=request.last_name,
             )
+            # Same transaction: the account and the mail it is owed (ADR-0032).
+            mail.queue(self.user_repo.session, mail.VERIFY_EMAIL, user.email, user.id)
             await self.user_repo.commit()
             logger.info(f"User registered: {user.id}")
 

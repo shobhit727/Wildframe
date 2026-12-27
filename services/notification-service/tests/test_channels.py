@@ -13,11 +13,14 @@ error message are all asserted here.
 """
 
 import smtplib
+import ssl
+from email.message import EmailMessage
 from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
 
+from app import channels
 from app.channels import (
     CHANNELS,
     ChannelUnavailable,
@@ -65,8 +68,9 @@ class RecordingSMTP:
         self.closed = True
         return False
 
-    def starttls(self):
+    def starttls(self, context=None):
         self.started_tls = True
+        self.tls_context = context
 
     def login(self, username, password):
         self.logged_in = (username, password)
@@ -255,6 +259,16 @@ async def test_email_starts_tls_when_configured(smtp_settings):
         await EmailChannel().deliver(make_notification(), recipient="a@b.test")
 
     assert RecordingSMTP.instances[0].started_tls is True
+
+
+async def test_starttls_checks_the_server_certificate(smtp_settings, monkeypatch):
+    monkeypatch.setattr(channels.smtplib, "SMTP", RecordingSMTP)
+
+    channels.send_smtp(EmailMessage())
+
+    context = RecordingSMTP.instances[0].tls_context
+    assert context.verify_mode == ssl.CERT_REQUIRED and context.check_hostname
+    assert context.minimum_version >= ssl.TLSVersion.TLSv1_2
 
 
 async def test_email_skips_starttls_when_disabled(smtp_settings):
