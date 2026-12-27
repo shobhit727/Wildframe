@@ -15,6 +15,18 @@
 > region. Host and design follow in ADR-0037 (being planned). The AWS target
 > below no longer applies. Nothing is built yet.
 
+Vendor facts below were retrieved from primary vendor documentation on
+**2026-11-17**; each carries a source tag `[Sn]` resolved in [§11](#11-sources).
+Prices, plan limits and support dates change — re-check them before acting.
+Anything that could not be confirmed from a primary source is marked
+**UNVERIFIED**. Inputs nobody has supplied are marked **NOT PROVIDED**; this
+ADR does not invent them.
+
+This is a documentation-only record. It changes no Terraform, Helm or CI
+configuration, and nothing here has been applied to any live account.
+
+---
+
 ## 1. Context
 
 ### 1.1 What the repository provisions today

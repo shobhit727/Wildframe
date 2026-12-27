@@ -184,6 +184,11 @@ Last updated: 27 December 2026.
   3. Check the provider's sending limit is high enough.
   4. Tell a developer the sending address, and store the sending credentials with the other production secrets (item 3).
 
+### 23. Studio contracts and viewers whose country is hidden
+- **What:** contracts with studios must allow this: a paying viewer whose country is hidden (Tor, VPN) watches what is licensed in the country of their payment card.
+- **Why:** you decided so on 26 December 2026 ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)).
+- **Steps:** have this written into the studio contracts before they are signed. If one is already signed, agree it as an addition.
+
 ## Before uploads can become playable titles
 
 ### 24. Deployment steps for the upload pipeline
