@@ -22,11 +22,11 @@ Usage::
 from __future__ import annotations
 
 import time
-from typing import Callable
+from typing import Any
 from prometheus_client import Counter, Histogram, Gauge
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
-from starlette.responses import Response
+from starlette.types import ASGIApp, Message, Scope
+
+from wildframe_web import Layer, url_path
 
 # ---------------------------------------------------------------------------
 # Metric definitions (shared across all services in-process).
@@ -52,55 +52,59 @@ ACTIVE_REQUESTS = Gauge(
 )
 
 
-class MetricsMiddleware(BaseHTTPMiddleware):
+_METHODS = frozenset(
+    {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"}
+)
+
+
+class MetricsMiddleware(Layer):
     """Collect Prometheus metrics for every HTTP request.
 
     Increments REQUEST_COUNT, observes REQUEST_DURATION, and tracks
     ACTIVE_REQUESTS. Labels include method, endpoint path, status code,
-    and service name.
+    and service name. A request is counted when its response starts.
     """
 
-    def __init__(self, app, service_name: str = "wildframe") -> None:
+    def __init__(self, app: ASGIApp, service_name: str = "wildframe") -> None:
         super().__init__(app)
         self.service_name = service_name
 
-    async def dispatch(self, request: Request, call_next: Callable) -> Response:
-        method = (
-            request.method
-            if request.method
-            in {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "TRACE", "CONNECT"}
-            else "OTHER"
-        )
-        path = request.url.path
+    def enter(self, scope: Scope) -> "tuple[str, float] | None":
+        method = scope["method"] if scope["method"] in _METHODS else "OTHER"
 
         # Skip metrics for the /metrics endpoint itself to avoid recursion.
-        if path == "/metrics":
-            return await call_next(request)  # type: ignore[no-any-return]
+        if url_path(scope) == "/metrics":
+            return None
 
         ACTIVE_REQUESTS.labels(service=self.service_name).inc()
-        start = time.monotonic()
+        return method, time.monotonic()
 
-        try:
-            response = await call_next(request)
-        finally:
-            duration = time.monotonic() - start
-            ACTIVE_REQUESTS.labels(service=self.service_name).dec()
+    def response_start(self, state: Any, scope: Scope, message: Message) -> None:
+        if state is not None:
+            self._record(state, scope, message["status"])
 
-            # Routing populates the template only after dispatch. Unmatched paths
-            # share one label, never a client-controlled URL segment.
-            endpoint = getattr(request.scope.get("route"), "path", "unmatched")
+    def failed(self, state: Any, scope: Scope) -> None:
+        if state is not None:
+            self._record(state, scope, 500)
 
-            REQUEST_COUNT.labels(
-                method=method,
-                endpoint=endpoint,
-                status_code=response.status_code if "response" in dir() else 500,
-                service=self.service_name,
-            ).inc()
+    def _record(self, state: "tuple[str, float]", scope: Scope, status_code: int) -> None:
+        method, start = state
+        duration = time.monotonic() - start
+        ACTIVE_REQUESTS.labels(service=self.service_name).dec()
 
-            REQUEST_DURATION.labels(
-                method=method,
-                endpoint=endpoint,
-                service=self.service_name,
-            ).observe(duration)
+        # Routing populates the template only after dispatch. Unmatched paths
+        # share one label, never a client-controlled URL segment.
+        endpoint = getattr(scope.get("route"), "path", "unmatched")
 
-        return response  # type: ignore[no-any-return]
+        REQUEST_COUNT.labels(
+            method=method,
+            endpoint=endpoint,
+            status_code=status_code,
+            service=self.service_name,
+        ).inc()
+
+        REQUEST_DURATION.labels(
+            method=method,
+            endpoint=endpoint,
+            service=self.service_name,
+        ).observe(duration)
