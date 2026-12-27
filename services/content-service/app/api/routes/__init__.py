@@ -3,7 +3,7 @@ API routes for Content Service.
 Provides REST endpoints for content management operations.
 """
 
-from typing import Annotated
+from typing import Annotated, cast
 from uuid import UUID
 
 import httpx
@@ -161,7 +161,7 @@ async def _visible_here(
         return False
     if country is None or (viewer[0] is not None and content.creator_id == viewer[0]):
         return True
-    return await service.is_licensed(content.id, country)
+    return await service.is_licensed(cast("UUID", content.id), country)
 
 
 async def require_visible_content(
