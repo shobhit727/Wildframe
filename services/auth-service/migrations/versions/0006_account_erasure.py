@@ -47,6 +47,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # The requests are the ledger replayed after a restore: never drop them.
+    if op.get_bind().execute(sa.text("SELECT 1 FROM erasure_requests LIMIT 1")).first():
+        raise RuntimeError("erasure_requests holds rows; export and empty it first")
     op.drop_table("data_exports")
     op.drop_index("idx_erasure_status_due", table_name="erasure_requests")
     op.drop_table("erasure_requests")

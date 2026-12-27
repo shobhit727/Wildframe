@@ -73,6 +73,8 @@ _INTERNAL_HOST = "localhost"
 
 _CONSENT_PROOF = "proof of what was consented to; the id no longer leads to a person"
 _NO_NETWORK_ID = {"ip_address": None, "user_agent": None}
+# Also the free text, which may name the person.
+_CONSENT_CLEARED = {**_NO_NETWORK_ID, "withdrawal_reason": None, "consent_metadata": None}
 
 PRIVACY = PrivacyMap(
     service=SERVICE,
@@ -90,15 +92,15 @@ PRIVACY = PrivacyMap(
         Anonymise(
             LoginAudit,
             {"email": None, "user_agent": None},
-            reason="security log; removed after LOGIN_AUDIT_RETENTION_DAYS",
+            reason="security log, IP address kept; removed after LOGIN_AUDIT_RETENTION_DAYS",
         ),
         Anonymise(
             SecurityAudit,
             {"details": None},
             reason="security log; removed after SECURITY_AUDIT_RETENTION_DAYS",
         ),
-        Anonymise(ConsentRecord, _NO_NETWORK_ID, reason=_CONSENT_PROOF),
-        Anonymise(ConsentRecordArchive, _NO_NETWORK_ID, reason=_CONSENT_PROOF),
+        Anonymise(ConsentRecord, _CONSENT_CLEARED, reason=_CONSENT_PROOF),
+        Anonymise(ConsentRecordArchive, _CONSENT_CLEARED, reason=_CONSENT_PROOF),
     ),
     expiries=(
         Expire(LoginAudit, "created_at", "LOGIN_AUDIT_RETENTION_DAYS", 365),
@@ -304,42 +306,44 @@ async def _start_due(session_factory, now: datetime) -> None:
 
 
 async def _publish_pending(session_factory, now: datetime, publish) -> None:
+    """One transaction per request: a slow broker must not cost the others theirs."""
+    due = (
+        ErasureRequest.status == "running",
+        ErasureRequest.publish_after <= now,
+        ErasureRequest.attempts < settings.ERASURE_MAX_ATTEMPTS,
+    )
     async with session_factory() as db:
-        requests = (
-            (
+        ids = (await db.execute(select(ErasureRequest.id).where(*due).limit(100))).scalars().all()
+    for request_id in ids:
+        async with session_factory() as db:
+            request = (
                 await db.execute(
                     select(ErasureRequest)
-                    .where(
-                        ErasureRequest.status == "running",
-                        ErasureRequest.publish_after <= now,
-                        ErasureRequest.attempts < settings.ERASURE_MAX_ATTEMPTS,
-                    )
-                    .limit(100)
+                    .where(ErasureRequest.id == request_id, *due)
                     .with_for_update(skip_locked=True)
                 )
-            )
-            .scalars()
-            .all()
-        )
-        for request in requests:
+            ).scalar_one_or_none()
+            if request is None:  # answered, or another replica has it
+                continue
             _finish_if_answered(request, now)
-            if request.status == "completed":
-                continue
-            try:
-                await publish(
-                    SERVICE,
-                    DELETION_TOPIC,
-                    f"deletion:{request.id}",
-                    {"request_id": str(request.id), "user_id": str(request.user_id)},
-                )
-            except Exception as exc:  # noqa: BLE001 - stays unpublished, so it is retried
-                logger.error("could not publish deletion %s: %s", request.id, type(exc).__name__)
-                continue
-            request.last_published_at = now
-            request.attempts += 1
-            wait = settings.ERASURE_RETRY_SECONDS * 2 ** min(request.attempts - 1, 20)
-            request.publish_after = now + timedelta(seconds=min(wait, 86400))
-        await db.commit()
+            if request.status != "completed":
+                try:
+                    await publish(
+                        SERVICE,
+                        DELETION_TOPIC,
+                        f"deletion:{request.id}",
+                        {"request_id": str(request.id), "user_id": str(request.user_id)},
+                    )
+                except Exception as exc:  # noqa: BLE001 - stays unpublished, so it is retried
+                    logger.error(
+                        "could not publish deletion %s: %s", request.id, type(exc).__name__
+                    )
+                    continue
+                request.last_published_at = now
+                request.attempts += 1
+                wait = settings.ERASURE_RETRY_SECONDS * 2 ** min(request.attempts - 1, 20)
+                request.publish_after = now + timedelta(seconds=min(wait, 86400))
+            await db.commit()
 
 
 async def _check_overdue(session_factory, now: datetime) -> None:
@@ -477,8 +481,10 @@ def start_tasks(session_factory) -> list[asyncio.Task]:
 
     async def retention() -> None:
         async with session_factory() as db:
-            await purge(db, PRIVACY)
             await db.execute(delete(DataExport).where(DataExport.expires_at < utcnow()))
+            # On its own: a purge that times out must not keep expired exports.
+            await db.commit()
+            await purge(db, PRIVACY)
             await db.commit()
 
     tasks = [
