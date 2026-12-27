@@ -97,6 +97,7 @@ services:
     env:
       # Set to the mail provider before deploying (oner-task.md).
       SMTP_HOST: smtp.wildframe.com
+      SMTP_FROM: no-reply@wildframe.com
   auth-service:
     env:
       PUBLIC_WEB_URL: https://app.wildframe.com

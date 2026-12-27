@@ -22,7 +22,7 @@ TEMPLATES: dict[str, tuple[str, tuple[str, ...], str | None]] = {
         (
             "The password of your Wildframe account was just changed, and every device "
             "was signed out.",
-            "If this was not you, reset your password now and contact us.",
+            "If this was not you, contact Wildframe support at once.",
         ),
         None,
     ),

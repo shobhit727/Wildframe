@@ -43,7 +43,7 @@ canonical source; link to it instead of repeating a number.
 - [`DATABASE_SCHEMA.md`](DATABASE_SCHEMA.md) — database design.
 - [`billing-state.md`](billing-state.md) — billing states, events and cancellation.
 - [`API_DOCUMENTATION.md`](API_DOCUMENTATION.md) — API reference.
-- [`adr/`](adr/README.md) — architecture decision records (0001, 0003 to 0017, 0021 and 0031; status and state of each in the index).
+- [`adr/`](adr/README.md) — architecture decision records (0001, 0003 to 0017, 0021, 0022, 0031, 0032 and 0034; status and state of each in the index).
 
 ## Operations and deployment
 

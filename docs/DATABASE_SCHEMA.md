@@ -87,7 +87,7 @@ wrong:
 | `recommendation_db` | recommendation-service | 2 |
 | `billing_db` | billing-service | 14 |
 | `analytics_db` | analytics-service | 6 |
-| `notification_db` | notification-service | 2 |
+| `notification_db` | notification-service | 3 |
 | `media_db` | media-pipeline | 6 |
 | `admin_db` | admin-service | 10 |
 | `creators_db` | creators-service | 10 |
@@ -107,14 +107,18 @@ places.
 
 ## Tables by database
 
-**119 tables total.** Names below are exactly the `__tablename__` values the
+**121 tables total.** Names below are exactly the `__tablename__` values the
 models declare.
 
-### `auth_db` — auth-service (11)
+### `auth_db` — auth-service (12)
 
 `users` · `refresh_tokens` · `token_blacklist` · `login_audit` ·
 `security_audits` · `age_verifications` · `consent_records` · `privacy_notices` ·
-`user_moderation_state` · `consent_records_archive` · `auth_sessions`
+`user_moderation_state` · `consent_records_archive` · `auth_sessions` ·
+`account_mails`
+
+`account_mails` (revision `0006`) is the outbox for account mail; it holds the
+hash of a link secret, never the secret (ADR-0032).
 
 `auth_sessions` (revision `0005`) is one row per sign-in, named by the `sid`
 claim of its tokens; `ended_at` is set by logout and password change.
@@ -225,9 +229,9 @@ table, so an existing `analytics_db` needs
 [`services/analytics-service/sql/0001_client_event_key.sql`](../services/analytics-service/sql/0001_client_event_key.sql)
 run by hand before that image takes traffic.
 
-### `notification_db` — notification-service (2)
+### `notification_db` — notification-service (3)
 
-`notifications` · `notification_preferences`
+`notifications` · `notification_preferences` · `sent_mails`
 
 ### `media_db` — media-pipeline (6)
 

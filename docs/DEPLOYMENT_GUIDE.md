@@ -539,6 +539,19 @@ The deployment creates a namespace-local `ghcr-pull` Docker registry secret and 
 
 If GHCR packages are made public later, the pull secret can remain; it is harmless and keeps the deployment contract consistent.
 
+## Account mail
+
+Before this version takes traffic ([ADR-0032](adr/0032-customer-mail.md)):
+
+- run `alembic upgrade head` for `auth_db` and `notification_db`;
+- add `MAIL_TOKEN_KEY` (32+ random characters) to the runtime Secret;
+  `auth-service` does not start without it;
+- set `PUBLIC_WEB_URL` (https) on `auth-service`, and `SMTP_HOST`, `SMTP_PORT`
+  and `SMTP_FROM` on `notification-service`; put the provider's user name and
+  password in the Secret and name the keys in `secrets.smtpUsernameKey` and
+  `secrets.smtpPasswordKey`. `notification-service` does not start without a
+  mail server over STARTTLS.
+
 ## Health and rollout verification
 
 Every backend deployment uses `/health` for startup/liveness and `/ready` for readiness. Readiness endpoints return a non-2xx response when a required dependency is unavailable, so Kubernetes stops routing traffic to that pod without restarting it for a transient dependency outage. In billing, analytics, creators, media-pipeline, notification, recommendation, uploads and admin, `/ready` also fails when the service's tables are missing.

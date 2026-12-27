@@ -30,7 +30,7 @@ Other open pull requests (dependency updates, drafts, end-to-end tests) wait beh
 
 | | Work | Depends on | State |
 |---|---|---|---|
-| M1 | Customer mail: verify the address, notices. No account or payment mail is sent today | - | Assigned, no code yet |
+| M1 | Customer mail: verify the address, notices. Built: ADR-0032. Payment mail is not built | - | In review |
 | M2 | Password reset | M1 | Planned |
 | D1 | Handling of failed events, and answers while the sign-in service is down | - | Next |
 | M3 | Change the payment card, see receipts (Stripe's hosted page) | - | Planned |

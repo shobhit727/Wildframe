@@ -197,7 +197,7 @@ Source: `services/api-gateway/app/core/settings.py` (73 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (90 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (96 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -286,6 +286,12 @@ Source: `services/auth-service/app/core/settings.py` (90 settings, case-sensitiv
 | `MFA_ENCRYPTION_KEY` | `str` | `''` | no | - |
 | `MFA_ENCRYPTION_KEY_PREVIOUS` | `list[str]` | `[]` | no | - |
 | `METRICS_TOKEN` | `str` | `''` | no | - |
+| `PUBLIC_WEB_URL` | `str` | `'http://localhost:3000'` | yes | Account mail (ADR-0032). Links in mails point at PUBLIC_WEB_URL, never at a host taken from a request. |
+| `MAIL_TOKEN_KEY` | `str` | `''` | yes | Derives the secret in a mail's link; unlike every other key. |
+| `NOTIFICATION_SERVICE_URL` | `str` | `'http://notification-service:8000'` | no | - |
+| `MAIL_POLL_SECONDS` | `int` | `2` | no | - |
+| `MAIL_MAX_ATTEMPTS` | `int` | `8` | no | A mail is given up after this many attempts AND this many hours. |
+| `MAIL_GIVE_UP_HOURS` | `int` | `24` | no | - |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |
@@ -582,7 +588,7 @@ Source: `services/notification-service/app/core/settings.py` (40 settings, case-
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
 | `REDIS_SOCKET_CONNECT_TIMEOUT` | `float` | `2.0` | no | - |
 | `LOG_LEVEL` | `str` | `'INFO'` | no | - |
-| `SMTP_HOST` | `str` | `''` | no | - |
+| `SMTP_HOST` | `str` | `''` | yes | - |
 | `SMTP_PORT` | `int` | `587` | no | - |
 | `SMTP_USERNAME` | `str` | `''` | no | - |
 | `SMTP_PASSWORD` | `str` | `''` | no | - |

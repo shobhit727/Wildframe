@@ -65,7 +65,7 @@ Token lifetime (auth-service defaults):
 - **Refresh Token**: 7 days
 - **MFA challenge**: 5 minutes
 - **Token Blacklist**: tokens remain blacklisted after logout
-- **Email verification**: signed JWT of type `email_verification` issued by `/auth/resend-verification` (not in production); POST `/auth/verify-email` with the token
+- **Email verification link**: 24 hours, single use; arrives by mail only
 
 > Note: routes are mounted under `/api/v1` on each service and reachable
 > through the gateway at `/{service}/api/v1/...` (e.g.
@@ -157,11 +157,14 @@ Content-Type: application/json
 POST /auth/verify-email
 Content-Type: application/json
 
-{"token": "<email_verification_token>"}
+{"token": "<the value after #token= in the mailed link>"}
 ```
 
 **Response** (200 OK): `{"message": "Email verified successfully"}`
-**Errors**: `400` invalid or expired verification token.
+**Errors**: `400` invalid, used or expired link.
+
+Registering sends the mail; `POST /auth/resend-verification` with `{"email"}`
+sends it again and answers the same whether or not the address has an account.
 
 #### Login
 
@@ -257,8 +260,8 @@ means a bearer access token.
 | POST | `/auth/logout` | holder of a token | end the session |
 | GET | `/auth/me` | signed in | own account |
 | POST | `/auth/change-password` | signed in | `{current_password, new_password}`; answers 204 and ends the account's sessions, so sign in again |
-| POST | `/auth/verify-email` | holder of a verification token | mark the address verified |
-| POST | `/auth/resend-verification` | anyone | `{email}`; no mail is sent yet, so production answers 503; elsewhere the token is in the answer |
+| POST | `/auth/verify-email` | holder of a mailed link | `{token}`; mark the address verified |
+| POST | `/auth/resend-verification` | anyone | `{email}`; mails a new link if the address needs one |
 | POST | `/auth/mfa/setup` | signed in | get the secret for an authenticator app |
 | POST | `/auth/mfa/verify` | signed in | `{code}`; switch two-step sign-in on |
 | POST | `/auth/mfa/disable` | signed in | `{code}`; switch it off |

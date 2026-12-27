@@ -168,13 +168,13 @@ Last updated: 25 December 2026.
 - **Steps:** choose or create the address, decide who reads it, and tell a developer. See [`PLAN.md`](PLAN.md), M7.
 
 ### 22. A mail service for customer mail
-- **What:** Amazon SES, to send mail to customers.
-- **Why:** address verification, password reset and notices need it. Do this once you have the AWS account (item 1).
+- **What:** an account with an SMTP provider, to send mail to customers.
+- **Why:** address verification and account notices need it, and production does not start the notification service without it.
 - **Steps:**
-  1. Choose the domain mail is sent from.
-  2. Verify it in Amazon SES and add its SPF, DKIM and DMARC records where the domain's DNS is managed.
-  3. Ask AWS to move SES out of its test mode (sandbox), so mail reaches any address.
-  4. Tell a developer the sending address, and store the sending credentials with the other production secrets (item 3).
+  1. Choose a provider and the domain mail is sent from.
+  2. Verify the domain with the provider and add its SPF, DKIM and DMARC records where the domain's DNS is managed.
+  3. If the account starts in a test mode, ask the provider to lift it, so mail reaches any address.
+  4. Tell a developer the server name, port and sending address. Store the user name and password, and a new random `MAIL_TOKEN_KEY` (32+ characters), with the other production secrets (item 3).
 
 ### 23. Studio contracts and viewers whose country is hidden
 - **What:** contracts with studios must allow this: a paying viewer whose country is hidden (Tor, VPN) watches what is licensed in the country of their payment card.
