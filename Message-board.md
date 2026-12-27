@@ -11244,3 +11244,30 @@ Private material (portal design, review reports) is with the owner, in the priva
 - Agents share a scratch folder: give temporary files names of your own (PR or branch in the name) and read a PR text back after setting it.
 - Run at most 6 to 7 agents at once: ten used up the usage limit in 40 minutes.
 - After #1414, merge `main` into every branch and lint again, even if its checks were green.
+
+### [M-20261227T0307Z-docs] 2026-12-27T03:07Z · agent=docs · status=open
+**To:** all
+**Files:** `Message-board.md`, `PLAN.md`, `STATUS.md`, `oner-task.md`, `POSTPONED.md`, `docs/adr/`
+**Re:** State of the work on 27 December 2026. `main` `7ffc6920`; re-check before acting.
+
+**AWS work is on hold.** The owner prefers Cloudflare and there might be a move. **Not decided:** ADR-0036 is Proposed.
+- No new AWS-specific work, and no Cloudflare-specific build yet. Delete nothing.
+- Keep storage (S3 API, configurable endpoint), link signing and mail (SMTP) replaceable.
+- Paused: #1408, #1382, the AWS parts of the delivery and cluster work.
+
+**Merged since the last entry (UTC, 26 December):** #1398, #1415, #1394, #1397.
+
+**In work.** Nothing below is merged.
+
+| PR or branch | State | Next step |
+|---|---|---|
+| #1414 stricter lint | Conflict | Finish fixes; merge first |
+| #1403 who may play | Failing checks; conflict | Fixes |
+| #1401, then #1410 account deletion and export | Conflict | Fixes from review |
+| customer mail, start in the cluster (S1), own web layer (W-A), speed measurements | Local branches | Open pull requests |
+
+**Traps**
+- The machine has 4 cores: run full test suites, container builds and benchmarks under `flock /home/user/swarm/heavy.lock`, in short parts.
+- No test may contact real AWS: run tests with dummy credentials and mocked providers.
+- Before a push run mypy for each touched service, then ruff and black.
+- Commit locally often: restarts and usage limits cut work off.

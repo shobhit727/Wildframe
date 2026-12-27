@@ -8,6 +8,10 @@
 | Related | #1109 (Cloudflare account/edge baseline), #1110 (private EKS API from CI), #1111 (EKS version policy), #1112 (production Kafka broker) |
 | Supersedes | — |
 
+> 27 December 2026: [ADR-0036](0036-cloudflare-storage-delivery-protection.md)
+> (Cloudflare instead of AWS for storage, delivery and protection) is under
+> discussion. Nothing is decided.
+
 Vendor facts below were retrieved from primary vendor documentation on
 **2026-11-17**; each carries a source tag `[Sn]` resolved in [§11](#11-sources).
 Prices, plan limits and support dates change — re-check them before acting.

@@ -34,6 +34,20 @@ were checked that day. "#123" is an issue or pull request on GitHub.
 | Finish the age check on restricted pages | Sign-ins carry no age yet, so these pages refuse everyone | Before launch, with profiles | #1023 | The check is connected in the API gateway |
 | Decide how copyright owners send takedown requests | Waiting for the owner's decision | Before launch | #1026 | Request pages are written, not connected |
 
+## On hold until the hosting decision
+
+Paused on 27 December 2026 while a move to Cloudflare is considered
+([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)). Nothing is
+removed. The AWS rows in the tables above are on hold too.
+
+| What | Why later | When, or what must happen first | Described in | Already in the code |
+|---|---|---|---|---|
+| Media storage buckets, per-studio keys, key emergency tools | AWS-specific | Hosting decision | #1408 | In an open pull request only |
+| Load balancer in front of the API, and replacing ingress-nginx | AWS-specific | Hosting decision | #1382, #1375 | In an open pull request only |
+| Delivery set-up for video, pictures and the website | Planned on CloudFront | Hosting decision | [`PLAN.md`](PLAN.md) | Video distribution in Terraform |
+| Autoscaling and database scaling in the cluster | Depends on the host | Hosting decision | [`PLAN.md`](PLAN.md), S1 | Partly, in `infrastructure/` |
+| Amazon SES for customer mail | AWS-specific | Hosting decision | `oner-task.md`, item 22 | Nothing |
+
 ## Before the first payout to a studio
 
 | What | Why later | When, or what must happen first | Described in | Already in the code |

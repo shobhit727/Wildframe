@@ -6,22 +6,24 @@ it is in the git history and on the message board. Other lists:
 [`STATUS.md`](STATUS.md) says what is true today, [`POSTPONED.md`](POSTPONED.md)
 what comes after launch, [`oner-task.md`](oner-task.md) what only the owner can do.
 
-**Updated:** 26 December 2026, `main` at `a4edf5ab`.
-**Merged on 26 December (UTC):** #1409 refunds, #1399 country list, #1404 logout in
-every service, #1413 cluster settings. #1412 (documentation) was merged late on
-25 December.
+**Updated:** 27 December 2026, `main` at `7ffc6920`.
+**Merged since the last update (26 December, UTC):** #1398 title licences, #1394
+sign-in limits, #1397 upload to playable title, #1415 this plan.
+
+**AWS work is on hold.** The owner prefers Cloudflare and may move; nothing is
+decided ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md),
+Proposed). No new AWS-specific work and no Cloudflare-specific build until then.
+Existing code stays. Paused: #1408 (media storage and keys), #1382 (load
+balancer), and the AWS parts of the work below.
 
 ## 1. Being finished now (code exists, review or fixes running)
 
 | Order | Work | Pull request | What is left |
 |---|---|---|---|
-| 1 | Stricter lint rules | #1414 | Fixes running |
-| 2 | Limits on sign-in attempts | #1394 | Draft: second review passed, only the conflict with `main` is left |
-| 3 | Title licences by country and date | #1398 | Fixes pushed (`ab694007`), second check running |
-| 4 | Upload, virus scan, encoding | #1397 | Third review done, last fixes running |
-| 5 | Media storage and key emergency tool | #1408 | Review running |
-| 6 | Who may play, signed video links | #1403 | After #1397 and #1398; three failing checks, conflict |
-| 7 | Account deletion and data export | #1401, then #1410 | #1401 fixes running |
+| 1 | Stricter lint rules | #1414 | Fixes, conflict with `main` |
+| 2 | Who may play, signed video links | #1403 | Failing checks, conflict with `main` |
+| 3 | Account deletion and data export | #1401, then #1410 | Fixes from review, conflict with `main` |
+| 4 | Customer mail (M1 below) | local branch | Finish and open the pull request |
 
 After #1414 every open branch merges `main` and passes the new lint before it is merged.
 Other open pull requests (dependency updates, drafts, end-to-end tests) wait behind these.
@@ -30,13 +32,13 @@ Other open pull requests (dependency updates, drafts, end-to-end tests) wait beh
 
 | | Work | Depends on | State |
 |---|---|---|---|
-| M1 | Customer mail: verify the address, notices. No account or payment mail is sent today | - | Assigned, no code yet |
+| M1 | Customer mail: verify the address, notices. No account or payment mail is sent today | - | Being built, local branch |
 | M2 | Password reset | M1 | Planned |
 | D1 | Handling of failed events, and answers while the sign-in service is down | - | Next |
 | M3 | Change the payment card, see receipts (Stripe's hosted page) | - | Planned |
 | M4 | Security page: change password and e-mail address, two-step sign-in with recovery codes, signed-in devices | M1 (#1404 is merged) | Planned |
 | M5 | Watching: continue where you stopped, history, "my list" saved in the account | #1403, profiles | Planned |
-| M6 | Subtitles and sound track choice | #1397, #1403 | Planned |
+| M6 | Subtitles and sound track choice | #1403 | Planned |
 | M7 | Help and contact page, terms and privacy pages, cookie page | Owner: support address and texts | Planned |
 | B1 | Browser storage: one checked list of every cookie and stored item, no trackers, privacy signals of the browser respected | - | Next |
 | B2 | Tested in Chrome, Edge, Firefox and Safari's engine, and made to work in Tor Browser, Brave and similar | - | Next, with B1 |
@@ -45,12 +47,30 @@ Other open pull requests (dependency updates, drafts, end-to-end tests) wait beh
 | F1 | Speed: measure everything first (benchmarks and flame graphs) | - | Measuring stack runs; first flame graphs of the gateway and the catalogue service exist, not committed yet |
 | F2 | Speed: fix what the measurements show, one pull request each, measured before and after | F1 | Planned |
 | P1 | Profiles: adult and teen (13 to 17) | - | Paused, local branch |
-| V1 | Viewers whose country is hidden ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)): decided, not built | #1398, #1403, card country from billing | Planned |
-| P2 | Copyright notices | #1397 | Paused, local branch |
-| P3 | Studio portal: studios and roles, upload, checks, approval, statistics, security, terms | #1397, #1403, #1408 (#1404 is merged) | Studios and roles being built, statistics waiting |
-| I1 | AWS load balancer controller instead of ingress-nginx (#1375) | #1399, #1413 (both merged) | Planned |
+| V1 | Viewers whose country is hidden ([ADR-0034](docs/adr/0034-viewers-whose-country-is-hidden.md)): decided, not built | #1403, card country from billing | Planned; also needs a way to recognise a hidden country |
+| P2 | Copyright notices | - | Paused, local branch |
+| P3 | Studio portal: studios and roles, upload, checks, approval, statistics, security, terms | #1403; storage part waits with #1408 | Studios and roles being built, statistics waiting |
+| I1 | Replacing ingress-nginx (#1375) | Hosting decision | On hold (planned with the AWS load balancer controller) |
 | I2 | Kubernetes 1.36 before the first deployment | Scanner that knows 1.36 | Planned |
 | C1 | Country-specific settings and texts | Owner | Partly |
+
+### Own web layer and running in the cluster
+
+The web layer is a small one of our own for the 15 services (ADR-0035, not yet in
+the repository). Output must stay byte for byte the same.
+
+| | Work | Depends on | State |
+|---|---|---|---|
+| W-A | Comparison of old and new output, and the shared request classes | - | Being built, local branch |
+| W-B | The gateway's layers | W-A | Planned |
+| W-C | Each service's own request code | W-A, #1414, #1401, #1403 | Planned |
+| W-D | Calls between services: one shared client per service | - | Planned |
+| W-E | Fewer round trips to Redis, same answers and limits | - | Planned |
+| W-F | One write per log line, same lines | - | Planned |
+| W-G | Database pool and queries, after the connection budget is written down | - | Planned |
+| W-H | Sign tokens without reading the key again each time | - | Planned |
+| S1 | Start in the cluster: start-up, workers, memory and CPU limits, connection settings (autoscaling and database scaling wait for hosting) | - | Being built, local branch |
+| S3 | Background jobs: where and how they run | With S1 | Planned |
 
 ## 3. Rules for B1 to B4
 

@@ -5,17 +5,19 @@ why, the steps and which change needs it. Remove an item when it is done. Older,
 longer notes are in this file's git history. What was put off for later is in
 [`POSTPONED.md`](POSTPONED.md).
 
-Last updated: 25 December 2026.
+Last updated: 27 December 2026.
 
 ## Before anything can go live
 
 ### 1. Open an AWS account
+- **On hold until the hosting decision** ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
 - **What:** an AWS account the project can use.
 - **Why:** nothing can be deployed without it. The other steps in this section depend on it.
 - **Steps:** create the account, turn on billing, then ask a developer to follow `docs/GO_LIVE.md`.
 - **Needed by:** every deployment; #1382.
 
 ### 2. Set up the two deployment environments on GitHub
+- **Partly on hold until the hosting decision** ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)): only the AWS role, cluster and region values. The environments and reviewers are needed with any host.
 - **What:** environments named `staging` and `production`.
 - **Why:** deployments are skipped until they exist. The reviewer on `production` is the manual approval.
 - **Steps:**
@@ -47,12 +49,14 @@ Last updated: 25 December 2026.
 - **Needed by:** #1335, #1169, #1170, #1230 (merged).
 
 ### 5. Move the infrastructure records to one per environment
+- **On hold until the hosting decision** ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
 - **What:** a one-time move of the Terraform state.
 - **Why:** staging must not read or change production.
 - **Steps:** a developer follows `docs/runbooks/terraform-state-migration.md`; you run or approve each command.
 - **Needed by:** #1312 (merged).
 
 ### 6. Set up recovery from a regional failure
+- **On hold until the hosting decision** ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
 - **What:** backups and a standby database in a second region, and a list of who to call.
 - **Why:** without it an AWS region outage can lose data or stop the service.
 - **Steps:**
@@ -69,15 +73,18 @@ Last updated: 25 December 2026.
 - **Needed by:** #1289 (merged).
 
 ### Say who hears the Redis memory alarm
+- **On hold until the hosting decision** ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
 - **What:** an SNS topic (with your address subscribed) in `redis_alarm_actions`.
 - **Why:** the alarm at 70% memory notifies nobody until then; a full Redis breaks logout and sign-in.
 
 ### Check the trusted proxies on the real cluster
+- **On hold until the hosting decision** ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
 - **What:** staging and production trust `10.0.0.0/16` and expect an AWS load balancer directly in front of the gateway.
 - **Why:** with another range or set-up all users share one rate limit (#130).
 - **Steps:** have a developer compare both with the settings listed under `TRUSTED_PROXY_HOPS` in `docs/ENV_REFERENCE.md`.
 
 ### Turn on the country gate
+- **Partly on hold until the hosting decision** ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)): only the AWS set-up. The country list and the sanctioned countries are needed with any host.
 - **What:** open India, the US, the UK, Australia and the EU, and refuse other countries (account management stays open to existing users).
 - **Why:** once this change is deployed, production refuses every request until the gate is set up.
 - **Steps:** have a developer follow the three steps in `docs/DEPLOYMENT_GUIDE.md`, "Country gate". To hold a region back, remove its name from `open_regions` in `infrastructure/helm/wildframe/allowed-countries.yaml`. Territories with their own country code (for example Puerto Rico or Jersey) stay closed for now.
@@ -168,6 +175,7 @@ Last updated: 25 December 2026.
 - **Steps:** choose or create the address, decide who reads it, and tell a developer. See [`PLAN.md`](PLAN.md), M7.
 
 ### 22. A mail service for customer mail
+- **On hold until the hosting decision** ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)): the choice of Amazon SES. A sending domain is needed with any provider.
 - **What:** Amazon SES, to send mail to customers.
 - **Why:** address verification, password reset and notices need it. Do this once you have the AWS account (item 1).
 - **Steps:**
@@ -190,7 +198,7 @@ Last updated: 25 December 2026.
 ### 25. Set up the virus scanner's limits
 - **What:** in `clamd.conf` set `AlertExceedsMax yes`, `ScanArchive yes`, `MaxFileSize 2000M`, `MaxScanSize 2000M`, `StreamMaxLength 2000M` and `MaxScanTime 600000` (10 minutes, in milliseconds).
 - **Why:** without the first two no video is processed, because the scanner would not say which files it skipped. A file above any of the limits is refused. Where several scanners answer at one address, give all of them the same settings.
-- **Very large files:** those above 1.9 GB are refused until the studio portal has Amazon GuardDuty Malware Protection for S3 scan large masters (up to 100 GB per file); nothing to decide now.
+- **Very large files:** those above 1.9 GB are refused until the studio portal has Amazon GuardDuty Malware Protection for S3 scan large masters (up to 100 GB per file); nothing to decide now. The GuardDuty part is on hold until the hosting decision ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
 
 ### 26. Approve each new video
 - **What:** an admin approves every new or replaced file before viewers can play it (`POST /api/v1/title-versions/{upload_id}/approve` on content-service).
