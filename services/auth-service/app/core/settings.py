@@ -162,6 +162,7 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # A mail is given up after this many attempts AND this many hours.
     MAIL_MAX_ATTEMPTS: int = 8
     MAIL_GIVE_UP_HOURS: int = 24
+    MAIL_KEEP_SENT_DAYS: int = 7
 
     @model_validator(mode="before")
     @classmethod

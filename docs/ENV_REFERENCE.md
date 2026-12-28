@@ -197,7 +197,7 @@ Source: `services/api-gateway/app/core/settings.py` (73 settings, case-insensiti
 
 ## auth-service
 
-Source: `services/auth-service/app/core/settings.py` (96 settings, case-sensitive).
+Source: `services/auth-service/app/core/settings.py` (97 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -292,6 +292,7 @@ Source: `services/auth-service/app/core/settings.py` (96 settings, case-sensitiv
 | `MAIL_POLL_SECONDS` | `int` | `2` | no | - |
 | `MAIL_MAX_ATTEMPTS` | `int` | `8` | no | A mail is given up after this many attempts AND this many hours. |
 | `MAIL_GIVE_UP_HOURS` | `int` | `24` | no | - |
+| `MAIL_KEEP_SENT_DAYS` | `int` | `7` | no | - |
 | `compliance_policy_overrides` | `dict[str, Any]` | `{}` | no | Runtime policy field overrides |
 | `compliance_strict_mode` | `bool` | `True` | no | Fail requests that violate policy (vs. log only) |
 | `compliance_audit_enabled` | `bool` | `True` | no | Enable compliance audit logging |

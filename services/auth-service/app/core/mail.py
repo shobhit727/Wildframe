@@ -34,7 +34,6 @@ PASSWORD_CHANGED = "password_changed"
 # Longer than the HTTP call, so a second replica leaves a row in flight alone.
 LEASE = timedelta(seconds=60)
 MAX_WAIT = timedelta(hours=1)
-KEEP_SENT = timedelta(days=7)
 BATCH = 20
 
 MAILS = Counter("auth_mail_total", "Account mails by outcome", ["kind", "outcome"])
@@ -177,7 +176,7 @@ async def run_once(
         await db.execute(
             delete(AccountMail).where(
                 AccountMail.status == "sent",
-                AccountMail.sent_at < now - KEEP_SENT,
+                AccountMail.sent_at < now - timedelta(days=settings.MAIL_KEEP_SENT_DAYS),
             )
         )
         await db.commit()
