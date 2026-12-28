@@ -65,7 +65,7 @@ true. No database connection, transaction or lock is held while Stripe is asked:
   webhook endpoint.
 - A title bought once is one row per payment. A second payment for the same
   title is recorded and logged as due for a refund; a full refund of every
-  payment ends the access.
+  payment ends the access, as does a lost dispute on it.
 
 ## Cancelled here only
 

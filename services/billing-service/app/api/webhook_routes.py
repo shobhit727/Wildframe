@@ -597,6 +597,11 @@ async def _handle_dispute_closed(event: dict[str, Any], service: BillingService)
     dispute = event["data"]["object"]
     if dispute.get("status") != "lost" or not dispute.get("charge"):
         return
+    payment = dispute.get("payment_intent")
+    if isinstance(payment, str) and payment:  # a title bought on its own
+        purchase = await service.purchase_repo.get_by_stripe_payment_intent_id(payment)
+        if purchase is not None and purchase.refunded_at is None:
+            purchase.refunded_at = naive_utc_now()
     await end_for_charge(service.sub_repo, str(dispute["charge"]), lost=True)
 
 

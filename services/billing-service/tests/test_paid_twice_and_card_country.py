@@ -2,7 +2,7 @@
 """Every paid checkout is recorded, and the card's country is kept."""
 
 from decimal import Decimal
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
@@ -94,3 +94,13 @@ async def test_a_charge_that_says_nothing_is_left_alone(db_session, charge):
         {"created": 1, "data": {"object": charge}}, await _service(db_session)
     )
     assert await CardCountryRepository(db_session).latest(["cus_2", "user:x"]) is None
+
+
+@pytest.mark.parametrize("status,kept", [("lost", False), ("won", True)])
+async def test_a_lost_dispute_takes_a_bought_title_away(db_session, client, status, kept):
+    service, user, title = await _service(db_session), uuid4(), uuid4()
+    await service.purchase_title(user, title, stripe_payment_intent_id=f"pi_{status}")
+    dispute = {"status": status, "payment_intent": f"pi_{status}", "charge": "ch_1"}
+    with patch("app.api.webhook_routes.end_for_charge", AsyncMock()):
+        await _EVENT_HANDLERS["charge.dispute.closed"]({"data": {"object": dispute}}, service)
+    assert (await _ask(client, user, title))["purchased"] is kept
