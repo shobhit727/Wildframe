@@ -32,7 +32,9 @@ A record stays `Proposed` until the approvals it lists are recorded in it.
 | [0022](0022-sign-in-throttling.md) | Sign-in attempts are throttled by address and account together | Accepted |
 | [0031](0031-launch-before-drm.md) | Launch before DRM; DRM follows as the first large item | Accepted |
 | [0034](0034-viewers-whose-country-is-hidden.md) | Viewers whose country is hidden get what their card's country licenses | Accepted |
+| [0036](0036-cloudflare-storage-delivery-protection.md) | Cloudflare for storage, delivery and protection | Accepted |
+| [0037](0037-servers-on-five-continents.md) | Servers on five continents, customer data stays in its zone | Accepted |
 
-ADR-0002 (post-quantum cryptography) is in #1383. Numbers 0022 to 0030,
-0032 (customer mail) and 0033 (password reset) are taken by open or planned
-pull requests.
+ADR-0002 (post-quantum cryptography) is in #1383. Numbers 0023 to 0030,
+0032 (customer mail), 0033 (password reset) and 0035 (own web layer) are taken by open or
+planned work.

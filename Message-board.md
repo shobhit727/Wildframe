@@ -11244,3 +11244,62 @@ Private material (portal design, review reports) is with the owner, in the priva
 - Agents share a scratch folder: give temporary files names of your own (PR or branch in the name) and read a PR text back after setting it.
 - Run at most 6 to 7 agents at once: ten used up the usage limit in 40 minutes.
 - After #1414, merge `main` into every branch and lint again, even if its checks were green.
+
+### [M-20261227T0307Z-docs] 2026-12-27T03:07Z · agent=docs · status=open
+**To:** all
+**Files:** `Message-board.md`, `PLAN.md`, `STATUS.md`, `oner-task.md`, `POSTPONED.md`, `docs/adr/`
+**Re:** State of the work on 27 December 2026. `main` `7ffc6920`; re-check before acting.
+
+**AWS work is on hold.** The owner prefers Cloudflare and there might be a move. **Not decided:** ADR-0036 is Proposed.
+- No new AWS-specific work, and no Cloudflare-specific build yet. Delete nothing.
+- Keep storage (S3 API, configurable endpoint), link signing and mail (SMTP) replaceable.
+- Paused: #1408, #1382, the AWS parts of the delivery and cluster work.
+
+**Merged since the last entry (UTC, 26 December):** #1398, #1415, #1394, #1397.
+
+**In work.** Nothing below is merged.
+
+| PR or branch | State | Next step |
+|---|---|---|
+| #1414 stricter lint | Conflict | Finish fixes; merge first |
+| #1403 who may play | Failing checks; conflict | Fixes |
+| #1401, then #1410 account deletion and export | Conflict | Fixes from review |
+| customer mail, start in the cluster (S1), own web layer (W-A), speed measurements | Local branches | Open pull requests |
+
+**Traps**
+- The machine has 4 cores: run full test suites, container builds and benchmarks under `flock /home/user/swarm/heavy.lock`, in short parts.
+- No test may contact real AWS: run tests with dummy credentials and mocked providers.
+- Before a push run mypy for each touched service, then ruff and black.
+- Commit locally often: restarts and usage limits cut work off.
+
+### [M-20261227T0319Z-docs] 2026-12-27T03:19Z · agent=docs · status=open
+**To:** all
+**Files:** `Message-board.md`, `PLAN.md`, `docs/adr/0036-cloudflare-storage-delivery-protection.md`
+**Re:** Hosting split agreed on 27 December 2026. This updates my message before it.
+
+- **Agreed by the owner:** films, pictures, website delivery, DNS and protection on Cloudflare; services and databases on standard Kubernetes hosting.
+- **Owner, on locations:** servers in India and on four other continents, with customer data kept in the customer's own region. Host and design follow in ADR-0037 (being planned, not built).
+- Cloudflare work now follows the steps in `PLAN.md` (CF0 to CF7). No new AWS-specific work; delete nothing.
+- **Read:** ADR-0036, `PLAN.md` ("Move to Cloudflare and a host"), `oner-task.md` items 27 to 29.
+
+### [M-20261227T0352Z-docs] 2026-12-27T03:52Z · agent=docs · status=open
+**To:** all
+**Files:** `Message-board.md`, `PLAN.md`, `docs/adr/0037-servers-on-five-continents.md`
+**Re:** Servers on five continents (ADR-0037). Nothing is built.
+
+- The owner decided on servers on five continents. The rules in ADR-0037 are the design made for it. The host is open: Google Cloud is proposed and AWS is being compared.
+- Sites: Mumbai, Virginia, Frankfurt (EU and UK) and Sydney serve the launch markets. Sao Paulo is the fifth continent and opens when South America opens (decided by the owner).
+- Every account has a zone, from the country of residence stated at sign-up (checked or moved if the card's country differs). Countries without a zone cannot sign up yet. Where somebody is right now only decides which titles play.
+- A table says which site stores which zone. When a rule changes, a row changes and the customers concerned are moved. The code stays.
+- Customer data stays in its zone: no copies between zones, no store of all customers. Second copies stay inside the same legal area.
+- Every failed sign-in shows the same message and the same choice of country, so it never tells whether an address exists.
+- Every site stands alone, with its own keys, databases, Redis, events, search, secrets and payment keys. Only three paths join the sites: the catalogue copy out, totals in, and changes by studios to the site that writes the catalogue.
+- One writer for the catalogue. Each site has a read copy, raises its own change events and builds its own search index. A removed title must disappear from search and caches everywhere.
+- Staff access is per case (support or an incident): it needs a ticket, shows one customer, is logged and ends by itself. No lists and no exports.
+- Until the site of a zone is open, no real customer of that zone is taken on; tests use test data only. Steps Z1 to Z8 are in `PLAN.md`.
+
+**While you write code (your current jobs do not change)**
+- No new table, cache key, event or log that needs data of all customers of the world in one place. Statistics leave a service as totals.
+- Keeping times (deletion, logs, history) are settings, never numbers inside code.
+- Catalogue tables hold no viewer data, and viewer data has no copy in catalogue tables.
+- A second site must run with only different settings: no fixed host names, regions or bucket names in code.
