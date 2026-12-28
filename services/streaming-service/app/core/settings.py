@@ -1,6 +1,5 @@
 """Configuration for Streaming Service."""
 
-from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from pydantic import model_validator
 from pydantic_settings import BaseSettings
 
@@ -159,7 +158,7 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
         return self
 
     def _check_media_signing(self) -> None:
-        """A deployment never signs for a local store, nor with a broken key.
+        """A deployment never signs for a local store.
 
         With the CloudFront settings left empty the service starts and refuses
         playback (``app.signing``).
@@ -169,13 +168,6 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
                 "MEDIA_URL_SIGNER must be 'cloudfront' or empty when ENVIRONMENT is "
                 "not development."
             )
-        if self.CLOUDFRONT_PRIVATE_KEY.strip():
-            try:
-                load_pem_private_key(self.CLOUDFRONT_PRIVATE_KEY.encode(), password=None)
-            except (ValueError, TypeError) as exc:
-                raise ValueError(
-                    "CLOUDFRONT_PRIVATE_KEY is not a readable PEM private key."
-                ) from exc
 
     class Config:
         env_file = ".env"

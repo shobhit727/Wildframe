@@ -31,6 +31,11 @@ def test_the_only_signed_links_to_the_uploads_bucket_are_for_putting_a_file_in()
                 and getattr(node.func, "attr", "").startswith("generate_presigned")
             ):
                 continue
+            if path.name == "signing.py" and service == "streaming-service":
+                if ast.unparse(node.func.value) == "signer":
+                    # CloudFrontSigner: a link to the CDN, whose only video origin
+                    # is the videos bucket (last test).
+                    continue
             operation = ast.literal_eval(node.args[0])
             if operation not in ("put_object", "upload_part"):
                 # A link that reads must name the bucket of packaged media.

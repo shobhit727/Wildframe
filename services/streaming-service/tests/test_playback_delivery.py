@@ -290,3 +290,11 @@ async def test_the_local_store_signer_is_for_development_only(media, monkeypatch
     monkeypatch.setattr(settings, "ENVIRONMENT", "production")
     with pytest.raises(signing.DeliveryNotConfigured):
         signing.configured_signer(delivery._now)
+
+
+async def test_a_key_that_cannot_be_read_signs_nothing(viewer, cloudfront, monkeypatch):
+    http, started, _ = viewer
+    monkeypatch.setattr(signing, "_private_key", signing.load_private_key)
+    monkeypatch.setattr(settings, "CLOUDFRONT_PRIVATE_KEY", "not a key")
+    response = await http.get(started["playback_url"].replace("master.m3u8", "index_0.m3u8"))
+    assert response.status_code == 503 and "seg_0" not in response.text

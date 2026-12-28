@@ -226,7 +226,7 @@ def test_no_pragma_no_cover_in_settings_module():
 
 @pytest.mark.parametrize(
     "name,value",
-    [("MEDIA_URL_SIGNER", "s3"), ("CLOUDFRONT_PRIVATE_KEY", "not a key")],
+    [("MEDIA_URL_SIGNER", "s3")],
 )
 @pytest.mark.parametrize("environment", ["production", "staging"])
 def test_a_deployment_refuses_a_signer_it_cannot_trust(environment, name, value):

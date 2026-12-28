@@ -5,6 +5,7 @@ then names any object under that prefix. There is no unsigned implementation:
 with nothing configured, ``configured_signer`` raises and playback is refused.
 """
 
+import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -12,6 +13,8 @@ from typing import Protocol
 from urllib.parse import urlunsplit
 
 from app.core.settings import DEV_ENVIRONMENTS, settings
+
+logger = logging.getLogger(__name__)
 
 
 class DeliveryNotConfigured(Exception):
@@ -24,10 +27,17 @@ class LinkSigner(Protocol):
 
 
 @lru_cache(maxsize=1)
-def _private_key(pem: str):
+def load_private_key(pem: str):
     from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
-    return load_pem_private_key(pem.encode(), password=None)
+    try:
+        return load_pem_private_key(pem.encode(), password=None)
+    except (ValueError, TypeError) as exc:
+        logger.error("the media signing key is not a readable PEM private key")
+        raise DeliveryNotConfigured from exc
+
+
+_private_key = load_private_key
 
 
 class CloudFrontLinkSigner:
