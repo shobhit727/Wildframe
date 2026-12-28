@@ -121,6 +121,10 @@ class FakeStripe(stripe.HTTPClient):
             return self._reply(
                 200, {"id": name, "object": "customer", "metadata": self.customers.get(name, {})}
             )
+        if parts.path.startswith("/v1/checkout/sessions/") and parts.path.endswith("/expire"):
+            session = self.sessions[parts.path.split("/")[-2]]
+            session["status"] = "expired"
+            return self._reply(200, session)
         if parts.path.startswith("/v1/checkout/sessions/"):
             return self._reply(200, self.sessions[parts.path.rsplit("/", 1)[1]])
         if parts.path == "/v1/checkout/sessions" and method == "post":

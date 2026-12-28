@@ -1,0 +1,21 @@
+groups:
+  - name: account-erasure
+    rules:
+      - alert: AccountDeletionOverdue
+        expr: max(wildframe_erasure_overdue_requests) > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "An account deletion is missing a service's answer"
+          description: "See docs/runbooks/account-deletion.md; the auth-service log names the service."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-accountdeletionoverdue"
+      - alert: AccountDeletionBillingFailing
+        expr: max(wildframe_erasure_billing_failing) > 0
+        for: 15m
+        labels:
+          severity: critical
+        annotations:
+          summary: "A subscription of an account being deleted has not been stopped"
+          description: "See docs/runbooks/account-deletion.md; check billing-service and Stripe."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-accountdeletionbillingfailing"

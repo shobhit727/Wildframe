@@ -665,6 +665,40 @@ class BillingService:
         await self.sub_repo.session.flush()
         return sub
 
+    async def stop_renewal(self, user_id: UUID) -> None:
+        """Cancel at the period end, and close a checkout that could still be paid."""
+        await self._expire_checkout(user_id)
+        await self.cancel_subscription(user_id)
+
+    async def end_subscriptions(self, user_id: UUID) -> None:
+        """End every subscription at once, for an account being deleted."""
+        await self.stop_renewal(user_id)  # also finds and stores the customers
+        sub = await self.sub_repo.get_by_user(user_id)
+        stored_id = sub.stripe_subscription_id if sub else None
+        customers = await self.sub_repo.get_customer_ids(user_id)
+        await self.sub_repo.session.commit()
+        try:
+            for remote in await self._live_subscriptions(customers, [stored_id]):
+                await asyncio.to_thread(StripeClient.end_subscription, remote["id"])
+        except StripeError as exc:
+            raise self._cancellation_failed(user_id, "stripe_error", str(exc)) from exc
+        sub = await self.sub_repo.get_by_user_for_update(user_id)
+        if sub and sub.status != SubscriptionStatus.CANCELLED:
+            revoke(sub)
+            await self.sub_repo.invalidate_reads(user_id)
+
+    async def _expire_checkout(self, user_id: UUID) -> None:
+        session_id, _ = await self.sub_repo.get_pending_checkout(user_id)
+        await self.sub_repo.session.commit()
+        if not session_id:
+            return
+        try:
+            previous = await asyncio.to_thread(StripeClient.retrieve_checkout_session, session_id)
+            if previous.get("status") == "open":
+                await asyncio.to_thread(StripeClient.expire_checkout_session, session_id)
+        except StripeError as exc:
+            raise self._cancellation_failed(user_id, "stripe_error", str(exc)) from exc
+
     async def _live_subscriptions(
         self, customer_ids: list[str], subscription_ids: list[str | None]
     ) -> list[dict]:

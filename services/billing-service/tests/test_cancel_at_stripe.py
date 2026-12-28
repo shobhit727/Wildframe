@@ -5,6 +5,7 @@ HTTP transport faked.
 """
 
 import asyncio
+import time
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -16,6 +17,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.api.billing_routes import get_billing_service
 from app.api.webhook_routes import (
     _handle_checkout_session_completed,
     _handle_subscription_deleted,
@@ -661,3 +663,33 @@ async def test_cancel_after_a_duplicate_went_unpaid_stops_every_charge(factory, 
     # The failing one ends at once; the paid one at its period end.
     assert fake.subs[ids[0]]["status"] == "canceled"
     assert fake.subs[ids[1]]["cancel_at_period_end"]
+
+
+async def test_account_deletion_stops_the_renewal_that_falls_in_the_waiting_period(factory, fake):
+    user_id = await _user(factory)
+    in_five_days = int(time.time()) + 5 * 86400
+    fake.add("sub_A", user_id=user_id, current_period_end=in_five_days)
+    async with factory() as session:
+        service = await get_billing_service(session)
+        session_url = await service.start_checkout(uuid4(), "svod")
+        await service.sub_repo.save_pending_checkout(user_id, session_url.rsplit("/", 1)[1], 0)
+        await session.commit()
+        await service.stop_renewal(user_id)
+        await session.commit()
+    # no charge in five days, the paid days stay
+    assert fake.subs["sub_A"]["cancel_at_period_end"] is True
+    assert fake.subs["sub_A"]["status"] == "active"
+    assert [s["status"] for s in fake.sessions.values()] == ["expired"]
+
+
+async def test_the_final_deletion_ends_the_subscription_at_once(factory, fake):
+    user_id = await _user(factory)
+    fake.add("sub_A", user_id=user_id)
+    for _ in range(2):  # repeated until it is recorded
+        async with factory() as session:
+            await (await get_billing_service(session)).end_subscriptions(user_id)
+            await session.commit()
+    assert fake.subs["sub_A"]["status"] == "canceled"
+    async with factory() as session:
+        row = await SubscriptionRepository(session).get_by_user(user_id)
+    assert row.status == CANCELLED and not row.is_active

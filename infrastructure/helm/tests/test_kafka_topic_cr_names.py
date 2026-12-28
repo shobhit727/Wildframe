@@ -42,7 +42,7 @@ def canonical_topics():
             (target,) = node.targets
             if target.id != "DLQ_SUFFIX":
                 topics.add(node.value.value)
-    assert len(topics) == 24, sorted(topics)
+    assert len(topics) == 26, sorted(topics)
     return topics
 
 

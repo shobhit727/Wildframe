@@ -33,6 +33,7 @@ class DatabaseManager:
             raise RuntimeError("DATABASE_URL is not configured")
         cls.engine = create_async_engine(
             database_url,
+            hide_parameters=True,  # errors must not log personal data
             echo=False,
             future=True,
             isolation_level="READ COMMITTED",  # Explicit isolation level for financial transactions (#428)

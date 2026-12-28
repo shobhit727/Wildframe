@@ -99,6 +99,11 @@ probes:
     periodSeconds: 15
     timeoutSeconds: 5
     failureThreshold: 5
+# Account deletion and data export (docs/runbooks/account-deletion.md). Turning
+# it on also needs billing-service in auth-service's ERASURE_SERVICES.
+accountData:
+  enabled: false
+
 # Country gate. The countries are in allowed-countries.yaml.
 countryGate:
   # Request header in which the edge names the viewer's country. Empty (the
@@ -374,6 +379,8 @@ kafka:
   - creator.suspended
   - moderation.decision_made
   - moderation.flagged
+  - user.data_erased
+  - user.deletion_requested
   - user.moderated
   - user.registered
   sasl:
@@ -541,10 +548,19 @@ kafka:
         - billing.subscription.created.dlq
         - billing.subscription.updated.dlq
         - billing.subscription.cancelled.dlq
+        - user.deletion_requested.dlq
+        - user.data_erased
         consume:
         - billing.subscription.created
         - billing.subscription.updated
         - billing.subscription.cancelled
+        - user.deletion_requested
+      auth-service:
+        produce:
+        - user.deletion_requested
+        - user.data_erased.dlq
+        consume:
+        - user.data_erased
     authorizer: kafka.security.authorizer.AclAuthorizer
     allowEveryoneIfNoAclFound: false
     superUsers:

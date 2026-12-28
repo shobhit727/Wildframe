@@ -628,3 +628,6 @@ Wildframe will support webhooks for:
 - [Development](DEVELOPMENT.md)
 - [Running the tests](../HOW_TO_RUN_TESTS.md)
 
+## Account deletion and data export
+
+Routes under `/api/v1/auth/account/`; see [the runbook](runbooks/account-deletion.md).

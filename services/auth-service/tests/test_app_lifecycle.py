@@ -303,6 +303,8 @@ class TestCreateAppWiring:
         assert trusted[0].kwargs["allowed_hosts"] == [
             "localhost",
             "*.wildframe.com",
+            # Other services fetch the signing keys under this name.
+            "auth-service",
         ]
 
     def test_api_router_is_mounted_under_the_v1_prefix(self):

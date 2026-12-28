@@ -88,7 +88,7 @@ class TestTopicClass:
 
     def test_topic_count_is_stable(self):
         """A guard against accidental deletion: bump this deliberately."""
-        assert len(all_topics()) == 24
+        assert len(all_topics()) == 26
 
     def test_all_topics_is_a_set_of_the_class_constants(self):
         assert all_topics() == {

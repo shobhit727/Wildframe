@@ -101,6 +101,8 @@ spec:
           value: {{ $name }}
         - name: ENVIRONMENT
           value: {{ $svc.environment | default $.Values.environment | quote }}
+        - name: ACCOUNT_DATA_ROUTES_ENABLED
+          value: {{ $.Values.accountData.enabled | quote }}
         - name: SERVER_PORT
           value: {{ $svc.containerPort | quote }}
         {{- with $svc.eventPublisher }}

@@ -19,6 +19,7 @@ from fastapi.responses import JSONResponse
 from wildframe_observability.wire import wire_observability
 
 from app.api.billing_routes import router as billing_router
+from app.api.internal_routes import router as internal_router
 from app.api.webhook_routes import router as webhook_router
 from app.core.database import DatabaseManager
 from app.core.reconcile import reconcile_cancellations
@@ -232,6 +233,7 @@ def create_app() -> FastAPI:
 
     app.include_router(billing_router)
     app.include_router(webhook_router)
+    app.include_router(internal_router)
     # Wire observability (structured JSON logs, correlation IDs, Prometheus metrics + /metrics).
 
     # Request body size cap (#517): reject oversized payloads before parsing.

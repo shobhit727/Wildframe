@@ -70,6 +70,7 @@ class DatabaseManager:
             cls._engine = create_async_engine(
                 database_url,
                 echo=settings.DEBUG,
+                hide_parameters=True,  # errors must not log personal data
                 **({"poolclass": pool_class} if pool_class else {}),
                 pool_pre_ping=not is_sqlite,
                 **pool_kwargs,

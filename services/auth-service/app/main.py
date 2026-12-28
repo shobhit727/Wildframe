@@ -70,6 +70,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     from app.core.revocation_refill import run_revocation_refill
 
     refill_task = asyncio.create_task(run_revocation_refill(DatabaseManager.get_session_factory()))
+    from app.erasure import start_tasks
+
+    erasure_tasks = start_tasks(DatabaseManager.get_session_factory())
 
     yield
 
@@ -78,6 +81,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     with suppress(asyncio.CancelledError):
         await refill_task
     consumer_task.cancel()
+    for task in erasure_tasks:
+        task.cancel()
+    await asyncio.gather(*erasure_tasks, return_exceptions=True)
     logger.info(f"Shutting down {settings.SERVICE_NAME}")
 
     # Shutdown
@@ -120,7 +126,7 @@ def create_app() -> FastAPI:
     trusted = (
         ["*"]
         if settings.ENVIRONMENT != "production"
-        else getattr(settings, "TRUSTED_HOSTS", ["localhost", "*.wildframe.com"])
+        else getattr(settings, "TRUSTED_HOSTS", ["localhost", "*.wildframe.com", "auth-service"])
     )
     app.add_middleware(
         TrustedHostMiddleware,
@@ -274,6 +280,9 @@ def create_app() -> FastAPI:
     from app.api.routes import router as api_router
 
     app.include_router(api_router, prefix="/api/v1")
+    from app.api.routes.account import router as account_router
+
+    app.include_router(account_router, prefix="/api/v1")
 
     logger.info(f"FastAPI app created: {settings.SERVICE_NAME} v{settings.SERVICE_VERSION}")
 

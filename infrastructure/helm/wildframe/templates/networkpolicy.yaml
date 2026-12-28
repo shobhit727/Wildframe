@@ -11,6 +11,7 @@
 # egress and the target's ingress (the gateway reaches every service).
 # tests/contract/test_network_policy_calls.py compares this with the code.
 {{- $calls := dict
+  "auth-service" (list "billing-service" "user-service")
   "admin-service" (list "auth-service" "content-service")
   "analytics-service" (list "auth-service" "content-service")
   "billing-service" (list "auth-service" "content-service" "creators-service")

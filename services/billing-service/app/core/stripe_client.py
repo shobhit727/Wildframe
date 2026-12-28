@@ -509,6 +509,14 @@ class StripeClient:
             raise StripeError(f"Failed to retrieve checkout session {session_id}: {exc}") from exc
 
     @staticmethod
+    def expire_checkout_session(session_id: str) -> None:
+        """Close an unpaid Checkout Session so it can no longer be paid."""
+        try:
+            stripe.checkout.Session.expire(session_id)
+        except _StripeError as exc:
+            raise StripeError(f"Failed to expire checkout session {session_id}: {exc}") from exc
+
+    @staticmethod
     def retrieve_refund(refund_id: str) -> dict[str, Any]:
         try:
             obj = stripe.Refund.retrieve(refund_id)
