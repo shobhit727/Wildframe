@@ -8,6 +8,14 @@
 | Related | #1109 (Cloudflare account/edge baseline), #1110 (private EKS API from CI), #1111 (EKS version policy), #1112 (production Kafka broker) |
 | Supersedes | — |
 
+> 27 December 2026: [ADR-0036](0036-cloudflare-storage-delivery-protection.md)
+> (accepted) moves films, pictures, website delivery, DNS and protection to
+> Cloudflare, and the services to standard Kubernetes hosting: servers in India
+> and on four other continents, with customer data kept in the customer's own
+> region. Design: [ADR-0037](0037-servers-on-five-continents.md) (planned). The host is
+> not chosen yet (Google Cloud proposed, AWS being compared); the AWS delivery
+> design below no longer applies. Nothing is built yet.
+
 Vendor facts below were retrieved from primary vendor documentation on
 **2026-11-17**; each carries a source tag `[Sn]` resolved in [§11](#11-sources).
 Prices, plan limits and support dates change — re-check them before acting.

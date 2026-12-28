@@ -1,24 +1,31 @@
 # Wildframe Status
 
-**Last reviewed:** 26 December 2026
+**Last reviewed:** 27 December 2026
 
 ## Current state
 
 What happens next: [`PLAN.md`](PLAN.md). What was put off for later: [`POSTPONED.md`](POSTPONED.md).
 
 **Active development. Not production-ready** (as `README.md` says). Checked on
-26 December 2026 against `main` at `a4edf5ab`; each line says how to re-check it.
+27 December 2026 against `main` at `7ffc6920`; each line says how to re-check it.
 
 - **Open issues: 124.**
   Check: `gh api 'search/issues?q=repo:shobhit727/wildframe+is:issue+is:open&per_page=1' --jq .total_count`
 - **Merged on 26 December (UTC):** refunds (#1409), country gate (#1399), logout
-  in every service (#1404), cluster network rules and pod roles (#1413).
+  in every service (#1404), cluster network rules and pod roles (#1413), title
+  licences (#1398), plan (#1415), sign-in limits (#1394), upload to playable title
+  (#1397).
+- **Hosting:** films, delivery and protection move to Cloudflare, services and
+  databases to standard Kubernetes hosting, with servers in India and on four
+  other continents and customer data kept in the customer's own region (host and
+  design: [ADR-0037](docs/adr/0037-servers-on-five-continents.md), planned); nothing is built
+  ([ADR-0036](docs/adr/0036-cloudflare-storage-delivery-protection.md)).
 - **Merged on 25 December (UTC):** JWT library change (#1400), documentation
   (#1402, #1412), contracted creators only (#1392), shared test clock (#1406),
   limits by real client address (#1388), cancellation at Stripe (#1373), web
   redesign (#1369), CI containers and Poetry install (#1407), message board
   (#1411), traffic between services (#1405).
-- **CI:** on `a4edf5ab`, 78 checks passed and 1 was skipped.
+- **CI:** on `7ffc6920`, 79 checks passed and 1 was skipped.
   Check: `gh api 'repos/shobhit727/wildframe/commits/main/check-runs?per_page=100' --jq '.check_runs[]|select(.conclusion=="failure")|.name'`
 - **Open among the critical issues listed here before:** #1023, #1026.
 - **Before a production deploy:** see [`PLAN.md`](PLAN.md), the newest messages
