@@ -68,7 +68,7 @@ stack rather than by reading code:
 - **Bound the build parallelism.** Unbounded `docker compose build` over 16
   images wedged a 4-vCPU/2.8 GB VM (daemon stops answering). Use
   `COMPOSE_PARALLEL_LIMIT=3` and expect tens of minutes.
-- **Services log to stdout only.** A production pod's root filesystem is
+- **Services log to the console only, never to a file.** A production pod's root filesystem is
   read-only, so a file handler stops the service at start. Do not add one.
 
 The bugs worth finding here are mostly plumbing bugs — a value that should have

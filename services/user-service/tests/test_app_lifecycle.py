@@ -11,6 +11,7 @@ patched at their import site so nothing touches a real database or broker.
 """
 
 import asyncio
+import socket
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
@@ -251,7 +252,13 @@ def test_trusted_host_is_restricted_in_production():
         app = create_app()
 
     trusted = next(m for m in app.user_middleware if m.cls is TrustedHostMiddleware)
-    assert trusted.kwargs["allowed_hosts"] == ["localhost", "127.0.0.1", "*.wildframe.com"]
+    assert trusted.kwargs["allowed_hosts"] == [
+        "localhost",
+        "127.0.0.1",
+        "*.wildframe.com",
+        "user-service",
+        socket.gethostbyname(socket.gethostname()),
+    ]
 
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 """Main FastAPI application for User Service."""
 
 import logging
+import socket
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -59,6 +60,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     logger.info("Shutdown complete")
 
 
+def _cluster_hosts() -> list[str]:
+    """Names this pod is reached by inside the cluster.
+
+    Other services send the service name; the kubelet's probes and Prometheus
+    send the pod's address.
+    """
+    hosts = [settings.SERVICE_NAME]
+    try:
+        hosts.append(socket.gethostbyname(socket.gethostname()))
+    except OSError:
+        logger.warning("The pod's own address could not be resolved")
+    return hosts
+
+
 def create_app() -> FastAPI:
     """Create and configure FastAPI application."""
     app = FastAPI(
@@ -86,7 +101,7 @@ def create_app() -> FastAPI:
         allowed_hosts=(
             ["*"]
             if settings.ENVIRONMENT != "production"
-            else ["localhost", "127.0.0.1", "*.wildframe.com"]
+            else ["localhost", "127.0.0.1", "*.wildframe.com", *_cluster_hosts()]
         ),
     )
 

@@ -4,6 +4,7 @@ Entry point with lifespan management, middleware, and route configuration.
 """
 
 import logging
+import socket
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager, suppress
 from datetime import UTC, datetime
@@ -89,6 +90,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
     logger.info("Shutdown complete")
 
 
+def _cluster_hosts() -> list[str]:
+    """Names this pod is reached by inside the cluster.
+
+    Other services send the service name; the kubelet's probes and Prometheus
+    send the pod's address.
+    """
+    hosts = [settings.SERVICE_NAME]
+    try:
+        hosts.append(socket.gethostbyname(socket.gethostname()))
+    except OSError:
+        logger.warning("The pod's own address could not be resolved")
+    return hosts
+
+
 def create_app() -> FastAPI:
     """Create and configure FastAPI application.
 
@@ -120,7 +135,10 @@ def create_app() -> FastAPI:
     trusted = (
         ["*"]
         if settings.ENVIRONMENT != "production"
-        else getattr(settings, "TRUSTED_HOSTS", ["localhost", "*.wildframe.com"])
+        else [
+            *getattr(settings, "TRUSTED_HOSTS", ["localhost", "*.wildframe.com"]),
+            *_cluster_hosts(),
+        ]
     )
     app.add_middleware(
         TrustedHostMiddleware,

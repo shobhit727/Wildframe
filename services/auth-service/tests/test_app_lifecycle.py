@@ -9,6 +9,7 @@ exception handlers and health endpoints.
 import asyncio
 import json
 import logging
+import socket
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -303,6 +304,8 @@ class TestCreateAppWiring:
         assert trusted[0].kwargs["allowed_hosts"] == [
             "localhost",
             "*.wildframe.com",
+            "auth-service",
+            socket.gethostbyname(socket.gethostname()),
         ]
 
     def test_api_router_is_mounted_under_the_v1_prefix(self):

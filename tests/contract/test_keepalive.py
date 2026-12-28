@@ -8,12 +8,13 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import httpx
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCKERFILES = sorted((ROOT / "services").glob("*/Dockerfile"))
 CHART = ROOT / "infrastructure" / "helm" / "wildframe"
+# httpx.Limits().keepalive_expiry, which this job does not install.
+HTTPX_KEEPALIVE_SECONDS = 5
 
 
 def _keepalive(dockerfile: Path) -> int:
@@ -26,10 +27,9 @@ def _keepalive(dockerfile: Path) -> int:
 
 
 def test_services_outlast_every_internal_client():
-    client = httpx.Limits().keepalive_expiry
     assert len(DOCKERFILES) == 15
     for dockerfile in DOCKERFILES:
-        assert _keepalive(dockerfile) >= 2 * client, dockerfile.parent.name
+        assert _keepalive(dockerfile) >= 2 * HTTPX_KEEPALIVE_SECONDS, dockerfile.parent.name
 
 
 def test_no_client_keeps_idle_connections_longer_than_the_default():

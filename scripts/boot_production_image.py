@@ -27,12 +27,27 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / "infrastructure" / "helm" / "wildframe"
 VALUES = ROOT / "infrastructure" / "helm" / "values-production.yaml"
+# The same pinned images and sources as scripts/ci/start_test_containers.sh:
+# any one registry may refuse an anonymous pull.
+SOURCES = ("public.ecr.aws/docker/library", "docker.io/library", "mirror.gcr.io/library")
+POSTGRES = "postgres:15@sha256:dc4093953f104054d485ef4829eb20b7e72d7aec8851de75408333d4002f9dcd"
+REDIS = "redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe"
 # The startup probe's budget: 30 tries, 5 seconds apart.
 TIMEOUT_SECONDS = 150
 
 
 def docker(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["docker", *args], check=check, capture_output=True, text=True)
+
+
+def pull(image: str) -> str:
+    """Pull ``image`` from the first registry that answers; returns that reference."""
+    for source in SOURCES * 2:
+        reference = f"{source}/{image}"
+        if docker("pull", reference, check=False).returncode == 0:
+            return reference
+        time.sleep(2)
+    raise SystemExit(f"could not pull {image} from any registry")
 
 
 def deployment(service: str) -> tuple[dict, dict]:
@@ -135,11 +150,11 @@ def main() -> int:
             "run", "-d", "--name", postgres, "--network", network,
             "--network-alias", postgres_host,
             "-e", "POSTGRES_USER=wildframe", "-e", f"POSTGRES_PASSWORD={password}",
-            "-e", f"POSTGRES_DB={database}", "postgres:15",
+            "-e", f"POSTGRES_DB={database}", pull(POSTGRES),
         )  # fmt: skip
         docker(
             "run", "-d", "--name", redis, "--network", network,
-            "--network-alias", redis_host, "redis:7-alpine",
+            "--network-alias", redis_host, pull(REDIS),
         )  # fmt: skip
         ready = ("exec", postgres, "pg_isready", "-h", "127.0.0.1", "-U", "wildframe")
         for _ in range(60):
@@ -152,11 +167,14 @@ def main() -> int:
         passed = [arg for key, value in env.items() for arg in ("-e", f"{key}={value}")]
         docker("run", "-d", "--name", name, "--network", network,
                *run_options(pod), *passed, image)  # fmt: skip
-        # Asked from the pod's own address, as the kubelet's probe is.
+        # Asked at the pod's own address, as the kubelet's probe is, and then
+        # under the service name, as the other services ask.
         probe = (
-            "import socket, urllib.request;"
+            "import socket, urllib.request as u;"
             "ip = socket.gethostbyname(socket.gethostname());"
-            f"urllib.request.urlopen(f'http://{{ip}}:{port}/health', timeout=3)"
+            f"url = f'http://{{ip}}:{port}/health';"
+            "u.urlopen(url, timeout=3);"
+            f"u.urlopen(u.Request(url, headers={{'Host': '{service}:{port}'}}), timeout=3)"
         )
         started = time.monotonic()
         while time.monotonic() - started < TIMEOUT_SECONDS:
