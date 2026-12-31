@@ -215,3 +215,25 @@ tests:
               summary: "A title has been missing from search for over an hour"
               description: "The oldest parked content event has waited more than 1 hour: automatic retries are not recovering it."
               runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-searchcontenteventsparkedtoolong"
+
+  # ---------------------------------------------------------------------------
+  # Official orders: nothing open must not alert; one due soon must.
+  # ---------------------------------------------------------------------------
+  - interval: 1m
+    input_series:
+      - series: 'moderation_official_orders_due_within_hour{job="wildframe-services"}'
+        values: "0+0x10 1+0x10"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: WildframeOfficialOrderDueSoon
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: WildframeOfficialOrderDueSoon
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: wildframe-services
+            exp_annotations:
+              summary: "An official order is due within an hour"
+              description: "1 open official order(s) reach their deadline within an hour."
+              runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframeofficialorderduesoon"

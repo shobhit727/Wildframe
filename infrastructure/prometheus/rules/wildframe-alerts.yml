@@ -166,3 +166,33 @@ groups:
           summary: "{{ $labels.service }}: p95 latency above 500ms"
           description: "{{ $labels.service }} p95 request latency is {{ $value | humanizeDuration }} over the last 5 minutes."
           runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframehighlatencyp95"
+
+  - name: wildframe-notices
+    rules:
+      - alert: WildframeOfficialOrderDueSoon
+        expr: moderation_official_orders_due_within_hour > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "An official order is due within an hour"
+          description: "{{ $value }} open official order(s) reach their deadline within an hour."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframeofficialorderduesoon"
+
+      - alert: WildframeOfficialOrderOverdue
+        expr: moderation_official_orders_overdue > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "An official order is past its deadline"
+          description: "{{ $value }} open official order(s) are overdue."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframeofficialorderoverdue"
+
+      - alert: WildframeNoticeWorkStuck
+        expr: moderation_counter_notice_restores_overdue > 0 or moderation_notice_messages_stuck > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Copyright notice work is stuck"
+          description: "A title is not being restored on time, or notice messages are not being sent."
+          runbook_url: "https://github.com/shobhit727/Wildframe/blob/main/docs/OPERATIONS.md#alert-wildframenoticeworkstuck"

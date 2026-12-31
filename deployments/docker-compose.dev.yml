@@ -725,6 +725,7 @@ services:
       dockerfile: services/content-service/Dockerfile
       target: development
     environment:
+      INTERNAL_API_TOKEN: ${CONTENT_INTERNAL_TOKEN:-wildframe-content-internal-dev}
       # Bearer token for the production /metrics guard (#841); matches the
       # file Prometheus reads via bearer_token_file.
       METRICS_TOKEN: ${METRICS_TOKEN:-wildframe-metrics-dev}
@@ -1109,6 +1110,7 @@ services:
       dockerfile: services/notification-service/Dockerfile
       target: development
     environment:
+      INTERNAL_API_TOKEN: ${NOTIFICATION_INTERNAL_TOKEN:-wildframe-notification-internal-dev}
       # Bearer token for the production /metrics guard (#841); matches the
       # file Prometheus reads via bearer_token_file.
       METRICS_TOKEN: ${METRICS_TOKEN:-wildframe-metrics-dev}
@@ -1194,6 +1196,9 @@ services:
       dockerfile: services/moderation-service/Dockerfile
       target: development
     environment:
+      CONTENT_INTERNAL_TOKEN: ${CONTENT_INTERNAL_TOKEN:-wildframe-content-internal-dev}
+      NOTIFICATION_INTERNAL_TOKEN: ${NOTIFICATION_INTERNAL_TOKEN:-wildframe-notification-internal-dev}
+      NOTIFICATION_SERVICE_URL: http://notification-service:8000
       CREATORS_SERVICE_URL: http://creators-service:8000
       # Bearer token for the production /metrics guard (#841); matches the
       # file Prometheus reads via bearer_token_file.

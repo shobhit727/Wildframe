@@ -14,7 +14,7 @@
   "billing-service" (list "content-service")
   "recommendation-service" (list "content-service")
   "search-service" (list "content-service")
-  "moderation-service" (list "auth-service" "content-service" "creators-service")
+  "moderation-service" (list "auth-service" "content-service" "creators-service" "notification-service")
   "uploads-service" (list "creators-service")
   "creators-service" (list "auth-service")
 }}

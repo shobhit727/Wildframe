@@ -75,6 +75,9 @@ external:
     fqdns: []
 
 services:
+  moderation-service:
+    env:
+      WEB_BASE_URL: https://app.wildframe.com
   api-gateway:
     replicas: 3
     env:

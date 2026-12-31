@@ -117,7 +117,7 @@ Source: `services/analytics-service/app/core/settings.py` (34 settings, case-ins
 
 ## api-gateway
 
-Source: `services/api-gateway/app/core/settings.py` (68 settings, case-insensitive).
+Source: `services/api-gateway/app/core/settings.py` (69 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -165,6 +165,7 @@ Source: `services/api-gateway/app/core/settings.py` (68 settings, case-insensiti
 | `RATE_LIMIT_UPLOAD_CREATE` | `int` | `100` | no | - |
 | `RATE_LIMIT_UPLOAD_FINALIZE` | `int` | `60` | no | - |
 | `RATE_LIMIT_REINDEX` | `int` | `20` | no | - |
+| `RATE_LIMIT_NOTICES` | `int` | `5` | no | - |
 | `RATE_LIMIT_DEFAULT` | `int` | `1000` | no | - |
 | `RATE_LIMIT_BURST_WINDOW` | `int` | `10` | no | - |
 | `RATE_LIMIT_CONCURRENCY_WINDOW` | `int` | `5` | no | DEPRECATED: this no longer means a concurrency window. Leases are now released explicitly, so its only remaining use was deriving a lease TTL, which made the name actively misleading -- an operator tuning 5 -> 30 expecting a 30s window instead got a 360s lease TTL and nothing else. Kept so an existing deployment setting keeps working; see RATE_LIMIT_LEASE_TTL_SECONDS for the name that describes what it does. |
@@ -338,7 +339,7 @@ Source: `services/billing-service/app/core/settings.py` (47 settings, case-insen
 
 ## content-service
 
-Source: `services/content-service/app/core/settings.py` (38 settings, case-sensitive).
+Source: `services/content-service/app/core/settings.py` (39 settings, case-sensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -348,6 +349,7 @@ Source: `services/content-service/app/core/settings.py` (38 settings, case-sensi
 | `ENVIRONMENT` | `str` | `'development'` | no | - |
 | `DEBUG` | `bool` | `False` | no | - |
 | `DATABASE_URL` | `str \| None` | `None` | yes | - |
+| `INTERNAL_API_TOKEN` | `str` | `''` | no | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
 | `REDIS_URL` | `str \| None` | `None` | yes | - |
 | `REDIS_SOCKET_TIMEOUT` | `float` | `2.0` | no | Bound every Redis round trip so a hung Redis cannot hang requests or /ready. |
 | `REDIS_SOCKET_CONNECT_TIMEOUT` | `float` | `2.0` | no | - |
@@ -482,7 +484,7 @@ Source: `services/media-pipeline/app/core/settings.py` (54 settings, case-insens
 
 ## moderation-service
 
-Source: `services/moderation-service/app/core/settings.py` (42 settings, case-insensitive).
+Source: `services/moderation-service/app/core/settings.py` (49 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -505,6 +507,13 @@ Source: `services/moderation-service/app/core/settings.py` (42 settings, case-in
 | `CONTENT_SERVICE_URL` | `str` | `'http://content-service:8003'` | no | - |
 | `CONTENT_SERVICE_TIMEOUT_SECONDS` | `float` | `3.0` | no | - |
 | `CONTENT_SERVICE_MAX_CONNECTIONS` | `int` | `10` | no | - |
+| `CONTENT_INTERNAL_TOKEN` | `str` | `''` | no | Copyright notices and official orders. Callers of the internal routes; empty means titles cannot be hidden and messages wait. |
+| `NOTIFICATION_INTERNAL_TOKEN` | `str` | `''` | no | - |
+| `NOTIFICATION_SERVICE_URL` | `str` | `'http://notification-service:8000'` | no | - |
+| `WEB_BASE_URL` | `str` | `'http://localhost:3000'` | no | Base address of the website, for links in messages. |
+| `COUNTER_NOTICE_WAIT_BUSINESS_DAYS` | `dict[str, int]` | `{'US': 12, 'default': 14}` | no | Business days (Monday to Friday) between a counter-notice and the title coming back, by the notice's country. |
+| `NOTICES_PER_EMAIL_PER_DAY` | `int` | `5` | no | - |
+| `NOTICE_JOB_INTERVAL_SECONDS` | `int` | `60` | no | - |
 | `LOG_LEVEL` | `str` | `'INFO'` | no | Logging |
 | `CORS_ALLOWED_ORIGINS` | `list[str]` | `['http://localhost:3000', 'https://localhost:3000']` | no | - |
 | `CORS_ALLOW_CREDENTIALS` | `bool` | `True` | no | - |
@@ -531,7 +540,7 @@ Source: `services/moderation-service/app/core/settings.py` (42 settings, case-in
 
 ## notification-service
 
-Source: `services/notification-service/app/core/settings.py` (40 settings, case-insensitive).
+Source: `services/notification-service/app/core/settings.py` (41 settings, case-insensitive).
 
 | Name | Type | Default | Required in prod | Description |
 |---|---|---|---|---|
@@ -539,6 +548,7 @@ Source: `services/notification-service/app/core/settings.py` (40 settings, case-
 | `SERVICE_VERSION` | `str` | `'1.0.0'` | no | - |
 | `ENVIRONMENT` | `str` | `'development'` | no | - |
 | `DATABASE_URL` | `str \| None` | `None` | yes | - |
+| `INTERNAL_API_TOKEN` | `str` | `''` | no | Shared with the services allowed to call /api/v1/internal. Empty turns those routes off. |
 | `JWT_SECRET_KEY` | `str \| None` | `None` | yes | - |
 | `JWT_ALGORITHM` | `str` | `'RS256'` | no | - |
 | `JWT_JWKS_URL` | `str` | `'http://auth-service:8000/.well-known/jwks.json'` | no | - |

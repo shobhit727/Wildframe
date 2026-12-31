@@ -38,6 +38,9 @@ resources:
     memory: 512Mi
 
 services:
+  moderation-service:
+    env:
+      WEB_BASE_URL: https://staging.wildframe.com
   api-gateway:
     env:
       CORS_ALLOWED_ORIGINS: '["https://staging.wildframe.com"]'

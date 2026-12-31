@@ -430,6 +430,25 @@ logs for `parked content reconciliation failed` and restart the service.
   `sum by (endpoint, status_code) (rate(http_requests_total{service="<service>",status_code=~"5.."}[5m]))`
   in the Prometheus UI; then read that service's logs.
 
+#### Alert: WildframeOfficialOrderDueSoon <a id="alert-wildframeofficialorderduesoon"></a>
+
+An open official order is due within an hour. List the queue with
+`GET /api/v1/moderation/orders`, do what the order asks and complete it with
+`POST /api/v1/moderation/orders/{id}/complete` (`hide_title: true` hides the title).
+
+#### Alert: WildframeOfficialOrderOverdue <a id="alert-wildframeofficialorderoverdue"></a>
+
+An open official order is past its deadline. Act on it at once, as above, and
+record why it was late in the outcome.
+
+#### Alert: WildframeNoticeWorkStuck <a id="alert-wildframenoticeworkstuck"></a>
+
+Either a title due back after a counter-notice is still hidden
+(`moderation_counter_notice_restores_overdue`: check content-service and
+`CONTENT_INTERNAL_TOKEN`), or notice messages keep failing
+(`moderation_notice_messages_stuck`: check notification-service, SMTP and
+`NOTIFICATION_INTERNAL_TOKEN`). Both are retried until they succeed.
+
 #### Alert: WildframeHighLatencyP95 <a id="alert-wildframehighlatencyp95"></a>
 
 - **Rule:** p95 of `http_request_duration_seconds` per `service` over 5m above

@@ -183,6 +183,27 @@ spec:
               key: {{ . }}
         {{- end }}
         {{- end }}
+        {{- /* Service-to-service routes. optional: without the key they stay off. */}}
+        {{- if or (eq $name "content-service") (eq $name "moderation-service") }}
+        {{- with trim (default "" $.Values.secrets.contentInternalTokenKey) }}
+        - name: {{ eq $name "moderation-service" | ternary "CONTENT_INTERNAL_TOKEN" "INTERNAL_API_TOKEN" }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+              optional: true
+        {{- end }}
+        {{- end }}
+        {{- if or (eq $name "notification-service") (eq $name "moderation-service") }}
+        {{- with trim (default "" $.Values.secrets.notificationInternalTokenKey) }}
+        - name: {{ eq $name "moderation-service" | ternary "NOTIFICATION_INTERNAL_TOKEN" "INTERNAL_API_TOKEN" }}
+          valueFrom:
+            secretKeyRef:
+              name: {{ $.Values.secrets.existingSecret }}
+              key: {{ . }}
+              optional: true
+        {{- end }}
+        {{- end }}
         {{- with trim (default "" $.Values.secrets.metricsTokenKey) }}
         - name: METRICS_TOKEN
           valueFrom:
