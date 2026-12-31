@@ -80,6 +80,7 @@ merged; completion reports and audit snapshots moved to `docs/archive/`)
 | File | Summary |
 |---|---|
 | [`CODEBASE_LEARNING_OUTLINE.md`](CODEBASE_LEARNING_OUTLINE.md) | Learning-oriented walkthrough outline of the codebase. |
+| [`docs/CODE_GUIDE.md`](docs/CODE_GUIDE.md) | Short guide in plain words: what every service and folder does, where to start reading, what to be careful with, which code is not connected yet. |
 | [`TODO-full.md`](TODO-full.md) | Historical instruction, dated 2026-09-26, **not the plan**; the plan is [`PLAN.md`](PLAN.md). (There is no `TODO.md`.) |
 | `GITHUB_ISSUES_CODE_AUDIT_2026-09-26.md` *(not in the repository)* | Dated code audit against GitHub issues, 2026-09-26. The file was never committed to any branch, so there is nothing to link to. |
 

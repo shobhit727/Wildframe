@@ -262,6 +262,7 @@ Playwright specs mock the API, and a green CI run has coexisted with a broken ap
 | [`AGENTS.md`](AGENTS.md) | engineering rules, conventions, testing and troubleshooting |
 | [`ONBOARDING.md`](ONBOARDING.md) | the path through the repo and the traps that waste time |
 | [`docs/QUICKSTART.md`](docs/QUICKSTART.md) | the full getting-started guide: ports, demo data, teardown |
+| [`docs/CODE_GUIDE.md`](docs/CODE_GUIDE.md) | what is where in the code, where to start reading, what to be careful with |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | how the platform is structured |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | service-level development workflow |
 | [`docs/TEST_GUIDE.md`](docs/TEST_GUIDE.md) · [`HOW_TO_RUN_TESTS.md`](HOW_TO_RUN_TESTS.md) | writing tests and running them |

@@ -29,6 +29,7 @@ canonical source; link to it instead of repeating a number.
 
 ## Development
 
+- [`CODE_GUIDE.md`](CODE_GUIDE.md): what is where in the code, where to start reading, what to be careful with.
 - [`DEVELOPMENT.md`](DEVELOPMENT.md) — development workflow.
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution conventions.
 - [`QUICKSTART.md`](QUICKSTART.md) — local setup.
