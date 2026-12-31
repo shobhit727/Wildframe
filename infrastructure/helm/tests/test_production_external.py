@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+"""Tests the Helm chart: production must use outside data stores; unsafe settings must fail.
+
+Each test runs `helm template` on the chart and checks the result, so `helm` must be installed.
+"""
+
 import subprocess
 from pathlib import Path
 

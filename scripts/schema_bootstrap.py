@@ -208,6 +208,10 @@ def reconcile_columns(sync_conn, bases, allow_add=()):
 
 
 async def main(url: str, allow_add=()) -> int:
+    """Creates the missing tables for every model base, then adds the allowed columns.
+
+    Everything runs in one transaction, so a refusal leaves the database as it was.
+    """
     eng = create_async_engine(url)
     try:
         async with eng.begin() as conn:

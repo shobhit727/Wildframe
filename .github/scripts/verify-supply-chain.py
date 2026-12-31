@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""Supply-chain guard run by CI: checks that the GitHub Actions are pinned to a fixed commit,
+that no scanner skip-list hides a private key or certificate, that .trivyignore entries have an
+owner and a future expiry, and that no key or certificate file is committed to git.
+Prints PASS or FAIL lines and exits with 1 when any check fails.
+"""
+
 import pathlib
 import re
 import subprocess
@@ -31,6 +37,7 @@ SENSITIVE_GRAPH_KEYWORDS = (
 
 
 def check_action_pinning(paths):
+    """Finds every 'uses:' line whose version is not a full 40-character commit ID."""
     violations = []
     for p in paths:
         text = p.read_text(encoding="utf-8", errors="ignore")
@@ -55,6 +62,7 @@ def check_action_pinning(paths):
 
 
 def parse_inline_skip_list(line):
+    """Reads the comma-separated items of one skip-dirs or skip-files line, quoted or not."""
     parts = []
     m = re.search(r'"([^"]+)"', line)
     if m:
@@ -76,6 +84,7 @@ def parse_inline_skip_list(line):
 
 
 def _disp(p):
+    """Shows a path relative to the repository root when it is inside it, else the full path."""
     try:
         return str(p.relative_to(REPO))
     except ValueError:
@@ -83,6 +92,10 @@ def _disp(p):
 
 
 def collect_skip_patterns():
+    """Collects every skip-dirs and skip-files pattern from the workflows and the Trivy config file.
+
+    Returns the patterns as (file, line, pattern) and a list of the lines where they were found.
+    """
     patterns = []
     sources = []
     for p in WORKFLOWS:
@@ -135,6 +148,10 @@ def collect_skip_patterns():
 
 
 def check_suppressions():
+    """Reports every skip pattern that would hide a private key or certificate file.
+
+    Also reports those patterns that match a key or certificate file already committed to git.
+    """
     violations = []
     patterns, sources = collect_skip_patterns()
     for src, idx, pat in patterns:
@@ -179,6 +196,7 @@ def check_suppressions():
 
 
 def get_committed_sensitive_files():
+    """Lists the files tracked by git that look like a private key or certificate."""
     try:
         result = subprocess.run(
             ["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=False
@@ -199,6 +217,7 @@ def get_committed_sensitive_files():
 
 
 def check_trivyignore():
+    """Checks each .trivyignore line: CVE, future expiry, @owner and justification are required."""
     violations = []
     active = []
     if not TRIVYIGNORE.exists():
@@ -245,6 +264,7 @@ def check_trivyignore():
 
 
 def report_active_suppressions():
+    """Builds the text summary of all active skips and suppressions, for the log of the CI run."""
     lines = []
     lines.append("Active scanner suppressions:")
     _, sources = collect_skip_patterns()
@@ -281,6 +301,7 @@ def report_active_suppressions():
 
 
 def main():
+    """Runs all the checks, prints the report, and exits with 0 (pass) or 1 (fail)."""
     ok = True
     out = []
     out.append("Supply chain guard #809")

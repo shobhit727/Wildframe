@@ -46,6 +46,7 @@ def scratch_database(admin_url: str):
     base = make_url(to_asyncpg(admin_url))
 
     async def _ddl(sql: str) -> None:
+        """Runs one SQL statement (create or drop a database) on the server, with no transaction."""
         engine = create_async_engine(base, isolation_level="AUTOCOMMIT")
         try:
             async with engine.connect() as conn:
@@ -63,6 +64,10 @@ def scratch_database(admin_url: str):
 def _run(
     service_dir: Path, argv: list[str], url: str, extra_env: dict[str, str] | None = None
 ) -> subprocess.CompletedProcess:
+    """Runs one command in the service folder with DATABASE_URL set to the test database.
+
+    It returns the finished process with its output; a command running over 300 seconds fails.
+    """
     env = {**os.environ, "DATABASE_URL": url, "PYTHONPATH": str(service_dir), **(extra_env or {})}
     return subprocess.run(
         argv, cwd=service_dir, env=env, capture_output=True, text=True, timeout=300, check=False
@@ -87,9 +92,11 @@ def create_all(service_dir: Path, url: str) -> subprocess.CompletedProcess:
 
 
 async def _reflect(url: str) -> dict:
+    """Connects to the database at url and returns its structure (see _inspect)."""
     engine = create_async_engine(url)
 
     def _inspect(sync_conn) -> dict:
+        """Reads enums, tables, columns, keys and indexes into one sorted dict."""
         from sqlalchemy import inspect
 
         insp = inspect(sync_conn)
@@ -170,7 +177,10 @@ def schema_diff(a: dict, b: dict) -> list[str]:
 
 
 def table_names(url: str) -> set[str]:
+    """Returns the names of the tables in the public schema of the database at url."""
+
     async def _go() -> set[str]:
+        """Runs the query that lists the public tables."""
         engine = create_async_engine(url)
         try:
             async with engine.connect() as conn:
@@ -191,6 +201,7 @@ def enum_names(url: str) -> set[str]:
 
 
 def _load_bootstrap():
+    """Loads scripts/schema_bootstrap.py as a module, so its collect_bases() can be called."""
     spec = importlib.util.spec_from_file_location("schema_bootstrap_for_migrations", BOOTSTRAP)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
@@ -219,11 +230,13 @@ def drift_ops(url: str, *, add_column_to_first_table: bool) -> list:
         first.append_column(Column("drift_probe_without_revision", Integer()))
 
     async def _go() -> list:
+        """Asks alembic for the differences between the live database and the model copy."""
         engine = create_async_engine(url)
         try:
             async with engine.connect() as conn:
 
                 def _compare(sync_conn):
+                    """Compares the live database with the model copy, checking types too."""
                     ctx = MigrationContext.configure(
                         sync_conn,
                         opts={"compare_type": True, "compare_server_default": True},

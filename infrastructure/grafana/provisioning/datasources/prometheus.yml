@@ -1,3 +1,6 @@
+# Grafana startup file: registers the three data sources the dashboards read from:
+# Prometheus (metrics), Loki (logs) and Jaeger (traces). The uid values must match
+# the ones the dashboards and the links between the sources use; do not change them alone.
 apiVersion: 1
 datasources:
   - name: Prometheus

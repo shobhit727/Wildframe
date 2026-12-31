@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Smoke test of the whole Docker Compose stack, used by CI: builds the images, starts every service,
+# waits for health checks and probes a few routes. It writes one COMPOSE_SMOKE_RESULT line to the log.
 set -Eeuo pipefail
 
 COMPOSE_FILE="${COMPOSE_FILE:-deployments/docker-compose.dev.yml}"

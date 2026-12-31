@@ -88,6 +88,11 @@ def find_lockfiles(root: Path) -> list[Path]:
 
 
 def check(path: Path, root: Path) -> list[str]:
+    """Checks one poetry.lock and returns one message per problem, with its line number.
+
+    A problem is a locked OpenTelemetry package below its floor, or the banned Jaeger exporter.
+    Only the text of the lock is read; nothing is installed or changed.
+    """
     text = path.read_text(encoding="utf-8")
     relative = path.relative_to(root) if path.is_relative_to(root) else path
     problems: list[str] = []
@@ -122,6 +127,7 @@ def check(path: Path, root: Path) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Checks every lockfile and prints the problems. Returns 0 when all pass, 1 otherwise."""
     parser = argparse.ArgumentParser(
         description="Assert the OpenTelemetry floor in every committed poetry.lock."
     )

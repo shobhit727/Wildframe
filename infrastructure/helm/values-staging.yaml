@@ -1,3 +1,6 @@
+# Helm settings for the staging environment (a test copy of the live platform).
+# Helm fills the chart templates with these values when staging is deployed.
+# Check the network rules (external, ingress) with care: a wrong CIDR cuts off a service.
 environment: staging
 namespace: wildframe-staging
 

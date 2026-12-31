@@ -290,6 +290,7 @@ def _exit_on_sigterm() -> None:
 
 
 def _restore_sigterm() -> None:
+    """Puts back the SIGTERM handling that was there before the bootstrap started."""
     global _PREVIOUS_SIGTERM
     if _PREVIOUS_SIGTERM is not None:
         try:
@@ -333,6 +334,7 @@ def write_client_properties(path: str, contents: str) -> None:
 
 
 def topic_command(binary: str, bootstrap: str, config: str, topic: str) -> List[str]:
+    """Builds the kafka-topics command that creates one topic with one partition and one copy."""
     return [
         binary,
         "--bootstrap-server",
@@ -351,6 +353,7 @@ def topic_command(binary: str, bootstrap: str, config: str, topic: str) -> List[
 
 
 def acl_command(binary: str, bootstrap: str, config: str, acl: Acl) -> List[str]:
+    """Builds the kafka-acls command that grants one user one operation on one topic or group."""
     command = [
         binary,
         "--bootstrap-server",
@@ -395,6 +398,7 @@ def plan_commands(
 def describe_plan(
     topics: Sequence[str], topic_acls: Sequence[Acl], group_acls: Sequence[Acl]
 ) -> str:
+    """Returns the plan as plain text, with a count line before each list (used by --print-plan)."""
     lines = [f"# {len(topics)} topics", *topics]
     lines.append(f"# {len(topic_acls)} topic ACLs")
     lines += [acl.render() for acl in topic_acls]
@@ -466,6 +470,7 @@ def apply_plan(commands: Sequence[Sequence[str]], *, max_attempts: int) -> None:
 
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
+    """Reads the command-line options: broker, config file, topic registry and --print-plan."""
     parser = argparse.ArgumentParser(
         description=(
             "Create the dev stack's Kafka topics and per-service ACLs. Runs as "
@@ -499,6 +504,12 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 
 
 def main(argv: Sequence[str]) -> int:
+    """Creates the topics and grants on the broker, or only prints them with --print-plan.
+
+    Returns 0 on success, 1 when the broker keeps refusing,
+    and 2 when the admin password is missing.
+    The temporary login file is always removed at the end.
+    """
     args = parse_args(argv)
 
     topics_module = load_topics_module(args.topics_registry)

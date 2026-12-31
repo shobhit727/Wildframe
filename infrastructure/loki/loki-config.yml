@@ -1,3 +1,5 @@
+# Loki configuration: the log store that keeps the logs of all services for 31 days (744 hours).
+# Logs are kept on disk in the container, with no login (auth is off), so it is for internal use only.
 auth_enabled: false
 
 server:

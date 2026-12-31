@@ -1,3 +1,5 @@
+"""Tests the supply-chain guard: .trivyignore entries need an owner and a future expiry."""
+
 from datetime import date, timedelta
 import importlib.util
 from pathlib import Path

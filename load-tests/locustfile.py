@@ -62,6 +62,7 @@ class HealthUser(HttpUser):
 
     @task
     def health(self):
+        """Pings /health on the gateway and checks that content answers through it (401 is fine)."""
         with self.client.get("/health", name="gateway /health", catch_response=True) as resp:
             if resp.status_code != 200:
                 resp.failure(f"health returned {resp.status_code}")
@@ -110,6 +111,7 @@ class ViewerUser(HttpUser):
         return False
 
     def register(self, email: str) -> bool:
+        """Creates the load-test account and keeps its token; 409 means it already exists."""
         payload = {
             "email": email,
             "password": "LoadTest123!",
@@ -137,6 +139,10 @@ class ViewerUser(HttpUser):
 
     @task(3)
     def browse_catalog(self):
+        """Loads one catalog page and keeps its content ids for the stream task.
+
+        A 401 clears the token, so the next task logs in again.
+        """
         if not self.token and not self.login():
             return
         with self.client.get(
@@ -159,6 +165,10 @@ class ViewerUser(HttpUser):
 
     @task(2)
     def start_stream(self):
+        """Starts a playback session for a random content id, then reads it back once.
+
+        Starting a session writes a row in the streaming service.
+        """
         if not self.token and not self.login():
             return
         if not self.content_ids:
@@ -196,6 +206,7 @@ class ViewerUser(HttpUser):
 
     @task(2)
     def search_content(self):
+        """Runs a public search for one random word; the answer is counted, not checked."""
         q = random.choice(SEARCH_TERMS)
         self.client.get(
             f"/search/api/v1/search/query?q={q}",

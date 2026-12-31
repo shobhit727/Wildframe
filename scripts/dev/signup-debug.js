@@ -1,3 +1,7 @@
+/**
+ * Debug helper for the sign-up page: opens it in a real browser (Playwright), fills the form once,
+ * and prints every POST request, every error response and the page's messages, so you can see why sign-up fails.
+ */
 const { chromium } = require('playwright');
 (async () => {
   const browser = await chromium.launch();

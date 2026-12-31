@@ -48,6 +48,8 @@ NO_DEFAULT = object()
 
 @dataclass
 class Field:
+    """One environment setting as read from the code: name, type, default and flags."""
+
     name: str
     type: str
     default: object  # source text, or NO_DEFAULT
@@ -65,6 +67,10 @@ def service_name(path: Path) -> str:
 
 
 def _is_secret(name: str, type_src: str, default_src: str | None) -> bool:
+    """Says whether a setting is a secret: a text setting whose name looks like a password or key.
+
+    A default that contains a password inside a URL also counts. Secret defaults are never printed.
+    """
     if default_src and URL_WITH_CREDENTIALS.search(default_src):
         return True
     if "str" not in type_src:
@@ -73,6 +79,7 @@ def _is_secret(name: str, type_src: str, default_src: str | None) -> bool:
 
 
 def _field_call_parts(call: ast.Call) -> tuple[object, str | None]:
+    """Reads the default value and the description from a Field(...) call."""
     default: object = NO_DEFAULT
     description = None
     if call.args:
@@ -106,7 +113,9 @@ def _trailing_comment(line: str) -> str:
 
 
 def _class_fields(tree: ast.Module, source: str, class_name: str) -> tuple[list[Field], set[str]]:
+    """Lists the settings of one class, and the names that a validator says are required."""
     lines = source.splitlines()
+    # Find the class by name; no class means no settings.
     cls = next(
         (n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == class_name),
         None,
@@ -115,6 +124,7 @@ def _class_fields(tree: ast.Module, source: str, class_name: str) -> tuple[list[
         return [], set()
     fields: list[Field] = []
     required_by_validator: set[str] = set()
+    # First pass: find the names that a validator says are required.
     for node in ast.walk(cls):
         if isinstance(node, ast.Raise) and node.exc is not None:
             text = " ".join(
@@ -124,6 +134,7 @@ def _class_fields(tree: ast.Module, source: str, class_name: str) -> tuple[list[
             )
             for match in REQUIRED_MESSAGE.finditer(text):
                 required_by_validator.add(match.group(1))
+    # Second pass: read every settings line of the class.
     for node in cls.body:
         if not (isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name)):
             continue
@@ -164,6 +175,7 @@ def _class_fields(tree: ast.Module, source: str, class_name: str) -> tuple[list[
 
 
 def _case_sensitive(tree: ast.Module) -> bool:
+    """Says whether the settings are case-sensitive, which is true only when that is set to True."""
     for node in ast.walk(tree):
         if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == "case_sensitive" for t in node.targets
@@ -187,6 +199,10 @@ def mixin_fields(service_dir: Path) -> list[Field]:
 
 
 def collect_service(path: Path) -> tuple[list[Field], bool]:
+    """Reads one service settings file, adding the shared compliance fields if it uses them.
+
+    Returns the list of settings and whether the names are case-sensitive.
+    """
     source = path.read_text()
     tree = ast.parse(source)
     own, validated = _class_fields(tree, source, "Settings")
@@ -215,6 +231,7 @@ def _cell(text: str) -> str:
 
 
 def _default_cell(field: Field) -> str:
+    """Writes the Default column for one setting: `<required>` for a missing or secret default."""
     if field.default is NO_DEFAULT:
         return "`<required>`"
     default = str(field.default)
@@ -224,6 +241,8 @@ def _default_cell(field: Field) -> str:
 
 
 def render() -> str:
+    """Builds the whole ENV_REFERENCE.md text. It writes nothing; main() saves or compares it."""
+    # Build the header text.
     out = [
         "# Environment variable reference",
         "",
@@ -256,6 +275,7 @@ def render() -> str:
         "  `JWT_SECRET_KEY` and `JWT_PREVIOUS_SECRETS` are legacy HS256 fields.",
         "",
     ]
+    # Add the service list and one table for each service.
     data = collect_all()
     out.append("Services: " + ", ".join(f"[{s}](#{s})" for s in data) + ".")
     out.append("")
@@ -279,6 +299,7 @@ def render() -> str:
 
 
 def main(argv: list[str]) -> int:
+    """Writes docs/ENV_REFERENCE.md, or with --check only reports whether it is out of date."""
     text = render()
     if "--check" in argv:
         if not OUTPUT.exists() or OUTPUT.read_text() != text:

@@ -69,6 +69,10 @@ with open(
 
 
 def main() -> None:
+    """Runs the per-service bootstrap for all 14 services and prints one line per service.
+
+    A failing service is listed at the end and the script exits with 1; the others still run.
+    """
     ap = argparse.ArgumentParser(
         prog="init_schemas.py",
         description=(

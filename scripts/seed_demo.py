@@ -43,6 +43,7 @@ def get_demo_email() -> str:
 
 
 def get_demo_password() -> str:
+    """Returns the demo password from the environment, or makes a random one and prints it."""
     pwd = (
         os.getenv("WILDFRAME_DEMO_PASSWORD") or os.getenv("DEMO_PASSWORD") or os.getenv("DEMO_PASS")
     )
@@ -56,6 +57,7 @@ def get_demo_password() -> str:
 
 
 def _is_disposable_db_url(url: str | None) -> bool:
+    """Says whether a database URL points at a local or throwaway host (True) or not (False)."""
     if not url:
         return True
     low = url.lower()
@@ -79,6 +81,10 @@ def _is_disposable_db_url(url: str | None) -> bool:
 
 
 def assert_seed_allowed() -> None:
+    """Exits the script with code 1 when it would seed production or a non-disposable database.
+
+    DEV_SEED_ALLOWED=true overrides both checks.
+    """
     env = (os.getenv("ENVIRONMENT") or os.getenv("ENV") or "").strip().lower()
     override = os.getenv("DEV_SEED_ALLOWED", "").strip().lower() in ("1", "true", "yes")
     if env == "production" and not override:
@@ -204,6 +210,10 @@ SHOWS = [
 
 
 def seed_subscription_and_moderation(user_id: str, token: str, password: str) -> None:
+    """Gives the demo user a subscription and marks the account active, through the gateway.
+
+    Each step is optional: a failure is printed and the seeding goes on.
+    """
     import httpx as _hx
 
     gw = GATEWAY
@@ -248,6 +258,10 @@ def seed_subscription_and_moderation(user_id: str, token: str, password: str) ->
 
 
 def main() -> None:
+    """Seeds the demo data: the user, the genres, the movies, and the series with their episodes.
+
+    Stops early when the demo user cannot log in.
+    """
     assert_seed_allowed()
     demo_email = get_demo_email()
     demo_password = get_demo_password()
@@ -261,11 +275,13 @@ def main() -> None:
         )
 
     with httpx.Client(timeout=30, verify=False) as client:
+        # Create the demo user if needed, then log in to get the access token.
         register_user(client, demo_email, demo_password)
         token = login(client, demo_email, demo_password)
         if not token:
             warn("login failed — seeding halted")
             return
+        # Read the user id from the auth service; keep the fixed demo id if that fails.
         user_id = DEMO_USER_ID
         try:
             r = client.get(f"{AUTH}/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
@@ -276,8 +292,10 @@ def main() -> None:
         except Exception:
             pass
         client = auth_client(client, token)
+        # Give the demo user a subscription and an active account.
         seed_subscription_and_moderation(user_id, token, demo_password)
 
+        # Genres first, because the movies and series need them.
         genres = seed_genres(client)
         ok(f"{len(genres)} genres ready")
 
@@ -289,6 +307,7 @@ def main() -> None:
                 publish_demo(client, cid)
                 ok(f"movie {title}")
 
+        # Series: create each one, then its seasons and episodes, then publish the first episode.
         for show in SHOWS:
             show_genres = [genres[x] for x in show["genres"]]
             cid = create_content(
@@ -348,7 +367,10 @@ def main() -> None:
 
 
 def seed_genres(client: httpx.Client) -> dict[str, dict]:
+    """Makes sure every DOCTYPES genre exists; returns them by slug, reusing existing ones."""
+
     def fetch() -> dict[str, dict]:
+        """Returns the genres that already exist; a failed request counts as none."""
         out: dict[str, dict] = {}
         try:
             r = client.get(f"{CONTENT}/api/v1/genres")
@@ -373,6 +395,7 @@ def seed_genres(client: httpx.Client) -> dict[str, dict]:
 
 
 def login(client: httpx.Client, email: str, password: str) -> str | None:
+    """Logs the user in and returns the access token, or None (with a warning) when it fails."""
     r = client.post(
         f"{AUTH}/api/v1/auth/login",
         json={"email": email, "password": password},
@@ -390,6 +413,7 @@ def auth_client(client: httpx.Client, token: str | None) -> httpx.Client:
 
 
 def register_user(client: httpx.Client, email: str, password: str) -> None:
+    """Creates the demo user; an account that already exists is fine and only gets a note."""
     payload = {
         "email": email,
         "password": password,
@@ -415,6 +439,10 @@ def create_content(
     genres: list[dict],
     duration: int | None = None,
 ):
+    """Creates one movie or series in content-service and returns its id.
+
+    If creation fails, it reuses a title with the same slug when one exists; otherwise None.
+    """
     payload = {
         "title": title,
         "slug": slug,
@@ -471,6 +499,7 @@ def publish_demo(client: httpx.Client, cid: str, episode_id: str | None = None) 
 
 
 def find_by_slug(client: httpx.Client, slug: str) -> dict | None:
+    """Looks for a content item with this slug among the first 100; None when not found."""
     try:
         r = client.get(f"{CONTENT}/api/v1/content", params={"page": 1, "page_size": 100})
         for item in r.json():

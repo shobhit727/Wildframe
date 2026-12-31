@@ -1,3 +1,9 @@
+/**
+ * Browser test of sign-up and log-in on a running local stack.
+ * It opens a real browser (Playwright), signs up one new account, then logs in with the demo account
+ * through the LAN address and through localhost, and prints one result line per step.
+ * The demo password must match the one that scripts/seed_demo.py sets.
+ */
 const { chromium } = require('playwright');
 
 const DEMO_EMAIL = process.env.WILDFRAME_DEMO_EMAIL || process.env.DEMO_EMAIL || 'demo@wildframe.com';

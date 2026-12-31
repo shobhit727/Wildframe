@@ -1,3 +1,6 @@
+# Grafana startup file: tells Grafana to load every dashboard JSON file in
+# /etc/grafana/provisioning/dashboards and show them in the default folder.
+# Read by the Grafana container at start; change it only if dashboard paths change.
 apiVersion: 1
 providers:
   - name: default

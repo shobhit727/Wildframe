@@ -242,6 +242,8 @@ class Finding:
 
 @dataclass
 class ScanResult:
+    """The result of one scan: the findings, counts of files and tests, and skipped files."""
+
     findings: list[Finding] = field(default_factory=list)
     scanned_files: int = 0
     test_functions: int = 0
@@ -549,6 +551,7 @@ def _self_computed_assertion(func: ast.FunctionDef | ast.AsyncFunctionDef) -> st
     aliases: dict[str, str] = {}
 
     def root(name: str) -> str:
+        """Follows a name through the alias chain to the first value it was given."""
         seen: set[str] = set()
         while name in aliases and name not in seen:
             seen.add(name)
@@ -1420,6 +1423,7 @@ def _run_self_test() -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """Builds the command-line options: paths to scan, limits, report format and self-test."""
     parser = argparse.ArgumentParser(
         prog="find_vacuous_tests.py",
         description="Find test functions that assert nothing (issue #908).",
@@ -1462,6 +1466,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def render_text(result: ScanResult) -> str:
+    """Builds the plain-text report: totals, then findings by severity, then skipped files."""
     lines = [
         "",
         f"vacuous test functions: {result.vacuous} / {result.test_functions}",
@@ -1504,6 +1509,10 @@ def render_text(result: ScanResult) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Scans the tests and prints the report.
+
+    Exit codes: 0 clean, 1 findings above the limit, 2 usage error, 3 self-test failed.
+    """
     parser = build_parser()
     args = parser.parse_args(argv)
 

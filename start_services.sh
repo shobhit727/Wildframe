@@ -1,4 +1,6 @@
 #!/bin/bash
+# Starts the whole development stack with docker-compose (builds images, starts containers, shows the URLs).
+# The project folder is set by ROOT below; change that path if the project lives somewhere else.
 """Start all services using docker-compose."""
 
 set -e

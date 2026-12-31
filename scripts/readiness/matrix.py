@@ -83,6 +83,7 @@ def _rel(p: Path) -> str:
 
 
 def _walk(root: Path, patterns: list[str]) -> list[Path]:
+    """Lists the files under root matching any glob pattern, skipping dependency folders."""
     out: set[Path] = set()
     for pat in patterns:
         for p in root.glob(pat):
@@ -118,7 +119,13 @@ def _kw(call: ast.Call, name: str) -> ast.AST | None:
 
 
 class _Module:
+    """What one Python file says about routers: router variables, routes and includes.
+
+    Built from the syntax tree only; the file is never imported or run.
+    """
+
     def __init__(self, name: str, tree: ast.Module, is_pkg: bool) -> None:
+        """Reads one parsed file: its imports, router variables, routes and includes."""
         self.name = name
         self.routers: dict[str, str] = {}  # var -> prefix
         self.routes: list[tuple[str, str, str]] = []  # (var, METHOD, path)
@@ -172,6 +179,7 @@ class _Module:
 
 
 def _load_service(svc: str) -> dict[str, _Module]:
+    """Parses every app file of one service (skipping tests and files that do not parse)."""
     root = REPO / "services" / svc
     mods: dict[str, _Module] = {}
     for p in sorted((root / "app").rglob("*.py")):
@@ -217,6 +225,10 @@ def service_routes(svc: str) -> tuple[list[tuple[str, str]], int]:
     used: set[tuple[str, str, str, str]] = set()
 
     def flatten(mod: str, var: str, pre: str, depth: int = 0) -> None:
+        """Adds every route under one router, with the prefixes of the includes on the way.
+
+        Stops after 8 levels so a loop of includes cannot run forever.
+        """
         if depth > 8:
             return
         m = mods[mod]
@@ -343,6 +355,10 @@ def _drift_covered() -> set[tuple[str, str]]:
 
 
 def _health_fn_checks(svc: str) -> str | None:
+    """Finds the readiness endpoint (a /ready, /readyz or /readiness route) that calls a check.
+
+    Returns the file where it is, or None when the service has no such endpoint.
+    """
     for p in sorted((REPO / "services" / svc / "app").rglob("*.py")):
         if "tests" in p.parts:
             continue
@@ -372,6 +388,8 @@ def _health_fn_checks(svc: str) -> str | None:
 
 
 def build_services(dirs) -> dict:
+    """Builds one row per service: alerts, dashboard, traces, readiness, migrations, runbook."""
+    # Load the alerting rules, their tests and the dashboards once, for all services.
     rules, rule_tests, dash = [], "", {}
     for f in _walk(
         REPO, ["infrastructure/prometheus/rules/*.yml", "infrastructure/prometheus/rules/*.yaml"]
@@ -385,6 +403,7 @@ def build_services(dirs) -> dict:
         rule_tests += _read(f)
     for f in _walk(REPO, ["infrastructure/grafana/**/*.json"]):
         dash[_rel(f)] = _read(f)
+    # One row per service: fill each column from the files that belong to that service.
     rows = []
     for svc in services():
         root = REPO / "services" / svc
@@ -442,6 +461,10 @@ def _git(*args: str) -> str:
 
 
 def fix_commits(rev: str = "HEAD") -> list[dict]:
+    """Lists the commits whose subject starts with 'fix', with the issue numbers they name.
+
+    A shallow clone is refused, because its history is incomplete.
+    """
     if _git("rev-parse", "--is-shallow-repository").strip() == "true":
         raise SystemExit(
             "shallow clone: run `git fetch --unshallow` before regenerating bug history"
@@ -461,6 +484,8 @@ def fix_commits(rev: str = "HEAD") -> list[dict]:
 
 
 def build_bugs(dirs, history: list[dict]) -> dict:
+    """Builds the bug-history rows: each fix commit and closed bug issue, with its test."""
+    # Commits first; closed bug issues that no commit mentions are added after them.
     items = {c["sha"]: {**c, "kind": "commit"} for c in history}
     issues = json.loads(_read(BUG_ISSUES_PATH)) if BUG_ISSUES_PATH.exists() else []
     covered_refs = {r for i in items.values() for r in i["refs"]}
@@ -472,6 +497,7 @@ def build_bugs(dirs, history: list[dict]) -> dict:
                 "refs": [f"#{i['number']}"],
                 "kind": "issue",
             }
+    # Note which regression marker or IMPOSSIBLE.md line names each issue number or commit id.
     tokens: dict[str, str] = {}
     for kind, args, f, _ in dirs:
         if kind == "regression":
@@ -480,6 +506,7 @@ def build_bugs(dirs, history: list[dict]) -> dict:
     if IMPOSSIBLE_PATH.exists():
         for t in re.findall(r"#\d+|\b[0-9a-f]{7,40}\b", _read(IMPOSSIBLE_PATH)):
             tokens.setdefault(t, "IMPOSSIBLE.md")
+    # One row per fix commit or bug issue.
     rows = []
     for key in sorted(items, key=lambda k: (items[k]["kind"], k)):
         it = items[key]
@@ -507,6 +534,7 @@ def build_bugs(dirs, history: list[dict]) -> dict:
 
 
 def build_invariants(dirs) -> dict:
+    """Builds one row per invariant in docs/invariants.yaml, marked if a test names it."""
     data = yaml.safe_load(_read(INVARIANTS_PATH)) if INVARIANTS_PATH.exists() else {}
     cov = {a.strip(): f for k, a, f, _ in dirs if k == "covers-invariant"}
     imp = _read(IMPOSSIBLE_PATH) if IMPOSSIBLE_PATH.exists() else ""
@@ -527,6 +555,7 @@ def build_invariants(dirs) -> dict:
 
 
 def web_pages() -> list[str]:
+    """Lists the web pages as URL paths, leaving out route groups such as (auth)."""
     base = REPO / "apps/web/src/app"
     out = []
     for p in sorted(base.rglob("page.tsx")):
@@ -540,6 +569,8 @@ def web_pages() -> list[str]:
 
 
 def build_web(dirs) -> dict:
+    """Builds one row per web page: its visiting test, accessibility check, Lighthouse, mark."""
+    # Read every web test once and note the routes each one visits with goto().
     web_tests = [p for p in _test_files() if _rel(p).startswith("apps/web/")]
     gotos: dict[str, list[tuple[str, str]]] = {}  # file -> [(literal route)]
     for p in web_tests:
@@ -554,6 +585,7 @@ def build_web(dirs) -> dict:
         lh_urls += [
             (_rel(p), u) for u in re.findall(r"https?://[^/\"'\s]+(/[^\"'\s,\]]*)", _read(p))
         ]
+    # One row per web page: fill each column from the first file that covers it.
     rows = []
     for route in web_pages():
         rx = re.compile("^" + re.sub(r"\\\[[^/]+?\\\]", "[^/]+", re.escape(route)) + "/?$")
@@ -583,6 +615,7 @@ def build_web(dirs) -> dict:
 
 
 def _grep_files(globs: list[str], rx: str) -> str | None:
+    """Returns the first file (under the glob patterns) whose text matches rx, ignoring case."""
     pat = re.compile(rx, re.I)
     for p in _walk(REPO, globs):
         if pat.search(_read(p)):
@@ -591,8 +624,11 @@ def _grep_files(globs: list[str], rx: str) -> str | None:
 
 
 def build_supply(dirs) -> dict:
+    """Builds the supply-chain rows (SBOM, provenance, pins, Dependabot) and the compliance rows."""
+    # Find the workflow files and Dockerfiles that the supply-chain checks read.
     wf = [".github/workflows/*.yml", ".github/workflows/*.yaml", "scripts/**/*.sh"]
     dockerfiles = _walk(REPO, ["services/*/Dockerfile*", "apps/*/Dockerfile*"])
+    # Find the Dockerfile base images that are not pinned by digest.
     unpinned = []
     for p in dockerfiles:
         stages: set[str] = set()
@@ -608,12 +644,14 @@ def build_supply(dirs) -> dict:
                 unpinned.append(f"{_rel(p)}: {line.strip()}")
             if m.group(2):
                 stages.add(m.group(2))
+    # Find workflow actions that are not pinned to a full commit ID.
     bad_actions = [
         ln
         for p in _walk(REPO, [".github/workflows/*.yml"])
         for ln in _read(p).splitlines()
         if re.match(r"\s*-?\s*uses:\s*[\w./-]+@", ln) and not re.search(r"@[0-9a-f]{40}\b", ln)
     ]
+    # Read which package ecosystems Dependabot keeps up to date.
     dep: dict[str, list[str]] = {}
     dp = REPO / ".github/dependabot.yml"
     if dp.exists():
@@ -640,7 +678,9 @@ def build_supply(dirs) -> dict:
             else None
         ),
     }
+    # Compliance rows: a test or production file that matches, else a manual mark.
     comp_marks = {a.strip(): f for k, a, f, _ in dirs if k == "covers-compliance"}
+    # Test files with 'e2e' in the name, used by the data-export and delete checks.
     e2e = [
         p
         for p in _test_files()
@@ -655,6 +695,7 @@ def build_supply(dirs) -> dict:
             (_rel(p) for p in e2e if all(re.search(w, _read(p), re.I) for w in words)), None
         )
 
+    # Production files and all test files, used by the compliance checks.
     prod = [
         p
         for p in _walk(
@@ -665,6 +706,7 @@ def build_supply(dirs) -> dict:
     tests = _test_files()
 
     def prod_and_test(name_rx: str, body_rx: list[str]) -> str | None:
+        """Finds a production file whose name and text match, and that a test uses."""
         for p in prod:
             t = _read(p)
             if re.search(name_rx, p.name, re.I) and all(re.search(b, t, re.I) for b in body_rx):
@@ -734,6 +776,8 @@ def generate(frozen: bool) -> dict:
 
 
 def render_md(data: dict) -> str:
+    """Writes the matrix as Markdown: marker rules, a summary table, then one table per section."""
+    # Header, marker rules and the summary table.
     L = [
         "# Production readiness matrix",
         "",
@@ -761,6 +805,7 @@ def render_md(data: dict) -> str:
         "supply": "Supply chain",
         "compliance": "Compliance",
     }
+    # One table per section.
     for sec in SECTIONS:
         d = data["sections"][sec]
         L += [
@@ -787,6 +832,7 @@ def render_md(data: dict) -> str:
 
 
 def refresh_issues() -> None:
+    """Saves the closed bug issues from GitHub (through the gh tool) into docs/bug_issues.json."""
     raw = subprocess.run(
         [
             "gh",
@@ -817,6 +863,7 @@ def refresh_issues() -> None:
 
 
 def main() -> int:
+    """Writes the readiness JSON and Markdown files, after refreshing the bug list if asked."""
     if "--refresh-issues" in sys.argv:
         refresh_issues()
     data = generate(frozen=False)

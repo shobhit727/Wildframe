@@ -1,4 +1,6 @@
 #!/bin/bash
+# Runs the pytest suite of each service in the SERVICES list one after another, then prints a pass/fail summary.
+# Exits 1 when any suite fails. ROOT is a fixed folder path: change it before running on another computer.
 """Run tests for all services."""
 
 set -e

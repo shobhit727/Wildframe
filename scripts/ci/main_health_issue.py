@@ -23,6 +23,10 @@ MAX_LOG = 40_000  # GitHub body limit is 65536
 
 
 def gh(*args: str, payload: dict | None = None):
+    """Runs one GitHub API call with the gh tool and returns the parsed JSON.
+
+    The payload, when given, is sent as JSON. A failed call raises RuntimeError.
+    """
     cmd = [os.environ.get("GH", "gh"), "api", *args]
     if payload is not None:
         cmd += ["--input", "-"]
@@ -76,6 +80,10 @@ def write(method: str, path: str, payload: dict, dry: bool):
 
 
 def main(argv: list[str]) -> int:
+    """Opens or updates the main-red issue (mode "red"), or closes it (mode "green").
+
+    With DRY_RUN=1 nothing is sent to GitHub; the request is only printed.
+    """
     mode = argv[1] if len(argv) > 1 else ""
     repo, sha = os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_SHA"]
     server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")

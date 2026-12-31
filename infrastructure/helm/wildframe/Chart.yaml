@@ -1,3 +1,5 @@
+# Helm chart metadata: the name, version and description of the Wildframe package.
+# Helm reads it first when deploying; bump "version" when the chart templates change.
 apiVersion: v2
 name: wildframe
 description: Helm chart for Wildframe OTT microservices platform

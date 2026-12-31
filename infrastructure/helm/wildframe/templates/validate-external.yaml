@@ -1,3 +1,5 @@
+# Install-time checks: the chart stops with an error when the settings for the
+# outside database, cache and Kafka are unsafe (for example, production Kafka without TLS checks).
 {{- include "wildframe.requireManagedExternal" . }}
 {{- include "wildframe.requireStoreRules" . }}
 {{- if and (eq .Release.Namespace "wildframe-production") .Values.kafka.sasl.insecureSkipVerify }}

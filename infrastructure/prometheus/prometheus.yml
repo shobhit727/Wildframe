@@ -1,3 +1,5 @@
+# Prometheus configuration: which programs to read metrics from, and how often (every 15 seconds).
+# Each job below is one group of targets; the alert rules are loaded from the rules folder.
 global:
   scrape_interval: 15s
   evaluation_interval: 15s
