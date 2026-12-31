@@ -1,3 +1,5 @@
+# pnpm workspace file: lists the folders that hold the front-end apps and shared packages,
+# and which native build tools may run their install scripts (esbuild, sharp, unrs-resolver).
 packages:
   - "apps/*"
   - "packages/*"
