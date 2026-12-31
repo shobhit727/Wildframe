@@ -11,7 +11,7 @@ Checked against `main` on 25 December 2026. "#123" is an issue or pull request o
 
 | What | Why later | When, or what must happen first | Described in | Already in the code |
 |---|---|---|---|---|
-| Step-up for studio members who are not platform administrators | Comes with the stronger sign-in work | Before studios manage their own members | ADR-0030 | One dependency, `require_studio_step_up` |
+| Step-up for studio members who are not platform administrators | Comes with a later part of the studio work | Before studios manage their own members | ADR-0030 | One dependency, `require_studio_step_up` |
 | Studio web pages, and using a studio's second-approval setting | Later parts of the studio work | With release and payouts | ADR-0030 | The routes and the stored setting |
 | Choose how sales tax is handled | Owner: "Decide later" | Before the first sale | Owner decision, 25 December 2026 | Nothing chosen |
 | First set-up on AWS and the first test on real servers | No AWS account yet | Owner opens the account | `oner-task.md`, `docs/GO_LIVE.md`, #1110, #1112, #1124 | Terraform, Helm charts and deploy workflow |

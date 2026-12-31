@@ -61,7 +61,7 @@ USERS = {name: UUID(int=i) for i, name in enumerate(ROLES, start=100)}
 USERS |= {"removed": UUID(int=110), "outsider": UUID(int=111), "other_owner": OTHER}
 EVERY = set(ROLES)
 
-#: Design table: who may take each action.
+#: Who may take each action.
 TABLE = {
     "view_titles": {"owner", "publisher", "uploader", "analyst"},
     "view_title_names": EVERY,
@@ -218,7 +218,7 @@ async def member_of(factory, user_id, studio_id=STUDIO):
 # ------------------------------------------------------------------ role table
 
 
-def test_the_role_table_is_the_designed_one():
+def test_the_role_table():
     assert {a: {r.value for r in roles} for a, roles in studio_access.ROLES.items()} == TABLE
 
 
@@ -617,6 +617,19 @@ async def test_a_founder_removed_from_the_studio_may_no_longer_upload(factory):
         member.status = MemberStatus.REMOVED
         await db.commit()
     assert (await state(factory))[1] == "ended"
+
+
+async def test_restoring_a_studio_does_not_give_back_a_removed_founders_place(factory):
+    await onboarded(factory)
+    async with factory() as db:
+        db.add(StudioMember(studio_id=USER, user_id=uuid4(), role=StudioRole.OWNER, all_titles=True))
+        (await db.get(StudioMember, (USER, USER))).status = MemberStatus.REMOVED
+        await db.commit()
+        await access.stop(db, USER, InvitationStatus.SUSPENDED, STAFF, "strikes")
+    async with factory() as db:
+        await access.invite(db, USER, "C-2", STAFF)
+    assert await state(factory) == (StudioStatus.ACTIVE, "ended")
+    assert (await member_of(factory, USER, USER)).status is MemberStatus.REMOVED
 
 
 async def test_onboarding_names_a_nameless_studio(factory):

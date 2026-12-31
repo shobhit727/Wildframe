@@ -1,8 +1,7 @@
 """Sign-in checks of the studio routes.
 
-Stronger sign-in for studio members belongs in this module: every studio route
-takes its caller from :func:`studio_user`, and every step-up goes through
-:func:`require_studio_step_up`.
+Every studio route takes its caller from :func:`studio_user`, and step-up for
+studio members is decided in :func:`require_studio_step_up`.
 """
 
 from typing import Annotated

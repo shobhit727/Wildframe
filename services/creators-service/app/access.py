@@ -101,12 +101,14 @@ async def invite(
     invitation.contract_reference = contract_reference
     account = await _account(db, user_id)
     if account is not None:
-        account.is_active = True
         studio_name = studio_name or account.display_name
         country = country or account.region_code
+    # The studio is locked before the account row, as an inbound suspension does.
     await studio_access.found_studio(
         db, user_id, contract_reference, actor_id, studio_name, country
     )
+    if account is not None:
+        account.is_active = True
     _record(db, invitation, "invited", actor_id)
     await db.commit()
     return invitation
@@ -133,13 +135,14 @@ async def stop(
     changed = created or invitation.status is not status
     # A suspended contract can be ended; an ended one can only be suspended.
     invitation.status = status
+    # The studio is locked before the account row, as an inbound suspension does.
+    if await studio_access.stop_studio(db, user_id, StudioStatus(status.value), actor_id):
+        changed = True
     if status is InvitationStatus.SUSPENDED:
         account = await _account(db, user_id)
         if account is not None and account.is_active:
             account.is_active = False
             changed = True
-    if await studio_access.stop_studio(db, user_id, StudioStatus(status.value), actor_id):
-        changed = True
     if changed:
         _record(db, invitation, status.value, actor_id, reason)
     await db.commit()

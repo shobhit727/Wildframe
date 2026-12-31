@@ -174,7 +174,7 @@ async def accept(
         raise invalid
     member = await db.get(StudioMember, (studio.id, user_id), populate_existing=True)
     if member is not None and member.status is MemberStatus.ACTIVE:
-        # Never changes a role: that would let an invitation demote the last owner.
+        # An invitation never changes the role of a current member.
         raise StudioError(409, "already a member")
     if member is None:
         member = StudioMember(studio_id=studio.id, user_id=user_id)

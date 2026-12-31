@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
@@ -115,7 +116,11 @@ async def found_studio(
     name: str = "",
     country: str = "",
 ) -> None:
-    """Create, or reactivate, the studio of a staff invitation and its first owner."""
+    """Create, or reactivate, the studio of a staff invitation.
+
+    The invited user is made its owner only when it has none: members decided by
+    the studio's owners are left as they are.
+    """
     studio = await locked_studio(db, user_id)
     if studio is None:
         studio = Studio(id=user_id, name=name, country=country)
@@ -125,6 +130,14 @@ async def found_studio(
     studio.name = name or studio.name
     studio.country = country or studio.country
     await db.flush()
+    owners = select(func.count()).where(
+        StudioMember.studio_id == user_id,
+        StudioMember.role == StudioRole.OWNER,
+        StudioMember.status == MemberStatus.ACTIVE,
+    )
+    if (await db.execute(owners)).scalar_one():
+        record(db, user_id, actor_id, "studio.invited", "studio", user_id)
+        return
     member = await db.get(StudioMember, (user_id, user_id), populate_existing=True)
     if member is None:
         member = StudioMember(studio_id=user_id, user_id=user_id)
