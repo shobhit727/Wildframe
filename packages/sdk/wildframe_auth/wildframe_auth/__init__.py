@@ -29,11 +29,11 @@ __all__ = [
     "TokenRevokedError",
     "UnknownKidError",
     "ensure_not_revoked",
-    "revoke_token",
+    "get_jwk_for_kid",
     "revoke_entry",
+    "revoke_token",
     "session_entry",
     "token_entry",
-    "get_jwk_for_kid",
     "verify_token",
     "verify_token_with_jwks",
 ]

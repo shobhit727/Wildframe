@@ -96,7 +96,7 @@ class EventPublisher(ABC):
         for event in events:
             await self.publish(event)
 
-    async def close(self) -> None:
+    async def close(self) -> None:  # noqa: B027 - optional hook
         """Clean up resources (override in adapters that hold connections)."""
 
     def validate_event(self, event: DomainEvent) -> None:

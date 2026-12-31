@@ -128,8 +128,9 @@ The `backend-lint` job pins its tools; use the same versions locally or the
 results will differ:
 
 ```bash
-python -m pip install "ruff==0.11.10" "black==26.10.1"
-ruff check services/
+python -m pip install "ruff==0.16.9" "black==26.10.1"
+ruff check .
+python scripts/ci/lint_ratchet.py
 black --check services/
 
 # mypy runs per service, inside that service's Poetry env

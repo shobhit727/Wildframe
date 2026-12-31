@@ -57,7 +57,7 @@ def session_entry(session_id: str) -> str:
     return f"sid:{session_id}"
 
 
-def _client() -> Any:
+def _client() -> Any:  # noqa: ANN401 - redis is imported lazily
     """The client for this loop, or None when development runs without Redis."""
     url = revocation_url()
     if url is None:
@@ -68,10 +68,12 @@ def _client() -> Any:
     client = per_loop.get(url)
     if client is None:
         # Imported here: every service that verifies tokens ships redis.
-        from redis.asyncio import Redis
-        from redis.asyncio.retry import Retry
-        from redis.backoff import NoBackoff
-        from redis.exceptions import ConnectionError as RedisConnectionError
+        from redis.asyncio import Redis  # noqa: PLC0415 - redis only when configured
+        from redis.asyncio.retry import Retry  # noqa: PLC0415 - redis only when configured
+        from redis.backoff import NoBackoff  # noqa: PLC0415 - redis only when configured
+        from redis.exceptions import (  # noqa: PLC0415 - redis only when configured
+            ConnectionError as RedisConnectionError,
+        )
 
         # One retry for a connection Redis has dropped. Not for timeouts: a hung
         # Redis must not double the wait.

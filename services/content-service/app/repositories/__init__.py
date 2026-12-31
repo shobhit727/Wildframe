@@ -140,7 +140,7 @@ class CastMemberRepository(BaseRepository):
 class ContentRepository(BaseRepository):
     """Repository for content operations."""
 
-    async def create(
+    async def create(  # noqa: PLR0913, PLR0917 - one argument per field
         self,
         title: str,
         slug: str,
@@ -226,7 +226,7 @@ class ContentRepository(BaseRepository):
         )
         return result.scalars().unique().all()
 
-    async def list_filtered(
+    async def list_filtered(  # noqa: PLR0913, PLR0917 - one argument per field
         self,
         page: int = 1,
         page_size: int = 20,
@@ -360,7 +360,7 @@ class ContentRepository(BaseRepository):
 
         content = await self.get_by_id(content_id)
         if content:
-            content.deleted_at = datetime.utcnow()  # type: ignore[assignment]
+            content.deleted_at = datetime.now(UTC).replace(tzinfo=None)  # type: ignore[assignment]
             await self.flush()
             return True
         return False
@@ -428,7 +428,7 @@ class ContentRepository(BaseRepository):
 class SeasonRepository(BaseRepository):
     """Repository for season operations."""
 
-    async def create(
+    async def create(  # noqa: PLR0913, PLR0917 - one argument per field
         self,
         content_id: UUID,
         season_number: int,
@@ -504,7 +504,7 @@ class SeasonRepository(BaseRepository):
 class EpisodeRepository(BaseRepository):
     """Repository for episode operations."""
 
-    async def create(
+    async def create(  # noqa: PLR0913, PLR0917 - one argument per field
         self,
         content_id: UUID,
         season_id: UUID,

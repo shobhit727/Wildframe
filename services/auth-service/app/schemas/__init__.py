@@ -47,7 +47,7 @@ class TokenResponse(BaseModel):
 
     access_token: str
     refresh_token: str
-    token_type: str = "bearer"
+    token_type: str = "bearer"  # noqa: S105 - names a token kind or a dev default, not a secret
     expires_in: int
 
     model_config = ConfigDict(
@@ -268,7 +268,7 @@ class StepUpRequest(BaseModel):
 class StepUpResponse(BaseModel):
     step_up_token: str
     expires_in: int
-    token_type: str = "bearer"
+    token_type: str = "bearer"  # noqa: S105 - names a token kind or a dev default, not a secret
 
 
 class ErrorResponse(BaseModel):

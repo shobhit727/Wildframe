@@ -5,9 +5,8 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from fastapi import HTTPException
-
 from app.core import licence
+from fastapi import HTTPException
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -25,7 +24,8 @@ async def test_asks_the_catalog_about_this_title_and_country(monkeypatch):
     seen, title = [], uuid4()
     _catalog(monkeypatch, body={"available": True, "available_until": None}, seen=seen)
     decision = await licence.check_title_licence(title, "IN")
-    assert decision.allowed and decision.ends_at is None
+    assert decision.allowed
+    assert decision.ends_at is None
     assert seen[0].path == f"/api/v1/content/{title}/availability"
     assert seen[0].params["country"] == "IN"
 

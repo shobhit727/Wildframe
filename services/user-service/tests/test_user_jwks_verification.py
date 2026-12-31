@@ -164,7 +164,7 @@ class TestVerifyTokenIsAwaited:
         assert un_awaited
         # ... and the next clause is what actually blows up.
         with pytest.raises(TypeError):
-            "sub" not in un_awaited
+            "sub" not in un_awaited  # noqa: B015 - the comparison is what must raise
         # The contrast: awaited, it is a plain dict the guard handles correctly.
         awaited = await TokenManager.verify_token(_mint())
         assert isinstance(awaited, dict) and "sub" in awaited

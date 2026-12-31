@@ -8,17 +8,16 @@ import uuid
 from unittest.mock import patch
 
 import pytest
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
-
 from app.api.routes import auth as auth_routes
 from app.core import rate_limit
 from app.core.database import DatabaseManager
 from app.core.settings import settings
 from app.main import create_app
 from app.models import AuthSession, Base
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
 
 URL = os.environ.get("WILDFRAME_TEST_REDIS_URL")
 PASSWORD = "SecurePass123!"

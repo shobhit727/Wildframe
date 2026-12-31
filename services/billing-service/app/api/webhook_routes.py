@@ -567,7 +567,7 @@ async def _handle_refund(
                     rdata = refunds2.get("data", []) or []
                 elif isinstance(refunds2, list):
                     rdata = refunds2
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - best effort, logged
                 logger.warning(
                     "charge.refunded %s without refunds data and lookup failed: %s", charge_id, exc
                 )

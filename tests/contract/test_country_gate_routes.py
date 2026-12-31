@@ -87,12 +87,14 @@ def test_the_edge_applies_the_same_file_as_method_and_path():
     assert "services/api-gateway/app/account_routes.json" in COUNTRY_TF
     rule = COUNTRY_TF.split('name     = "allow-account-${rule.key}"', 1)[1]
     assert "for_each = local.account_routes" in COUNTRY_TF
-    assert "and_statement" in rule and "search_string         = rule.value.method" in rule
+    assert "and_statement" in rule
+    assert "search_string         = rule.value.method" in rule
     assert "regex_string = rule.value.path" in rule
     for route in ROUTES:
         # WAF limits a pattern to 200 characters; anchors keep it an exact match.
         assert len(route["path"]) <= 200
-        assert route["path"].startswith("^/") and route["path"].endswith("$")
+        assert route["path"].startswith("^/")
+        assert route["path"].endswith("$")
 
 
 def test_blocked_countries_are_refused_before_any_account_rule():

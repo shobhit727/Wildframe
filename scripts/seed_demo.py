@@ -38,6 +38,12 @@ DEMO_CREATOR_ID = "00000000-0000-4000-8000-000000000001"
 BOLD, RED, GREEN, YELLOW, END = "\033[1m", "\033[31m", "\033[32m", "\033[33m", "\033[0m"
 
 
+def _verify_tls() -> bool:
+    """Skip certificate checks only for the local stack's self-signed certificate."""
+    hosts = {urlparse(url).hostname for url in (AUTH, CONTENT)}
+    return not hosts <= {"localhost", "127.0.0.1", "::1"}
+
+
 def get_demo_email() -> str:
     return os.getenv("WILDFRAME_DEMO_EMAIL") or os.getenv("DEMO_EMAIL") or "demo@wildframe.com"
 
@@ -74,7 +80,7 @@ def _is_disposable_db_url(url: str | None) -> bool:
         if host and host not in ("postgres",):
             return False
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means the fallback value
         return False
 
 
@@ -213,7 +219,7 @@ def seed_subscription_and_moderation(user_id: str, token: str, password: str) ->
             f"{gw}/billing/api/v1/billing/subscribe/{user_id}",
             json={"tier": "svod"},
             headers=headers,
-            verify=False,
+            verify=_verify_tls(),
             timeout=15,
         )
         print("subscribe:", r.status_code)
@@ -224,7 +230,7 @@ def seed_subscription_and_moderation(user_id: str, token: str, password: str) ->
             f"{gw}/auth/api/v1/auth/step-up",
             json={"password": password},
             headers=headers,
-            verify=False,
+            verify=_verify_tls(),
             timeout=15,
         )
         if r.status_code != 200:
@@ -239,7 +245,7 @@ def seed_subscription_and_moderation(user_id: str, token: str, password: str) ->
             f"{gw}/admin/api/v1/admin/users/moderate",
             json={"user_id": user_id, "status": "active", "reason": "seed"},
             headers={**headers, "X-Admin-Reauth": reauth_token},
-            verify=False,
+            verify=_verify_tls(),
             timeout=15,
         )
         print("moderate:", r.status_code)
@@ -260,7 +266,7 @@ def main() -> None:
             f"  {YELLOW}using generated password (set WILDFRAME_DEMO_PASSWORD to make it stable){END}"
         )
 
-    with httpx.Client(timeout=30, verify=False) as client:
+    with httpx.Client(timeout=30, verify=_verify_tls()) as client:
         register_user(client, demo_email, demo_password)
         token = login(client, demo_email, demo_password)
         if not token:
@@ -273,8 +279,8 @@ def main() -> None:
                 maybe = r.json().get("id")
                 if maybe:
                     user_id = str(maybe)
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - best-effort lookup in a demo seeder
+            print("  (ignored: unreadable response)", file=sys.stderr)
         client = auth_client(client, token)
         seed_subscription_and_moderation(user_id, token, demo_password)
 
@@ -303,8 +309,8 @@ def main() -> None:
                 r = client.get(f"{CONTENT}/api/v1/content/{cid}/seasons")
                 if r.status_code == 200:
                     existing_seasons = {s["season_number"]: s["id"] for s in r.json()}
-            except Exception:
-                pass
+            except Exception:  # noqa: BLE001 - best-effort lookup in a demo seeder
+                print("  (ignored: unreadable response)", file=sys.stderr)
             for s_no, ep_count in enumerate(show["seasons"], start=1):
                 if s_no in existing_seasons:
                     sid = existing_seasons[s_no]
@@ -354,8 +360,8 @@ def seed_genres(client: httpx.Client) -> dict[str, dict]:
             r = client.get(f"{CONTENT}/api/v1/genres")
             for gd in r.json():
                 out[gd["slug"]] = gd
-        except Exception:
-            pass
+        except Exception:  # noqa: BLE001 - best-effort lookup in a demo seeder
+            print("  (ignored: unreadable response)", file=sys.stderr)
         return out
 
     existing = fetch()
@@ -476,8 +482,8 @@ def find_by_slug(client: httpx.Client, slug: str) -> dict | None:
         for item in r.json():
             if item.get("slug") == slug:
                 return item
-    except Exception:
-        pass
+    except Exception:  # noqa: BLE001 - best-effort lookup in a demo seeder
+        print("  (ignored: unreadable response)", file=sys.stderr)
     return None
 
 

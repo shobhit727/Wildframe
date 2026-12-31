@@ -53,13 +53,13 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
                 f"{settings.AUTH_SERVICE_URL}/api/v1/auth/me",
                 headers={"Authorization": authorization},
             )
-    except Exception:
-        raise HTTPException(status_code=401, detail="Invalid or expired token")
+    except Exception:  # noqa: BLE001 - any failure means unauthorized
+        raise HTTPException(status_code=401, detail="Invalid or expired token") from None
     if resp.status_code != 200:
         raise HTTPException(status_code=401, detail="Invalid or expired token")
     try:
         data = resp.json()
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means the fallback value
         return
     current_av = None
     if isinstance(data, dict):
@@ -77,7 +77,7 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
             if int(payload.get("av", 0)) != int(current_av):
                 raise HTTPException(status_code=401, detail="Invalid or expired token")
         except (ValueError, TypeError):
-            raise HTTPException(status_code=401, detail="Invalid token")
+            raise HTTPException(status_code=401, detail="Invalid token") from None
 
 
 async def _decode_token(token: str) -> dict:

@@ -187,6 +187,8 @@ def test_fast_check_runner_goes_red_on_unformatted_file_and_green_after(tmp_path
     (repo / "scripts" / "ci").mkdir(parents=True)
     (repo / "tests" / "contract").mkdir(parents=True)
     shutil.copy(RUN_ALL, repo / "scripts" / "ci" / "run_fast_checks.sh")
+    # The lint ratchet has its own tests (test_lint_policy.py); here it passes.
+    (repo / "scripts" / "ci" / "lint_ratchet.py").write_text("")
     (repo / "pyproject.toml").write_text(
         "[tool.black]\nline-length = 100\n[tool.ruff]\nline-length = 120\n"
     )

@@ -13,13 +13,8 @@ from uuid import uuid4
 # covers: content-service | GET /api/v1/rights/unlicensed | authn,authz,contract,fuzz,ratelimit
 # covers: content-service | GET /api/v1/content/{content_id}/availability | authn,contract,fuzz,ratelimit
 # covers: content-service | GET /api/v1/availability | authn,contract,fuzz,ratelimit
-
 import pytest
 import pytest_asyncio
-from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select, text
-
 from app.api.routes import get_admin_identity, get_content_service, get_optional_viewer, router
 from app.api.routes import rights as rights_routes
 from app.core.database import get_db
@@ -30,6 +25,10 @@ from app.models.audit import ContentAudit
 from app.models.rights import Base, RightsHolder, TerritorialLicense
 from app.repositories import ContentRepository
 from app.services import ContentService
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select, text
+
 from tests.test_reindex_auth import _bearer
 
 NOW = datetime.now(UTC)
@@ -231,7 +230,8 @@ async def test_an_admin_manages_licences_and_reads_the_report(admin, db_session)
         "avail_end": (NOW + DAY).isoformat(),
     }
     created = await admin.post("/api/v1/rights/licenses", json=body)
-    assert created.status_code == 201 and created.json()["territory"] == "IN"
+    assert created.status_code == 201
+    assert created.json()["territory"] == "IN"
     assert (await admin.get("/api/v1/rights/unlicensed")).json() == []
 
     url = f"/api/v1/rights/licenses/{created.json()['id']}"
@@ -306,7 +306,8 @@ async def test_garbage_is_refused_with_the_usual_error_shape(admin, method, path
     if path.endswith("x=%00"):  # an unknown parameter is ignored
         assert response.status_code == 200
     else:
-        assert response.status_code == 422 and response.json()["detail"]
+        assert response.status_code == 422
+        assert response.json()["detail"]
 
 
 def test_the_published_response_shapes(db_session):
@@ -398,7 +399,8 @@ async def test_licence_writes_leave_an_audit_entry(admin, db_session):
     for entry in entries:
         assert json.loads(entry.details)["actor"] == "admin"
     deleted = json.loads(entries[-1].details)
-    assert entries[-1].content_id == title.id and deleted["territory"] == "IN"
+    assert entries[-1].content_id == title.id
+    assert deleted["territory"] == "IN"
     assert deleted["avail_end"].startswith((NOW + 2 * DAY).date().isoformat())
 
 

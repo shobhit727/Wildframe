@@ -122,7 +122,7 @@ async def test_an_uploaded_video_is_stored_and_registered(sessions, s3, tmp_path
     monkeypatch.setattr(settings, "MEDIA_PIPELINE_ADAPTERS", "ffmpeg")
     monkeypatch.setattr(stages, "ClamavScanner", lambda *_: stages.StubVirusScanner())
     source = tmp_path / "source.mp4"
-    subprocess.run(
+    subprocess.run(  # noqa: ASYNC221 - test fixture, nothing else is waiting
         ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=160x90:rate=10",
          "-t", "2", "-pix_fmt", "yuv420p", str(source)],
         check=True,

@@ -49,4 +49,4 @@ if [ "$rc" -ne 0 ]; then
   tail -n 60 "$wt/fast-checks.log" >&2
   exit 1
 fi
-echo "MERGEABLE: black, ruff and contract tests green on $target + $base"
+echo "MERGEABLE: black, ruff, lint ratchet and contract tests green on $target + $base"

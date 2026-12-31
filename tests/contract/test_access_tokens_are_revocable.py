@@ -19,7 +19,8 @@ def _sources(service):
 def test_access_tokens_go_through_the_revocation_check(service):
     source = _sources(service)
     if service.name == ISSUER:
-        assert "is_blacklisted" in source and "revoke_token(" in source
+        assert "is_blacklisted" in source
+        assert "revoke_token(" in source
         return
     assert "jwt.decode(" not in source, "decodes tokens without the shared verifier"
     assert "verify_token_with_jwks" in source or "ensure_not_revoked" in source

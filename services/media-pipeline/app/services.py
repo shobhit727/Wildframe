@@ -863,7 +863,7 @@ class MediaPipelineService:
                 await self._release_lease(job)
                 # Persist the lease release so the job is immediately resumable.
                 await self.job_repo.session.commit()
-            except Exception:  # noqa: BLE001 - the lease expires by itself
+            except Exception:  # the lease expires by itself
                 logger.exception("could not release the lease on a job")
                 await self.job_repo.session.rollback()
 
@@ -1023,7 +1023,7 @@ class MediaPipelineService:
             try:
                 await self.job_repo.renew_lease(job_id, self.worker_id)
                 await self.job_repo.session.commit()
-            except Exception:  # noqa: BLE001 - the fence after the stage decides
+            except Exception:  # the fence after the stage decides
                 logger.exception("could not renew the lease on job %s", job_id)
                 await self.job_repo.session.rollback()
                 rolled_back = True
@@ -1153,7 +1153,7 @@ class MediaPipelineService:
                         payload=row.payload,
                     )
                 )
-            except Exception:  # noqa: BLE001 - keep row pending for retry
+            except Exception:
                 logger.exception(
                     "outbox publish failed for event %s (topic=%s); will retry",
                     row.id,

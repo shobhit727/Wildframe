@@ -4,7 +4,7 @@
 echo "🚀 Wildframe Backend Quick Start"
 echo "=================================="
 
-cd /home/phoenix/Desktop/wildframe
+cd /home/phoenix/Desktop/wildframe || exit 1
 
 # Start all services with Docker Compose
 echo "🐳 Starting Docker Compose (14 containers)..."

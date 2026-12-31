@@ -443,7 +443,7 @@ class TestLifespan:
             async with main_mod.lifespan(app):
                 pytest.fail("the lifespan must not yield")
 
-        lifecycle.consumer_calls == []
+        assert lifecycle.consumer_calls == []
         lifecycle.db.close.assert_not_awaited()
 
     @pytest.mark.asyncio

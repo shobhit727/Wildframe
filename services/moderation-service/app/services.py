@@ -379,7 +379,7 @@ class ModerationService:
             else:
                 try:
                     await asyncio.wait_for(self.publisher.publish(event), remaining)
-                except Exception:  # noqa: BLE001 - keep row pending for retry
+                except Exception:
                     logger.exception(
                         "outbox publish failed for event %s (topic=%s); will retry",
                         row_id,

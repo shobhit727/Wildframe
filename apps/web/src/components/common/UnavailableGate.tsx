@@ -15,9 +15,13 @@ export function UnavailableGate({ children }: { children: ReactNode }) {
   const [refused, setRefused] = useState(false);
 
   useEffect(() => {
-    const show = () => setRefused(true);
+    const show = () => {
+      setRefused(true);
+    };
     window.addEventListener(COUNTRY_UNAVAILABLE_EVENT, show);
-    return () => window.removeEventListener(COUNTRY_UNAVAILABLE_EVENT, show);
+    return () => {
+      window.removeEventListener(COUNTRY_UNAVAILABLE_EVENT, show);
+    };
   }, []);
 
   if (!refused || ACCOUNT_PAGES.includes(pathname)) return children;

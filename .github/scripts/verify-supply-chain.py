@@ -3,7 +3,7 @@ import pathlib
 import re
 import subprocess
 import sys
-from datetime import date
+from datetime import UTC, date, datetime
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 WORKFLOWS = list((REPO / ".github" / "workflows").glob("*.yml")) + list(
@@ -179,15 +179,11 @@ def check_suppressions():
 
 
 def get_committed_sensitive_files():
-    try:
-        result = subprocess.run(
-            ["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=False
-        )
-        if result.returncode != 0:
-            return []
-        files = result.stdout.splitlines()
-    except Exception:
-        return []
+    # A guard that cannot list the files must fail, not report a clean tree.
+    result = subprocess.run(
+        ["git", "ls-files"], cwd=REPO, capture_output=True, text=True, check=True
+    )
+    files = result.stdout.splitlines()
     sensitive = []
     for f in files:
         low = f.lower()
@@ -229,7 +225,7 @@ def check_trivyignore():
                 f"{TRIVYIGNORE.relative_to(REPO)}:{idx}: invalid expiry date '{expiry_text}'"
             )
         else:
-            if expiry <= date.today():
+            if expiry <= datetime.now(UTC).date():
                 violations.append(
                     f"{TRIVYIGNORE.relative_to(REPO)}:{idx}: suppression expired on {expiry_text}"
                 )

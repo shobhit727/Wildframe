@@ -10,7 +10,7 @@
 # Exit status is 1 when any check failed, 0 otherwise. Failed check names are
 # written to "$FAST_CHECKS_LOG.failed", one per line.
 set -u
-cd "$(git rev-parse --show-toplevel)"
+cd "$(git rev-parse --show-toplevel)" || exit 1
 LOG="${FAST_CHECKS_LOG:-fast-checks.log}"
 : >"$LOG"
 : >"$LOG.failed"
@@ -33,6 +33,7 @@ run() {
 
 run "black --check ." black --check .
 run "ruff check ." ruff check .
+run "lint ratchet" python3 scripts/ci/lint_ratchet.py
 run "pytest tests/contract" python -m pytest tests/contract -o addopts= -q -p no:cacheprovider
 
 if [ "${WITH_MYPY:-0}" = "1" ]; then

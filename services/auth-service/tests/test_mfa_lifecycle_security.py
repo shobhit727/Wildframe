@@ -145,7 +145,7 @@ class TestChallengeSingleUse:
         assert first.status_code == 200
 
         # A different (later-window) code with the same consumed challenge.
-        time.sleep(31)
+        time.sleep(31)  # noqa: ASYNC251 - waits for a new TOTP window
         replay = await client.post(
             "/api/v1/auth/mfa/login-verify",
             json={"mfa_challenge": challenge, "code": pyotp.TOTP(secret).now()},

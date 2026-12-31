@@ -67,7 +67,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator:
         run_user_moderation_consumer(DatabaseManager.get_session_factory())
     )
 
-    from app.core.revocation_refill import run_revocation_refill
+    from app.core.revocation_refill import (  # noqa: PLC0415 - like its neighbours
+        run_revocation_refill,
+    )
 
     refill_task = asyncio.create_task(run_revocation_refill(DatabaseManager.get_session_factory()))
 

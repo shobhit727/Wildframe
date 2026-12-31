@@ -269,7 +269,7 @@ class ClamavScanner(VirusScanner):
             raise ScannerNotSetUp(STREAM_LIMIT_TOO_SMALL) from None
 
     async def scan(self, path: str) -> bool:
-        if os.path.getsize(path) > self.max_bytes:
+        if os.path.getsize(path) > self.max_bytes:  # noqa: ASYNC240 - local scratch path, quick
             raise StageInputError(TOO_LARGE)
         result = await asyncio.to_thread(self._scan, path)
         if not result:
@@ -663,7 +663,7 @@ async def _require_full_length(ctx: dict[str, Any]) -> None:
     expected = float(source.get(key) or 0.0)
     extractor: MetadataExtractor = ctx["metadata_extractor"]
     for path in ctx["encoded"].values():
-        if not os.path.isfile(path):
+        if not os.path.isfile(path):  # noqa: ASYNC240 - local scratch path, quick
             continue
         probe = await extractor.extract(path)
         found = float(probe.get(key) or probe.get("duration_seconds") or 0.0)
@@ -688,7 +688,7 @@ async def hls_package(ctx: dict[str, Any]) -> dict[str, Any]:
         timeout=ctx.get("stage_timeout"),
     )
     # Defense in depth: if the packager produced a real file, validate it.
-    if os.path.isfile(hls_url):
+    if os.path.isfile(hls_url):  # noqa: ASYNC240 - quick stat on local disk
         validate_manifest_no_origin_urls(hls_url)
     ctx["hls_url"] = hls_url
     return ctx
@@ -709,7 +709,7 @@ async def dash_package(ctx: dict[str, Any]) -> dict[str, Any]:
         out_dir,
         timeout=ctx.get("stage_timeout"),
     )
-    if os.path.isfile(dash_url):
+    if os.path.isfile(dash_url):  # noqa: ASYNC240 - quick stat on local disk
         validate_manifest_no_origin_urls(dash_url)
     ctx["dash_url"] = dash_url
     return ctx

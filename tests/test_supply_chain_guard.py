@@ -1,6 +1,9 @@
 from datetime import date, timedelta
 import importlib.util
+import subprocess
 from pathlib import Path
+
+import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / ".github/scripts/verify-supply-chain.py"
 SPEC = importlib.util.spec_from_file_location("verify_supply_chain", SCRIPT)
@@ -55,3 +58,10 @@ def test_rejects_wildcard_cve_suppression(monkeypatch, tmp_path):
         f"CVE-2026-*, {expiry}, @security-owner, Broad exception",
     )
     assert any("wildcard" in violation for violation in violations)
+
+
+def test_fails_when_git_cannot_list_the_files(monkeypatch, tmp_path):
+    """Returning an empty list here reported a clean tree without looking."""
+    monkeypatch.setattr(GUARD, "REPO", tmp_path)  # not a git repository
+    with pytest.raises(subprocess.CalledProcessError):
+        GUARD.get_committed_sensitive_files()

@@ -3,11 +3,10 @@
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi.testclient import TestClient
-from wildframe_auth import revocation
-
 from app.core import jwt_verifier
 from app.main import app
+from fastapi.testclient import TestClient
+from wildframe_auth import revocation
 
 
 class FakeRedis:
@@ -20,7 +19,7 @@ class FakeRedis:
         return 1
 
 
-@pytest.mark.parametrize("broken,status", [(False, 401), (True, 503)])
+@pytest.mark.parametrize(("broken", "status"), [(False, 401), (True, 503)])
 def test_logged_out_or_uncheckable_token_is_refused(monkeypatch, broken, status):
     monkeypatch.setattr(revocation, "_client", lambda: FakeRedis(broken))
     monkeypatch.setattr(jwt_verifier, "get_cached_jwks", AsyncMock(return_value={}))

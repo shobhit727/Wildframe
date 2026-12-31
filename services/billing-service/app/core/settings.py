@@ -77,7 +77,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # Set it to point the SDK at a local stand-in such as stripe-mock
     # (http://stripe-mock:12111) in the compose ``e2e`` profile.
     STRIPE_API_BASE: str | None = None
-    STRIPE_WEBHOOK_SECRET: str = "whsec_default_change_me"
+    STRIPE_WEBHOOK_SECRET: str = (
+        "whsec_default_change_me"  # noqa: S105 - names a token kind or a dev default, not a secret
+    )
     STRIPE_SVOD_PRICE_ID: str = "price_default_svod"
     # How often users cancelled here are checked against Stripe; 0 disables.
     CANCELLATION_RECONCILE_INTERVAL_SECONDS: int = 3600

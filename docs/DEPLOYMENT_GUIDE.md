@@ -131,7 +131,7 @@ image is built and scanned but the chart has no web Deployment (#1275 item 4,
 |---|---|
 | `lockfile-integrity` | declared dependency floors vs. the lockfiles |
 | `supply-chain-guard` | `verify-supply-chain.py` (action pinning, scanner suppressions) + 4 unit tests |
-| `backend-lint` | ruff, black, mypy |
+| `backend-lint` | ruff and the lint ratchet, black, shellcheck, actionlint, mypy |
 | `helm-lint` | helm lint + default/staging/production rendering + chart policy tests |
 | `backend-test` | pytest + pytest-cov, 15-service matrix |
 | `backend-sdk-test` | pytest over `packages/sdk` |
@@ -157,7 +157,8 @@ Per-service coverage is enforced at an **85% floor**
 
 ```bash
 # Backend lint
-ruff check services/
+ruff check .
+python scripts/ci/lint_ratchet.py
 black --check services/
 mypy services/*/app --config-file pyproject.toml
 

@@ -11,7 +11,7 @@ from app.core.settings import settings
 _transport: AsyncBaseTransport | None = None
 
 
-class LicenceUnavailable(Exception):
+class LicenceUnavailable(Exception):  # noqa: N818 - name used by callers
     """content-service gave no usable answer, so nothing may be sold."""
 
 
@@ -20,7 +20,12 @@ async def may_sell(content_id: UUID, country: str | None) -> bool:
     if not settings.TITLE_LICENCE_ENFORCEMENT:
         return True
     # Unknown is refused here: content-service would still allow GLOBAL titles.
-    if not (country and len(country) == 2 and country.isascii() and country.isalpha()):
+    if not (
+        country
+        and len(country) == 2  # noqa: PLR2004 - alpha-2 code
+        and country.isascii()
+        and country.isalpha()
+    ):
         return False
     try:
         async with AsyncClient(timeout=3.0, transport=_transport) as client:

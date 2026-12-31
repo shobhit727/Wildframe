@@ -35,17 +35,17 @@ if "pkg_resources" not in sys.modules:
     except ModuleNotFoundError:
         sys.modules["pkg_resources"] = MagicMock()
 
-from wildframe_observability.health import create_health_response  # noqa: E402
-from wildframe_observability.logging import (  # noqa: E402
+from wildframe_observability.health import create_health_response
+from wildframe_observability.logging import (
     JSONFormatter,
     _is_sensitive_field,
     _redact_secrets,
     _sanitize_for_log,
 )
-from wildframe_observability.middleware import (  # noqa: E402
+from wildframe_observability.middleware import (
     RequestLoggingMiddleware,
 )
-from wildframe_observability.wire import _setup_tracing, wire_observability  # noqa: E402
+from wildframe_observability.wire import _setup_tracing, wire_observability
 
 TRACING_ENV = (
     "JAEGER_ENABLED",

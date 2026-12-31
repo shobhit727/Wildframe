@@ -19,6 +19,8 @@ from app.models import (
 )
 from app.security import normalize_email
 from sqlalchemy import CursorResult, delete, func, select, update
+from sqlalchemy.dialects import postgresql as pg
+from sqlalchemy.dialects import sqlite
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
@@ -218,8 +220,6 @@ class RefreshTokenRepository(BaseRepository):
 
     async def delete_expired(self) -> int:
         """Delete expired refresh tokens."""
-        from datetime import datetime
-
         try:
             stmt = select(RefreshToken).where(RefreshToken.expires_at < datetime.now(UTC))
             result = await self.session.execute(stmt)
@@ -322,11 +322,8 @@ class TokenBlacklistRepository(BaseRepository):
         Safe under concurrent logouts of the same token (no check-then-insert
         race). Returns True when this call inserted the row.
         """
-        from sqlalchemy.dialects.postgresql import insert as pg_insert
-        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-
         dialect = self.session.get_bind().dialect.name
-        insert_fn = pg_insert if dialect == "postgresql" else sqlite_insert
+        insert_fn = pg.insert if dialect == "postgresql" else sqlite.insert
         stmt = (
             insert_fn(TokenBlacklist)
             .values(
@@ -347,8 +344,6 @@ class TokenBlacklistRepository(BaseRepository):
 
     async def live_entries(self) -> list[TokenBlacklist]:
         """Entries that can still cover an unexpired token."""
-        from datetime import datetime, timedelta
-
         # Verifiers accept a token for 60 seconds past its expiry.
         stmt = select(TokenBlacklist).where(
             TokenBlacklist.expires_at > datetime.now(UTC) - timedelta(seconds=60)
@@ -357,8 +352,6 @@ class TokenBlacklistRepository(BaseRepository):
 
     async def delete_expired(self) -> int:
         """Delete expired blacklist entries."""
-        from datetime import datetime
-
         try:
             stmt = select(TokenBlacklist).where(TokenBlacklist.expires_at < datetime.now(UTC))
             result = await self.session.execute(stmt)
@@ -379,12 +372,9 @@ class TokenBlacklistRepository(BaseRepository):
 class AuthSessionRepository(BaseRepository):
     """Repository for AuthSession model operations."""
 
-    def _insert(self, **values: Any):
-        from sqlalchemy.dialects.postgresql import insert as pg_insert
-        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-
+    def _insert(self, **values: Any) -> "pg.Insert | sqlite.Insert":  # noqa: ANN401 - column values
         dialect = self.session.get_bind().dialect.name
-        insert_fn = pg_insert if dialect == "postgresql" else sqlite_insert
+        insert_fn = pg.insert if dialect == "postgresql" else sqlite.insert
         return insert_fn(AuthSession).values(**values)
 
     async def start(

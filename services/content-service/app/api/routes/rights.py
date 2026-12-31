@@ -29,7 +29,9 @@ Session = Annotated[AsyncSession, Depends(get_db)]
 Admin = Annotated[str, Depends(get_admin_identity)]
 
 
-def _audit(db: AsyncSession, event: str, actor: str, content_id: UUID | None, **details) -> None:
+def _audit(
+    db: AsyncSession, event: str, actor: str, content_id: UUID | None, **details: object
+) -> None:
     """Record who changed what, in the same transaction as the change."""
     db.add(
         ContentAudit(
@@ -77,7 +79,9 @@ async def list_holders(db: Session) -> list[dict]:
 
 
 @router.post("/licenses", status_code=201, response_model=LicenseResponse)
-async def create_license(request: TerritorialLicenseCreate, db: Session, admin: Admin):
+async def create_license(
+    request: TerritorialLicenseCreate, db: Session, admin: Admin
+) -> TerritorialLicense:
     if await db.get(Content, request.content_id) is None:
         raise HTTPException(status_code=404, detail="Content not found")
     if await db.get(RightsHolder, request.rights_holder_id) is None:
@@ -91,7 +95,9 @@ async def create_license(request: TerritorialLicenseCreate, db: Session, admin: 
 
 
 @router.get("/licenses", response_model=list[LicenseResponse])
-async def list_licenses(db: Session, content_id: Annotated[UUID, Query()]):
+async def list_licenses(
+    db: Session, content_id: Annotated[UUID, Query()]
+) -> list[TerritorialLicense]:
     return list(
         await db.scalars(
             select(TerritorialLicense)
@@ -111,7 +117,7 @@ async def _licence(db: AsyncSession, licence_id: UUID) -> TerritorialLicense:
 @router.put("/licenses/{licence_id}", response_model=LicenseResponse)
 async def change_license_window(
     licence_id: UUID, request: LicenseWindow, db: Session, admin: Admin
-):
+) -> TerritorialLicense:
     licence = await _licence(db, licence_id)
     licence.avail_start, licence.avail_end = request.avail_start, request.avail_end
     _audit_licence(db, "licence_changed", admin, licence)
@@ -133,7 +139,7 @@ async def list_unlicensed_titles(
     db: Session,
     limit: Annotated[int, Query(ge=1, le=1000)] = 200,
     offset: Annotated[int, Query(ge=0)] = 0,
-):
+) -> list[Content]:
     """Published titles with no licence running now where Wildframe is served.
 
     Licences that start later or cover only countries we do not serve do not
@@ -162,10 +168,10 @@ async def list_unlicensed_titles(
     )
 
 
-@public_router.get("/content/{content_id}/availability", response_model=Availability)
+@public_router.get("/content/{content_id}/availability")
 async def get_availability(
     content_id: UUID, db: Session, country: Annotated[str | None, Query(max_length=2)] = None
-):
+) -> Availability:
     """May this title be played in ``country`` now, and until when."""
     if not settings.TITLE_LICENCE_ENFORCEMENT:
         return Availability(available=True)
@@ -173,12 +179,12 @@ async def get_availability(
     return Availability(available=until is not None, available_until=until)
 
 
-@public_router.get("/availability", response_model=BatchAvailability)
+@public_router.get("/availability")
 async def filter_available(
     db: Session,
     content_id: Annotated[list[UUID], Query(max_length=100)],
     country: Annotated[str, Query(max_length=2)] = "",
-):
+) -> BatchAvailability:
     """The subset of the ``content_id`` values that may be shown in ``country`` now.
 
     Without a country, only titles with a GLOBAL licence.

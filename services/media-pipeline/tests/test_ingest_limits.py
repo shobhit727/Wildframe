@@ -230,7 +230,7 @@ async def test_a_database_error_while_renewing_releases_the_job(sessions, monkey
 
     async def slow(self, path, out_dir, bitrates, **kwargs):
         await asyncio.sleep(1.3)
-        return {bitrate: "x" for bitrate in bitrates}
+        return dict.fromkeys(bitrates, "x")
 
     monkeypatch.setattr(PipelineJobRepository, "renew_lease", drop_connection)
     monkeypatch.setattr(stages.StubMultiBitrateEncoder, "encode", slow)
@@ -322,7 +322,7 @@ async def test_a_sound_track_longer_than_the_picture_is_not_a_cut_file(
     sessions, s3, real_media, tmp_path, name
 ):
     path = tmp_path / name
-    subprocess.run(
+    subprocess.run(  # noqa: ASYNC221 - test fixture, nothing else is waiting
         ["ffmpeg", "-v", "error", "-f", "lavfi", "-t", "6", "-i", "testsrc=size=160x90:rate=10",
          "-f", "lavfi", "-t", "6", "-i", "sine", "-f", "lavfi", "-t", "14", "-i", "sine",
          "-map", "0:v", "-map", "1:a", "-map", "2:a", "-pix_fmt", "yuv420p", str(path)],

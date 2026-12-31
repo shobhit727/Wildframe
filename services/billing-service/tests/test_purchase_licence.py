@@ -6,13 +6,13 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from httpx import ASGITransport, AsyncClient
-from tests._auth_tokens import mint_access_token
-
 from app.api.billing_routes import get_billing_service
 from app.core import licence
 from app.core.settings import settings
 from app.main import create_app
+from httpx import ASGITransport, AsyncClient
+
+from tests._auth_tokens import mint_access_token
 
 
 class Content:

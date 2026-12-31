@@ -1,5 +1,5 @@
 #!/bin/bash
-"""Run tests for all services."""
+# Run tests for all services.
 
 set -e
 

@@ -40,7 +40,7 @@ def _log_tracing_failure() -> None:
     ERROR with a traceback because the failure is otherwise invisible: the
     service keeps answering requests while emitting no spans at all.
     """
-    _logger.exception(
+    _logger.exception(  # noqa: LOG004 - only called from an except block
         "OpenTelemetry tracing failed to initialise; the service will run but "
         "will not emit spans. Traces are exported over OTLP, so check that "
         "OTEL_EXPORTER_OTLP_ENDPOINT is set and reachable."

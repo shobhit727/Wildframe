@@ -88,16 +88,16 @@ class AuthService:
 
             try:
                 await get_event_publisher().publish(user_registered_event(str(user.id), user.email))
-            except Exception:  # noqa: BLE001
+            except Exception:
                 logger.exception("failed to publish user.registered for %s", user.id)
 
             return UserResponse.from_orm(user)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.error(f"Registration error: {e!s}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to create user",
-            )
+            ) from e
 
     async def signed_in_before(self, email: str, ip_address: str) -> bool:
         """Whether this address has signed in to this account recently."""
@@ -223,7 +223,7 @@ class AuthService:
             access_token=access_token,
             refresh_token=refresh_token_str,
             expires_in=900,  # 15 minutes
-            token_type="bearer",
+            token_type="bearer",  # noqa: S106 - token kind, not a secret
         )
 
     async def complete_mfa_login(
@@ -289,7 +289,7 @@ class AuthService:
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid or expired MFA challenge",
-                )
+                ) from None
 
         # MFA passed — issue tokens (mirrors the tail of login()).
         session_id = uuid4().hex
@@ -316,7 +316,7 @@ class AuthService:
             access_token=access_token,
             refresh_token=refresh_token_str,
             expires_in=900,  # 15 minutes
-            token_type="bearer",
+            token_type="bearer",  # noqa: S106 - token kind, not a secret
         )
 
     async def refresh_token(self, refresh_token: str) -> TokenResponse:
@@ -385,7 +385,7 @@ class AuthService:
         if self.session_repo is not None:
             if await self.session_repo.is_ended(session_id):
                 await self.token_repo.commit()
-                logger.warning(f"Token refresh failed: session logged out: {user_id}")
+                logger.warning("Token refresh failed: session logged out: %s", user_id)
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Refresh token not found",
@@ -413,7 +413,7 @@ class AuthService:
             access_token=access_token,
             refresh_token=new_refresh_token,
             expires_in=900,  # 15 minutes
-            token_type="bearer",
+            token_type="bearer",  # noqa: S106 - token kind, not a secret
         )
 
     async def logout(self, refresh_token: str) -> bool:

@@ -1,7 +1,7 @@
 // API client for backend services. Talks to the api-gateway, which proxies
 // /<service>/<path> to the upstream services (paths mirror each service's
 // mounted /api/v1 (or /billing, /search) prefixes).
-import axios, { AxiosInstance } from 'axios';
+import axios, { AxiosError, AxiosInstance } from 'axios';
 import { COUNTRY_UNAVAILABLE_EVENT } from '@/components/common/UnavailableGate';
 import { isLoadFailure } from '@/utils/loadFailure';
 import type {
@@ -252,7 +252,7 @@ class APIClient {
 
     this.client.interceptors.response.use(
       (response) => response,
-      async (error) => {
+      async (error: AxiosError<{ detail?: { error?: string } }>) => {
         const original = error.config;
         reportClosedCountry(error);
         // Skip refresh on auth endpoints to avoid infinite loops on bad credentials.

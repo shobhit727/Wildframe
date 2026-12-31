@@ -38,5 +38,7 @@ async def run_revocation_refill(sessions: async_sessionmaker[AsyncSession]) -> N
             async with sessions() as db:
                 await refill_once(db)
         except Exception as exc:  # noqa: BLE001
-            logger.error("Revocation list refill failed (%s)", type(exc).__name__)
+            logger.error(  # noqa: TRY400 - no traceback
+                "Revocation list refill failed (%s)", type(exc).__name__
+            )
         await asyncio.sleep(settings.REVOCATION_REFILL_SECONDS)

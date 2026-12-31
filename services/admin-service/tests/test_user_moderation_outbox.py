@@ -60,7 +60,7 @@ async def service(tmp_path, monkeypatch):
 async def _moderate(svc: AdminService, status: str = "suspended") -> dict:
     try:
         return await svc.moderate_user("u-1", status, "fraud", "admin-1", "10.0.0.1")
-    except Exception as exc:  # noqa: BLE001 - the failure itself is the defect
+    except Exception as exc:
         pytest.fail(f"{DEFECT}: {type(exc).__name__}: {exc}")
 
 

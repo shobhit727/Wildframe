@@ -45,15 +45,15 @@ _AUTH_ROOT = _SDK / "wildframe_auth"
 if str(_AUTH_ROOT) not in sys.path:
     sys.path.insert(0, str(_AUTH_ROOT))
 
-import wildframe_auth.verifier as mod  # noqa: E402
-from wildframe_auth import (  # noqa: E402
+import wildframe_auth.verifier as mod
+from wildframe_auth import (
     InvalidJWKSError,
     JWKSUnavailableError,
     JWTError,
     UnknownKidError,
     verify_token_with_jwks,
 )
-from wildframe_auth.verifier import (  # noqa: E402
+from wildframe_auth.verifier import (
     MAX_TRACKED_UNKNOWN_KIDS,
     UNKNOWN_KID_BACKOFF_SECONDS,
     clear_jwks_cache,

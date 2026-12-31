@@ -89,7 +89,8 @@ async def sweep_orphans(sessions: async_sessionmaker) -> None:
             )
         )
     for root in (settings.PIPELINE_WORK_ROOT, settings.PIPELINE_QUARANTINE_ROOT):
-        for name in os.listdir(root) if os.path.isdir(root) else []:
+        names = os.listdir(root) if os.path.isdir(root) else []  # noqa: ASYNC240 - quick local stat
+        for name in names:
             try:
                 job_id = UUID(name)
             except ValueError:
@@ -133,6 +134,6 @@ async def run_worker(sessions: async_sessionmaker) -> None:
             if await run_next_job(sessions):
                 continue
             await sweep_orphans(sessions)
-        except Exception:  # noqa: BLE001 - the loop must outlive one bad job
+        except Exception:  # the loop must outlive one bad job
             logger.exception("pipeline worker iteration failed")
         await asyncio.sleep(settings.PIPELINE_WORKER_POLL_SECONDS)

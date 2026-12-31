@@ -363,7 +363,7 @@ async def ensure_not_revoked(token: str, claims: dict[str, Any]) -> None:
         raise TokenRevokedError("token has been revoked")
 
 
-async def _verify_signed(
+async def _verify_signed(  # noqa: PLR0913 - keyword options of the verifier
     token: str,
     *,
     audience: str,
@@ -406,7 +406,7 @@ async def _verify_signed(
     return verify_token(token, jwks, audience, issuer, leeway, expected_type)
 
 
-async def verify_token_with_jwks(
+async def verify_token_with_jwks(  # noqa: PLR0913 - public SDK signature
     token: str,
     *,
     audience: str,

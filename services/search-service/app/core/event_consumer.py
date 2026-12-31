@@ -147,7 +147,7 @@ async def _reconcile_forever(catalog, es_client, factory) -> None:
     while True:
         try:
             await _reconcile_parked(catalog, es_client, factory)
-        except Exception:  # noqa: BLE001 - retried on the next tick
+        except Exception:
             logger.exception("parked content reconciliation failed")
         await asyncio.sleep(RECONCILE_INTERVAL_SECONDS)
 
@@ -351,12 +351,12 @@ async def run_content_sync_consumer(es_client) -> None:
                 continue
             # Stop on failure: a later commit must never skip an unapplied event.
             await consumer.commit({TopicPartition(msg.topic, msg.partition): msg.offset + 1})
-    except Exception:  # noqa: BLE001
+    except Exception:
         logger.exception("content sync consumer stopped")
     finally:
         try:
             await consumer.stop()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception:
+            logger.debug("Error ignored during shutdown", exc_info=True)
         if catalog is not None:
             await catalog.aclose()

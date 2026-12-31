@@ -4,15 +4,14 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import pytest
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import select
-from wildframe_auth import TokenRevokedError, ensure_not_revoked, revocation
-
 from app.core.database import get_db
 from app.main import app
 from app.models import AuthSession
 from app.repositories import RefreshTokenRepository
 from app.security import TokenManager
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select
+from wildframe_auth import TokenRevokedError, ensure_not_revoked, revocation
 
 
 def _claims(token):

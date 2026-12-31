@@ -3,7 +3,7 @@ API routes for Content Service.
 Provides REST endpoints for content management operations.
 """
 
-from typing import Annotated
+from typing import Annotated, cast
 from uuid import UUID
 
 import httpx
@@ -16,7 +16,7 @@ from wildframe_auth import JWKSUnavailableError, verify_token_with_jwks
 from app.core.database import db_manager
 from app.core.licensing import country_code
 from app.core.settings import settings
-from app.models import ContentStatus
+from app.models import Content, ContentStatus
 from app.schemas import (
     TitleVersionResponse,
     CastMemberCreateRequest,
@@ -152,7 +152,7 @@ def _may_view(content, viewer: tuple[UUID | None, bool]) -> bool:
 
 async def _visible_here(
     service: ContentService,
-    content,
+    content: Content,
     viewer: tuple[UUID | None, bool],
     country: str | None,
 ) -> bool:
@@ -161,7 +161,7 @@ async def _visible_here(
         return False
     if country is None or (viewer[0] is not None and content.creator_id == viewer[0]):
         return True
-    return await service.is_licensed(content.id, country)
+    return await service.is_licensed(cast("UUID", content.id), country)
 
 
 async def require_visible_content(
@@ -184,12 +184,12 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
                 f"{settings.AUTH_SERVICE_URL}/api/v1/auth/me",
                 headers={"Authorization": authorization},
             )
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means unauthorized
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from None
     if resp.status_code != 200:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -198,7 +198,7 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
         )
     try:
         data = resp.json()
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means the fallback value
         return
     current_av = None
     if isinstance(data, dict):
@@ -224,7 +224,7 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid token",
                 headers={"WWW-Authenticate": "Bearer"},
-            )
+            ) from None
 
 
 async def _decode_token(token: str) -> dict:
@@ -312,7 +312,7 @@ async def create_genre(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Genre with this name or slug already exists",
-        )
+        ) from None
 
 
 @router.get("/genres", response_model=list[GenreResponse])

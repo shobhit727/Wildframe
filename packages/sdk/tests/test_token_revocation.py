@@ -14,7 +14,7 @@ _AUTH_ROOT = Path(__file__).resolve().parents[1] / "wildframe_auth"
 if str(_AUTH_ROOT) not in sys.path:
     sys.path.insert(0, str(_AUTH_ROOT))
 
-from wildframe_auth import revocation, verifier  # noqa: E402
+from wildframe_auth import revocation, verifier
 
 VERIFY = {"audience": "a", "issuer": "i", "url": "http://jwks"}
 

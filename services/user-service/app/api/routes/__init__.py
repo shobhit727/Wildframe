@@ -44,12 +44,12 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
                 f"{settings.AUTH_SERVICE_URL}/api/v1/auth/me",
                 headers={"Authorization": authorization},
             )
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means unauthorized
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from None
     if resp.status_code != 200:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -58,7 +58,7 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
         )
     try:
         data = resp.json()
-    except Exception:
+    except Exception:  # noqa: BLE001 - any failure means the fallback value
         return
     current_av = None
     if isinstance(data, dict):
@@ -84,7 +84,7 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid token",
                 headers={"WWW-Authenticate": "Bearer"},
-            )
+            ) from None
 
 
 async def get_current_user_id(
@@ -123,7 +123,7 @@ async def get_current_user_id(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid token subject",
             headers={"WWW-Authenticate": "Bearer"},
-        )
+        ) from None
 
 
 async def require_self(
@@ -143,7 +143,7 @@ async def require_self(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Invalid user_id path parameter",
-        )
+        ) from None
     if path_user_id != jwt_user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

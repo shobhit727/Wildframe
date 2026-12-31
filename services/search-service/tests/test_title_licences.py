@@ -51,7 +51,8 @@ def _results(response):
 @pytest.mark.parametrize("url", URLS)
 def test_only_titles_licensed_in_the_country_are_returned(client, catalog, url):
     india = client.get(url, headers={"X-Viewer-Country": "IN"})
-    assert _results(india) == [HITS[0]] and india.json()["total"] == 1
+    assert _results(india) == [HITS[0]]
+    assert india.json()["total"] == 1
     assert catalog[0].params.get_list("content_id") == [h["id"] for h in HITS]
     assert _results(client.get(url, headers={"X-Viewer-Country": "US"})) == []
 

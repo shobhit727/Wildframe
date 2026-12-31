@@ -36,10 +36,10 @@ from wildframe_events.topics import all_dlq_topics
 
 #: The real aiokafka classes, captured BEFORE the autouse fixture below swaps
 #: in fakes. ``TestRealAiokafkaApiMismatch`` needs the unpatched originals.
-import aiokafka.admin as _real_admin  # noqa: E402
-import aiokafka.admin.config_resource as _real_config_resource_module  # noqa: E402
-import aiokafka as _real_aiokafka  # noqa: E402
-from aiokafka.protocol.admin import AlterConfigsResponse_v0  # noqa: E402
+import aiokafka.admin as _real_admin
+import aiokafka.admin.config_resource as _real_config_resource_module
+import aiokafka as _real_aiokafka
+from aiokafka.protocol.admin import AlterConfigsResponse_v0
 
 # The real, unpatched enum. Production builds real ``ConfigResource`` objects, so
 # the resource scope must be asserted against aiokafka's own enum, not a local
@@ -536,9 +536,9 @@ class TestAlterConfigsResponseIsInspected:
     async def test_every_refused_topic_is_reported_and_uncounted(self, caplog):
         dlqs = sorted(all_dlq_topics())
         configure_existing(*dlqs)
-        FakeAdmin.alter_error_for = {
-            topic: (TOPIC_AUTHORIZATION_FAILED, "TOPIC_AUTHORIZATION_FAILED") for topic in dlqs[:3]
-        }
+        FakeAdmin.alter_error_for = dict.fromkeys(
+            dlqs[:3], (TOPIC_AUTHORIZATION_FAILED, "TOPIC_AUTHORIZATION_FAILED")
+        )
         with caplog.at_level(logging.WARNING, logger="wildframe_events.dlq_retention"):
             count = await apply_dlq_retention("kafka:9092", "billing")
 

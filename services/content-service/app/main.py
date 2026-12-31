@@ -14,8 +14,8 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from wildframe_observability.wire import wire_observability
 
-from app.api.routes import router
 from app.api.routes import rights as rights_routes
+from app.api.routes import router
 from app.api.routes.internal import router as internal_router
 from app.core.database import db_manager
 from app.core.logging import set_correlation_id, set_request_id, setup_logging
@@ -35,7 +35,7 @@ async def _drain_outbox_worker() -> None:
         try:
             async with db_manager.get_session_factory()() as session:
                 await ContentService(session).drain_outbox()
-        except Exception:  # noqa: BLE001 - worker must survive transient errors
+        except Exception:
             logger.exception("outbox drain iteration failed")
         await asyncio.sleep(settings.OUTBOX_POLL_INTERVAL_SECONDS)
 
@@ -58,7 +58,9 @@ async def lifespan(app: FastAPI):
         # unset broker list skips the task instead of raising here.
         bootstrap_servers = settings.KAFKA_BOOTSTRAP_SERVERS
         if bootstrap_servers:
-            asyncio.create_task(apply_dlq_retention(bootstrap_servers, settings.SERVICE_NAME))
+            app.state.dlq_task = asyncio.create_task(
+                apply_dlq_retention(bootstrap_servers, settings.SERVICE_NAME)
+            )
 
     # Database health check
     db_healthy = await db_manager.health_check()
@@ -230,8 +232,8 @@ def create_app() -> FastAPI:
 
     @app.get("/metrics", dependencies=[Depends(require_metrics_token)])
     async def gated_metrics():
-        from prometheus_client import generate_latest
         from fastapi import Response
+        from prometheus_client import generate_latest
 
         return Response(content=generate_latest(), media_type="text/plain")
 

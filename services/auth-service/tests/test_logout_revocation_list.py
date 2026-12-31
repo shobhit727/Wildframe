@@ -3,14 +3,13 @@
 from uuid import uuid4
 
 import pytest
-from fastapi import HTTPException
-from httpx import ASGITransport, AsyncClient
-from wildframe_auth import TokenRevokedError, ensure_not_revoked, revocation
-
 from app.api.routes.dsar_verify import DSARVerifyRequest, verify_dsar_identity
 from app.core.database import get_db
 from app.main import app
 from app.security import TokenManager
+from fastapi import HTTPException
+from httpx import ASGITransport, AsyncClient
+from wildframe_auth import TokenRevokedError, ensure_not_revoked, revocation
 
 
 def _claims(token):

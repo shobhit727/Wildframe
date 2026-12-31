@@ -20,7 +20,6 @@ import json
 import sys
 import types
 from unittest.mock import patch
-from uuid import uuid4
 
 import pytest
 
@@ -53,7 +52,6 @@ def test_event_defaults_are_generated_per_instance():
         topic="content.uploaded", key="s1"
     )
     assert first.event_id != second.event_id
-    uuid4  # uuid4 is a valid factory; the ids must be real UUID strings
     from uuid import UUID
 
     assert UUID(first.event_id)

@@ -56,7 +56,9 @@ class TerritorialLicenseCreate(LicenseWindow):
     @classmethod
     def _country_or_global(cls, value: str) -> str:
         code = value.strip().upper()
-        is_country = len(code) == 2 and code.isascii() and code.isalpha()
+        is_country = (
+            len(code) == 2 and code.isascii() and code.isalpha()  # noqa: PLR2004 - alpha-2 code
+        )
         if code != ANYWHERE and (not is_country or code in _NOT_COUNTRIES):
             raise ValueError("territory must be an ISO 3166-1 alpha-2 country code or GLOBAL")
         return code

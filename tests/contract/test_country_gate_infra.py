@@ -24,7 +24,8 @@ def test_cloudfront_serves_only_the_listed_countries():
 def test_load_balancer_acl_blocks_by_default_and_refuses_forged_headers():
     acl = (TF / "country.tf").read_text()
     default = acl.split("default_action {", 1)[1].split("rule {", 1)[0]
-    assert "block {" in default and "response_code            = 451" in default
+    assert "block {" in default
+    assert "response_code            = 451" in default
     assert 'search_string         = "x-amzn-waf-"' in acl
     assert 'name  = "viewer-country"' in acl
     stripe = "/billing/api/v1/billing/webhooks/stripe"

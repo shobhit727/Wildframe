@@ -637,7 +637,7 @@ def _constants_equal(left: object, right: object) -> bool:
     """
     try:
         return bool(left == right)
-    except Exception:  # pragma: no cover - ast.Constant holds only primitives
+    except Exception:  # pragma: no cover  # noqa: BLE001 - fallback
         return True
 
 

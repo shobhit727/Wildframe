@@ -436,7 +436,7 @@ class S3StoragePort(StoragePort):
                     Bucket=self.bucket, Key=storage_key, ChecksumMode="ENABLED"
                 ),
             )
-        except Exception as exc:  # noqa: BLE001 - botocore 404 surface
+        except Exception as exc:
             if _is_missing_resource(exc):
                 return None
             raise
@@ -502,7 +502,7 @@ class S3StoragePort(StoragePort):
         if upload_id is not None:
             try:
                 listed = await self._list_all_parts(final_key=final_key, upload_id=upload_id)
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 if not _is_missing_upload(exc):
                     raise
                 # NoSuchUpload: a previous attempt already completed the
@@ -569,8 +569,8 @@ class S3StoragePort(StoragePort):
             # A named closure, not a lambda: run_in_executor needs a callable
             # whose return type is inferable, and a lambda with a default
             # argument erases it.
-            def _fetch_page() -> dict:
-                return dict(self._client.list_parts(**params))
+            def _fetch_page(request: dict = params) -> dict:
+                return dict(self._client.list_parts(**request))
 
             page = await asyncio.get_event_loop().run_in_executor(None, _fetch_page)
             parts.extend(page.get("Parts", []))
@@ -605,7 +605,7 @@ class S3StoragePort(StoragePort):
                     self._client.delete_object(Bucket=self.bucket, Key=k)
 
                 await loop.run_in_executor(None, partial(_delete, key))
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 if not _is_missing_resource(exc):
                     raise
         if upload_id is not None:
@@ -616,7 +616,7 @@ class S3StoragePort(StoragePort):
                         Bucket=self.bucket, Key=final_key, UploadId=upload_id
                     ),
                 )
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 if not _is_missing_upload(exc):
                     raise
 

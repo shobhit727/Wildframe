@@ -20,7 +20,7 @@ from fastapi import HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse, StreamingResponse
 from wildframe_observability.logging import get_request_id
 from wildframe_auth import JWKSUnavailableError, JWTError, verify_token_with_jwks
-from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from wildframe_observability.httpx_tracing import TracingTransport
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ _REDACTED_VALUE = "[REDACTED]"
 _CONTROL_CHARS = (
     "".join(chr(c) for c in range(32) if c not in (9,)) + "\x7f"  # keep tab, drop the rest
 )
-_CONTROL_TRANSLATION = str.maketrans({c: "?" for c in _CONTROL_CHARS})
+_CONTROL_TRANSLATION = str.maketrans(dict.fromkeys(_CONTROL_CHARS, "?"))
 
 # Headers that must not be forwarded upstream (host is re-set by httpx/ASGI
 # servers; the client would otherwise get the gateway's own responses).
@@ -661,7 +661,7 @@ class HeaderSanitizerMiddleware(BaseHTTPMiddleware):
         # header would lose the client when there is more than one proxy.
         request.scope["wildframe.client_ip"] = real_ip
         if hasattr(request, "_headers"):
-            del request._headers
+            del request._headers  # noqa: SLF001 - drops the cached headers
         response = await call_next(request)
         return response
 
@@ -702,7 +702,7 @@ class _DeflateDecompressor:
     def flush(self) -> bytes:
         try:
             return self._obj.flush()
-        except Exception:
+        except Exception:  # noqa: BLE001 - any failure means the fallback value
             return b""
 
 
@@ -1359,6 +1359,9 @@ def _is_account_route(method: str, path: str) -> bool:
     return any(method == m and pattern.fullmatch(path) for m, pattern in _ACCOUNT_ROUTES)
 
 
+_ALPHA2_LENGTH = 2
+
+
 def _codes(setting: str) -> set[str]:
     return {c.strip().upper() for c in setting.split(",") if c.strip()}
 
@@ -1369,7 +1372,7 @@ def _viewer_country(request: Request) -> str | None:
     Only a trusted proxy is believed. A repeated or malformed header, and the
     codes that mean "no country" (XX, T1), count as unknown.
     """
-    from app.core.settings import settings
+    from app.core.settings import settings  # noqa: PLC0415 - read when called
 
     name = settings.COUNTRY_HEADER
     peer = request.client.host if request.client else ""
@@ -1379,7 +1382,7 @@ def _viewer_country(request: Request) -> str | None:
     if len(values) != 1:
         return None
     code = values[0].strip().upper()
-    if len(code) != 2 or not (code.isascii() and code.isalpha()) or code == "XX":
+    if len(code) != _ALPHA2_LENGTH or not (code.isascii() and code.isalpha()) or code == "XX":
         return None
     return code
 
@@ -1390,8 +1393,8 @@ class CountryGateMiddleware(BaseHTTPMiddleware):
     A blocked country is refused on those too.
     """
 
-    async def dispatch(self, request: Request, call_next):
-        from app.core.settings import settings
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
+        from app.core.settings import settings  # noqa: PLC0415 - read when called
 
         country = _viewer_country(request)
         headers = [
@@ -1404,10 +1407,11 @@ class CountryGateMiddleware(BaseHTTPMiddleware):
         if hasattr(request, "_headers"):
             del request._headers
         if request.url.path not in _COUNTRY_EXEMPT_PATHS:
-            if country:
-                is_open = country in _codes(settings.ALLOWED_COUNTRIES)
-            else:
-                is_open = settings.ALLOW_UNKNOWN_COUNTRY
+            is_open = (
+                country in _codes(settings.ALLOWED_COUNTRIES)
+                if country
+                else settings.ALLOW_UNKNOWN_COUNTRY
+            )
             if country in _codes(settings.BLOCKED_COUNTRIES):
                 refused = True
             else:

@@ -43,7 +43,11 @@ class LicenceDecision:
 
 async def check_title_licence(content_id: UUID, country: str | None) -> LicenceDecision:
     """Ask content-service. Raises 503 if it cannot answer: never assume yes."""
-    params = {"country": country} if country and len(country) == 2 else {}
+    params = (
+        {"country": country}
+        if country and len(country) == 2  # noqa: PLR2004 - alpha-2 code
+        else {}
+    )
     try:
         async with httpx.AsyncClient(timeout=3.0, transport=_transport) as client:
             response = await client.get(

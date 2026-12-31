@@ -68,12 +68,12 @@ class UserService:
             await self.profile_repo.commit()
             logger.info(f"Ensured full user profile for: {user_id}")
             return UserProfileResponse.from_orm(profile)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.error(f"Error creating user profile: {e!s}")
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to create user profile",
-            )
+            ) from e
 
     async def _ensure_profile(self, user_id: UUID) -> UserProfile:
         """Return the user's profile row, creating it when it is missing.
@@ -165,12 +165,12 @@ class UserService:
             await self.device_repo.commit()
             logger.info(f"Registered device {request.device_id} for user {user_id}")
             return UserDeviceResponse.from_orm(device)
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
             logger.error(f"Error registering device: {e!s}")
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Failed to register device",
-            )
+            ) from e
 
     async def get_user_devices(self, user_id: UUID) -> list[UserDeviceResponse]:
         """Get all user devices."""

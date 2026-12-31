@@ -119,7 +119,7 @@ class ContentService:
             if remaining > 0:
                 try:
                     await asyncio.wait_for(publisher.publish(event), remaining)
-                except Exception:  # noqa: BLE001 - keep the row pending for retry
+                except Exception:
                     logger.exception(
                         "outbox publish failed for %s (%s); will retry", row_id, event.topic
                     )
@@ -295,7 +295,7 @@ class ContentService:
             and title.status == ContentStatus.PUBLISHED
         )
 
-    async def list_content(
+    async def list_content(  # noqa: PLR0913, PLR0917 - one argument per field
         self,
         page: int = 1,
         page_size: int = 20,
@@ -379,11 +379,11 @@ class ContentService:
         if request.status == "published":
             await require_playable(self.session, content_id)
         try:
-            from datetime import datetime
+            from datetime import UTC, datetime
 
             update_data = {"status": ContentStatus(request.status)}
             if request.status == "published":
-                update_data["published_at"] = datetime.utcnow()  # type: ignore[assignment]
+                update_data["published_at"] = datetime.now(UTC).replace(tzinfo=None)  # type: ignore[assignment]
 
             content = await self.content_repo.update(content_id, **update_data)
             if content is not None:
