@@ -1,13 +1,13 @@
 {
  "version": 1,
- "empty_total": 1607,
+ "empty_total": 1366,
  "summary": {
   "routes.authn": {
-   "filled": 0,
+   "filled": 84,
    "total": 225
   },
   "routes.authz": {
-   "filled": 0,
+   "filled": 73,
    "total": 225
   },
   "routes.contract": {
@@ -19,7 +19,7 @@
    "total": 225
   },
   "routes.ratelimit": {
-   "filled": 0,
+   "filled": 84,
    "total": 225
   },
   "services.slo": {
@@ -88,201 +88,201 @@
     {
      "id": "admin-service GET /api/v1/admin/alerts",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service POST /api/v1/admin/alerts",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /api/v1/admin/alerts/critical",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service POST /api/v1/admin/alerts/{alert_id}/acknowledge",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /api/v1/admin/audit",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /api/v1/admin/audit/admin/{admin_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /api/v1/admin/audit/resource/{resource_type}/{resource_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /api/v1/admin/config",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service POST /api/v1/admin/config",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /api/v1/admin/config/{key}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service POST /api/v1/admin/content/flag",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /api/v1/admin/content/flagged",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service POST /api/v1/admin/content/resolve",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /api/v1/admin/stats",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service POST /api/v1/admin/users/moderate",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /api/v1/admin/users/moderated",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /api/v1/admin/users/moderation/{user_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "services/admin-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /health",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: liveness probe, status-only body",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /metrics",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "n/a: static metrics bearer token in production; no user identity or owned resource",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "admin-service GET /ready",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/admin-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: readiness probe for the orchestrator, no data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/admin-service/tests/test_route_security_harness.py"
      }
     },
     {
@@ -958,331 +958,331 @@
     {
      "id": "content-service GET /",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: liveness/readiness/root probe, no data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/content",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service POST /api/v1/content",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/content/trending",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service DELETE /api/v1/content/{content_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/content/{content_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service PUT /api/v1/content/{content_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/content/{content_id}/cast",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service POST /api/v1/content/{content_id}/cast",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service POST /api/v1/content/{content_id}/publish",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/content/{content_id}/ratings",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service POST /api/v1/content/{content_id}/ratings",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: caller-scoped: rating is attributed to the token subject; no foreign owner id",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/content/{content_id}/recommendations",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service POST /api/v1/content/{content_id}/recommendations",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/content/{content_id}/seasons",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service POST /api/v1/content/{content_id}/seasons",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service DELETE /api/v1/content/{content_id}/seasons/{season_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/content/{content_id}/seasons/{season_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service PUT /api/v1/content/{content_id}/seasons/{season_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/content/{content_id}/seasons/{season_id}/episodes",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service POST /api/v1/content/{content_id}/seasons/{season_id}/episodes",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service DELETE /api/v1/content/{content_id}/seasons/{season_id}/episodes/{episode_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/content/{content_id}/seasons/{season_id}/episodes/{episode_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service PUT /api/v1/content/{content_id}/seasons/{season_id}/episodes/{episode_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/genres",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service POST /api/v1/genres",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service DELETE /api/v1/genres/{genre_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /api/v1/genres/{genre_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog read: published metadata only, no user data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service PUT /api/v1/genres/{genre_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service POST /api/v1/reindex",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "services/content-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /health",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: liveness/readiness/root probe, no data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /metrics",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: static metrics bearer token in production; no user identity or owned resource",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "content-service GET /ready",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/content-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: liveness/readiness/root probe, no data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/content-service/tests/test_route_security_harness.py"
      }
     },
     {
@@ -1688,51 +1688,51 @@
     {
      "id": "recommendation-service GET /api/v1/recommendations/for-user/{user_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/recommendation-service/tests/test_route_security_harness.py",
+      "authz": "services/recommendation-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/recommendation-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "recommendation-service PUT /api/v1/recommendations/preferences/{user_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/recommendation-service/tests/test_route_security_harness.py",
+      "authz": "services/recommendation-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/recommendation-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "recommendation-service GET /health",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/recommendation-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: liveness probe, status-only body",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/recommendation-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "recommendation-service GET /metrics",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/recommendation-service/tests/test_route_security_harness.py",
+      "authz": "n/a: static metrics bearer token in production; no user identity or owned resource",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/recommendation-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "recommendation-service GET /ready",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/recommendation-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: readiness probe for the orchestrator, no data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/recommendation-service/tests/test_route_security_harness.py"
      }
     },
     {
@@ -1818,261 +1818,261 @@
     {
      "id": "streaming-service GET /api/v1/cdn-regions",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public CDN region list used by players",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service POST /api/v1/cdn-regions",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "services/streaming-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/cdn-regions/{region_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public CDN region record",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service POST /api/v1/download-sessions",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/download-sessions/{download_id}",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service PATCH /api/v1/download-sessions/{download_id}/progress",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/episodes/{episode_id}/manifest",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: signed-URL path: the signature is the credential",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service POST /api/v1/manifests",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "services/streaming-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/manifests/{manifest_id}",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service POST /api/v1/playback-sessions",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service POST /api/v1/playback-sessions/signed-url",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/playback-sessions/{session_id}",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service PATCH /api/v1/playback-sessions/{session_id}",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service POST /api/v1/playback-sessions/{session_id}/end",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/quality-profiles",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog of encoding ladders, no user data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service POST /api/v1/quality-profiles",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "services/streaming-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/quality-profiles/{profile_id}",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: public catalog of encoding ladders, no user data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service POST /api/v1/transcoding-jobs",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "services/streaming-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/transcoding-jobs/pending",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/transcoding-jobs/{job_id}",
      "cells": {
-      "authn": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
       "authz": null,
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service PATCH /api/v1/transcoding-jobs/{job_id}/progress",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "services/streaming-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/users/{user_id}/downloads",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "services/streaming-service/tests/test_route_security_harness.py",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /api/v1/users/{user_id}/playback-sessions",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "services/streaming-service/tests/test_route_security_harness.py",
       "contract": "tests/contract/test_route_drift.py",
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /health",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: liveness probe, status-only body",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /metrics",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "n/a: static metrics bearer token in production; no user identity or owned resource",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {
      "id": "streaming-service GET /ready",
      "cells": {
-      "authn": null,
-      "authz": null,
+      "authn": "services/streaming-service/tests/test_route_security_harness.py",
+      "authz": "n/a: public by design: readiness probe for the orchestrator, no data",
       "contract": null,
       "fuzz": null,
-      "ratelimit": null
+      "ratelimit": "services/streaming-service/tests/test_route_security_harness.py"
      }
     },
     {

@@ -1,4 +1,35 @@
 # Not-applicable cells for the production readiness matrix. Each entry counts as filled
 # and renders as n/a. Entries that match no row/column fail the gate. Example:
 #   - {section: routes, row: "auth-service GET /health", column: authn, reason: "public liveness probe"}
-exempt: []
+exempt:
+  - {"section": "routes", "row": "recommendation-service GET /health", "column": "authz", "reason": "public by design: liveness probe, status-only body"}
+  - {"section": "routes", "row": "recommendation-service GET /metrics", "column": "authz", "reason": "static metrics bearer token in production; no user identity or owned resource"}
+  - {"section": "routes", "row": "recommendation-service GET /ready", "column": "authz", "reason": "public by design: readiness probe for the orchestrator, no data"}
+  - {"section": "routes", "row": "admin-service GET /health", "column": "authz", "reason": "public by design: liveness probe, status-only body"}
+  - {"section": "routes", "row": "admin-service GET /metrics", "column": "authz", "reason": "static metrics bearer token in production; no user identity or owned resource"}
+  - {"section": "routes", "row": "admin-service GET /ready", "column": "authz", "reason": "public by design: readiness probe for the orchestrator, no data"}
+  - {"section": "routes", "row": "streaming-service GET /api/v1/cdn-regions", "column": "authz", "reason": "public by design: public CDN region list used by players"}
+  - {"section": "routes", "row": "streaming-service GET /api/v1/cdn-regions/{region_id}", "column": "authz", "reason": "public by design: public CDN region record"}
+  - {"section": "routes", "row": "streaming-service GET /api/v1/episodes/{episode_id}/manifest", "column": "authz", "reason": "public by design: signed-URL path: the signature is the credential"}
+  - {"section": "routes", "row": "streaming-service GET /api/v1/quality-profiles", "column": "authz", "reason": "public by design: public catalog of encoding ladders, no user data"}
+  - {"section": "routes", "row": "streaming-service GET /api/v1/quality-profiles/{profile_id}", "column": "authz", "reason": "public by design: public catalog of encoding ladders, no user data"}
+  - {"section": "routes", "row": "streaming-service GET /health", "column": "authz", "reason": "public by design: liveness probe, status-only body"}
+  - {"section": "routes", "row": "streaming-service GET /metrics", "column": "authz", "reason": "static metrics bearer token in production; no user identity or owned resource"}
+  - {"section": "routes", "row": "streaming-service GET /ready", "column": "authz", "reason": "public by design: readiness probe for the orchestrator, no data"}
+  - {"section": "routes", "row": "content-service GET /", "column": "authz", "reason": "public by design: liveness/readiness/root probe, no data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/content", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/content/trending", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/content/{content_id}", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/content/{content_id}/cast", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/content/{content_id}/ratings", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service POST /api/v1/content/{content_id}/ratings", "column": "authz", "reason": "caller-scoped: rating is attributed to the token subject; no foreign owner id"}
+  - {"section": "routes", "row": "content-service GET /api/v1/content/{content_id}/recommendations", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/content/{content_id}/seasons", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/content/{content_id}/seasons/{season_id}", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/content/{content_id}/seasons/{season_id}/episodes", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/content/{content_id}/seasons/{season_id}/episodes/{episode_id}", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/genres", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /api/v1/genres/{genre_id}", "column": "authz", "reason": "public by design: public catalog read: published metadata only, no user data"}
+  - {"section": "routes", "row": "content-service GET /health", "column": "authz", "reason": "public by design: liveness/readiness/root probe, no data"}
+  - {"section": "routes", "row": "content-service GET /metrics", "column": "authz", "reason": "static metrics bearer token in production; no user identity or owned resource"}
+  - {"section": "routes", "row": "content-service GET /ready", "column": "authz", "reason": "public by design: liveness/readiness/root probe, no data"}
