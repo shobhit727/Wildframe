@@ -1,3 +1,5 @@
+"""Tests of the request shapes (Pydantic) and default values of the compliance models."""
+
 import pytest
 from pydantic import ValidationError
 from app.schemas.documents import DocumentCreate

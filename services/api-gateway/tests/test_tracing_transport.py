@@ -1,3 +1,5 @@
+"""Tests that the shared upstream HTTP client passes the trace context on to the services it calls."""
+
 import pytest
 
 

@@ -1,3 +1,5 @@
+"""Tests the admin step-up flow: the /step-up route and the short admin token it returns."""
+
 import uuid
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock

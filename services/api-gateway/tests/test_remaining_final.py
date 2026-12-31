@@ -1,3 +1,5 @@
+"""A small smoke test of the gateway."""
+
 from app.middleware import ServiceRegistry
 
 

@@ -1,4 +1,11 @@
-"""Main FastAPI application for User Service."""
+"""Main FastAPI application for User Service.
+
+User-service keeps profiles, devices, preferences and subscription profiles in PostgreSQL. The code
+for consent records, data-rights (DSAR) requests and child accounts exists too, but its routes
+(privacy.py, dsar.py, child.py) are not connected yet. On start it runs a Kafka consumer for
+user.registered events, which creates a new user's default profile.
+It checks each caller's token with auth-service, and /metrics needs a token in production.
+"""
 
 import logging
 from collections.abc import AsyncGenerator, Sequence
@@ -201,6 +208,8 @@ def create_app() -> FastAPI:
     # Request body size cap (#517): reject oversized payloads before parsing.
     MAX_BODY_SIZE = 1048576  # bytes
 
+    # Middleware that refuses request bodies over 1 MB (MAX_BODY_SIZE). It checks only the Content-
+    # Length header, so a request without that header is not capped here.
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
         content_length = request.headers.get("content-length")
@@ -227,6 +236,8 @@ def create_app() -> FastAPI:
     # Gate /metrics behind admin token (#469)
     from fastapi import Depends, Header, HTTPException
 
+    # Protects /metrics in production: the request must send the Authorization header Bearer
+    # METRICS_TOKEN. In other environments no token is checked.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

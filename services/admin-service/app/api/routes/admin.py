@@ -1,3 +1,12 @@
+"""HTTP endpoints of the admin service, all under /api/v1/admin: moderation of users and content,
+system alerts,
+system settings, the audit log and statistics. Each route first checks that the caller is an admin
+(get_current_admin_id).
+Actions that change moderation state (for example moderating a user or resolving a flag) also need a
+fresh
+re-login token (verify_admin_reauth, header X-Admin-Reauth). Start reading at get_current_admin_id.
+"""
+
 import asyncio
 import logging
 from datetime import UTC, datetime
@@ -61,6 +70,10 @@ async def _decode_token(token: str, expected_type: str = "access") -> dict:
         ) from exc
 
 
+# Checks that the token is still valid for the user: its auth version (av) must equal the version
+# auth-service reports now.
+# If the user was suspended or the access changed, the versions differ and the request is refused.
+# If auth-service does not answer, the request gets a 503, never a pass.
 async def _enforce_auth_version(authorization: str, payload: dict) -> None:
     token_version = payload.get("av")
     if type(token_version) is not int:
@@ -119,6 +132,9 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
         )
 
 
+# Dependency of every admin route. Reads the Bearer token, checks it, and returns the admin user id.
+# Refuses with 401 for a missing or bad token, 403 for a user without the admin role or with an old
+# role version, and 503 when the signing keys or auth-service are down.
 async def get_current_admin_id(
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> str:
@@ -153,6 +169,10 @@ _stepup_jti_seen: set[str] = set()
 _stepup_jti_lock = asyncio.Lock()
 
 
+# Marks a step-up token (by its jti id) as used, so it cannot be replayed. With Redis the mark lasts
+# until the token expires.
+# Without Redis it is allowed only in development, and the marks are kept in this process only.
+# Returns True if the token was already used.
 async def _consume_stepup_jti(jti: str, exp: int | float | None) -> bool:
     if not settings.REDIS_URL:
         if settings.ENVIRONMENT not in DEV_ENVIRONMENTS:
@@ -178,6 +198,11 @@ async def _consume_stepup_jti(jti: str, exp: int | float | None) -> bool:
         await client.aclose()
 
 
+# Dependency for the actions that need a fresh login. The X-Admin-Reauth token must be a short-lived
+# step-up token
+# that proves a password was used, has the scope admin:destructive, belongs to the same admin and is
+# not used before.
+# Each step-up token works only once; the token is marked as used when it passes.
 async def verify_admin_reauth(
     admin_id: Annotated[str, Depends(get_current_admin_id)],
     x_admin_reauth: Annotated[str | None, Header(alias="X-Admin-Reauth")] = None,

@@ -1,4 +1,7 @@
-"""User-service child account routes - creation and parent linking."""
+"""User-service child account routes - creation and parent linking.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 import logging
 from datetime import UTC, datetime
@@ -45,6 +48,8 @@ async def create_child_account(
     return ChildAccountResponse.model_validate(record)
 
 
+# Marks the parental consent of a child account as verified and records the time. Returns 404 if the
+# id is unknown.
 @router.post("/{child_id}/verify", response_model=ChildAccountResponse)
 async def verify_parental_consent(
     child_id: UUID,
@@ -62,6 +67,7 @@ async def verify_parental_consent(
     return ChildAccountResponse.model_validate(record)
 
 
+# Lists the active child accounts linked to a parent.
 @router.get("/{parent_id}", response_model=list[ChildAccountResponse])
 async def list_children(
     parent_id: UUID,

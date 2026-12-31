@@ -1,3 +1,7 @@
+"""Makes the tests a package and puts the service folder on the import path, so the tests can import
+app.
+"""
+
 import pathlib
 import sys
 

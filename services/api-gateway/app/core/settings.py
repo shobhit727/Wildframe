@@ -170,6 +170,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # Local development and tests only: serve requests with no known country.
     ALLOW_UNKNOWN_COUNTRY: bool = False
 
+    # In development and test, fills in local defaults (such as the Redis address) for any setting
+    # that was not given. Does nothing elsewhere.
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
@@ -179,6 +181,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
                 values.setdefault(key, value)
         return values
 
+    # Checks the settings outside development: unknown countries must not be allowed, REDIS_URL must
+    # be set, and CORS may not combine credentials with a wildcard or empty origin list. Any failure
+    # raises ValueError, so the gateway does not start with unsafe settings.
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:

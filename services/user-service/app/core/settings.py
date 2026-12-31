@@ -82,6 +82,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     LOGIN_RATE_LIMIT_WINDOW: int = 900
     METRICS_TOKEN: str = ""
 
+    # In development and test, fills in local defaults for any setting that was not given. Does
+    # nothing elsewhere.
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
@@ -91,6 +93,10 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
                 values.setdefault(key, value)
         return values
 
+    # Checks the settings outside development: the database and Redis addresses must be set, the
+    # database must not use a known default password, and the JWT secret must be set, not a known
+    # weak value, and at least 32 characters. Raises ValueError on any failure so the service does
+    # not start with bad settings.
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:

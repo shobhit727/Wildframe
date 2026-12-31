@@ -1,3 +1,8 @@
+"""Settings for auth-service, read from environment variables and from a .env file. Outside
+development the service refuses to start unless the important settings (database, Redis, signing
+key, Kafka, and the MFA key when MFA is on) are set and not left at a known default.
+"""
+
 from functools import lru_cache
 
 from pydantic import Field, model_validator
@@ -47,6 +52,8 @@ def _mfa_key_problem(key: str, jwt_secret: str | None) -> str | None:
     return None
 
 
+# All configuration for auth-service in one place. Each field is read from an environment variable
+# with the same name; if it is not set, the default written here is used.
 class Settings(ComplianceSettingsMixin, BaseSettings):
     SERVICE_NAME: str = "auth-service"
     SERVICE_VERSION: str = "1.0.0"
@@ -152,6 +159,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     MFA_ENCRYPTION_KEY_PREVIOUS: list[str] = []
     METRICS_TOKEN: str = ""
 
+    # In development and test, fills in local defaults (such as the database address) for any
+    # setting that was not given. Outside those environments this does nothing.
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
@@ -161,6 +170,9 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
                 values.setdefault(key, value)
         return values
 
+    # Checks the settings outside development. It requires a database, Redis, a PEM signing key and
+    # Kafka address, refuses the known default database password, and checks the MFA key. Any
+    # failure raises ValueError, so the service does not start with bad settings.
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:

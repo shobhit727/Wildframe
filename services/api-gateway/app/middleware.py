@@ -115,6 +115,8 @@ def _sanitize_message(message: str) -> str:
 class HeaderRedactionFilter(logging.Filter):
     """Mask Authorization/Cookie/Set-Cookie values and sanitize messages."""
 
+    # Hides the values of sensitive headers (such as Authorization and Cookie) in log records, and
+    # removes line breaks and control characters from log messages so nobody can fake a log line.
     def filter(self, record: logging.LogRecord) -> bool:
         msg = record.getMessage()
         if msg:
@@ -149,6 +151,9 @@ _GLOBAL_BODY_CURRENT = 0
 _GLOBAL_STREAM_COUNT = 0
 
 
+# Reserves room in the shared memory budget for one request body: a number of bytes and one stream
+# slot. Returns False, and reserves nothing, when the total or the number of streams is already
+# full.
 async def _acquire_global_budget(reserve: int) -> bool:
     global _GLOBAL_BODY_CURRENT, _GLOBAL_STREAM_COUNT
     from app.core.settings import settings
@@ -247,6 +252,9 @@ class RateLimiter:
     device: per X-Device-Id header when present
     """
 
+    # Reads the limits for each service (normal, burst and in-flight) from settings and keeps them,
+    # together with the Redis client that stores the counts. The windows are 60 seconds for normal
+    # limits.
     def __init__(self, redis_client: redis.Redis):
         self.redis = redis_client
         from app.core.settings import settings
@@ -307,6 +315,8 @@ end
 return count
 """
 
+    # Returns the normal per-minute limit for a service. Upload complete and abort calls and reindex
+    # calls have their own limits.
     def _get_limit(self, service: str, path: str = "") -> int:
         if service == "uploads" and path.endswith(("/complete", "/abort")):
             return self._upload_finalize_limit
@@ -316,6 +326,8 @@ return count
             return self.limits.get("reindex", settings.RATE_LIMIT_REINDEX)
         return self.limits.get(service, self.limits["default"])
 
+    # Returns the short-window (burst) limit for a service and path, or None when that service has
+    # none.
     def _get_burst_limit(self, service: str, path: str = "") -> int | None:
         if service == "uploads" and path.endswith(("/complete", "/abort")):
             return self._burst_upload_finalize
@@ -325,6 +337,8 @@ return count
             return self.burst_limits.get(service)
         return None
 
+    # Returns how many requests of this service and path may run at the same time, or None when
+    # there is no such limit.
     def _get_concurrency_limit(self, service: str, path: str = "") -> int | None:
         if service == "uploads" and path.endswith(("/complete", "/abort")):
             return self._concurrency_upload_finalize
@@ -334,6 +348,9 @@ return count
             return self.concurrency_limits.get(service)
         return None
 
+    # Adds one request to the counter stored under a Redis key and says whether the count is still
+    # within the limit. If Redis fails, auth requests are refused and all other requests are let
+    # through.
     async def _check_key(self, key: str, limit: int, window: int, service: str) -> bool:
         try:
             # Atomic INCR + TTL guarantee (#1116): a crash between the old
@@ -351,6 +368,8 @@ return count
             return True
         return count <= limit
 
+    # Checks every per-minute and burst limit for one request: by IP, by account and by device. It
+    # stops at the first limit that is reached and returns False; otherwise it returns True.
     async def _check_dual(
         self,
         ip: str,
@@ -398,6 +417,8 @@ return count
                 return False
         return True
 
+    # Builds the Redis keys (one per IP, account and device) that count requests running right now,
+    # and returns the limit with them. Returns (None, []) when the service has no concurrency limit.
     def _concurrency_keys(
         self,
         ip: str,
@@ -416,6 +437,9 @@ return count
             keys.append(f"rate_limit:inflight:device:{device_id}:{service}")
         return limit, keys
 
+    # Checks the limits and, if they pass, takes an in-flight slot (a lease with an expiry time) for
+    # this request. Returns (allowed, lease id). The lease id must be given back when the request
+    # ends. If a slot cannot be taken, the slots already taken are given back first.
     async def acquire_rate_limits(
         self,
         ip: str,
@@ -462,6 +486,7 @@ return count
             return True, None
         return True, lease_id
 
+    # Gives back the in-flight slots that a lease holds in Redis. A failure is logged, not raised.
     async def release_concurrency_lease(self, lease_id: str, keys: list[str]) -> None:
         for key in keys:
             try:
@@ -469,6 +494,8 @@ return count
             except Exception:  # noqa: BLE001
                 logger.warning("Failed to release in-flight rate-limit lease")
 
+    # Gives back the in-flight slots of one request, using the same keys that were used when they
+    # were taken.
     async def release_rate_limits(
         self,
         lease_id: str,
@@ -481,6 +508,7 @@ return count
         _, keys = self._concurrency_keys(ip, service, path, account_id, device_id)
         await self.release_concurrency_lease(lease_id, keys)
 
+    # Checks the per-minute and burst limits for one request without taking an in-flight slot.
     async def check_rate_limits(
         self,
         ip: str,
@@ -491,6 +519,8 @@ return count
     ) -> bool:
         return await self._check_dual(ip, service, path, account_id, device_id)
 
+    # An older way to call the limit check that takes its values as keyword arguments. A user_id is
+    # used as the account id. With too few values it allows the request.
     async def check_rate_limit(self, *args, **kwargs) -> bool:
         ip = kwargs.pop("ip", None)
         account_id = kwargs.pop("account_id", None)
@@ -537,6 +567,8 @@ return count
         return await self._check_key(key, limit, self._window, service)
 
 
+# Reads TRUSTED_PROXIES from settings (a comma-separated text or a list) and returns the proxy
+# addresses whose X-Forwarded-For header the gateway believes.
 def _trusted_proxies() -> list[str]:
     from app.core.settings import settings
 
@@ -548,6 +580,8 @@ def _trusted_proxies() -> list[str]:
     return []
 
 
+# Checks whether an IP address is one of the trusted proxies. An entry may be a single address or a
+# network in CIDR form. Malformed entries are skipped.
 def _is_trusted_ip(ip_str: str, trusted: list[str]) -> bool:
     try:
         ip = ipaddress.ip_address(ip_str)
@@ -639,7 +673,12 @@ def _derive_real_ip(socket_ip: str, xff_header: str | None) -> str:
     return socket_ip
 
 
+# Rewrites the client-address headers on every request. It removes the headers listed in
+# _STRIP_HEADERS, then sets X-Forwarded-For and X-Real-IP to the real client address, so services
+# behind the gateway see one address.
 class HeaderSanitizerMiddleware(BaseHTTPMiddleware):
+    # Replaces the client-address headers with the real client IP, then passes the request on. The
+    # IP is also kept in the request scope for the rate limiter.
     async def dispatch(self, request: Request, call_next):
         socket_ip = request.client.host if request.client else "unknown"
         # Every line, not only the first: a proxy may add its own line after
@@ -666,11 +705,16 @@ class HeaderSanitizerMiddleware(BaseHTTPMiddleware):
         return response
 
 
+# Decompresses 'deflate' request bodies. Some clients send raw deflate with no zlib header, so when
+# the first try fails with a header error this class tries again in raw mode. It refuses data after
+# the end of the stream.
 class _DeflateDecompressor:
     def __init__(self) -> None:
         self._obj = zlib.decompressobj()
         self._tried_raw = False
 
+    # Decompresses one piece of data, at most max_length bytes of output. Raises ValueError for data
+    # after the end of the stream.
     def decompress(self, data: bytes, max_length: int = 2**31 - 1) -> bytes:
         if self._obj.eof:
             raise ValueError("Trailing data after compressed stream")
@@ -706,6 +750,8 @@ class _DeflateDecompressor:
             return b""
 
 
+# Returns a decompressor for a Content-Encoding value: gzip or deflate. Returns None for anything
+# else, including br, which the gateway does not decompress.
 def _create_decompressor(encoding: str):
     enc = encoding.strip().lower()
     if enc == "gzip":
@@ -717,6 +763,9 @@ def _create_decompressor(encoding: str):
     return None
 
 
+# Decompresses one chunk of a request body and keeps the output under max_output_bytes. Raises
+# ValueError when the output would be too big or the stream stops making progress, so a small
+# compressed body cannot grow without limit.
 def _decompress_chunk(decompressor, chunk: bytes, max_output_bytes: int | None = None) -> bytes:
     if decompressor is None:
         return b""
@@ -768,7 +817,11 @@ class RequestBodyLimitError(ValueError):
     """
 
 
+# Refuses requests with too many headers, headers that are too big (HTTP 431), or bodies over the
+# size limit (HTTP 413). Multipart and upload requests get a larger body limit. The sizes come from
+# the MAX_* settings.
 class BodyLimitMiddleware(BaseHTTPMiddleware):
+    # Reads the body, response and header size limits from settings.
     def __init__(self, app):
         super().__init__(app)
         from app.core.settings import settings
@@ -781,6 +834,9 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
         self.max_multipart_body = settings.MAX_REQUEST_BODY_SIZE * 2
         self.chunk_size = getattr(settings, "GATEWAY_BODY_STREAM_CHUNK_SIZE", 65536)
 
+    # Checks the header count, the size of each header, the total header size and duplicate security
+    # headers. Then it checks the body size against the limit for this request and passes the
+    # request on. Refused requests get an error response.
     async def dispatch(self, request: Request, call_next):
         header_count = len(request.headers)
         if header_count > self.max_header_count:
@@ -987,10 +1043,14 @@ class BodyLimitMiddleware(BaseHTTPMiddleware):
             if acquired and reserve:
                 await _release_global_budget(reserve)
 
+    # Wraps a streaming response so that its body is counted on the way out. If it gets too big, the
+    # stream stops with an error.
     def _stream_response_with_limit(self, response: StreamingResponse) -> StreamingResponse:
         max_body = self.max_response_body
         orig = response.body_iterator
 
+        # The counting generator: adds up the bytes of each chunk and raises ValueError once the
+        # total passes the response limit.
         async def limited():
             total = 0
             async for chunk in orig:
@@ -1237,6 +1297,8 @@ class AgeGateMiddleware(BaseHTTPMiddleware):
     `age_claim_from_token` once the owner decides the policy.
     """
 
+    # Reads the JWT settings (key address, audience and issuer) used to check the age claim in the
+    # token.
     def __init__(self, app):
         super().__init__(app)
         from app.core.settings import settings
@@ -1272,6 +1334,9 @@ class AgeGateMiddleware(BaseHTTPMiddleware):
             logger.warning("Age gate token verification failed", exc_info=True)
             return None
 
+    # Lets a request through unless its path is age-restricted. For restricted paths it reads the
+    # age claim from the verified token and refuses the request (through check_age_gate) when the
+    # claim is missing or not verified. The value sent on is the one from the token.
     async def dispatch(self, request: Request, call_next):
         from app.core.age_gate import age_claim_from_token, check_age_gate, is_age_restricted
 
@@ -1390,6 +1455,10 @@ class CountryGateMiddleware(BaseHTTPMiddleware):
     A blocked country is refused on those too.
     """
 
+    # Refuses requests from blocked countries, and from countries outside the allowed list, with
+    # HTTP 451. Account routes accept countries outside the allowed list, but a blocked country is
+    # refused everywhere, and the exempt paths skip the check. The viewer's country is written into
+    # a header for the services behind.
     async def dispatch(self, request: Request, call_next):
         from app.core.settings import settings
 

@@ -1,3 +1,7 @@
+"""Shared login checks for the user-service routes. get_current_user_id turns a Bearer token into a
+user id, after asking auth-service whether the token's session version is still current.
+"""
+
 from typing import Annotated
 
 """API routes for User Service."""
@@ -37,6 +41,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
+# Asks auth-service for the current session version (av) of the user and refuses the token if it
+# differs from the one inside the token. This is how a password change ends old tokens. If auth-
+# service cannot be reached or does not answer 200, the request is refused with 401.
 async def _enforce_auth_version(authorization: str, payload: dict) -> None:
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
@@ -87,6 +94,9 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
             )
 
 
+# FastAPI dependency: reads the Bearer token, checks it and returns the user id. Answers 401 for a
+# bad or expired token. Answers 503 when the signature cannot be checked because auth-service is
+# unreachable.
 async def get_current_user_id(
     authorization: str | None = Header(None, alias="Authorization"),
 ) -> UUID:

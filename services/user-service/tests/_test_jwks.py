@@ -1,3 +1,7 @@
+"""Helper for the JWKS tests: builds a test RSA key pair and its public key in JWK form. The leading
+underscore keeps pytest from collecting it as a test file.
+"""
+
 import base64
 
 from cryptography.hazmat.primitives import serialization

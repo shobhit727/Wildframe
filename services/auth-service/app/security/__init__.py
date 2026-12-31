@@ -1,3 +1,9 @@
+"""Security helpers for auth-service: bcrypt password hashing, signing and checking
+JWT tokens, encrypting stored secrets (such as MFA seeds), and the rate-limit rules.
+The routes and services use these classes. Token claim names such as av, sid and amr are
+read by other code too, so rename one only with care.
+"""
+
 import base64
 import hashlib
 import logging
@@ -58,6 +64,8 @@ def normalize_email(email: str) -> str:
     return unicodedata.normalize("NFC", email).strip().casefold()
 
 
+# Turns a password into bytes for bcrypt. Refuses passwords over 72 bytes,
+# because bcrypt would silently ignore everything after that point.
 def _encode_password(password: str) -> bytes:
     encoded = password.encode("utf-8")
     if len(encoded) > PASSWORD_MAX_LENGTH:
@@ -86,6 +94,9 @@ def _get_signing_key() -> str:
 REQUIRED_TOKEN_CLAIMS = ("exp", "iat", "iss", "aud", "type")
 
 
+# Checks a token's signature with the public key named in its header, then its
+# expiry, issuer, audience and required claims. Raises JWTError or ExpiredSignatureError
+# when a check fails; returns the claims only when every check passes.
 def _verify_via_jwks(token: str, token_type: str) -> dict:
     from app.security.jwks import get_jwk_for_kid
 
@@ -132,6 +143,7 @@ def _verify_via_jwks(token: str, token_type: str) -> dict:
     return payload
 
 
+# Hashes and checks passwords with bcrypt. Passwords are never stored or compared any other way.
 class PasswordManager:
     _dummy_hash: str | None = None
 
@@ -147,6 +159,8 @@ class PasswordManager:
             cls._dummy_hash = bcrypt.hashpw(b"timing-equalizer-dummy", salt).decode("utf-8")
         return cls._dummy_hash
 
+    # Checks a plain password against a stored bcrypt hash. Returns False instead of raising
+    # when the password is too long or the stored hash is malformed.
     @staticmethod
     def verify_password(plain_password: str, hashed_password: str) -> bool:
         try:
@@ -157,6 +171,8 @@ class PasswordManager:
         except (ValueError, TypeError):
             return False
 
+    # Tells whether a stored hash used fewer bcrypt rounds than the current setting.
+    # Returns False when the hash format is not recognised.
     @staticmethod
     def needs_rehash(hashed_password: str) -> bool:
         try:
@@ -166,7 +182,12 @@ class PasswordManager:
         return rounds < settings.PASSWORD_BCRYPT_ROUNDS
 
 
+# Creates and checks every signed token the service issues: access, refresh, email
+# verification, MFA challenge and admin step-up. Each kind has its own type claim, so one kind
+# cannot be used in place of another.
 class TokenManager:
+    # Makes the short-lived token sent with each request. It holds the user id, email, role,
+    # session version (av) and an optional session id (sid). Expires after JWT_EXPIRATION_MINUTES.
     @staticmethod
     def create_access_token(
         user_id: UUID, email: str, auth_version: int = 0, sid: str | None = None
@@ -196,6 +217,8 @@ class TokenManager:
             headers={"kid": settings.JWT_KEY_ID},
         )
 
+    # Makes the long-lived token used to get a new access token. It lasts
+    # REFRESH_TOKEN_EXPIRATION_DAYS days and carries the same session version and session id.
     @staticmethod
     def create_refresh_token(user_id: UUID, auth_version: int = 0, sid: str | None = None) -> str:
         now = datetime.now(UTC)
@@ -224,6 +247,8 @@ class TokenManager:
             headers={"kid": settings.JWT_KEY_ID},
         )
 
+    # Makes the token that confirms an email address. Valid for EMAIL_VERIFICATION_EXPIRATION_HOURS.
+    # It has user_id and email but no sub claim.
     @staticmethod
     def create_email_verification_token(user_id: UUID, email: str) -> str:
         now = datetime.now(UTC)
@@ -245,6 +270,8 @@ class TokenManager:
             headers={"kid": settings.JWT_KEY_ID},
         )
 
+    # Makes the short token given after a correct password when MFA is on. The user must
+    # finish the second factor before it expires (MFA_CHALLENGE_EXPIRATION_MINUTES).
     @staticmethod
     def create_mfa_challenge_token(user_id: UUID, email: str) -> str:
         now = datetime.now(UTC)
@@ -267,6 +294,8 @@ class TokenManager:
             headers={"kid": settings.JWT_KEY_ID},
         )
 
+    # Checks an MFA challenge token and returns the user id it holds.
+    # Returns None when the token is invalid, expired, the wrong type, or unreadable.
     @staticmethod
     def verify_mfa_challenge(token: str) -> UUID | None:
         try:
@@ -280,6 +309,9 @@ class TokenManager:
             return None
         return None
 
+    # Makes a short-lived token that proves a recent second check for an admin action. It carries
+    # a scope (default admin:destructive) and the login methods used (amr). Lasts
+    # STEP_UP_EXPIRATION_MINUTES, or 5 minutes if that setting is missing.
     @staticmethod
     def create_admin_step_up_token(
         user_id: UUID,
@@ -339,6 +371,8 @@ class TokenManager:
         # codeql[py/weak-sensitive-data-hashing]
         return hashlib.sha256(token.encode()).hexdigest()
 
+    # Checks a token of the given type and returns its claims, or None if it is expired or invalid.
+    # A token of the wrong type raises an error instead, so the mistake is visible to the caller.
     @staticmethod
     def verify_token(token: str, token_type: str = "access") -> dict[str, Any] | None:
         try:
@@ -366,6 +400,8 @@ class TokenManager:
         claims = TokenManager.verify_token(refresh_token, token_type="refresh") or {}
         return claims.get("sid") or f"legacy-{TokenManager.hash_token(refresh_token)[:32]}"
 
+    # Makes a refresh token for a user. Returns the token, its SHA-256 digest (for storing
+    # in the database) and the expiry time.
     def create_refresh_token_for_user(
         self, user: User, sid: str | None = None
     ) -> tuple[str, str, datetime]:
@@ -375,6 +411,7 @@ class TokenManager:
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         return token, token_hash, expires_at
 
+    # Checks a refresh token and returns the user id it holds, or None if it is not valid.
     def verify_refresh_token(self, token: str) -> UUID | None:
         try:
             payload = TokenManager.verify_token(token, token_type="refresh")
@@ -402,6 +439,8 @@ class TokenManager:
         return hashlib.sha256(token.encode()).hexdigest()
 
 
+# Encrypts and decrypts secrets stored in the database, such as MFA seeds, with Fernet.
+# Writing uses one key; reading tries several, so data written with an older key can still be read.
 class SecretCipher:
     @staticmethod
     def _fernet(key_str: str):
@@ -441,6 +480,8 @@ class SecretCipher:
     def encrypt(cls, plaintext: str) -> str:
         return str(cls._fernet(cls._encryption_key()).encrypt(plaintext.encode()).decode())
 
+    # Decrypts a stored secret, trying each key in turn. Returns an empty string if no key works,
+    # and logs a warning. It does not raise an error.
     @classmethod
     def decrypt(cls, token: str) -> str:
         from cryptography.fernet import InvalidToken
@@ -455,6 +496,8 @@ class SecretCipher:
         return ""
 
 
+# Builds the storage key and the attempt limit and window for each rate-limited action.
+# It only gives the rules; the counting is done by the code that calls it.
 class RateLimiter:
     @staticmethod
     def get_rate_limit_key(
@@ -463,6 +506,8 @@ class RateLimiter:
     ) -> str:
         return f"ratelimit:{action}:{identifier}"
 
+    # Returns (attempts allowed, window length in seconds) for an action: the login or
+    # registration settings, or 10 attempts per 3600 seconds for any other action.
     @staticmethod
     def get_window_size(action: str) -> tuple[int, int]:
         if action == "login":

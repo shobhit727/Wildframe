@@ -902,6 +902,9 @@ async def disable_mfa(
     return {"message": "MFA disabled successfully"}
 
 
+# Gives an admin a short-lived token for a destructive admin action. It checks the rate limits (per
+# IP and per user), that the user is an admin, the password, and the MFA code when MFA is on. Each
+# check adds a method to amr. The token it returns expires after STEP_UP_EXPIRATION_MINUTES.
 @router.post("/step-up", response_model=StepUpResponse)
 async def step_up(
     request: StepUpRequest,

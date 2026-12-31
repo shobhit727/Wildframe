@@ -1,4 +1,11 @@
-"""Main FastAPI application for Api Gateway Service."""
+"""Main FastAPI application for Api Gateway Service.
+
+The gateway is the one address the apps call. For each request it checks the login token (against
+the public keys of auth-service), the country and age rules, the rate limits and the body size, and
+then forwards the request to the right backend service (see app/api/gateway_routes.py). It uses
+Redis for the rate-limit counts. On shutdown it waits, for at most 30 seconds, for requests still
+in progress to finish. /metrics needs a token in production.
+"""
 
 import asyncio
 import logging
@@ -212,6 +219,8 @@ def create_app() -> FastAPI:
     # than copied from the domain services where the router has no catch-all.
     from fastapi import Depends, Header
 
+    # Protects /metrics in production: the request must send the Authorization header Bearer
+    # METRICS_TOKEN. In other environments no token is checked.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

@@ -1,3 +1,7 @@
+"""Request body shape (Pydantic model) for the data processor stub route. Changing a field changes
+the API input.
+"""
+
 from pydantic import BaseModel
 
 

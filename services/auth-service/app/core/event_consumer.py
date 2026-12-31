@@ -153,6 +153,9 @@ async def _apply_moderation(
         return True
 
 
+# Builds the connection settings for the Kafka consumer from environment variables: the security
+# protocol, client id, optional SASL login, and the TLS certificate authority file when one is
+# given.
 def _kafka_consumer_options() -> dict:
     security_protocol = os.getenv("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT")
     options: dict[str, Any] = {

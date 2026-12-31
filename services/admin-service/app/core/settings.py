@@ -1,3 +1,11 @@
+"""Settings of the admin service. Each setting can be given as an environment variable with the same
+name (or in a .env file).
+The defaults are for local development. Outside development the validate_production_secrets check refuses to
+start unless the database,
+Redis and Kafka addresses are set. Add any new environment variable here, not in the code that reads
+it.
+"""
+
 from functools import lru_cache
 
 from pydantic import model_validator
@@ -29,6 +37,8 @@ KNOWN_INSECURE_JWT_SECRETS = (
 )
 
 
+# All settings of the admin service: database, Redis, auth-service addresses, JWT checks, compliance
+# data and the outbox.
 class Settings(ComplianceSettingsMixin, BaseSettings):
     ADMIN_ROLE_VERSION: int = 0
     SERVICE_NAME: str = "admin-service"
@@ -80,6 +90,10 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
+        """Runs before the values are read.
+
+        In development it fills in the local default for any missing address or key.
+        """
         environment = values.get("ENVIRONMENT") or ""
         if environment in DEV_ENVIRONMENTS:
             for key, value in DEV_DEFAULTS.items():

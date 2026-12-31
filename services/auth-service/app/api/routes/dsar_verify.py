@@ -1,4 +1,7 @@
-"""Auth-service DSAR verification routes - identity proofing."""
+"""Auth-service DSAR verification routes - identity proofing.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 import logging
 from datetime import UTC, datetime, timedelta

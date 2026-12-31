@@ -1,3 +1,7 @@
+"""Tests the session-version check: a token whose av value is older than the one auth-service reports
+must be refused, and a current one must pass.
+"""
+
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4

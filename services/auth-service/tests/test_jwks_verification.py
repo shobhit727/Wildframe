@@ -1,3 +1,7 @@
+"""Tests token checks against the published key list (JWKS): tokens signed with the current key must
+pass, and tampered or wrongly signed tokens must be refused.
+"""
+
 import base64
 import json
 from datetime import UTC, datetime, timedelta

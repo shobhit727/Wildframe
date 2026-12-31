@@ -1,3 +1,8 @@
+"""Test helper, not a test: makes a random RSA key pair and the matching public key set (JWKS) for
+signing test tokens.
+Imported by the tests that check token signatures (for example test_step_up.py).
+"""
+
 import base64
 
 from cryptography.hazmat.primitives import serialization

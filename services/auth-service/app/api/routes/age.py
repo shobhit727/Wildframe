@@ -1,4 +1,7 @@
-"""Auth-service age verification routes - self-declare plus document check, JWT claims enrichment."""
+"""Auth-service age verification routes - self-declare plus document check, JWT claims enrichment.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 import logging
 from datetime import UTC, datetime
@@ -77,6 +80,7 @@ async def verify_age(
     )
 
 
+# Returns the stored age check for one user. Responds 404 when no age check exists for that user.
 @router.get("/check/{user_id}", response_model=AgeVerifyResponse)
 async def check_age(
     user_id: UUID,

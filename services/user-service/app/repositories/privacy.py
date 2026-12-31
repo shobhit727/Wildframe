@@ -23,6 +23,8 @@ class UserConsentRepository:
         logger.info(f"User consent created: {consent.consent_type} for {consent.user_id}")
         return consent
 
+    # Finds the consent record of one user for one consent type in one jurisdiction, or None. Used
+    # to block duplicates.
     async def get_by_user_type_jurisdiction(
         self, user_id: UUID, consent_type: str, jurisdiction: str
     ) -> UserConsentRecord | None:
@@ -34,6 +36,7 @@ class UserConsentRepository:
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
+    # Lists all consent records of a user, newest first, including withdrawn ones.
     async def get_by_user(self, user_id: UUID) -> list[UserConsentRecord]:
         stmt = (
             select(UserConsentRecord)
@@ -43,6 +46,7 @@ class UserConsentRepository:
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
+    # Lists the consent records a user has granted and has not withdrawn, newest first.
     async def get_active_by_user(self, user_id: UUID) -> list[UserConsentRecord]:
         stmt = (
             select(UserConsentRecord)

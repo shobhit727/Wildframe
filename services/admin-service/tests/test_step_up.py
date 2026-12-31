@@ -1,3 +1,7 @@
+"""Tests of the step-up check (verify_admin_reauth): a valid re-login token passes, and the wrong
+type, scope or a reused token is refused.
+"""
+
 import uuid
 from datetime import UTC, datetime, timedelta
 

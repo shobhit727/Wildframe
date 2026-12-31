@@ -1,3 +1,8 @@
+"""SQLAlchemy models for User Service: one class per table (profiles, devices, preferences,
+subscription profiles, consent records, data-rights requests, child accounts). Changing a column
+needs a migration in migrations/.
+"""
+
 import uuid
 
 """SQLAlchemy models for User Service."""

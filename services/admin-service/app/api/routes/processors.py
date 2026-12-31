@@ -1,3 +1,8 @@
+"""Stub route for data processors (vendors that handle personal data, with a link to their data
+processing agreement).
+Not mounted in main.py. It returns a fixed answer and stores nothing yet.
+"""
+
 from fastapi import APIRouter
 
 router = APIRouter(prefix="/processors", tags=["processors"])

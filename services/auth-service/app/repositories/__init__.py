@@ -379,6 +379,9 @@ class TokenBlacklistRepository(BaseRepository):
 class AuthSessionRepository(BaseRepository):
     """Repository for AuthSession model operations."""
 
+    # Starts an insert for the AuthSession table. Uses the PostgreSQL version of insert in
+    # production and the SQLite version when that is the database in use, so the upsert code works
+    # with both.
     def _insert(self, **values: Any):
         from sqlalchemy.dialects.postgresql import insert as pg_insert
         from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -387,6 +390,8 @@ class AuthSessionRepository(BaseRepository):
         insert_fn = pg_insert if dialect == "postgresql" else sqlite_insert
         return insert_fn(AuthSession).values(**values)
 
+    # Records a new login session with its id, user, the login methods used (amr), and the device
+    # name (cut to 255 characters). The row is added to the session but not committed here.
     async def start(
         self, sid: str, user_id: UUID, amr: list[str], device: str | None = None
     ) -> None:
@@ -429,6 +434,8 @@ class AuthSessionRepository(BaseRepository):
             )
         )
 
+    # Ends every session of a user that is still open, for example after a password change. Sessions
+    # that already ended keep their original end time.
     async def end_all_for_user(self, user_id: UUID) -> None:
         await self.session.execute(
             update(AuthSession)

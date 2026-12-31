@@ -1,3 +1,7 @@
+"""Database table for India compliance settings. Not used by any mounted route yet (see
+app/api/routes/india.py).
+"""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +14,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# One row of India settings: registration flag, grievance officer name, tier and creation time.
 class IndiaCompliance(Base):
     __tablename__ = "india_compliance"
 

@@ -21,6 +21,9 @@ def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
+# Copies the logouts still in the database into the shared Redis revocation list, and the sessions
+# that ended recently. Each entry is kept until the access tokens it covers would have expired
+# anyway.
 async def refill_once(db: AsyncSession) -> None:
     for row in await TokenBlacklistRepository(db).live_entries():
         await revoke_entry(row.token_hash, _aware(row.expires_at).timestamp())

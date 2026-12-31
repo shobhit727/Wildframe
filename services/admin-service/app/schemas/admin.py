@@ -1,3 +1,9 @@
+"""Request and response shapes (Pydantic models) of the admin API. Requests refuse unknown fields,
+so a client cannot send
+fields such as the admin id itself. Changing a field changes the API that other teams and the
+frontend use.
+"""
+
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -15,6 +21,7 @@ class UserModerationRequest(_StrictRequest):
     reason: str | None = None
 
 
+# What the API returns for one user moderation decision.
 class UserModerationResponse(BaseModel):
     id: int
     user_id: str
@@ -33,6 +40,7 @@ class ContentModerationRequest(_StrictRequest):
     reason: str | None = None
 
 
+# What the API returns for one content flag.
 class ContentModerationResponse(BaseModel):
     id: int
     content_id: str
@@ -51,6 +59,7 @@ class SystemAlertRequest(_StrictRequest):
     service: str = Field(..., min_length=1, max_length=255)
 
 
+# What the API returns for one system alert.
 class SystemAlertResponse(BaseModel):
     id: int
     alert_type: str
@@ -69,6 +78,7 @@ class SystemConfigRequest(_StrictRequest):
     description: str | None = None
 
 
+# What the API returns for one system setting. The value is returned as text.
 class SystemConfigResponse(BaseModel):
     id: int
     key: str
@@ -80,6 +90,7 @@ class SystemConfigResponse(BaseModel):
     updated_at: datetime
 
 
+# What the API returns for one audit log entry.
 class AdminAuditLogResponse(BaseModel):
     id: int
     admin_id: str

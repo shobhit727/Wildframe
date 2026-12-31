@@ -1,4 +1,7 @@
-"""User-service DSAR routes - Data Subject Rights workflow."""
+"""User-service DSAR routes - Data Subject Rights workflow.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 import logging
 from typing import Annotated
@@ -22,6 +25,8 @@ async def get_dsar_repo(db: Annotated[AsyncSession, Depends(get_db_session)]) ->
     return DSARRepository(db)
 
 
+# Opens a new data-rights request (DSAR) for a user. The repository sets its status to pending and
+# its 30-day deadline, then the change is saved.
 @router.post("", response_model=DSARResponse, status_code=status.HTTP_201_CREATED)
 async def create_dsar(
     request: DSARCreateRequest,
@@ -36,6 +41,7 @@ async def create_dsar(
     return DSARResponse.model_validate(dsar)
 
 
+# Returns one data-rights request by its id, or 404 if it does not exist.
 @router.get("/{dsar_id}", response_model=DSARResponse)
 async def get_dsar(
     dsar_id: UUID,

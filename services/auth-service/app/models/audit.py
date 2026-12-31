@@ -10,6 +10,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from . import Base, BaseModel
 
 
+# One row per security event, such as a login, a breach response or a key rotation.
+# The table is named security_audits. Rows are added, not changed.
 class SecurityAudit(Base, BaseModel):
     __tablename__ = "security_audits"
 

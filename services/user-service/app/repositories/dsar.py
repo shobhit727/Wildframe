@@ -12,6 +12,8 @@ from app.models.dsar import DSARRequest
 logger = logging.getLogger(__name__)
 
 
+# Database work for data-rights requests (DSAR): creates a request and looks one up by id. Creating
+# only adds the row; the route that calls it commits the change.
 class DSARRepository:
     def __init__(self, db: AsyncSession):
         self.db = db

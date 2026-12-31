@@ -1,6 +1,12 @@
 """
 Main FastAPI application for Auth Service.
 Entry point with lifespan management, middleware, and route configuration.
+
+Auth-service handles sign-in, sessions, tokens, MFA, privacy notices and consent. The routes for
+age checks and data-request checks exist as code but are not connected yet. It keeps its data in
+PostgreSQL and uses Redis for the logout list and rate limits. On start it checks the database,
+then runs two background tasks: a Kafka consumer that applies user moderation events (such as
+suspensions) and a loop that refills the Redis logout list. /metrics needs a token in production.
 """
 
 import logging
@@ -288,6 +294,9 @@ def create_app() -> FastAPI:
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
         )
 
+    # Middleware that refuses request bodies larger than MAX_BODY_SIZE. It checks the Content-Length
+    # header first, then counts the bytes as they arrive, so a request without that header is also
+    # capped.
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
         content_length = request.headers.get("content-length")
@@ -305,6 +314,8 @@ def create_app() -> FastAPI:
         total = 0
         overflowed = False
 
+        # Reads the request body one chunk at a time and stops with HTTP 413 once the total is over
+        # the cap. Reading stops early, so the rest of a large body is never kept in memory.
         async def _bounded_stream() -> AsyncGenerator[bytes, None]:
             nonlocal total, overflowed
             while True:
@@ -328,6 +339,8 @@ def create_app() -> FastAPI:
 
         stream = _bounded_stream()
 
+        # Gives the rest of the app the body through the capped stream, in the format the web server
+        # expects.
         async def _receive() -> Message:
             try:
                 chunk = await anext(stream)
@@ -371,6 +384,8 @@ def create_app() -> FastAPI:
     # Gate /metrics behind admin token (#469)
     from fastapi import Depends, Header
 
+    # Protects /metrics in production: the request must send the Authorization header Bearer
+    # METRICS_TOKEN. In other environments no token is checked.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

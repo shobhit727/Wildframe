@@ -1,3 +1,6 @@
+"""Small check that the user-registered event consumer can be imported."""
+
+
 def test_user_final3():
     from app.core.event_consumer import run_user_registered_consumer
 

@@ -1,3 +1,7 @@
+"""Tests the client-address rewrite: a forged X-Forwarded-For from the client is not trusted, and a
+legitimate client's address is kept.
+"""
+
 import json
 
 import pytest

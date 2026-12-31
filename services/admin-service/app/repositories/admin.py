@@ -1,3 +1,10 @@
+"""Database queries for the admin service, one class per table: user moderation, content flags,
+system alerts, system settings, the admin audit log and the outbox (events waiting to be sent).
+Methods only flush to the session; the caller commits. The audit log is append-only: no update or
+delete.
+Do not add secrets to logged changes; create() removes them first.
+"""
+
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import and_, case, desc, or_, select, update
@@ -16,6 +23,7 @@ from app.models.admin import (
 )
 
 
+# Database queries for the per-user moderation decisions (the user_moderation table).
 class UserModerationRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -23,6 +31,7 @@ class UserModerationRepository:
     async def create(
         self, user_id: str, status: str, reason: str | None, moderated_by: str
     ) -> UserModeration:
+        """Adds a new moderation record and flushes it; the caller commits."""
         moderation = UserModeration(
             user_id=user_id, status=status, reason=reason, moderated_by=moderated_by
         )
@@ -32,6 +41,9 @@ class UserModerationRepository:
         return moderation
 
     async def get_by_user_id(self, user_id: str, for_update: bool = False) -> UserModeration | None:
+        """Returns the newest moderation record of a user, or None.
+        for_update locks that row until the transaction ends (used before changing it).
+        """
         query = (
             select(UserModeration)
             .where(UserModeration.user_id == user_id)
@@ -47,6 +59,9 @@ class UserModerationRepository:
     async def list_moderated_users(
         self, status: str | None = None, limit: int = 50, offset: int = 0
     ) -> list[UserModeration]:
+        """Lists active moderation records, newest first, optionally one status only, with
+        paging.
+        """
         query = select(UserModeration).where(UserModeration.is_active.is_(True))
         if status:
             query = query.where(UserModeration.status == status)
@@ -61,6 +76,10 @@ class UserModerationRepository:
     async def update_status(
         self, user_id: str, status: str, reason: str | None, moderated_by: str
     ) -> UserModeration | None:
+        """Sets a new status on the user's newest record and stamps the time of this decision.
+        The time always moves forward, so the auth service can drop out-of-order events.
+        Returns None when the user has no record.
+        """
         moderation = await self.get_by_user_id(user_id, for_update=True)
         if moderation:
             moderation.status = status
@@ -81,6 +100,7 @@ class UserModerationRepository:
         return moderation
 
 
+# Database queries for flags on content, raised by users or by the system.
 class ContentModerationRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -93,6 +113,7 @@ class ContentModerationRepository:
         reason: str | None,
         flagged_by: str | None = None,
     ) -> ContentModeration:
+        """Adds a new content flag and flushes it; the caller commits."""
         moderation = ContentModeration(
             content_id=content_id,
             content_type=content_type,
@@ -106,11 +127,13 @@ class ContentModerationRepository:
         return moderation
 
     async def get_by_id(self, moderation_id: int) -> ContentModeration | None:
+        """Returns one content flag by its id, or None."""
         return await self.db.get(ContentModeration, moderation_id)
 
     async def get_by_content_id(
         self, content_id: str, for_update: bool = False
     ) -> ContentModeration | None:
+        """Returns the newest flag of a piece of content, or None; for_update locks it."""
         query = (
             select(ContentModeration)
             .where(ContentModeration.content_id == content_id)
@@ -140,6 +163,7 @@ class ContentModerationRepository:
     async def list_by_status(
         self, status: str, limit: int = 50, offset: int = 0
     ) -> list[ContentModeration]:
+        """Lists active content flags with a given status, newest flagged first, with paging."""
         query = (
             select(ContentModeration)
             .where(and_(ContentModeration.is_active.is_(True), ContentModeration.status == status))
@@ -153,6 +177,10 @@ class ContentModerationRepository:
     async def update_status(
         self, content_id: str, status: str, resolved_by: str
     ) -> ContentModeration | None:
+        """Resolves every open ('flagged') flag of a piece of content with the new status.
+        Locks the rows and records who resolved it and when. Returns the first one, or None if
+        nothing was open.
+        """
         result = await self.db.execute(
             select(ContentModeration)
             .where(
@@ -173,6 +201,7 @@ class ContentModerationRepository:
         return flags[0] if flags else None
 
 
+# Database queries for system alerts (problems seen by a service, shown to admins).
 class SystemAlertRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -180,6 +209,7 @@ class SystemAlertRepository:
     async def create(
         self, alert_type: str, severity: str, message: str, service: str
     ) -> SystemAlert:
+        """Adds a new system alert and flushes it; the caller commits."""
         alert = SystemAlert(
             alert_type=alert_type, severity=severity, message=message, service=service
         )
@@ -189,9 +219,11 @@ class SystemAlertRepository:
         return alert
 
     async def get_by_id(self, alert_id: int) -> SystemAlert | None:
+        """Returns one alert by its id, or None."""
         return await self.db.get(SystemAlert, alert_id)
 
     async def list_unacknowledged(self, limit: int = 50) -> list[SystemAlert]:
+        """Lists active alerts nobody has acknowledged yet, newest first."""
         query = (
             select(SystemAlert)
             .where(and_(SystemAlert.is_active.is_(True), SystemAlert.acknowledged.is_(False)))
@@ -202,6 +234,7 @@ class SystemAlertRepository:
         return list(result.scalars().all())
 
     async def list_by_severity(self, severity: str, limit: int = 50) -> list[SystemAlert]:
+        """Lists active alerts of one severity, newest first."""
         query = (
             select(SystemAlert)
             .where(and_(SystemAlert.is_active.is_(True), SystemAlert.severity == severity))
@@ -212,6 +245,9 @@ class SystemAlertRepository:
         return list(result.scalars().all())
 
     async def acknowledge(self, alert_id: int, admin_id: str) -> SystemAlert | None:
+        """Marks an alert as acknowledged by an admin. Only the first acknowledgement counts.
+        Returns the alert, or None if it does not exist.
+        """
         alert = await self.get_by_id(alert_id)
         if alert and not alert.acknowledged:
             alert.acknowledged = True
@@ -222,6 +258,7 @@ class SystemAlertRepository:
         return alert
 
 
+# Database queries for system settings (a key and a value, changed by admins).
 class SystemConfigRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
@@ -229,6 +266,7 @@ class SystemConfigRepository:
     async def create(
         self, key: str, value: str, config_type: str, description: str | None, updated_by: str
     ) -> SystemConfig:
+        """Adds a new setting and flushes it; the caller commits."""
         config = SystemConfig(
             key=key,
             value=value,
@@ -242,10 +280,12 @@ class SystemConfigRepository:
         return config
 
     async def get_by_key(self, key: str) -> SystemConfig | None:
+        """Returns the setting with this key, or None."""
         result = await self.db.execute(select(SystemConfig).where(SystemConfig.key == key))
         return result.scalars().first()
 
     async def list_all(self, limit: int = 100) -> list[SystemConfig]:
+        """Lists active settings sorted by key, up to a limit."""
         query = (
             select(SystemConfig)
             .where(SystemConfig.is_active.is_(True))
@@ -258,6 +298,9 @@ class SystemConfigRepository:
     async def update(
         self, key: str, value: str, updated_by: str, config_type: str, description: str | None
     ) -> SystemConfig | None:
+        """Changes an existing setting; returns None when the key does not exist (it does not
+        create one).
+        """
         config = await self.get_by_key(key)
         if config:
             config.value = value
@@ -289,6 +332,10 @@ class AdminAuditLogRepository:
         changes: str | None,
         ip_address: str,
     ) -> AdminAuditLog:
+        """Writes one audit log entry (who did what to which resource, from which IP) and flushes
+        it.
+        Secrets in the changes text are removed before saving. The entry cannot be changed later.
+        """
         log = AdminAuditLog(
             admin_id=admin_id,
             action=action,
@@ -311,6 +358,7 @@ class AdminAuditLogRepository:
         raise AuditLogAppendOnlyError("admin audit logs are append-only: deletion is not permitted")
 
     async def list_recent(self, limit: int = 50, offset: int = 0) -> list[AdminAuditLog]:
+        """Returns the newest audit log entries, with paging. Read-only."""
         query = (
             select(AdminAuditLog)
             .order_by(desc(AdminAuditLog.created_at), desc(AdminAuditLog.id))
@@ -321,6 +369,7 @@ class AdminAuditLogRepository:
         return list(result.scalars().all())
 
     async def list_by_admin(self, admin_id: str, limit: int = 50) -> list[AdminAuditLog]:
+        """Returns the newest audit log entries of one admin. Read-only."""
         query = (
             select(AdminAuditLog)
             .where(AdminAuditLog.admin_id == admin_id)
@@ -333,6 +382,7 @@ class AdminAuditLogRepository:
     async def list_by_resource(
         self, resource_type: str, resource_id: str, limit: int = 50
     ) -> list[AdminAuditLog]:
+        """Returns the newest audit log entries about one resource. Read-only."""
         query = (
             select(AdminAuditLog)
             .where(
@@ -361,6 +411,9 @@ class OutboxRepository:
     async def enqueue(
         self, topic: str, event_key: str | None, event_id: str, payload: dict
     ) -> OutboxEvent:
+        """Adds an event to the outbox in the same transaction as the change it describes.
+        A background worker sends it to the message broker later, so a broker outage cannot lose it.
+        """
         event = OutboxEvent(
             topic=topic,
             event_key=event_key,

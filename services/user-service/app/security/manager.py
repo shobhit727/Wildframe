@@ -1,3 +1,7 @@
+"""Security utilities for user-service: checks signed tokens against the public keys from
+auth-service (JWKS) and hashes passwords with bcrypt.
+"""
+
 from typing import Any
 
 """Security utilities for authentication and authorization."""

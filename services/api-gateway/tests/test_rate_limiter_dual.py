@@ -1,3 +1,5 @@
+"""Tests the per-IP and per-account rate limits (fixed window and burst), using a fake Redis."""
+
 import pytest
 from unittest.mock import AsyncMock, MagicMock
 

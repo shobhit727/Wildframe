@@ -1,3 +1,13 @@
+"""Entry point of the admin service. create_app() builds the FastAPI app: it mounts the admin
+routes, adds the middleware
+(shutdown draining, body size limit, observability) and exposes /health, /ready and /metrics (the
+last one is gated in production).
+Background work: an outbox worker started in lifespan() sends queued moderation events to the
+message broker.
+Uses its own database (through DatabaseManager) and Redis when REDIS_URL is set. Start reading at
+create_app().
+"""
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -24,6 +34,9 @@ _in_flight_lock = asyncio.Lock()
 _MAX_DRAIN_SECONDS = 30
 
 
+# Background loop started at startup. Every OUTBOX_POLL_INTERVAL_SECONDS it asks AdminService to
+# send the queued events.
+# A failure is logged and the loop goes on; it stops only when it is cancelled at shutdown.
 async def _drain_outbox_worker() -> None:
     from app.services.admin import AdminService
 
@@ -39,6 +52,10 @@ async def _drain_outbox_worker() -> None:
         await asyncio.sleep(settings.OUTBOX_POLL_INTERVAL_SECONDS)
 
 
+# Runs at startup and at shutdown. Startup: connects to the database, checks it and starts the
+# outbox worker.
+# Shutdown: refuses new requests, waits up to 30 seconds for running ones, stops the worker and
+# closes the database.
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _shutdown_event
@@ -125,6 +142,9 @@ def create_app() -> FastAPI:
     # Request body size cap (#517): reject oversized payloads before parsing.
     MAX_BODY_SIZE = 1048576  # bytes
 
+    # Middleware that refuses request bodies over 1 MiB with status 413. It checks the Content-
+    # Length header first,
+    # then counts the streamed bytes, and keeps the body so the route can read it.
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
         content_length = request.headers.get("content-length")
@@ -159,6 +179,9 @@ def create_app() -> FastAPI:
     from fastapi import Depends, Header, HTTPException
     from wildframe_observability.logging import get_correlation_id
 
+    # Guard for /metrics. In production the request must send the metrics token as a Bearer header,
+    # otherwise 401.
+    # In other environments no check is made.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

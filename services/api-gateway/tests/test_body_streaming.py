@@ -1,3 +1,7 @@
+"""Tests how request and response bodies are streamed through the gateway, and that a body over the
+size limit is cut off.
+"""
+
 import asyncio
 import contextlib
 import time

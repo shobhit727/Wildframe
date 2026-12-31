@@ -1,3 +1,7 @@
+"""Tests the user-service database models: device status changes, a unique-constraint rule for devices,
+preference updates, and the defaults and deadline of a data-rights request.
+"""
+
 import pytest
 from uuid import uuid4
 from datetime import datetime, timedelta, UTC

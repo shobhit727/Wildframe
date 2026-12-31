@@ -1,3 +1,12 @@
+"""Business rules of the admin service: moderating users and content, system alerts, system settings
+and the audit log. Routes call AdminService; it reads and writes through the repositories, commits
+its own
+transaction, and writes events for auth-service into the outbox in the same transaction as the
+decision.
+Be careful with the order of commits and events: changing it can leave auth-service enforcing an old
+decision.
+"""
+
 import asyncio
 import logging
 import os
@@ -61,7 +70,16 @@ OUTBOX_EVENTS_FAILED = Counter(
 
 
 class AdminService:
+    """Business rules for the admin area.
+
+    Each method checks the current state, changes the database, writes an audit log entry
+    and, for bans and suspensions, queues an event for auth-service. Commits its own work.
+    """
+
     def __init__(self, db: AsyncSession):
+        """Creates the repositories this service uses; all of them share the same database
+        session.
+        """
         self.db = db
         self.user_repo = UserModerationRepository(db)
         self.content_repo = ContentModerationRepository(db)
@@ -132,7 +150,9 @@ class AdminService:
         """
         from app.core.events import get_event_publisher
 
+        # A unique name for this worker run, so every other drain can tell whose claim a row is.
         claim = f"{socket.gethostname()}:{os.getpid()}:{uuid4().hex}"
+        # Claim a batch of ready events for this worker (no other drain takes them meanwhile).
         rows = await self.outbox_repo.claim_pending(
             claim,
             settings.OUTBOX_BATCH_SIZE,
@@ -152,6 +172,7 @@ class AdminService:
             )
             for row in rows
         ]
+        # Save the claims now, so no database transaction stays open during the slow publish calls.
         await self.db.commit()
         # Past half the claim TTL another drain may re-claim the rows, so each
         # publish is bounded by the time left and the rest are handed back.
@@ -177,6 +198,8 @@ class AdminService:
                         error=f"{type(exc).__name__}: {exc}",
                         max_attempts=settings.OUTBOX_MAX_ATTEMPTS if unpublishable else None,
                     )
+                    # Once an event has failed enough times to need an operator, raise a critical
+                    # alert.
                     if retired:
                         OUTBOX_EVENTS_FAILED.labels(topic=event.topic).inc()
                     if retired or attempts + 1 == settings.OUTBOX_MAX_ATTEMPTS:
@@ -201,11 +224,13 @@ class AdminService:
                             "it may be published twice",
                             row_id,
                         )
+            # Each row is settled in its own short transaction.
             await self.db.commit()
         return len(batch)
 
     @staticmethod
     def _serialize_user_moderation(moderation) -> dict:
+        """Turns a user moderation row into a plain dict for the API response."""
         return {
             "id": moderation.id,
             "user_id": moderation.user_id,
@@ -226,6 +251,10 @@ class AdminService:
     async def list_moderated_users(
         self, status: str | None = None, limit: int = 50, offset: int = 0
     ) -> list[dict]:
+        """Returns a page of user moderation records, newest first.
+
+        The limit is capped at 1000; a negative offset becomes 0.
+        """
         limit = _clamp_limit(limit)
         offset = max(0, offset)
         users = await self.user_repo.list_moderated_users(status, limit, offset)
@@ -286,6 +315,7 @@ class AdminService:
 
     @staticmethod
     def _serialize_content_moderation(moderation) -> dict:
+        """Turns a content flag row into a plain dict for the API response."""
         return {
             "id": moderation.id,
             "content_id": moderation.content_id,
@@ -306,6 +336,14 @@ class AdminService:
         before_commit: BeforeCommit | None = None,
         create_if_unflagged: bool = False,
     ) -> dict | None:
+        """Sets the status of the open flags of a piece of content (for example removed or
+        dismissed).
+
+        Writes an audit entry too.
+        If the content was never flagged, a removal is recorded only when create_if_unflagged is
+        True.
+        before_commit (if given) runs before the commit; if it raises, the changes are rolled back.
+        """
         moderation = await self.content_repo.update_status(content_id, status, resolved_by)
         if moderation is None:
             existing = await self.content_repo.get_by_content_id(content_id)
@@ -373,6 +411,7 @@ class AdminService:
         }
 
     async def get_system_alerts(self, limit: int = 50) -> list[dict]:
+        """Returns unacknowledged system alerts, newest first, up to a limit."""
         alerts = await self.alert_repo.list_unacknowledged(_clamp_limit(limit))
         return [
             {
@@ -389,6 +428,10 @@ class AdminService:
         ]
 
     async def acknowledge_alert(self, alert_id: int, admin_id: str, ip_address: str) -> dict | None:
+        """Marks a system alert as acknowledged, writes an audit entry and commits.
+
+        Returns None if the alert does not exist.
+        """
         alert = await self.alert_repo.acknowledge(alert_id, admin_id)
         if alert:
             await self.audit_repo.create(
@@ -410,6 +453,7 @@ class AdminService:
         return None
 
     async def get_critical_alerts(self) -> list[dict]:
+        """Returns up to 50 active critical alerts, whether acknowledged or not."""
         alerts = await self.alert_repo.list_by_severity("critical", _clamp_limit(50))
         return [
             {
@@ -452,6 +496,10 @@ class AdminService:
 
     @staticmethod
     def _serialize_config(config, sensitive: bool) -> dict:
+        """Turns a setting into a plain dict.
+
+        A sensitive setting (such as a key or password) is masked, so its value is not shown.
+        """
         return {
             "id": config.id,
             "key": config.key,
@@ -498,6 +546,9 @@ class AdminService:
     async def get_audit_logs_by_resource(
         self, resource_type: str, resource_id: str, limit: int = 50
     ) -> list[dict]:
+        """Returns the newest audit log entries about one resource (for example one user), up to a
+        limit.
+        """
         logs = await self.audit_repo.list_by_resource(
             resource_type, resource_id, _clamp_limit(limit)
         )

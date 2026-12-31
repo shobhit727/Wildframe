@@ -1,4 +1,7 @@
-"""User-service privacy routes - consent collection and preference center."""
+"""User-service privacy routes - consent collection and preference center.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 import logging
 from datetime import UTC, datetime
@@ -22,6 +25,9 @@ async def get_consent_repo(db: Annotated[AsyncSession, Depends(get_db)]) -> User
     return UserConsentRepository(db)
 
 
+# Records a user's consent choice for one consent type in one jurisdiction. Refuses with 409 when a
+# record for that combination already exists. The time of consent is set only when the user granted
+# it.
 @router.post("/consent", response_model=ConsentRecordResponse, status_code=status.HTTP_201_CREATED)
 async def create_consent(
     request: ConsentRecordCreate,
@@ -58,6 +64,8 @@ async def list_consent(
     return [ConsentRecordResponse.model_validate(r) for r in records]
 
 
+# Returns the preference center for a user: all their consent records plus the list of consent types
+# the user can change (marketing, analytics, profiling and cookies).
 @router.get("/preferences", response_model=PreferenceCenterResponse)
 async def get_preferences(
     user_id: UUID, repo: Annotated[UserConsentRepository, Depends(get_consent_repo)]

@@ -1,3 +1,6 @@
+"""Smoke checks: the event consumer and the API router can be imported."""
+
+
 def test_auth_final3_a():
     from app.core.event_consumer import run_user_moderation_consumer
 

@@ -1,3 +1,8 @@
+"""Database table for data processors (vendors that handle personal data). The name processors is
+also checked by /ready in main.py.
+Changing a column needs a migration. Not used by any mounted route yet.
+"""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +15,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# One data processor: name, link to its data processing agreement and the status of a vendor change.
 class Processor(Base):
     __tablename__ = "processors"
 

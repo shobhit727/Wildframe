@@ -1,3 +1,7 @@
+"""Database table for the EU compliance switches. Not used by any mounted route yet (see
+app/api/routes/eu.py).
+"""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +14,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# One row of EU switches (AVMS, DSA, DMA) with the time it was created.
 class EUCompliance(Base):
     __tablename__ = "eu_compliance"
 

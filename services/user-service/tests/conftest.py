@@ -1,3 +1,7 @@
+"""Shared test setup: a temporary database session for each test, and a stub that replaces the call to
+auth-service so tests do not need a running auth-service.
+"""
+
 import pytest
 import pytest_asyncio
 from unittest.mock import AsyncMock, MagicMock, patch

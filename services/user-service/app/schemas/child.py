@@ -6,6 +6,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# Body for linking a child account to a parent: both user ids, the relationship (parent or
+# guardian), and how consent is checked (email code, document or credit card).
 class ChildAccountCreate(BaseModel):
     child_user_id: UUID
     parent_user_id: UUID
@@ -15,6 +17,7 @@ class ChildAccountCreate(BaseModel):
     )
 
 
+# What the child-account routes return: the link, and whether parental consent is verified and when.
 class ChildAccountResponse(BaseModel):
     id: UUID
     child_user_id: UUID

@@ -1,3 +1,7 @@
+"""Tests the decompression limit: a normal gzip body passes, and a compressed 'bomb' that expands too
+much is refused.
+"""
+
 import gzip
 import zlib
 from unittest.mock import MagicMock, patch

@@ -31,6 +31,8 @@ logger = logging.getLogger(__name__)
 class UserService:
     """Business logic for user management."""
 
+    # Stores the four repositories used for profiles, devices, preferences and subscription
+    # profiles.
     def __init__(
         self,
         profile_repo: UserProfileRepository,

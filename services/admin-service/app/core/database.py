@@ -49,6 +49,10 @@ class DatabaseManager:
 
     @classmethod
     async def health_check(cls) -> bool:
+        """Checks that the database answers a simple SELECT 1.
+
+        Returns False when no engine exists yet or on any error.
+        """
         if not cls.engine:
             return False
         try:
@@ -65,6 +69,10 @@ class DatabaseManager:
 
 
 async def get_db():
+    """FastAPI dependency: gives each request its own database session, opening the connection pool
+    first if needed.
+    The session is closed when the request ends.
+    """
     if not DatabaseManager.session_factory:
         await DatabaseManager.init()
     assert DatabaseManager.session_factory is not None

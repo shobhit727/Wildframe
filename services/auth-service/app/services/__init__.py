@@ -35,6 +35,8 @@ class MfaChallengeRequired(Exception):
 class AuthService:
     """Business logic for authentication."""
 
+    # Stores the repositories and managers that the login logic needs. The blacklist and session
+    # repositories are optional; they are used to check and record logouts.
     def __init__(
         self,
         user_repo: UserRepository,

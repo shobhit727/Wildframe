@@ -1,3 +1,7 @@
+"""Tests the repositories (profiles, devices, preferences, subscriptions) against a temporary
+database.
+"""
+
 import pytest
 import pytest_asyncio
 from uuid import uuid4

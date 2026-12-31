@@ -1,3 +1,7 @@
+"""Checks that old model fields (email verification code, backup codes) were removed from the models,
+so they cannot come back by mistake.
+"""
+
 import pathlib
 from fastapi import FastAPI
 import warnings

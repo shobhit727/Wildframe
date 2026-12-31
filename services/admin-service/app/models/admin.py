@@ -1,3 +1,8 @@
+"""Database tables of the admin service: moderation decisions for users and content, system alerts,
+system settings, the admin audit log and the outbox (events waiting to be sent to other services).
+Changing a column changes the real database: a migration in migrations/versions is needed too.
+"""
+
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -13,6 +18,8 @@ class Base(DeclarativeBase):
     """SQLAlchemy 2.0 declarative base (mypy-friendly vs declarative_base())."""
 
 
+# One row per moderation decision on a user (for example a suspension or a ban).
+# The newest row is the current state of that user.
 class UserModeration(Base):
     __tablename__ = "user_moderations"
 
@@ -42,6 +49,9 @@ class UserModeration(Base):
     )
 
 
+# One row per flag on a piece of content, raised by a user or by the system, with how it was
+# resolved
+# (status, who resolved it and when).
 class ContentModeration(Base):
     __tablename__ = "content_moderations"
 
@@ -74,6 +84,8 @@ class ContentModeration(Base):
     )
 
 
+# A problem reported by a service (for example an event that could not be delivered).
+# It is shown to admins until someone acknowledges it.
 class SystemAlert(Base):
     __tablename__ = "system_alerts"
 
@@ -103,6 +115,8 @@ class SystemAlert(Base):
     )
 
 
+# A system setting: a unique key with its value, stored as text.
+# Keys that look like secrets are masked when they are shown (see app/core/secrets.py).
 class SystemConfig(Base):
     __tablename__ = "system_configs"
 
@@ -126,6 +140,9 @@ class SystemConfig(Base):
     __table_args__ = (Index("idx_key", "key"),)
 
 
+# Record of an admin action: who did it, to which resource, from which IP and when.
+# The listeners at the end of this file make the table append-only: rows cannot be changed or
+# deleted.
 class AdminAuditLog(Base):
     __tablename__ = "admin_audit_logs"
 

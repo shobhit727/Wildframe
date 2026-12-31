@@ -6,6 +6,9 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# Body for a new data-rights request: the user, the request type (access, portability, correction,
+# deletion, restriction, objection or automated_decision), the data categories and an optional
+# reason.
 class DSARCreateRequest(BaseModel):
     user_id: UUID
     request_type: str = Field(
@@ -16,6 +19,8 @@ class DSARCreateRequest(BaseModel):
     reason: str | None = None
 
 
+# What the DSAR routes return: the request, its status, its deadline (sla_deadline) and when it was
+# verified or completed.
 class DSARResponse(BaseModel):
     id: UUID
     user_id: UUID

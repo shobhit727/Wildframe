@@ -1,3 +1,8 @@
+"""Database table for international data transfer records (source and target region, legal
+mechanism, adequacy flag).
+Not used by any mounted route yet.
+"""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +15,8 @@ class Base(DeclarativeBase):
     pass
 
 
+# One transfer record: source and target region, mechanism (default SCC), adequacy flag and creation
+# time.
 class TransferRecord(Base):
     __tablename__ = "transfer_records"
 

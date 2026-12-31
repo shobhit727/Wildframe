@@ -1,3 +1,7 @@
+"""Database table for legal documents (versioned text that users may have to accept). Not used by
+any mounted route yet.
+"""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +14,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# One legal document: title, version, full text and whether users must accept it.
 class LegalDocument(Base):
     __tablename__ = "legal_documents"
 

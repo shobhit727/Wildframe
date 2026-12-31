@@ -1,3 +1,7 @@
+"""Tests of the repositories against a real temporary SQLite database: create, read, update and the
+append-only audit log.
+"""
+
 import pytest
 import pytest_asyncio
 import pathlib

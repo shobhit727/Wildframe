@@ -1,3 +1,7 @@
+"""Tests of AdminService with a mocked database: moderation of users and content, alerts, settings,
+idempotent repeats, masking of secrets in settings and the append-only audit log.
+"""
+
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
