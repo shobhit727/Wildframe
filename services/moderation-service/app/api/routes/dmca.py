@@ -1,4 +1,7 @@
-"""DMCA routes - takedown, counter-notice, repeat infringer."""
+"""DMCA routes - takedown, counter-notice, repeat infringer.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 from typing import Annotated
 
@@ -12,6 +15,7 @@ from app.schemas.dmca import CounterNoticeCreate, TakedownCreate
 router = APIRouter(prefix="/dmca", tags=["dmca"])
 
 
+# POST /dmca/takedown: records a new takedown request as pending. Commits immediately.
 @router.post("/takedown", status_code=201)
 async def create_takedown(
     request: TakedownCreate, db: Annotated[AsyncSession, Depends(get_db)]

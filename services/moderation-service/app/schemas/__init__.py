@@ -57,6 +57,7 @@ class MakeDecisionRequest(BaseModel):
 # ---------------------------------------------------------------------------
 
 
+# Shape of a flag in API responses (the stored row, with its status and review fields).
 class FlagResponse(BaseModel):
     id: UUID
     content_id: UUID

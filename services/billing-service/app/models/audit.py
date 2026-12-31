@@ -12,6 +12,8 @@ class Base(DeclarativeBase):
     pass
 
 
+# One row of the billing audit log: event type, text details, and when it was written.
+# Used, for example, to record money returned to a customer (event type money_returned).
 class BillingAudit(Base):
     __tablename__ = "billing_audits"
 

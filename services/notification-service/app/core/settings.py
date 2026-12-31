@@ -77,6 +77,10 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
+        """Runs before the values are read. In development it fills in local defaults (database,
+        Redis, JWT secret)
+        for any value that was not given.
+        """
         environment = values.get("ENVIRONMENT") or ""
         if environment in DEV_ENVIRONMENTS:
             for key, value in DEV_DEFAULTS.items():
@@ -85,6 +89,11 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
+        """Outside development, refuses to start unless the database and Redis addresses are set,
+        the database address
+        does not use a known default password, and JWT_SECRET_KEY is set, is not a known default and
+        has 32+ characters.
+        """
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:
             return self
         if self.DATABASE_URL is None:
@@ -113,6 +122,10 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
 
     @model_validator(mode="after")
     def validate_cors_credentials(self) -> "Settings":
+        """Refuses to start in production when every origin is allowed ('*') together with
+        credentials.
+        Use an explicit list of origins instead.
+        """
         if (
             self.ENVIRONMENT == "production"
             and self.CORS_ALLOWED_ORIGINS == ["*"]

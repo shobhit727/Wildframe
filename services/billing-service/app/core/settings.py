@@ -1,3 +1,11 @@
+"""Settings for the billing service, read from environment variables and the .env file.
+
+Currency, the Stripe keys and the service URLs come from here, and production start-up refuses
+default or test secrets. The creator share, pool percentage, SVOD price and tranche percentages
+are also defined here, but the money code uses its own constants in services.py and
+repositories.py, so changing these values does not change the payouts.
+"""
+
 from decimal import Decimal
 
 from pydantic import field_validator, model_validator
@@ -21,6 +29,8 @@ KNOWN_INSECURE_DB_CREDENTIALS = (
 )
 
 
+# All settings of the service. Each field can be overridden by an environment variable of the same
+# name.
 class Settings(ComplianceSettingsMixin, BaseSettings):
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -89,6 +99,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     # country one of its running licences covers.
     TITLE_LICENCE_ENFORCEMENT: bool = False
 
+    # Runs before the values are read. In development and test only, it fills in the local
+    # database and Redis addresses for any setting that was not given.
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
@@ -106,6 +118,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
             return None
         return value
 
+    # Runs after the values are read. Outside development it refuses to start unless the database,
+    # Redis and Stripe keys are real (not defaults), and any Stripe API base uses https.
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:
@@ -137,6 +151,7 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
         validate_currency(self.DEFAULT_CURRENCY)
         return self
 
+    # Production refuses a wildcard CORS origin list together with credentials.
     @model_validator(mode="after")
     def validate_cors_credentials(self) -> "Settings":
         if (

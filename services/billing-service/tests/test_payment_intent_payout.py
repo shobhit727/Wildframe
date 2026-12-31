@@ -1,3 +1,6 @@
+"""Tests the payment-intent webhook: a payment creates a payout and reconciles the invoice;
+duplicates are ignored; bad metadata or a wrong amount is refused."""
+
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4

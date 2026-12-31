@@ -56,6 +56,7 @@ class DuplicateFlagError(ModerationError):
 class ModerationService:
     """Orchestrates content flagging, review, decisions, and strikes."""
 
+    # Keeps the repositories; without a publisher, uses the process-wide event publisher.
     def __init__(
         self,
         flag_repo: ContentFlagRepository,

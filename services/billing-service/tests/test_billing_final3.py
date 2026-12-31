@@ -1,3 +1,6 @@
+"""Checks that the BillingAudit model can be imported."""
+
+
 def test_billing_final3():
     from app.models.audit import BillingAudit
 

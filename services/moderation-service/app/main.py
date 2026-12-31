@@ -1,3 +1,13 @@
+"""Entry point of the moderation service: builds the FastAPI app and its web endpoints.
+
+It handles reports of content (flags), moderator decisions and creator strikes. The API is in
+app/api/moderation_routes.py. The DMCA routes file (app/api/routes/dmca.py) is not mounted here.
+In the background, a worker sends pending outbox rows to the event bus every few seconds. It uses
+PostgreSQL (DatabaseManager), Kafka when EVENT_PUBLISHER is "kafka", and the content and creators
+services through the enforcement calls. Redis is set in the settings but no code uses it.
+Change the middleware order with care.
+"""
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -120,6 +130,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
+        # Middleware: answers 413 if the body is bigger than MAX_BODY_SIZE, else passes it on.
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -144,6 +155,7 @@ def create_app() -> FastAPI:
     # Gate /metrics behind admin token (#469)
     from fastapi import Depends, Header, HTTPException
 
+    # Dependency for /metrics: in production, the request must send METRICS_TOKEN as a Bearer token.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

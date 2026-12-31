@@ -16,6 +16,11 @@ _PREFERENCE_FIELDS = {"in_app_enabled", "email_enabled", "push_enabled", "sms_en
 
 
 class NotificationRepository:
+    """All database queries for notifications and the user's preferences.
+
+    Methods flush their changes to the session; the service decides when to commit.
+    """
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -54,6 +59,9 @@ class NotificationRepository:
     async def get_by_id(
         self, notification_id: UUID, user_id: UUID | None = None
     ) -> Notification | None:
+        """Returns one notification that is not deleted, or None. With user_id given, another
+        user's notification is not returned.
+        """
         stmt = select(Notification).where(
             Notification.id == notification_id,
             Notification.deleted_at.is_(None),
@@ -65,6 +73,9 @@ class NotificationRepository:
     async def get_unread(
         self, user_id: UUID, limit: int | None = None, offset: int = 0
     ) -> list[Notification]:
+        """Returns the user's unread notifications that are not deleted, newest first, with
+        optional limit and offset.
+        """
         stmt = (
             select(Notification)
             .where(
@@ -143,6 +154,9 @@ class NotificationRepository:
         return cast(CursorResult, result).rowcount == 1
 
     async def get_preference(self, user_id: UUID) -> NotificationPreference:
+        """Returns the user's preference switches. The first time, it creates a row with the
+        defaults.
+        """
         stmt = select(NotificationPreference).where(NotificationPreference.user_id == user_id)
         pref = (await self.session.execute(stmt)).scalar_one_or_none()
         if pref is None:
@@ -157,6 +171,10 @@ class NotificationRepository:
         return pref
 
     async def update_preference(self, user_id: UUID, **flags: bool) -> NotificationPreference:
+        """Changes some of the user's on/off switches and stamps updated_at. Unknown names raise
+        ValueError.
+        Flushes only; the service commits.
+        """
         unknown = set(flags) - _PREFERENCE_FIELDS
         if unknown:
             raise ValueError(f"unknown preference fields: {sorted(unknown)}")

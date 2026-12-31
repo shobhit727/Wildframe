@@ -30,6 +30,7 @@ KNOWN_INSECURE_JWT_SECRETS = (
 )
 
 
+# All settings of the service, read from environment variables or a .env file.
 class Settings(ComplianceSettingsMixin, BaseSettings):
     ADMIN_ROLE_VERSION: int = 0
     """Application settings.
@@ -94,6 +95,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     OUTBOX_POLL_INTERVAL_SECONDS: int = 5
     METRICS_TOKEN: str = ""
 
+    # Fills in local defaults (database, Redis, JWT secret, Kafka) only for development, test or no
+    # ENVIRONMENT; values given explicitly are kept.
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
@@ -103,6 +106,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
                 values.setdefault(key, value)
         return values
 
+    # Outside development, database, Redis, JWT secret and Kafka must be set and safe;
+    # otherwise the service refuses to start.
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:

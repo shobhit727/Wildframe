@@ -42,6 +42,12 @@ class EmailChannel:
     name = "email"
 
     async def deliver(self, notification: Notification, recipient=None, template: str = "generic"):
+        """Sends one email for a notification. Raises ChannelUnavailable when SMTP is not configured
+        (skipped, never retried).
+        Raises DeliveryError when there is no recipient, the template does not fit or sending fails
+        (these are retried).
+        The blocking send runs in a thread, so the event loop keeps serving other requests.
+        """
         if not settings.SMTP_HOST:
             raise ChannelUnavailable("SMTP not configured")
         if not recipient:
@@ -64,6 +70,10 @@ class EmailChannel:
             raise DeliveryError(f"smtp send failed: {exc}") from exc
 
     def _send_smtp(self, message: EmailMessage) -> None:
+        """Blocking part of the send, run in a worker thread: connects to the SMTP server with a
+        timeout, starts TLS if
+        SMTP_STARTTLS is on, logs in when a username and password are set, then sends the message.
+        """
         with smtplib.SMTP(
             settings.SMTP_HOST, settings.SMTP_PORT, timeout=settings.SMTP_TIMEOUT
         ) as server:

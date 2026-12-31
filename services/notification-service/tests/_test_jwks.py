@@ -1,3 +1,8 @@
+"""Test helper, not a test: makes a random RSA key pair and its public key set (JWKS).
+
+The tests that sign test tokens import it.
+"""
+
 import base64
 
 from cryptography.hazmat.primitives import serialization

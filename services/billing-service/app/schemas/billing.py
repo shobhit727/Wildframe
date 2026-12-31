@@ -6,6 +6,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# Input for creating a tier. Its names (basic, premium, family) are not the app's tiers
+# (avod, svod, tvod), and only the unregistered tier route uses it.
 class SubscriptionTierCreate(BaseModel):
     name: str = Field(..., pattern="^(basic|premium|family)$")
     jurisdiction: str
@@ -17,6 +19,7 @@ class SubscriptionTierCreate(BaseModel):
     refund_days: int = Field(default=14, ge=0)
 
 
+# What the tier route returns, built from the database row (from_attributes).
 class SubscriptionTierResponse(BaseModel):
     id: UUID
     name: str

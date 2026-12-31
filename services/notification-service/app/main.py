@@ -1,3 +1,12 @@
+"""Entry point of the notification service. create_app() builds the FastAPI app: CORS, the shutdown
+drain,
+a 1 MB body limit, the health and readiness endpoints, the notification routes and /metrics (gated
+in production).
+lifespan() checks the database at startup and closes it at shutdown. Stores its data in its own
+PostgreSQL database.
+Redis is used only for the readiness check. Start reading at create_app().
+"""
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -129,6 +138,10 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
+        """Middleware that refuses request bodies over 1 MB with status 413. It checks the Content-
+        Length header first,
+        then counts the streamed bytes, and keeps the body so the route can read it.
+        """
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -225,6 +238,10 @@ def create_app() -> FastAPI:
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:
+        """Guard for /metrics. In production the request must send the metrics token as a Bearer
+        header, otherwise 401.
+        In other environments no check is made.
+        """
         if settings.ENVIRONMENT == "production":
             expected = (
                 f"Bearer {settings.METRICS_TOKEN}"

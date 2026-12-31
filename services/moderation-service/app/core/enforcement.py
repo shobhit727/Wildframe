@@ -19,6 +19,8 @@ class EnforcementError(Exception):
 
 
 class HttpEnforcer:
+    """Sends a decision to content-service and creators-service with the moderator's token."""
+
     def __init__(self, authorization: str) -> None:
         self.authorization = authorization
 

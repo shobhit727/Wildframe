@@ -1,3 +1,7 @@
+"""Tests of the notification database models: default values, delivery status and read state, unique event ids,
+preference defaults and the rule that unknown preference names are refused.
+"""
+
 import sys
 from pathlib import Path
 import uuid

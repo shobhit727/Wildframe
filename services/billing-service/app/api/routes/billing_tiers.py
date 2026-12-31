@@ -12,6 +12,8 @@ from app.schemas.billing import SubscriptionTierCreate, SubscriptionTierResponse
 router = APIRouter(prefix="/tiers", tags=["billing-tiers"])
 
 
+# Creates a subscription tier row and returns it. This router is not registered in main.py,
+# so the service does not serve it.
 @router.post("", response_model=SubscriptionTierResponse, status_code=201)
 async def create_tier(
     request: SubscriptionTierCreate, db: Annotated[AsyncSession, Depends(get_db)]

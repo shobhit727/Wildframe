@@ -1,3 +1,6 @@
+"""Tests refund handling: a duplicate refund is ignored, partial and repeated refunds update the
+invoice, and a refund above the invoice amount is refused."""
+
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4

@@ -1,3 +1,5 @@
+"""Tests for the analytics repositories, run against an in-memory SQLite database."""
+
 import pytest
 import uuid
 from sqlalchemy import select

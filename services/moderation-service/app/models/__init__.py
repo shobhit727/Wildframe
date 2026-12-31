@@ -1,3 +1,10 @@
+"""Database tables of the moderation service, written as SQLAlchemy classes.
+
+Covers flags, moderation decisions and creator strikes.
+
+The text below this header is the original, longer description of the same tables.
+"""
+
 import uuid
 
 """Moderation service models.

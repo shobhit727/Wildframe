@@ -219,6 +219,9 @@ class SubscriptionRepository:
         self.session = session
 
     async def get_by_user(self, user_id: UUID) -> Subscription | None:
+        """Return the user's subscription row, or None. Reads the current values, not a copy kept in
+        memory.
+        """
         stmt = (
             select(Subscription)
             .where(Subscription.user_id == user_id)
@@ -228,6 +231,10 @@ class SubscriptionRepository:
         return result.scalar_one_or_none()
 
     async def get_pending_checkout(self, user_id: UUID) -> tuple[str | None, int]:
+        """Return the open checkout session id and its generation number, or (None, 0).
+
+        The generation changes each time a new checkout is needed, so a new idempotency key is used.
+        """
         row = (
             await self.session.execute(
                 select(PendingCheckout.session_id, PendingCheckout.generation).where(
@@ -240,6 +247,9 @@ class SubscriptionRepository:
     async def save_pending_checkout(
         self, user_id: UUID, session_id: str | None, generation: int
     ) -> None:
+        """Store or replace the user's pending checkout session. One row per user. The caller
+        commits.
+        """
         values = {"session_id": session_id, "generation": generation}
         await self.session.execute(
             pg_insert(PendingCheckout)
@@ -252,6 +262,7 @@ class SubscriptionRepository:
         return list((await self.session.execute(stmt)).scalars().all())
 
     async def add_customer_id(self, user_id: UUID, stripe_customer_id: str) -> None:
+        """Link a Stripe customer id to the user. Does nothing if the id is already stored."""
         await self.session.execute(
             pg_insert(StripeCustomer)
             .values(stripe_customer_id=stripe_customer_id, user_id=user_id)
@@ -331,6 +342,10 @@ class SubscriptionRepository:
         return True
 
     async def release_return(self, charge_id: str) -> None:
+        """Drop the in-progress claim on a charge so a later delivery can try again.
+
+        An audit row written earlier still stops a repeat of the same charge.
+        """
         await self.session.execute(
             update(StripeSubscriptionState)
             .where(StripeSubscriptionState.stripe_subscription_id == f"charge:{charge_id}")
@@ -340,6 +355,9 @@ class SubscriptionRepository:
     def record_return(
         self, charge_id: str, subscription_id: str, user_id: UUID | None, action: str
     ) -> None:
+        """Add an audit row saying what was done for a refunded or disputed charge. The caller
+        commits it.
+        """
         self.session.add(
             BillingAudit(
                 event_type=RETURN_AUDIT,
@@ -350,6 +368,7 @@ class SubscriptionRepository:
         )
 
     async def mark_cancel_sent(self, stripe_subscription_id: str) -> None:
+        """Record that the cancel was sent to Stripe for this subscription, so it is not resent."""
         await self.save_stripe_state(stripe_subscription_id, None, False)
         await self.session.execute(
             update(StripeSubscriptionState)
@@ -370,6 +389,9 @@ class SubscriptionRepository:
         )
 
     async def get_stripe_state(self, stripe_subscription_id: str) -> StripeSubscriptionState | None:
+        """Return what is stored about a Stripe subscription (last event time, ended time, cancel
+        sent), or None.
+        """
         stmt = (
             select(StripeSubscriptionState)
             .where(StripeSubscriptionState.stripe_subscription_id == stripe_subscription_id)
@@ -380,6 +402,10 @@ class SubscriptionRepository:
     async def save_stripe_state(
         self, stripe_subscription_id: str, event_ts: int | None, ended: bool
     ) -> None:
+        """Insert or update the stored state of a Stripe subscription.
+
+        The event time only moves forward, and the ended time is set once and never cleared.
+        """
         table = StripeSubscriptionState
         insert = pg_insert(table).values(
             stripe_subscription_id=stripe_subscription_id,
@@ -401,6 +427,9 @@ class SubscriptionRepository:
     async def get_by_stripe_subscription_id(
         self, stripe_subscription_id: str
     ) -> Subscription | None:
+        """Find the local subscription row for this Stripe subscription id. The first match is
+        returned.
+        """
         stmt = select(Subscription).where(
             Subscription.stripe_subscription_id == stripe_subscription_id
         )
@@ -426,6 +455,7 @@ class SubscriptionRepository:
     async def create(
         self, user_id: UUID, tier: RevenueTier, monthly_price: Decimal
     ) -> Subscription:
+        """Create a subscription row for a user. Flushes it; the caller commits."""
         sub = Subscription(user_id=user_id, tier=tier, monthly_price=monthly_price)
         self.session.add(sub)
         await self.session.flush()
@@ -434,6 +464,7 @@ class SubscriptionRepository:
     async def update_tier(
         self, user_id: UUID, tier: RevenueTier, monthly_price: Decimal
     ) -> Subscription | None:
+        """Change the tier and price of an existing row. Returns None if there is no row."""
         sub = await self.get_by_user(user_id)
         if sub:
             sub.tier = tier
@@ -449,6 +480,7 @@ class PurchaseRepository:
         self.session = session
 
     async def get_by_user_and_content(self, user_id: UUID, content_id: UUID) -> Purchase | None:
+        """Return the user's purchase of one title, or None if they have not bought it."""
         stmt = select(Purchase).where(
             and_(Purchase.user_id == user_id, Purchase.content_id == content_id)
         )
@@ -469,6 +501,7 @@ class PurchaseRepository:
         currency: str = "USD",
         stripe_payment_intent_id: str | None = None,
     ) -> Purchase:
+        """Record a one-off title purchase. Flushes it; the caller commits."""
         purchase = Purchase(
             user_id=user_id,
             content_id=content_id,
@@ -497,6 +530,7 @@ class InvoiceRepository:
         currency: str = "USD",
         stripe_invoice_id: str | None = None,
     ) -> Invoice:
+        """Create an invoice for a subscription or a purchase. Flushes it; the caller commits."""
         inv = Invoice(
             subscription_id=subscription_id,
             purchase_id=purchase_id,
@@ -515,6 +549,10 @@ class InvoiceRepository:
         return result.scalar_one_or_none()
 
     async def stripe_invoice_ids(self, user_id: UUID) -> list[str]:
+        """Return the Stripe invoice ids of a user, newest first.
+
+        Used to find the Stripe customer of an older payer whose customer id was not stored.
+        """
         stmt = (
             select(Invoice.stripe_invoice_id)
             .where(Invoice.user_id == user_id, Invoice.stripe_invoice_id.is_not(None))
@@ -576,6 +614,9 @@ class CreatorPoolRepository:
     async def create_entry(
         self, cycle_start, cycle_end, net_revenue: Decimal, pool_percentage: Decimal
     ) -> CreatorPoolEntry:
+        """Record a Creator Pool entry for a payout cycle: pool amount = net revenue x pool
+        percentage.
+        """
         entry = CreatorPoolEntry(
             cycle_start=cycle_start,
             cycle_end=cycle_end,
@@ -643,6 +684,9 @@ class MilestoneRepository:
     async def create(
         self, creator_id: UUID, project_title: str, total_commitment: Decimal
     ) -> Milestone:
+        """Create a milestone and its four tranches (10, 20, 30 and 40 per cent). Flushes; the
+        caller commits.
+        """
         ms = Milestone(
             creator_id=creator_id,
             project_title=project_title,
@@ -679,6 +723,7 @@ class MilestoneRepository:
         return ms
 
     async def get_tranches(self, milestone_id: UUID) -> list[MilestoneTranche]:
+        """Return a milestone's tranches in order, without locking them."""
         stmt = (
             select(MilestoneTranche)
             .where(MilestoneTranche.milestone_id == milestone_id)
@@ -765,6 +810,7 @@ class PayoutLedgerRepository:
         return entry
 
     async def get_by_creator(self, creator_id: UUID) -> list[PayoutLedger]:
+        """Return a creator's payout entries, newest cycle first."""
         stmt = (
             select(PayoutLedger)
             .where(PayoutLedger.creator_id == creator_id)

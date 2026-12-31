@@ -1,3 +1,6 @@
+"""Test helper, not a test: makes a throwaway RSA key pair and the matching public key set (JWKS)
+for JWT tests."""
+
 import base64
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives import serialization

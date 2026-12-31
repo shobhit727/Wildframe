@@ -32,6 +32,7 @@ class AnalyticsDSARExport(Base):
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
 
+    # Fills in the defaults (json, 365 days, SLA met, now) for any value the caller did not pass.
     def __init__(self, **kwargs):
         if "export_format" not in kwargs:
             kwargs["export_format"] = "json"

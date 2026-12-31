@@ -61,6 +61,14 @@ DISPUTE_WINDOW_SECONDS = 180 * 24 * 3600
 
 
 async def reconcile_cancellations(session: AsyncSession) -> dict:
+    """Compare each user's access with Stripe and repair what differs. Runs from main.py on a timer.
+
+    It also looks for paying Stripe customers that no user is known for, and ends subscriptions
+    paid by
+    charges refunded in the last 45 days or lost in disputes in the last 180 days. Returns the
+    counts
+    (also set as gauges) and the users charged by more than one subscription.
+    """
     repo = SubscriptionRepository(session)
     counts = dict.fromkeys(
         ("still_billing", "unmatched", "unverifiable", "check_failed", "duplicate"), 0
@@ -68,6 +76,7 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
     duplicates: dict[str, list[str]] = {}
     repaired = 0
 
+    # Step 1: read our copy (customer ids, subscription rows, access), then end the transaction.
     owners = dict(
         (
             await session.execute(select(StripeCustomer.stripe_customer_id, StripeCustomer.user_id))
@@ -81,6 +90,7 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
     # Do not keep a transaction open across the Stripe calls below.
     await session.rollback()
 
+    # Step 2: list the live subscriptions at Stripe and name each owner; unknown payers are alerted.
     # What Stripe holds, to find payers the database does not know about.
     listed: dict[UUID, set[str]] = {}
     complete = True
@@ -109,6 +119,7 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
         counts["check_failed"] += 1
         complete = False
 
+    # Step 3: check each user against Stripe, one at a time. A failure is counted; the run goes on.
     # What the loops below read is committed before each Stripe call.
     for user_id in sorted(set(rows) | set(owners.values()) | set(listed), key=str):
         # Stripe has nothing live for them and they have nothing to lose.
@@ -155,6 +166,7 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
             duplicates[str(user_id)] = charging
             counts["duplicate"] += 1
 
+    # Step 4: end subscriptions paid by charges that were refunded or lost in a dispute.
     # A refund or dispute event Stripe gave up on is found here. Monthly plans:
     # anything about the running period was made within this window.
     now = int(time.time())
@@ -181,6 +193,7 @@ async def reconcile_cancellations(session: AsyncSession) -> dict:
             repaired += 1
             logger.warning("Reconciliation stopped the subscription paid by charge %s", charge_id)
 
+    # Step 5: publish the counts as gauges and record when this run succeeded.
     for state, value in counts.items():
         CANCEL_DRIFT.labels(state=state).set(value)
     RECONCILE_LAST_SUCCESS.set_to_current_time()

@@ -1,3 +1,5 @@
+"""Test helper: builds a fake public key set (JWKS) from a generated RSA key."""
+
 import base64
 
 from cryptography.hazmat.primitives import serialization

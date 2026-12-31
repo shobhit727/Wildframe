@@ -1,4 +1,7 @@
-"""Analytics-service DSAR routes - export and retention compliance."""
+"""Analytics-service DSAR routes - export and retention compliance.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 import logging
 from datetime import UTC, datetime

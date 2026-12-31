@@ -42,11 +42,21 @@ _CHANNEL_PREF_ATTR = {
 
 
 class NotificationService:
+    """Business logic for notifications.
+
+    Creates and sends them through the channels, retries failed channels, lists and marks them
+    as read, deletes them (soft delete) and manages the user's channel preferences.
+    Methods that change data commit the session themselves.
+    """
+
     def __init__(
         self,
         notif_repo: NotificationRepository,
         quota_tracker: EmailQuotaTracker | None = None,
     ):
+        """Takes the repository and an optional quota tracker. The shared module-level tracker is
+        used when none is given.
+        """
         self.notif_repo = notif_repo
         self._quota_tracker = quota_tracker if quota_tracker is not None else _EMAIL_QUOTA
 
@@ -68,32 +78,40 @@ class NotificationService:
         are enforced server-side: disabled channels are skipped. Channels are
         dispatched independently — one failing channel never drops the rest.
         """
+        # Clean the title and the message first (unsafe content removed, length cut to the database
+        # column size).
         title = sanitize_text(title, max_length=TITLE_MAX_LENGTH)
         message = sanitize_text(message, max_length=MESSAGE_MAX_LENGTH)
         requested = channels if channels else [channel]
         pref = await self.notif_repo.get_preference(user_id)
+        # Keep only the channels the user has switched on.
         enabled = [name for name in requested if self._preference_allows(pref, name)]
         skipped = [name for name in requested if name not in enabled]
         primary_channel = enabled[0] if enabled else channel
 
+        # If this event was already handled, return the old result instead of sending again.
         if event_id is not None:
             existing = await self.notif_repo.get_by_event_id(event_id)
             if existing is not None:
                 return {"status": existing.delivery_status}
 
+        # Nothing is allowed for this user, so there is nothing to send.
         if not enabled:
             return {"status": "skipped"}
 
+        # Store the notification row first, so that a failed send can still be seen and retried.
         notif, created = await self.notif_repo.create(
             user_id, title, message, primary_channel, event_id
         )
         if not created:
             return {"status": notif.delivery_status}
+        # Send through every allowed channel, then write down what happened to each one.
         outcomes = await self._dispatch(
             notif, enabled, email_address=email_address, template=template
         )
         outcomes.update({name: "skipped: preference disabled" for name in skipped})
         self._record_outcomes(notif, outcomes)
+        # Commit the notification and its results together.
         await self.notif_repo.session.commit()
 
         return {"status": notif.delivery_status}
@@ -181,6 +199,11 @@ class NotificationService:
 
     @staticmethod
     def _record_outcomes(notif, outcomes: dict[str, str]) -> None:
+        """Writes the per-channel results as JSON into delivery_errors and sets the overall status:
+        sent (all channels worked), partial (some worked), failed (none worked and one failed) or
+        skipped.
+        delivered_at is set the first time something is sent and cleared when nothing was.
+        """
         notif.delivery_errors = json.dumps(outcomes)
         sent = sum(outcome == "sent" for outcome in outcomes.values())
         failed = any(outcome.startswith("failed") for outcome in outcomes.values())
@@ -237,6 +260,7 @@ class NotificationService:
 
     @staticmethod
     def _pref_dict(pref: NotificationPreference) -> dict:
+        """Turns a preference row into a plain dict with the four on/off switches."""
         return {
             "in_app_enabled": pref.in_app_enabled,
             "email_enabled": pref.email_enabled,

@@ -1,3 +1,10 @@
+"""Checks the login tokens that the billing service receives.
+
+Uses the shared SDK verifier with auth-service's published keys (JWKS). Keys are cached for 5
+minutes.
+Used by every route that needs a logged-in user, and by the milestone checks.
+"""
+
 import time
 from typing import Any, cast
 
@@ -46,6 +53,7 @@ def verify_with_jwks(
 
 
 async def fetch_jwks(url: str | None = None) -> dict:
+    """Download the public key set (JWKS) from auth-service. An HTTP error is raised, not hidden."""
     target = url or settings.JWT_JWKS_URL
     async with httpx.AsyncClient(timeout=5.0) as client:
         resp = await client.get(target)
@@ -59,6 +67,7 @@ async def fetch_jwks(url: str | None = None) -> dict:
 
 
 async def get_cached_jwks(url: str | None = None, ttl: int = 300) -> dict:
+    """Return the key set, reusing a copy for ttl seconds (default 5 minutes) for the same URL."""
     global _jwks_cache, _jwks_expiry, _jwks_url_cached
     target = url or settings.JWT_JWKS_URL
     now = time.time()
@@ -74,6 +83,11 @@ async def get_cached_jwks(url: str | None = None, ttl: int = 300) -> dict:
 async def verify_token(
     token: str, expected_type: str = "access", jwks_override: dict | None = None
 ) -> dict[str, Any]:
+    """Check a token's signature and claims and return them. Access tokens are also checked for
+    revocation.
+
+    jwks_override lets tests supply their own keys. A bad token raises JWTError.
+    """
     if jwks_override is not None:
         return verify_with_jwks(token, jwks_override, expected_type=expected_type)
     jwks = await get_cached_jwks()

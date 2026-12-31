@@ -1,3 +1,6 @@
+"""Tests JWT checks against the published keys (JWKS): a valid RS256 token passes; HS256, an
+unknown or missing key id, and a wrong audience or issuer are refused."""
+
 import base64
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch

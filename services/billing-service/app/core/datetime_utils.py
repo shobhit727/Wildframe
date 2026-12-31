@@ -1,3 +1,5 @@
+"""Time helper: gives the current UTC time without a timezone, as the database columns expect."""
+
 from datetime import UTC, datetime
 
 

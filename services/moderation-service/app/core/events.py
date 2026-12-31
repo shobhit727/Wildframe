@@ -1,3 +1,9 @@
+"""Event bus support: the domain event type and the publisher that sends events out.
+
+Two publishers exist: an in-memory one (default, for tests and local runs) and a Kafka one,
+chosen by EVENT_PUBLISHER. Other code only uses get_event_publisher(), never a publisher class.
+"""
+
 from __future__ import annotations
 
 from typing import Any
@@ -50,6 +56,7 @@ class Event:
     event_id: str = field(default_factory=lambda: str(uuid4()))
     occurred_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
+    # The JSON-friendly dict that is sent to Kafka (or logged).
     def to_dict(self) -> dict[str, Any]:
         return {
             "event_id": self.event_id,
@@ -95,6 +102,7 @@ class InMemoryEventPublisher(EventPublisher):
         self.sent: list[Event] = []
 
     async def publish(self, event: Event) -> None:
+        """Keep the event in the list and write a log line; nothing is sent over a network."""
         self.sent.append(event)
         logger.info(
             "event published (in-memory): topic=%s key=%s event_id=%s payload=%s",
@@ -119,6 +127,8 @@ class KafkaEventPublisher(EventPublisher):
         self.client_id = client_id
         self._producer: Any = None
 
+    # Creates and starts the Kafka producer on first use. If start fails, it is stopped and the
+    # error is raised.
     async def _get_producer(self):
         if self._producer is None:
             from aiokafka import AIOKafkaProducer
@@ -141,6 +151,7 @@ class KafkaEventPublisher(EventPublisher):
         return self._producer
 
     async def publish(self, event: Event) -> None:
+        """Send the event to the topic named in it and wait until Kafka confirms it."""
         producer = await self._get_producer()
         await producer.send_and_wait(
             topic=event.topic,

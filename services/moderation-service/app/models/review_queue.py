@@ -12,6 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# One review item in the moderation queue: automatic or human review of a review, with its status.
 class ReviewModeration(Base):
     __tablename__ = "review_moderation"
 

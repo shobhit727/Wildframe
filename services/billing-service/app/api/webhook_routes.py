@@ -1,3 +1,5 @@
+"""Receives and applies the Stripe webhook events of the billing service."""
+
 from typing import Annotated, Any
 
 """Stripe webhook handler for the billing service.
@@ -82,6 +84,13 @@ async def _handle_checkout_session_completed(
     event: dict[str, Any],
     service: BillingService,
 ) -> None:
+    """Handle a finished Stripe Checkout session.
+
+    A subscription (SVOD) session grants access through sync_access, after a duplicate check.
+    A title (TVOD) session records the purchase only if it was paid and the amount and currency
+    match the server price. Otherwise it raises, so the event is marked failed and Stripe retries.
+    """
+    # Step 1: find the session, its metadata and the user it belongs to.
     session = event["data"]["object"]
     metadata = session.get("metadata", {})
     user_id_str = metadata.get("user_id") or session.get("client_reference_id")
@@ -91,6 +100,7 @@ async def _handle_checkout_session_completed(
 
     user_id = UUID(user_id_str)
     tier = metadata.get("tier")
+    # Subscription branch: refuse a second live subscription, then record access from Stripe.
     if tier:
         try:
             tier_enum = RevenueTier(tier.lower())
@@ -128,6 +138,7 @@ async def _handle_checkout_session_completed(
             logger.warning("TVOD checkout missing content_id: %s", session.get("id"))
             return
 
+        # Title branch: check payment, currency and amount against the server price, then record it.
         content_id = UUID(content_id_str)
         payment_status = session.get("payment_status")
         if payment_status != "paid":
@@ -229,6 +240,8 @@ async def _handle_subscription_deleted(
     event: dict[str, Any],
     service: BillingService,
 ) -> None:
+    """Handle a deleted subscription: re-read it from Stripe, and remember it if no user is
+    found."""
     sub_obj = event["data"]["object"]
     if await _sync_from_event(sub_obj, service, sub_obj.get("id")) is None and sub_obj.get("id"):
         # Nobody to sync yet: remember it, so it is never granted.
@@ -334,10 +347,15 @@ async def _handle_payment_intent_succeeded(
     event: dict[str, Any],
     service: BillingService,
 ) -> None:
+    """Handle a paid title. Checks the amount and currency against the server price, marks the
+    invoice paid, and records the creator's share in the payout ledger once (keyed by payment
+    intent). The creator is the one content-service names. Any mismatch raises BillingError.
+    """
     pi = event["data"]["object"]
     pi_id = pi.get("id")
     if not pi_id:
         raise BillingError("Missing payment_intent id")
+    # Step 1: read the amount and currency, and check the currency is the one we sell in.
     amount_minor = pi.get("amount")
     if amount_minor is None:
         amount_minor = pi.get("amount_received")
@@ -361,6 +379,7 @@ async def _handle_payment_intent_succeeded(
         )
 
     amount = from_minor_units(amount_minor, currency)
+    # Step 2: work out the creator's share, and find the title (stored purchase, else metadata).
     creator_share = BillingService.calculate_creator_share(amount)
     purchase = None
     content_id = None
@@ -382,6 +401,7 @@ async def _handle_payment_intent_succeeded(
             raise BillingError(
                 "Missing content_id in payment_intent metadata and no purchase found for pi"
             )
+    # Step 3: read the server price and creator from content-service; check the amount matches.
     try:
         canonical_price, authoritative_creator_id = await service._fetch_content_details(content_id)
     except ValueError as exc:
@@ -391,6 +411,7 @@ async def _handle_payment_intent_succeeded(
         raise BillingError(
             f"Amount mismatch: expected {expected_minor} got {amount_minor} for content {content_id}"
         )
+    # Step 4: for a stored purchase, check amount, currency and invoice, then mark it paid.
     invoice = None
     if purchase is not None:
         try:
@@ -423,6 +444,7 @@ async def _handle_payment_intent_succeeded(
             if invoice.status != InvoiceStatus.PAID:
                 invoice.status = InvoiceStatus.PAID
                 invoice.paid_at = naive_utc_now()
+    # Step 5: save the creator's share in the payout ledger; the payment is the key (no repeats).
     idem_key = f"pi:{pi_id}"
     now = naive_utc_now()
     cycle_start = now
@@ -470,6 +492,10 @@ async def _process_single_refund_obj(
     charge_fallback: str | None = None,
     charge_obj: dict[str, Any] | None = None,
 ) -> None:
+    """Turn one Stripe refund into a call to process_refund (amount, currency, user, invoice).
+
+    A bad amount, currency or id raises BillingError.
+    """
     refund_id = refund_obj.get("id")
     if not refund_id:
         return
@@ -496,6 +522,7 @@ async def _process_single_refund_obj(
     except CurrencyError as exc:
         raise BillingError(str(exc)) from exc
 
+    # Step 2: read the user and invoice ids from the metadata, if present.
     amount = from_minor_units(amount_minor, currency)
     user_id = None
     invoice_id = None
@@ -512,6 +539,7 @@ async def _process_single_refund_obj(
             invoice_id = UUID(str(metadata["invoice_id"]))
         except ValueError as exc:
             raise BillingError(f"Invalid invoice_id {metadata['invoice_id']}") from exc
+    # Step 3: hand the refund to the service, which records it once.
     reason = refund_obj.get("reason")
     await service.process_refund(
         refund_id=refund_id,
@@ -537,11 +565,19 @@ async def _handle_refund(
     event: dict[str, Any],
     service: BillingService,
 ) -> None:
+    """Apply the refunds in a refund event.
+
+    refund.created carries one refund. charge.refunded lists its refunds, or, if the list is
+    missing, asks Stripe for the charge. If the charge cannot be read, a warning is logged and
+    the function returns.
+    """
     event_type = event.get("type")
     obj = event["data"]["object"]
+    # Step 1: refund.created carries one refund.
     if event_type == "refund.created":
         await _process_single_refund_obj(obj, service)
     elif event_type == "charge.refunded":
+        # Step 2: charge.refunded lists its refunds on the event.
         charge_id = obj.get("id")
         refunds = obj.get("refunds")
         data: list[dict[str, Any]] = []
@@ -555,6 +591,7 @@ async def _handle_refund(
                     refund_obj, service, charge_fallback=charge_id, charge_obj=obj
                 )
         else:
+            # Step 3: if the list is missing, ask Stripe for the charge.
             # Only the Stripe lookup is tolerated: a failure while applying a
             # refund must reach the dispatcher so the inbox marks the event
             # FAILED and Stripe retries it, as in the embedded-refunds branch.
@@ -582,6 +619,7 @@ async def _handle_refund(
 
 
 async def _handle_refund_event(event: dict[str, Any], service: BillingService) -> None:
+    """Apply the refund amounts, then end or stop the subscription paid by that charge."""
     await _handle_refund(event, service)
     obj = event["data"]["object"]
     charge_id = obj.get("id") if event.get("type") == "charge.refunded" else obj.get("charge")

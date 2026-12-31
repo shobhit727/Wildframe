@@ -1,3 +1,6 @@
+"""Tests the default values and index definitions of the billing models (tiers, commerce records,
+payout ledger)."""
+
 import uuid
 from datetime import datetime
 import pytest

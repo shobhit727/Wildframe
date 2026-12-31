@@ -1,3 +1,7 @@
+"""Tests of NotificationRepository against a temporary SQLite database: create and fetch, unread counts,
+read marks only for the owner, idempotent soft delete and the preference defaults.
+"""
+
 import sys
 from pathlib import Path
 from uuid import uuid4

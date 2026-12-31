@@ -283,6 +283,7 @@ async def _honour_cancel(
 
 
 def _access(row: Subscription | None) -> tuple | None:
+    """Snapshot of the fields that decide access, taken before and after a sync to see a change."""
     if row is None:
         return None
     return (
@@ -296,6 +297,9 @@ def _access(row: Subscription | None) -> tuple | None:
 
 
 class SyncResult(NamedTuple):
+    """What sync_access returns: changed says whether access changed; row is the user's
+    subscription row; subs is what Stripe returned; still_billed lists the ids still charging."""
+
     changed: bool
     row: Subscription | None
     subs: list[dict]
@@ -321,11 +325,13 @@ async def sync_access(
     ``customer_id`` names the user when it is already stored. ``ended_id`` comes
     from a signed ``deleted`` event, for a subscription Stripe no longer knows.
     """
+    # Step 1: find the user, from the customer id when it is not already known. No user, no work.
     if user_id is None and customer_id:
         user_id = await repo.get_customer_owner(customer_id)
     if user_id is None:
         return SyncResult(False, None, [])
     given = [c for c in [customer_id, *(more_customers or [])] if c]
+    # Step 2: read Stripe without a lock; write only if no newer read came first. Up to 3 tries.
     for _ in range(3):  # again if our own cancel or resume overtook the read
         ticket = await repo.take_ticket(user_id)
         row = await repo.get_by_user(user_id)
@@ -345,6 +351,8 @@ async def sync_access(
     else:
         return SyncResult(False, None, [])  # something newer was written each time
 
+    # Step 3: remember the customer ids. Subscriptions Stripe reports as ended are kept in the list,
+    # but not as usable ones, and stored ones already marked ended are left out too.
     for found in dict.fromkeys([*given, *(s.get("customer") for s in subs)]):
         if found:
             await repo.add_customer_id(user_id, found)
@@ -358,6 +366,7 @@ async def sync_access(
         if state is None or state.ended_at is None:
             usable.append(remote)
 
+    # Step 4: update the local row from the subscriptions that are still live.
     before = _access(row)
     if row and row.legacy_cancel_suspect:
         # What was bought after the cancel is not what the user cancelled.
@@ -382,6 +391,7 @@ async def sync_access(
             revoke(row)
     await repo.session.flush()
 
+    # Step 5: work out which renewing subscriptions still charge the user without giving access.
     billed = [s for s in subs if is_renewing(s)]
     if row and has_access(row):
         since = row.cancelled_at if row.legacy_cancel_suspect else None
@@ -390,6 +400,7 @@ async def sync_access(
 
 
 def revoke(row: Subscription) -> None:
+    """Take access away: cancelled, free tier, price 0, no end date. The caller saves the row."""
     row.status = SubscriptionStatus.CANCELLED
     row.is_active = False
     row.tier = RevenueTier.AVOD
@@ -400,6 +411,7 @@ def revoke(row: Subscription) -> None:
 
 
 def _monthly_price(remote: Mapping) -> Decimal:
+    """Monthly price from the first Stripe price on the subscription; SVOD list price if missing."""
     try:
         price = remote["items"]["data"][0]["price"]
         return from_minor_units(int(price["unit_amount"]), str(price["currency"]))
@@ -526,6 +538,7 @@ class BillingService:
         refund_repo: RefundRepository,
         webhook_events_repo: WebhookEventRepository,
     ):
+        """Keep the repositories. Opens no database work and calls no Stripe."""
         self.sub_repo = sub_repo
         self.purchase_repo = purchase_repo
         self.inv_repo = inv_repo
@@ -595,6 +608,7 @@ class BillingService:
         Returns the row (``cancel_at_period_end`` False when there was nothing to
         cancel, as for a user who never paid), or None without a row.
         """
+        # Step 1: read the stored row, the Stripe customers, and (for an old payer) the invoices.
         sub = await self.sub_repo.get_by_user(user_id)
         customers = await self.sub_repo.get_customer_ids(user_id)
         paid = bool(sub and has_access(sub))
@@ -608,6 +622,7 @@ class BillingService:
         requested = naive_utc_now()
         # No transaction stays open across the Stripe calls below.
         await self.sub_repo.session.commit()
+        # Step 2: stop each live subscription at Stripe. A Stripe error stops here.
         try:
             for invoice_id in invoice_ids:
                 customer = await asyncio.to_thread(StripeClient.invoice_customer, invoice_id)
@@ -631,6 +646,7 @@ class BillingService:
                     ends[remote["id"]] = period_end(remote)
         except StripeError as exc:
             raise self._cancellation_failed(user_id, "stripe_error", str(exc)) from exc
+        # Step 3: nothing stopped but still paid? Re-check; an earlier try may have ended it.
         if not stopped and paid:
             # An earlier attempt may have ended it at once and lost the answer.
             synced = await sync_access(
@@ -647,6 +663,7 @@ class BillingService:
             await sync_access(self.sub_repo, None, user_id=user_id, more_customers=customers)
             await self.sub_repo.session.commit()
 
+        # Step 4: record the cancel on the row and the Stripe results, then save.
         sub = await self.sub_repo.get_by_user_for_update(user_id)
         if not sub:
             return None
@@ -682,15 +699,18 @@ class BillingService:
         the open session, so a second payment cannot be opened. The Stripe
         customer is created and stored first, so whatever is bought can be listed.
         """
+        # Step 1: read the stored subscription and any open checkout session.
         sub = await self.sub_repo.get_by_user(user_id)
         stored_id = sub.stripe_subscription_id if sub else None
         customers = await self.sub_repo.get_customer_ids(user_id)
         session_id, generation = await self.sub_repo.get_pending_checkout(user_id)
         await self.sub_repo.session.commit()
 
+        # Step 2: refuse if Stripe already holds a subscription that charges this user.
         live = await self._live_subscriptions(customers, [stored_id])
         if any(s.get("status") in CHARGING_STATUSES for s in live):
             raise AlreadySubscribed("You already have a subscription.")
+        # Step 3: reuse an open checkout session. If it was paid, wait for the webhook.
         if session_id:
             previous = await asyncio.to_thread(StripeClient.retrieve_checkout_session, session_id)
             if previous.get("status") == "open":
@@ -702,6 +722,7 @@ class BillingService:
                     # Paid, webhook not processed yet.
                     raise AlreadySubscribed("Your payment is being processed.")
             generation += 1
+        # Step 4: reuse a Stripe customer that still exists, or create one and store its id.
         customer_id = None
         gone = ""
         for known in customers:
@@ -713,6 +734,7 @@ class BillingService:
             customer_id = await asyncio.to_thread(StripeClient.create_customer, user_id, gone)
             await self.sub_repo.add_customer_id(user_id, customer_id)
             await self.sub_repo.session.commit()
+        # Step 5: create the checkout session; the idempotency key makes a retry get the same one.
         try:
             session = await asyncio.to_thread(
                 StripeClient.create_checkout_session,
@@ -731,6 +753,7 @@ class BillingService:
                 await self.sub_repo.save_pending_checkout(user_id, None, generation + 1)
                 await self.sub_repo.session.commit()
             raise
+        # Step 6: remember the session, so a repeated call reuses it, and return its payment link.
         await self.sub_repo.save_pending_checkout(user_id, session.id, generation)
         return str(session.url)
 
@@ -791,6 +814,7 @@ class BillingService:
         return sub
 
     def _cancellation_failed(self, user_id: UUID, reason: str, detail: str) -> CancellationFailed:
+        """Count and log a failed cancellation as an ALERT, then return the error for the user."""
         CANCELLATION_FAILURES.labels(reason=reason).inc()
         self._logger.error(
             "ALERT cancellation failed for user %s (%s): %s. The user may still be charged.",
@@ -814,6 +838,11 @@ class BillingService:
         return await self._fetch_content_price(content_id)
 
     async def _fetch_content_details(self, content_id: UUID) -> tuple[Decimal, UUID]:
+        """Ask content-service for a title's TVOD price and creator.
+
+        Raises ValueError if the title is missing, has no price or creator, or the call fails.
+        Any title is priced, whatever the buyer's country.
+        """
         content_service_url = "http://content-service:8000"
         # Any title can be priced, whatever the buyer's country.
         async with httpx.AsyncClient(timeout=5.0, headers={"X-Viewer-Country": "*"}) as client:
@@ -906,10 +935,15 @@ class BillingService:
         payment_intent_id: str | None = None,
         stripe_invoice_id: str | None = None,
     ) -> Refund:
+        """Record one refund against the right invoice, exactly once. Stripe is the authority for
+        the amount. A refund that cannot be matched to an invoice, or does not match it, is kept as
+        PENDING_REVIEW and not applied. Returns the stored refund row."""
         validate_currency(currency)
+        # Step 1: a refund already stored is returned unchanged.
         existing = await self.refund_repo.get_by_refund_id(refund_id)
         if existing:
             return existing
+        # Step 2: ask Stripe for the refund and its charge.
         # Stripe is asked before the lock, with no transaction open.
         await self.commit()
         try:
@@ -925,6 +959,7 @@ class BillingService:
                 )
             except Exception:
                 charge_obj = None
+        # Step 3: lock this refund id so a duplicate delivery waits, then check again.
         # Held until this transaction ends, so a concurrent delivery of the same
         # refund waits here and then sees the committed row below instead of
         # applying the refund to the invoice a second time.
@@ -932,6 +967,7 @@ class BillingService:
         existing = await self.refund_repo.get_by_refund_id(refund_id)
         if existing:
             return existing
+        # Step 4: take amount and currency from Stripe if it has them; a mismatch goes to review.
         authoritative_amount = None
         authoritative_currency = None
         authoritative_charge = charge_id or None
@@ -978,6 +1014,7 @@ class BillingService:
                     currency = authoritative_currency
         except Exception:
             pass
+        # Step 5: find the invoice by Stripe invoice id, then payment intent, then charge.
         resolved_invoice = None
         resolved_invoice_id = None
         if resolved_invoice_id is None:
@@ -1040,6 +1077,7 @@ class BillingService:
                             resolved_invoice_id = inv.id
                 except Exception:
                     pass
+        # Step 6: if Stripe found no invoice, use the invoice the caller gave, if any.
         if resolved_invoice_id is None and invoice_id is not None:
             # Stripe linkage unavailable (a routine Stripe degradation) — fall
             # back to the caller-supplied local invoice rather than stranding a
@@ -1047,6 +1085,7 @@ class BillingService:
             resolved_invoice = await self.inv_repo.get(invoice_id)
             if resolved_invoice is not None:
                 resolved_invoice_id = resolved_invoice.id
+        # Step 7: no invoice matches, or the invoice or currency differs: keep it for review.
         if resolved_invoice is None:
             refund = await self.refund_repo.create(
                 refund_id=refund_id,
@@ -1106,6 +1145,7 @@ class BillingService:
         # that sets it also sets ``resolved_invoice_id`` to its id. Reading the id
         # off the invoice keeps the two from drifting apart and needs no extra
         # narrowing of the parallel optional.
+        # Step 8: apply the refund to the invoice; reject it if it exceeds the invoice amount.
         applied = await self.refund_repo.apply_to_invoice(resolved_invoice.id, amount)
         status = RefundStatus.PROCESSED if applied else RefundStatus.REJECTED
         if status == RefundStatus.REJECTED:

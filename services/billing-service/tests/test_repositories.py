@@ -1,3 +1,6 @@
+"""Tests the billing repositories (subscriptions, purchases, invoices, regional floors,
+statements)."""
+
 import os
 from collections.abc import AsyncIterator
 from contextlib import ExitStack, asynccontextmanager

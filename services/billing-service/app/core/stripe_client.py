@@ -396,6 +396,9 @@ class StripeClient:
 
     @staticmethod
     def customer_user_id(customer_id: str) -> str | None:
+        """The user id stored on a Stripe customer's metadata, or None if it has none. Raises
+        StripeError on failure.
+        """
         try:
             customer: Any = stripe.Customer.retrieve(customer_id)
         except _StripeError as exc:
@@ -454,6 +457,9 @@ class StripeClient:
 
     @staticmethod
     def customer_exists(customer_id: str) -> bool:
+        """True if the Stripe customer exists and is not deleted. False if Stripe says it is
+        missing. Other errors raise StripeError.
+        """
         try:
             customer: Any = stripe.Customer.retrieve(customer_id)
         except stripe.InvalidRequestError as exc:
@@ -466,6 +472,9 @@ class StripeClient:
 
     @staticmethod
     def invoice_customer(invoice_id: str) -> str | None:
+        """The Stripe customer id of an invoice, or None if the invoice is missing (for example from
+        an earlier Stripe account).
+        """
         try:
             customer = stripe.Invoice.retrieve(invoice_id).get("customer")
         except stripe.InvalidRequestError as exc:
@@ -478,6 +487,11 @@ class StripeClient:
 
     @staticmethod
     def create_customer(user_id: UUID, replacing: str = "") -> str:
+        """Create a Stripe customer for the user and return its id.
+
+        The idempotency key makes a retry return the same customer. The "replacing" suffix gives a
+        new key after an earlier customer was found to be gone.
+        """
         try:
             customer = stripe.Customer.create(
                 metadata={"user_id": str(user_id)}, idempotency_key=f"customer:{user_id}{replacing}"
@@ -510,6 +524,7 @@ class StripeClient:
 
     @staticmethod
     def retrieve_refund(refund_id: str) -> dict[str, Any]:
+        """Read a refund from Stripe as a plain dict. Raises StripeError on failure."""
         try:
             obj = stripe.Refund.retrieve(refund_id)
             return dict(obj) if not isinstance(obj, dict) else obj
@@ -518,6 +533,7 @@ class StripeClient:
 
     @staticmethod
     def retrieve_charge(charge_id: str) -> dict[str, Any]:
+        """Read a charge from Stripe as a plain dict. Raises StripeError on failure."""
         try:
             obj = stripe.Charge.retrieve(charge_id)
             return dict(obj) if not isinstance(obj, dict) else obj
@@ -526,6 +542,7 @@ class StripeClient:
 
     @staticmethod
     def retrieve_payment_intent(pi_id: str) -> dict[str, Any]:
+        """Read a payment intent from Stripe as a plain dict. Raises StripeError on failure."""
         try:
             obj = stripe.PaymentIntent.retrieve(pi_id)
             return dict(obj) if not isinstance(obj, dict) else obj

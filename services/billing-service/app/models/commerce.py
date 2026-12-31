@@ -1,3 +1,8 @@
+"""Commerce invoice record: amounts in cents, tax and currency, one row per invoice id.
+
+Not used by the running service: the commerce route is not registered in main.py.
+"""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +15,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# A stored commerce invoice: amount and tax in cents, unique per invoice id.
 class CommerceRecord(Base):
     __tablename__ = "commerce_records"
 

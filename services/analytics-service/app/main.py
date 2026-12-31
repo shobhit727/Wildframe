@@ -1,3 +1,12 @@
+"""Entry point of the analytics service: builds the FastAPI app and its web endpoints.
+
+It starts the app (checking the database on startup), exposes /health, /ready and a
+token-protected /metrics, and stops the app gracefully (waits up to 30 seconds for running
+requests). It uses PostgreSQL (DatabaseManager), Redis (readiness check only) and the content
+client for outside lookups. The analytics routes live in app/api/analytics_routes.py.
+Change the middleware order here with care.
+"""
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -29,7 +38,7 @@ _MAX_DRAIN_SECONDS = 30
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Manage FastAPI application lifespan."""
+    """Run startup checks before requests arrive; clean up after the last request has finished."""
     global _shutdown_event
     # Startup
     _shutdown_event = asyncio.Event()
@@ -73,7 +82,7 @@ async def lifespan(app: FastAPI):
 
 
 def create_app() -> FastAPI:
-    """Create and configure FastAPI application."""
+    """Build the FastAPI app: routes, middleware, observability and the error handler."""
     # Disable docs in production (#468)
     app = FastAPI(
         title=settings.SERVICE_NAME,
@@ -114,12 +123,14 @@ def create_app() -> FastAPI:
                 _in_flight_requests -= 1
 
     # Status-only health endpoint (#628)
+    # Liveness: only says the process is running; it does not check the database.
     @app.get("/health")
     async def health() -> dict:
         """Health check endpoint — liveness only, no dependency topology."""
         return {"status": "ok"}
 
     # Readiness endpoint with DB + Redis checks (#124)
+    # Readiness: checks database, table schema and Redis; answers 503 if any check fails.
     @app.get("/ready", response_model=None)
     async def ready() -> dict | JSONResponse:
         checks: dict[str, str] = {}
@@ -178,10 +189,12 @@ def create_app() -> FastAPI:
     # Wire observability (structured JSON logs, correlation IDs, Prometheus metrics + /metrics).
 
     # Request body size cap (#517): reject oversized payloads before parsing.
+    # Reads the size from the Content-Length header, before any of the body is read.
     MAX_BODY_SIZE = 1048576  # bytes
 
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
+        # Middleware: answers 413 if the body is bigger than MAX_BODY_SIZE, else passes it on.
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -205,6 +218,8 @@ def create_app() -> FastAPI:
     from fastapi import Depends, Header, HTTPException
     from wildframe_observability.logging import get_correlation_id
 
+    # Dependency for /metrics: in production, the request must send METRICS_TOKEN as a Bearer token.
+    # Outside production it lets every request through.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

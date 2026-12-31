@@ -6,6 +6,13 @@ This service implements the economic model that makes WildFrame different:
   - Creator Pool redistribution (15% of net)
   - Milestone-tranched funding with kill clauses
   - Idempotent payout ledger through Stripe Connect
+
+What it stores: subscriptions, title purchases, invoices, refunds, milestones and the payout
+ledger, all in its own PostgreSQL database. Stripe: creates checkout sessions and receives its
+webhooks (/api/v1/billing/webhooks/stripe). Other services: auth-service (token auth version),
+creators-service (milestone creators), content-service (title prices). It publishes no events.
+Redis is checked by /ready. Background: a loop that compares cancellations with Stripe
+(CANCELLATION_RECONCILE_INTERVAL_SECONDS; 0 turns it off). Money code: change with care.
 """
 
 import asyncio
@@ -50,6 +57,11 @@ _MAX_DRAIN_SECONDS = 30
 
 
 async def _reconcile_forever(interval: int) -> None:
+    """Run the cancellation check: first soon after start (at most 60 s), then every interval
+    seconds.
+
+    A failed run is logged and the loop carries on.
+    """
     delay = min(interval, 60)  # soon after a deploy, then hourly
     while True:
         await asyncio.sleep(delay)
@@ -239,6 +251,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
+        """Reject a request whose declared Content-Length is above 1 MB with 413."""
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -264,6 +277,7 @@ def create_app() -> FastAPI:
     from fastapi import Depends, Header, HTTPException
     from wildframe_observability.logging import get_correlation_id
 
+    # Allows /metrics in production only with the exact Bearer token from METRICS_TOKEN.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

@@ -1,3 +1,6 @@
+"""Security tests for one-off purchases (TVOD): the price always comes from the server, and
+tampered webhook prices are refused."""
+
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4

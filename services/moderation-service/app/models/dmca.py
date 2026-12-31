@@ -12,6 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# One DMCA copyright takedown request: the content, the reporter, status and any counter-notice.
 class DMCATakedown(Base):
     __tablename__ = "dmca_takedowns"
 

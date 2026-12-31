@@ -52,6 +52,11 @@ router = APIRouter(prefix="/api/v1/billing", tags=["billing"])
 
 
 async def _verify_creator(auth_header: str | None) -> None:
+    """Ask creators-service whether the caller has a creator profile (needed before a milestone).
+
+    Only a 200 reply passes. Not configured gives 503. A missing profile, any other reply, or a
+    network error gives 403. Reads only; it changes nothing.
+    """
     if not settings.CREATORS_SERVICE_URL:
         raise HTTPException(
             status_code=http_status.SERVICE_UNAVAILABLE,
@@ -83,6 +88,12 @@ async def _verify_creator(auth_header: str | None) -> None:
 
 
 async def _enforce_auth_version(authorization: str, payload: dict) -> None:
+    """Refuse a token whose auth version ("av") is no longer the user's current one.
+
+    The current version comes from auth-service. A token issued before the version was bumped
+    carries the old number and is refused. If auth-service cannot be reached, the request is
+    refused too.
+    """
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
             resp = await client.get(
@@ -120,6 +131,11 @@ async def _enforce_auth_version(authorization: str, payload: dict) -> None:
 async def get_current_user_payload(
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> dict:
+    """Check the Bearer access token and return its claims. Used by routes that need the full token.
+
+    Steps: read the header, verify the signature and expiry (a refresh token is refused), then
+    check the auth version. A missing key set (JWKS) gives 503; any other failure gives 401.
+    """
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=http_status.UNAUTHORIZED,
@@ -162,6 +178,7 @@ async def require_admin(
 async def get_current_user_id(
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> UUID:
+    """Same checks as get_current_user_payload, but returns only the user id (token "sub")."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=http_status.UNAUTHORIZED,
@@ -247,6 +264,8 @@ class ReleaseTrancheRequest(BaseModel):
     tranche_number: int = Field(..., ge=1, le=4)
 
 
+# What a user sees about their own subscription: tier, price, and whether access is ending.
+# billed_after_cancel marks a row that still bills Stripe although a cancel was recorded here.
 class SubscriptionResponse(BaseModel):
     user_id: UUID
     tier: str
@@ -263,6 +282,11 @@ def _iso_utc(value: datetime | None) -> str | None:
 
 
 async def _cancel(user_id: UUID, service: BillingService) -> dict:
+    """Cancel the user's paid subscription at Stripe and report what happened.
+
+    If Stripe refuses, the answer is 502 and the subscription is NOT cancelled. No subscription
+    gives 404. Normally the cancel takes effect at the end of the paid period.
+    """
     try:
         sub = await service.cancel_subscription(user_id)
     except CancellationFailed as exc:

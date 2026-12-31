@@ -16,6 +16,8 @@ from app.models import (
 
 
 class EventRepository:
+    """Reads and writes rows of the events table."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -49,6 +51,7 @@ class EventRepository:
         return (await self.session.scalars(stmt)).one_or_none()
 
     async def get_by_user(self, user_id: UUID, limit: int = 100) -> list[Event]:
+        # Newest events of one user first, at most ``limit`` rows.
         stmt = (
             select(Event)
             .where(Event.user_id == user_id)
@@ -60,6 +63,8 @@ class EventRepository:
 
 
 class ContentViewEventRepository:
+    """Reads and writes rows of the content_view_events table (one row per viewing session)."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -98,6 +103,7 @@ class ContentViewEventRepository:
         return (await self.session.scalars(stmt)).one_or_none()
 
     async def get_by_content(self, content_id: UUID, limit: int = 100) -> list[ContentViewEvent]:
+        # Newest viewing sessions of one content item first, at most ``limit`` rows.
         stmt = (
             select(ContentViewEvent)
             .where(ContentViewEvent.content_id == content_id)
@@ -108,6 +114,7 @@ class ContentViewEventRepository:
         return list(result.scalars().all())
 
     async def get_by_viewer(self, viewer_id: UUID, limit: int = 100) -> list[ContentViewEvent]:
+        # Newest viewing sessions of one viewer first, at most ``limit`` rows.
         stmt = (
             select(ContentViewEvent)
             .where(ContentViewEvent.viewer_id == viewer_id)
@@ -119,6 +126,8 @@ class ContentViewEventRepository:
 
 
 class CreatorAnalyticsSnapshotRepository:
+    """Reads and writes the per-creator summary rows (creator_analytics_snapshots)."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -133,6 +142,7 @@ class CreatorAnalyticsSnapshotRepository:
         period_start: datetime | None = None,
         period_end: datetime | None = None,
     ) -> CreatorAnalyticsSnapshot:
+        # Adds one summary row and flushes it to the database so it gets an id; the caller commits.
         snapshot = CreatorAnalyticsSnapshot(
             creator_id=creator_id,
             total_views=total_views,
@@ -148,6 +158,7 @@ class CreatorAnalyticsSnapshotRepository:
         return snapshot
 
     async def get_latest_for_creator(self, creator_id: UUID) -> CreatorAnalyticsSnapshot | None:
+        # The summary row with the latest period_end for this creator, or None if there is none.
         stmt = (
             select(CreatorAnalyticsSnapshot)
             .where(CreatorAnalyticsSnapshot.creator_id == creator_id)
@@ -162,6 +173,7 @@ class CreatorAnalyticsSnapshotRepository:
     async def get_for_creator_in_range(
         self, creator_id: UUID, period_start: datetime, period_end: datetime
     ) -> list[CreatorAnalyticsSnapshot]:
+        # Summary rows that lie completely inside the given period, oldest first.
         stmt = (
             select(CreatorAnalyticsSnapshot)
             .where(
@@ -178,10 +190,13 @@ class CreatorAnalyticsSnapshotRepository:
 
 
 class ContentPerformanceMetricsRepository:
+    """Reads and writes the rolling 7-day and 30-day numbers per content item."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
     async def get_by_content(self, content_id: UUID) -> ContentPerformanceMetrics | None:
+        # The metrics row of one content item, or None when it has none yet.
         stmt = select(ContentPerformanceMetrics).where(
             ContentPerformanceMetrics.content_id == content_id
         )
@@ -197,6 +212,7 @@ class ContentPerformanceMetricsRepository:
         revenue_7d: float | None = None,
         revenue_30d: float | None = None,
     ) -> ContentPerformanceMetrics | None:
+        # Changes only the numbers passed in (not None). Returns None if the item has no row.
         metrics = await self.get_by_content(content_id)
         if not metrics:
             return None
@@ -222,6 +238,7 @@ class ContentPerformanceMetricsRepository:
         revenue_7d: float = 0.0,
         revenue_30d: float = 0.0,
     ) -> ContentPerformanceMetrics:
+        # Adds the metrics row for a content item and flushes it. content_id must be unique.
         metrics = ContentPerformanceMetrics(
             content_id=content_id,
             views_7d=views_7d,

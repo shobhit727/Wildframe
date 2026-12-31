@@ -1,3 +1,5 @@
+"""Shared test setup: fakes the auth-service call so token tests do not need a network."""
+
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 

@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 
+# Response shape for a DSAR export: the stored export record with its JSON data as text.
 class AnalyticsExportResponse(BaseModel):
     id: UUID
     user_id: UUID

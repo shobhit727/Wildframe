@@ -69,6 +69,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     compliance_grievance_officer_email: str = "grievance@wildframe.com"
     compliance_allowed_data_regions: list[str] = ["US", "EU", "IN", "SG"]
 
+    # Fills in local defaults (database, Redis, JWT secret) only for development, test or no
+    # ENVIRONMENT; values given explicitly are kept. Runs before the other checks.
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
@@ -78,6 +80,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
                 values.setdefault(key, value)
         return values
 
+    # Outside development the database URL, Redis URL and JWT secret must be set and safe (not a
+    # known default, at least 32 characters); otherwise the service refuses to start.
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:
@@ -106,6 +110,7 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
             )
         return self
 
+    # In production, allowing every origin together with credentials is refused at startup.
     @model_validator(mode="after")
     def validate_cors_credentials(self) -> "Settings":
         if (

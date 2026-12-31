@@ -32,6 +32,7 @@ class ContentFlagRepository:
         self.session = session
 
     async def create(self, flag: ContentFlag) -> ContentFlag:
+        # Inserts the flag unless this reporter already flagged this content (then DuplicateContentFlag).
         result = await self.session.execute(
             insert(ContentFlag)
             .values(
@@ -175,6 +176,7 @@ class ModerationDecisionRepository:
         return decision
 
     async def list_by_flag(self, flag_id: UUID) -> list[ModerationDecision]:
+        # The decisions made on one flag, oldest first (the audit trail of that flag).
         result = await self.session.execute(
             select(ModerationDecision)
             .where(ModerationDecision.flag_id == flag_id)

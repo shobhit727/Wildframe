@@ -46,6 +46,8 @@ from app.services import DuplicateFlagError, ModerationError, ModerationService
 router = APIRouter(prefix="/api/v1/moderation", tags=["moderation"])
 
 
+# Asks auth-service for the user's current auth version and rejects the token if the two versions
+# differ (for example after admin rights were taken away). A failed call to auth-service gives 401.
 async def _enforce_auth_version(authorization: str, payload: dict) -> None:
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
@@ -114,6 +116,7 @@ async def _decode_token(token: str) -> dict:
         raise HTTPException(status_code=401, detail="Invalid token") from exc
 
 
+# Checks the Bearer header, the token signature, the auth version and, for admin routes, the role.
 async def _verify_token(
     authorization: str | None,
     *,
@@ -262,6 +265,7 @@ async def health() -> dict:
 # ---------------------------------------------------------------------------
 
 
+# Turns a stored flag row into the API response shape.
 def _flag_to_response(flag) -> FlagResponse:
     return FlagResponse(
         id=flag.id,
@@ -278,6 +282,7 @@ def _flag_to_response(flag) -> FlagResponse:
     )
 
 
+# Turns a stored decision row into the API response shape.
 def _decision_to_response(decision) -> DecisionResponse:
     return DecisionResponse(
         id=decision.id,
@@ -289,6 +294,7 @@ def _decision_to_response(decision) -> DecisionResponse:
     )
 
 
+# Turns a stored strike row into the API response shape.
 def _strike_to_response(strike) -> StrikeResponse:
     return StrikeResponse(
         id=strike.id,

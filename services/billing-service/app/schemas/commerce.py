@@ -1,3 +1,5 @@
+"""Input schema for the commerce route (not registered in main.py)."""
+
 from pydantic import BaseModel
 
 

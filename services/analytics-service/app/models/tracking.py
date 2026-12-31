@@ -1,3 +1,5 @@
+"""Database table for a visitor's cookie and tracking consent choice (tracking_consents)."""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# One consent record per user: cookie level, whether the SDK governs tracking, and consent mode.
 class TrackingConsent(Base):
     __tablename__ = "tracking_consents"
 
@@ -22,6 +25,8 @@ class TrackingConsent(Base):
         DateTime(timezone=True), default=lambda: datetime.now(UTC), nullable=False
     )
 
+    # After the normal setup, replaces any missing (None) field with its default: essential cookies,
+    # SDK governed, consent denied, and the current time.
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         if getattr(self, "cookie_consent", None) is None:

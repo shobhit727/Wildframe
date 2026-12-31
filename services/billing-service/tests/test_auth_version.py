@@ -1,3 +1,6 @@
+"""Tests that a token with an old auth version, or from a revoked user, is refused when billing
+checks with auth-service."""
+
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4

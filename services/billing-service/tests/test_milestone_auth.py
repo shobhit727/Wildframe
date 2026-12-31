@@ -1,3 +1,6 @@
+"""Tests the milestone routes: unauthenticated and non-owner calls are refused, and stale or
+missing auth-version claims are rejected before the ownership check."""
+
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4

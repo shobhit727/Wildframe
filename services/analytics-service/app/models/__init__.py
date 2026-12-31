@@ -1,3 +1,10 @@
+"""Database tables of the analytics service, written as SQLAlchemy classes.
+
+Each class is one table: raw events, content view sessions and the summary numbers per creator
+and per content item. Changing a column here also needs a migration in migrations/, or the
+database and the code will disagree. The short line after the imports is the original description.
+"""
+
 import uuid
 
 """Analytics service models."""
@@ -38,6 +45,7 @@ class Event(Base):
     client_event_key: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
     __table_args__ = (Index("idx_events_user_type", "user_id", "event_type"),)
 
+    # Sets timestamp and created_at to the current UTC time when the caller does not pass them.
     def __init__(self, **kwargs):
         if "timestamp" not in kwargs:
             kwargs["timestamp"] = _utcnow()

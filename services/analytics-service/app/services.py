@@ -91,6 +91,8 @@ def client_event_key(owner_id: UUID, client_event_id: str | None) -> str | None:
 
 
 class AnalyticsService:
+    """Business rules for analytics: checks the incoming numbers, then saves them."""
+
     def __init__(
         self,
         event_repo: EventRepository,
@@ -98,6 +100,7 @@ class AnalyticsService:
         creator_repo: CreatorAnalyticsSnapshotRepository,
         content_repo: ContentPerformanceMetricsRepository,
     ):
+        """Keep the four repositories this service writes to and reads from."""
         self.event_repo = event_repo
         self.view_repo = view_repo
         self.creator_repo = creator_repo
