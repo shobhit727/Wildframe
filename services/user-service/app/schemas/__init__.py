@@ -143,6 +143,7 @@ class UserPreferenceUpdateRequest(BaseModel):
     closed_captions: bool | None = None
     autoplay: bool | None = None
     autoplay_next_episode: bool | None = None
+    auto_skip_intro_recap: bool | None = None
     default_video_quality: str | None = Field(None, pattern="^(adaptive|720p|1080p|4k)$")
     default_audio_language: str | None = Field(None, max_length=5)
     content_rating: str | None = Field(None, pattern="^(G|PG|PG-13|R|NC-17)$")
@@ -179,6 +180,7 @@ class UserPreferenceResponse(BaseModel):
     closed_captions: bool
     autoplay: bool
     autoplay_next_episode: bool
+    auto_skip_intro_recap: bool
     default_video_quality: str
     default_audio_language: str
     content_rating: str

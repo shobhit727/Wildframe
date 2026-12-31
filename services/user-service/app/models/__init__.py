@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime
 from uuid import uuid4
 
-from sqlalchemy import Boolean, DateTime, Index, Integer, String, Text
+from sqlalchemy import Boolean, DateTime, Index, Integer, String, Text, false
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -131,6 +131,10 @@ class UserPreference(Base):
     # Playback preferences
     autoplay: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     autoplay_next_episode: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    # Off unless the viewer asks: skipping is never decided for them.
+    auto_skip_intro_recap: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
     default_video_quality: Mapped[str] = mapped_column(
         String(20), default="adaptive", nullable=False
     )

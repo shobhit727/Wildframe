@@ -102,6 +102,7 @@ def make_preferences(id_value=None):
     pr.closed_captions = True
     pr.autoplay = True
     pr.autoplay_next_episode = True
+    pr.auto_skip_intro_recap = False
     pr.default_video_quality = "adaptive"
     pr.default_audio_language = "en"
     pr.content_rating = "PG-13"

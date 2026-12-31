@@ -502,3 +502,7 @@ class OutboxEvent(Base):
         Index("idx_content_outbox_status_created", "status", "created_at"),
         Index("idx_content_outbox_ordering_key", "ordering_key"),
     )
+
+
+# Registers title_markers on Base (its own module, which needs Base first).
+from app.models.markers import TitleMarker  # noqa: E402, F401

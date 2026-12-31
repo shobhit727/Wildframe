@@ -302,6 +302,7 @@ def _mock_preferences(user_id):
     pref.closed_captions = False
     pref.autoplay = True
     pref.autoplay_next_episode = True
+    pref.auto_skip_intro_recap = False
     pref.default_video_quality = "1080p"
     pref.default_audio_language = "en"
     pref.content_rating = "all"
