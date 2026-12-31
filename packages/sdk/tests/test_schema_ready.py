@@ -1,3 +1,6 @@
+"""Tests for schema_ready: a database counts as ready only when all the tables a service needs
+exist."""
+
 import pytest
 from sqlalchemy import Column, Integer, MetaData, Table
 from sqlalchemy.ext.asyncio import create_async_engine

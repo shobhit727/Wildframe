@@ -54,6 +54,8 @@ def _scrub(attributes: Mapping[str, Any] | None, dropped: frozenset[str]) -> dic
 
 
 def _redact(span: ReadableSpan) -> ReadableSpan:
+    """Return a copy of the span without sensitive attributes: exception text always, and the host
+    name on server spans."""
     dropped = _DROPPED
     if span.kind == SpanKind.SERVER:
         dropped = dropped | {"server.address"}  # the client's Host header

@@ -1,4 +1,9 @@
-"""Policy change event consumer for services."""
+"""Policy change event consumer for services.
+
+Services use this to receive compliance policy updates (for example a change of
+the country rules) over the event bus and to apply them to their own settings.
+Changing the handler here changes how every consuming service reacts to a policy change.
+"""
 
 import logging
 from typing import Any, Callable
@@ -22,6 +27,7 @@ class PolicyChangeHandler:
         settings: ComplianceSettingsMixin,
         on_policy_change: Callable[[CompliancePolicyEvent], Any] | None = None,
     ):
+        """Keep the settings and the optional callback that runs on each policy change."""
         self.settings = settings
         self.on_policy_change = on_policy_change
 
@@ -68,6 +74,7 @@ class PolicyChangeConsumer:
         settings: ComplianceSettingsMixin,
         on_policy_change: Callable[[CompliancePolicyEvent], Any] | None = None,
     ):
+        """Create the handler; nothing is subscribed to the event bus until ``start()``."""
         self.settings = settings
         self.handler = PolicyChangeHandler(settings, on_policy_change)
         self._subscriber: Any | None = None

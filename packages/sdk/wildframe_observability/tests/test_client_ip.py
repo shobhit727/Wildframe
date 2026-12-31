@@ -1,3 +1,5 @@
+"""Tests for client_ip: the gateway's X-Real-IP is believed only from a trusted proxy address."""
+
 from starlette.requests import Request
 from wildframe_observability.client_ip import client_ip
 

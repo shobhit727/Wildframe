@@ -1,3 +1,12 @@
+"""Checks the RS256 JWT access tokens that auth-service issues.
+
+Two layers: ``verify_token`` checks one token against a key set (JWKS) you already
+have; ``verify_token_with_jwks`` fetches and caches that key set, refetches it once
+when a new key id appears, and checks the logout list. Every service that accepts
+user tokens calls the second one. Changing the cache or the backoff here changes
+how every service reacts to key rotation and to logouts.
+"""
+
 import asyncio
 import time
 import logging
@@ -101,6 +110,7 @@ class UnknownKidError(JWTError):
 
 
 def get_jwk_for_kid(jwks: dict, kid: str) -> dict | None:
+    """Return the key with this ``kid`` from the key set, or None when it is not there."""
     keys = jwks.get("keys") or []
     for k in keys:
         if k.get("kid") == kid:
@@ -128,6 +138,13 @@ def verify_token(
     leeway: int = 60,
     expected_type: str = "access",
 ) -> dict[str, Any]:
+    """Check one token against a key set and return its claims.
+
+    Checks, in order: the algorithm (RS256 only), the key id, the signature, the expiry,
+    the audience and issuer, the required claims, the token type and the auth version.
+    Any failure raises JWTError (or UnknownKidError when the key id is missing from the set),
+    so callers only need one ``except`` for bad tokens. This does not check the logout list.
+    """
     try:
         header = pyjwt.get_unverified_header(token)
     except pyjwt.PyJWTError as e:
@@ -182,6 +199,8 @@ def load_jwks_from_dict(data: dict) -> dict:
 
 
 async def fetch_jwks(url: str, timeout: float = 5.0) -> dict:
+    """Download the key set from ``url`` (async). Raises on an HTTP error; the body is not checked
+    yet."""
     import httpx
 
     async with httpx.AsyncClient(timeout=timeout) as client:
@@ -191,6 +210,7 @@ async def fetch_jwks(url: str, timeout: float = 5.0) -> dict:
 
 
 def fetch_jwks_sync(url: str, timeout: float = 5.0) -> dict:
+    """Same as ``fetch_jwks``, but blocking, for code that is not async. Raises on an HTTP error."""
     import httpx
 
     with httpx.Client(timeout=timeout) as client:
@@ -327,6 +347,8 @@ def _unknown_kid_backoff_active(url: str, kid: str, backoff: float) -> bool:
 
 
 def _remember_unknown_kid(url: str, kid: str, backoff: float) -> None:
+    """Note that ``kid`` was missing for ``url``, so it is refused without a refetch until the
+    backoff ends."""
     if backoff <= 0:
         return
     seen = _prune_unknown_kids(url)

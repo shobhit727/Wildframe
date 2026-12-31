@@ -70,11 +70,15 @@ class CorrelationMiddleware(BaseHTTPMiddleware):
         trust_inbound_request_id: bool = True,
         trust_inbound_correlation_id: bool = True,
     ) -> None:
+        """Set whether an ID sent by the client is kept (True) or always replaced by a new one
+        (False)."""
         super().__init__(app)
         self.trust_inbound_request_id = trust_inbound_request_id
         self.trust_inbound_correlation_id = trust_inbound_correlation_id
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        """Pick the request and correlation IDs for this request, store them for the logs, and send
+        them back in the response."""
         inbound_req = request.headers.get(REQUEST_ID_HEADER)
         inbound_corr = request.headers.get(CORRELATION_ID_HEADER)
         raw_req_id = (
@@ -118,6 +122,8 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         self.service_name = service_name
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        """Run the request and write one log line with its method, path, status and duration. Health
+        and metrics paths are not logged."""
         start = time.monotonic()
         method = request.method
         path = request.url.path

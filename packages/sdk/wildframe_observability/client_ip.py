@@ -13,6 +13,7 @@ from starlette.requests import Request
 
 
 def _in(address: str, allowlist: str) -> bool:
+    """True when the address is inside one of the comma-separated networks in the allowlist."""
     try:
         ip = ipaddress.ip_address(address)
     except ValueError:

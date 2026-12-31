@@ -65,6 +65,7 @@ class MetricsMiddleware(BaseHTTPMiddleware):
         self.service_name = service_name
 
     async def dispatch(self, request: Request, call_next: Callable) -> Response:
+        """Count the request and time it; the in-flight gauge goes up before and down after."""
         method = (
             request.method
             if request.method

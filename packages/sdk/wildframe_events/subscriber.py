@@ -204,6 +204,7 @@ class RedisDeduplicationStore(DeduplicationStore):
         socket_timeout: float = 2.0,
         socket_connect_timeout: float = 2.0,
     ) -> None:
+        """Use the Redis client given, or build one from ``redis_url`` (or the default local Redis)."""
         if redis_client is None:
             from redis.asyncio import Redis
 
@@ -226,6 +227,8 @@ class RedisDeduplicationStore(DeduplicationStore):
         return not bool(await self._redis.exists(f"{self._key_prefix}:{key}"))
 
     async def mark(self, key: str, ttl_seconds: float) -> None:
+        """Remember the key for ``ttl_seconds``. A failed write is logged, never raised, so
+        processing goes on."""
         try:
             await self._redis.set(f"{self._key_prefix}:{key}", "1", px=int(ttl_seconds * 1000))
         except Exception as exc:  # noqa: BLE001
@@ -316,6 +319,10 @@ class KafkaEventSubscriber(EventSubscriber):
         sasl_password: str | None = None,
         ssl_context: Optional[ssl.SSLContext] = None,
     ) -> None:
+        """Store the settings. Values not passed in come from the KAFKA_* environment variables.
+
+        No connection is opened here: the consumer starts in ``start()``.
+        """
         self.bootstrap_servers = bootstrap_servers
         self.group_id = group_id
         self.client_id = client_id
@@ -366,6 +373,8 @@ class KafkaEventSubscriber(EventSubscriber):
         return self._consumer  # type: ignore[return-value]
 
     def _consumer_kwargs(self) -> dict[str, Any]:
+        """Options for the Kafka consumer: no auto-commit (offsets are saved only after handling),
+        read from the start, and room for the largest allowed message."""
         kwargs: dict[str, Any] = {
             "bootstrap_servers": self.bootstrap_servers,
             "group_id": self.group_id,
@@ -440,6 +449,7 @@ class KafkaEventSubscriber(EventSubscriber):
                     logger.exception("consumer reconnect failed: %s", reconnect_exc)
 
     async def _reconnect(self) -> None:
+        """Replace a broken consumer: stop the old one, start a new one on the same topics."""
         from aiokafka import AIOKafkaConsumer
 
         old = self._consumer
@@ -576,6 +586,7 @@ class KafkaEventSubscriber(EventSubscriber):
         _PROCESSED_TOTAL.labels(topic=event.topic).inc()
 
     def _note_duplicate(self, event: DomainEvent) -> None:
+        """Log and count an event that was already handled, so it is skipped this time."""
         logger.info(
             "duplicate event skipped (dedup): topic=%s key=%s event_id=%s",
             event.topic,
@@ -585,6 +596,8 @@ class KafkaEventSubscriber(EventSubscriber):
         _DUPLICATES_TOTAL.labels(topic=event.topic).inc()
 
     def _get_dlq_publisher(self) -> EventPublisher:
+        """The publisher for dead-letter events: the one passed in, or a Kafka publisher made on
+        first use."""
         if self.dlq_publisher is not None:
             return self.dlq_publisher
         if self._lazy_dlq_publisher is None:
@@ -647,6 +660,8 @@ class KafkaEventSubscriber(EventSubscriber):
         await self._publish_dlq(dlq_event)
 
     async def _publish_dlq(self, dlq_event: DomainEvent) -> None:
+        """Send a dead-letter event. If it is too big, retry without the original event. If that
+        also fails, log it as critical and return; the consumer keeps running."""
         publisher = self._get_dlq_publisher()
         try:
             await publisher.publish(dlq_event)

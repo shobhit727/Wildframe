@@ -142,6 +142,7 @@ class InMemoryEventPublisher(EventPublisher):
         self.max_payload_bytes = max_payload_bytes
 
     async def publish(self, event: DomainEvent) -> None:
+        """Check the event's size and JSON form, then keep it in ``self.sent`` and write a log line."""
         self.validate_event(event)
         self.sent.append(event)
         logger.info(
@@ -187,6 +188,10 @@ class KafkaEventPublisher(EventPublisher):
         sasl_password: str | None = None,
         ssl_context: Optional[ssl.SSLContext] = None,
     ) -> None:
+        """Store the settings. Values not passed in come from the KAFKA_* environment variables.
+
+        Builds the TLS context here. The producer itself is not started until the first publish.
+        """
         self.bootstrap_servers = bootstrap_servers
         self.client_id = client_id
         self.acks = acks
@@ -236,6 +241,8 @@ class KafkaEventPublisher(EventPublisher):
         return self._producer
 
     def _new_security_kwargs(self) -> dict[str, Any]:
+        """The TLS and login (SASL) options for the Kafka client; only the ones that are set are
+        included."""
         kwargs: dict[str, Any] = {"security_protocol": self.security_protocol}
         if self.ssl_context is not None:
             kwargs["ssl_context"] = self.ssl_context

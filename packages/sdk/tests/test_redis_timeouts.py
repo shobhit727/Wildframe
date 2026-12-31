@@ -1,3 +1,6 @@
+"""Checks that the Redis deduplication store is built with short socket timeouts (2 seconds), so a
+slow Redis cannot hang the consumer."""
+
 from unittest.mock import patch
 
 from wildframe_events.subscriber import RedisDeduplicationStore

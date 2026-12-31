@@ -39,6 +39,8 @@ class RevocationStoreError(Exception):
 
 
 def revocation_url() -> str | None:
+    """Where the list lives: REVOCATION_REDIS_URL if set, else REDIS_URL moved to database 0. None
+    if neither is set."""
     explicit = os.environ.get("REVOCATION_REDIS_URL")
     if explicit:
         return explicit
@@ -89,6 +91,8 @@ def _client() -> Any:
 
 
 async def is_revoked(token: str, session_id: str | None) -> bool:
+    """True when the token, or its logged-out session, is on the list. Raises RevocationStoreError
+    if Redis cannot answer."""
     keys = [KEY_PREFIX + token_entry(token)]
     if session_id:
         keys.append(KEY_PREFIX + session_entry(session_id))

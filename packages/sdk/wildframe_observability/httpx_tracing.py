@@ -22,6 +22,8 @@ class TracingTransport(httpx.AsyncBaseTransport):
         self._inner = inner
 
     async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        """Start a client span, add the trace header, send through the wrapped transport, and note
+        the status or error."""
         tracer = trace.get_tracer(_TRACER_NAME)
         with tracer.start_as_current_span(
             f"HTTP {request.method}",

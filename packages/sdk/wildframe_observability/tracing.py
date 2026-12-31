@@ -35,6 +35,8 @@ def kafka_headers() -> list[tuple[str, bytes]]:
 
 
 def _headers_to_dict(headers: Iterable[tuple[str, Any]] | None) -> dict[str, str]:
+    """Turn Kafka message headers into a dict with lower-case names and text values. Malformed
+    entries are skipped."""
     out: dict[str, str] = {}
     for item in headers or ():
         try:
