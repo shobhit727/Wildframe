@@ -33,6 +33,9 @@ KNOWN_INSECURE_JWT_SECRETS = (
 )
 
 
+# All configuration of content-service, read from environment variables (and .env).
+# Development defaults are filled in by the validators below; production checks refuse insecure
+# values.
 class Settings(ComplianceSettingsMixin, BaseSettings):
     ADMIN_ROLE_VERSION: int = 0
     """Application settings."""
@@ -92,6 +95,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
+        """In development, test or an unset environment, fill in the default values for anything not
+        set."""
         environment = values.get("ENVIRONMENT") or ""
         if environment in DEV_ENVIRONMENTS:
             for key, value in DEV_DEFAULTS.items():
@@ -100,6 +105,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
+        """Outside development, refuse to start without an explicit database URL and without known
+        default passwords."""
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:
             return self
         if self.DATABASE_URL is None:

@@ -1,3 +1,5 @@
+"""India-specific content record: the grievance tier per title."""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# Per-title India grievance tier: how fast complaints about the title must be answered.
 class ContentIndia(Base):
     __tablename__ = "content_india"
 

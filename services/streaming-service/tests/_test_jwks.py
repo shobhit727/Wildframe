@@ -1,3 +1,5 @@
+"""Test helper, not a test: creates a throwaway RSA key and the matching key set (JWKS)."""
+
 import base64
 
 from cryptography.hazmat.primitives import serialization

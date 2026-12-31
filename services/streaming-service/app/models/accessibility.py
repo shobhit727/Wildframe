@@ -1,3 +1,6 @@
+"""Accessibility settings per title (captions, audio description, keyboard navigation), stored in
+the streaming database."""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +13,8 @@ class Base(DeclarativeBase):
     pass
 
 
+# One row of accessibility settings for a title: captions on by default, audio description off by
+# default.
 class AccessibilityConfig(Base):
     __tablename__ = "accessibility_configs"
 

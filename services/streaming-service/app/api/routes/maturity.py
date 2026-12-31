@@ -1,4 +1,8 @@
-"""Streaming-service maturity routes - content gating by maturity rating (AVMS) plus purchase restrictions."""
+"""Streaming-service maturity routes - content gating by maturity rating (AVMS) plus purchase
+restrictions.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 import logging
 from typing import Annotated
@@ -22,6 +26,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/maturity", tags=["maturity"])
 
 
+# Saves the age rating and purchase limits for one title and commits them at once.
 @router.post("", response_model=MaturityResponse, status_code=status.HTTP_201_CREATED)
 async def create_maturity(
     request: MaturityCreate,
@@ -35,6 +40,8 @@ async def create_maturity(
     return MaturityResponse.model_validate(record)
 
 
+# Decides whether a viewer may watch: no rating means allowed; too young without parental consent
+# means blocked.
 @router.post("/check", response_model=MaturityCheckResponse)
 async def check_maturity(
     request: MaturityCheckRequest,
@@ -63,6 +70,7 @@ async def check_maturity(
     )
 
 
+# Returns the rating of one title; answers 404 when the title has no rating.
 @router.get("/{content_id}", response_model=MaturityResponse)
 async def get_maturity(
     content_id: UUID,

@@ -12,6 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# Ad settings for one title. Ads are only shown with consent, and never to minors.
 class AdConfig(Base):
     __tablename__ = "ad_configs"
 

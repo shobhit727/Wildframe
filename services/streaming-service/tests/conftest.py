@@ -1,3 +1,6 @@
+"""Shared test setup: makes the content catalog look available to every test, unless a test changes
+it."""
+
 import pytest
 import sys
 import os

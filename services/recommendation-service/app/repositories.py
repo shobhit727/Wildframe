@@ -10,10 +10,13 @@ from app.models import Recommendation, UserPreferences
 
 
 class UserPreferencesRepository:
+    """Database access for each user's liked and disliked genres (one row per user)."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
     async def get_or_create(self, user_id: UUID) -> UserPreferences:
+        """Return the user's preference row, creating an empty one on the first request."""
         stmt = select(UserPreferences).where(UserPreferences.user_id == user_id)
         result = await self.session.execute(stmt)
         pref = result.scalar_one_or_none()
@@ -33,12 +36,15 @@ class UserPreferencesRepository:
 
 
 class RecommendationRepository:
+    """Database access for stored recommendation rows (one row per user and title)."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
     async def create(
         self, user_id: UUID, content_id: UUID, score: float, reason: str = "", algorithm: str = "cf"
     ) -> Recommendation:
+        """Add one row. Refuses NaN or infinite scores. Flushes but does not commit."""
         import math
 
         if not math.isfinite(score):
@@ -55,6 +61,7 @@ class RecommendationRepository:
         await self.session.execute(stmt)
 
     async def get_for_user(self, user_id: UUID, limit: int = 20) -> list[Recommendation]:
+        """Return the user's stored recommendations, highest score first, at most limit rows."""
         stmt = (
             select(Recommendation)
             .where(Recommendation.user_id == user_id)

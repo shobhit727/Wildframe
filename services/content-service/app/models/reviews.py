@@ -12,6 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# A rating and text left by a viewer for one title.
 class Review(Base):
     __tablename__ = "reviews"
 

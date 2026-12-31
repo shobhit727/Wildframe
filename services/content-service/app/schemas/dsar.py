@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict
 
 
+# The stored data-access (DSAR) export of one user, as returned to the caller.
 class ContentDSARResponse(BaseModel):
     id: UUID
     user_id: UUID

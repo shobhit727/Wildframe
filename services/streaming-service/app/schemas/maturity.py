@@ -6,6 +6,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# Request body that sets the age rating and purchase limits of one title. min_age is 0 to 21; times
+# are HH:MM.
 class MaturityCreate(BaseModel):
     content_id: UUID
     maturity_rating: str = Field(..., pattern="^(G|PG|PG-13|R|NC-17|18\\+)$")
@@ -18,6 +20,7 @@ class MaturityCreate(BaseModel):
     bedtime_end: str | None = Field(None, pattern=r"^\d{2}:\d{2}$")
 
 
+# The stored rating of one title, as returned to callers.
 class MaturityResponse(BaseModel):
     id: UUID
     content_id: UUID

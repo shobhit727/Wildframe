@@ -20,6 +20,8 @@ internal_token = APIKeyHeader(name="X-Internal-Token", auto_error=False)
 def require_internal_token(
     x_internal_token: Annotated[str | None, Security(internal_token)],
 ) -> None:
+    """Check the X-Internal-Token header with a constant-time compare. 503 when no token is
+    configured, so the internal API stays closed."""
     expected = settings.INTERNAL_API_TOKEN
     if not expected:
         raise HTTPException(status_code=503, detail="Internal API is not configured")
@@ -34,6 +36,9 @@ router = APIRouter(
 )
 
 
+# Body of the internal call that registers a finished transcoding job's HLS playlist as a media
+# asset.
+# The master playlist path must belong to that job.
 class MediaAssetRegistration(BaseModel):
     content_id: UUID
     episode_id: UUID | None = None
@@ -47,6 +52,8 @@ class MediaAssetRegistration(BaseModel):
         return self
 
 
+# Records a finished media asset. Answers 422 when the id is not the job id, and 409 when the job is
+# already registered for another title.
 @router.put("/media-assets/{asset_id}")
 async def put_media_asset(
     asset_id: UUID,

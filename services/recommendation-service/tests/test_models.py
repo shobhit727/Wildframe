@@ -1,3 +1,5 @@
+"""Tests the default values, timestamps and index order of the recommendation models."""
+
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker

@@ -1,6 +1,13 @@
 """
 FastAPI application factory and configuration.
 Sets up middleware, exception handlers, health checks, and lifespan events.
+
+Content-service is the catalog: titles, episodes, cast, ratings, rights and territorial licences.
+The routes for ads, reviews and data-access exports exist as code but are not connected yet.
+It keeps its data in PostgreSQL and writes a content event
+in the same transaction as each change (transactional outbox); a background worker sends them
+to the event bus (Kafka in production). Tokens are checked with auth-service. Startup also
+starts the outbox worker and, when Kafka is used, the DLQ retention task; shutdown stops the worker.
 """
 
 import logging
@@ -192,6 +199,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
+        """Answer 413 at once when the declared body is over 1 MiB, before any of it is read."""
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -219,6 +227,8 @@ def create_app() -> FastAPI:
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:
+        """In production, /metrics needs the metrics token as a Bearer header; other environments
+        need none."""
         if settings.ENVIRONMENT == "production":
             expected = (
                 f"Bearer {settings.METRICS_TOKEN}"

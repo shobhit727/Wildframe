@@ -1,6 +1,14 @@
 """
 Streaming service main application.
 FastAPI app factory with lifespan management.
+
+The streaming service decides what a viewer may play and how: playback sessions and their
+concurrency limits, video manifests, signed playback URLs, CDN regions, downloads and transcoding
+jobs. The DRM and maturity routes exist as code but are not connected yet; for accessibility
+settings there is only a table. It keeps its data in PostgreSQL, asks
+content-service whether a title is licensed in the viewer's country, and asks auth-service to
+confirm a token is still current. Startup only checks the database; shutdown closes it. It runs
+no background jobs of its own.
 """
 
 import logging
@@ -107,6 +115,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
+        """Answer 413 at once when the declared body is over 1 MiB, before any of it is read."""
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -134,6 +143,8 @@ def create_app() -> FastAPI:
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:
+        """In production, /metrics needs the metrics token as a Bearer header; other environments
+        need none."""
         if settings.ENVIRONMENT == "production":
             expected = (
                 f"Bearer {settings.METRICS_TOKEN}"

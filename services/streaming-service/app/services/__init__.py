@@ -58,6 +58,8 @@ class StreamingService:
     """Service for video streaming operations."""
 
     def __init__(self, session: AsyncSession):
+        """Build the repositories for playback, manifests, transcoding, quality profiles, CDN
+        regions and downloads, on one session."""
         self.session = session
         self.playback_repo = PlaybackSessionRepository(session)
         self.manifest_repo = VideoManifestRepository(session)

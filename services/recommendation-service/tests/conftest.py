@@ -1,3 +1,7 @@
+"""Shared test setup. Before the tests run, it puts small stand-ins for the wildframe_compliance
+modules into sys.modules (only where they are not loaded yet). Before each test it resets the
+catalog client."""
+
 import pytest
 import types
 import sys

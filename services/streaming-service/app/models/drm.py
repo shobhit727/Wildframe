@@ -10,6 +10,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.models import Base
 
 
+# One row per title: which DRM systems are on, the device limit, how many hours a licence lasts, and
+# whether offline viewing is allowed.
 class DRMConfig(Base):
     __tablename__ = "drm_configs"
 

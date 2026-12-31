@@ -80,6 +80,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
+        """In development, test or an unset environment, fill in the default values for anything not
+        set."""
         environment = values.get("ENVIRONMENT") or ""
         if environment in DEV_ENVIRONMENTS:
             for key, value in DEV_DEFAULTS.items():

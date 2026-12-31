@@ -1,3 +1,12 @@
+"""Search service: the entry point of the title search API.
+
+Viewers search the catalog here (Elasticsearch). The service keeps its search index in step
+with content-service through Kafka (content.published, content.unpublished, content.deleted),
+and stores search history plus a title mirror in PostgreSQL. Startup checks the database, fills
+the index from the catalog, then starts the Kafka consumer and the retry task for parked titles;
+shutdown stops them.
+"""
+
 import asyncio
 import json
 import logging
@@ -146,6 +155,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
+        """Answer 413 at once when the declared body is over 1 MiB, before any of it is read."""
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -173,6 +183,8 @@ def create_app() -> FastAPI:
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:
+        """In production, /metrics needs the metrics token as a Bearer header; other environments
+        need none."""
         if settings.ENVIRONMENT == "production":
             expected = (
                 f"Bearer {settings.METRICS_TOKEN}"

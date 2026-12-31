@@ -62,6 +62,8 @@ async def _decode_token(token: str) -> dict:
 
 
 async def _enforce_auth_version(authorization: str, payload: dict) -> None:
+    """Reject the token if the user's auth version has moved on. Asks auth-service for the current
+    value; 503 if auth-service cannot be reached."""
     token_av = payload.get("av")
     if type(token_av) is not int:
         raise HTTPException(status_code=401, detail="Invalid token payload")

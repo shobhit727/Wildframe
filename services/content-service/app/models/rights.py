@@ -12,6 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# The company or person who owns the rights to titles.
 class RightsHolder(Base):
     __tablename__ = "rights_holders"
 
@@ -24,6 +25,7 @@ class RightsHolder(Base):
     )
 
 
+# One licence: a rights holder allows one title to be shown in one territory during a time window.
 class TerritorialLicense(Base):
     __tablename__ = "territorial_licenses"
 

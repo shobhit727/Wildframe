@@ -12,6 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# One audit entry: which change was made to which title, by whom (as JSON), and when.
 class ContentAudit(Base):
     __tablename__ = "content_audits"
 

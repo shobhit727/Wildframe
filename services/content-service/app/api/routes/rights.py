@@ -56,6 +56,8 @@ router = APIRouter(prefix="/rights", tags=["rights"], dependencies=[Depends(get_
 public_router = APIRouter(tags=["rights"])
 
 
+# Adds a rights holder (the company or person who owns a licence). The audit entry is saved in the
+# same transaction.
 @router.post("/holders", status_code=201)
 async def create_holder(request: RightsHolderCreate, db: Session, admin: Admin) -> dict:
     holder = RightsHolder(name=request.name, type=request.type, contact=request.contact)
@@ -76,6 +78,8 @@ async def list_holders(db: Session) -> list[dict]:
     ]
 
 
+# Gives one territory the right to show one title in a time window. 404 if the title or the holder
+# is missing. Audited.
 @router.post("/licenses", status_code=201, response_model=LicenseResponse)
 async def create_license(request: TerritorialLicenseCreate, db: Session, admin: Admin):
     if await db.get(Content, request.content_id) is None:
@@ -90,6 +94,7 @@ async def create_license(request: TerritorialLicenseCreate, db: Session, admin: 
     return licence
 
 
+# Lists the licences of one title, by territory and start date.
 @router.get("/licenses", response_model=list[LicenseResponse])
 async def list_licenses(db: Session, content_id: Annotated[UUID, Query()]):
     return list(
@@ -108,6 +113,7 @@ async def _licence(db: AsyncSession, licence_id: UUID) -> TerritorialLicense:
     return licence
 
 
+# Moves the start and end of an existing licence. Audited.
 @router.put("/licenses/{licence_id}", response_model=LicenseResponse)
 async def change_license_window(
     licence_id: UUID, request: LicenseWindow, db: Session, admin: Admin
@@ -119,6 +125,7 @@ async def change_license_window(
     return licence
 
 
+# Removes a licence. The audit entry is written before the delete, in the same transaction.
 @router.delete("/licenses/{licence_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_license(licence_id: UUID, db: Session, admin: Admin) -> Response:
     licence = await _licence(db, licence_id)

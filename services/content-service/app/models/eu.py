@@ -1,3 +1,5 @@
+"""EU-specific content record: the AVMS age rating per title."""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# Per-title EU age rating (AVMS rating) for viewers in the European Union.
 class ContentEU(Base):
     __tablename__ = "content_eu"
 

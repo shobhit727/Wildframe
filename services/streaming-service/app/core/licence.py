@@ -27,6 +27,9 @@ _transport: httpx.AsyncBaseTransport | None = None
 
 @dataclass(frozen=True)
 class LicenceDecision:
+    """The answer to 'may this title play here now': allowed or not, and when the licensed period
+    ends (None means no end)."""
+
     allowed: bool
     # When the licensed period ends; None if nothing limits it.
     ends_at: datetime | None = None

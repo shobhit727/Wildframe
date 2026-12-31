@@ -157,6 +157,9 @@ class ContentCatalogClient:
         return list(enriched)
 
     async def _fetch_detail(self, content_id: str) -> dict:
+        """Read one title from the catalog. 404 raises CatalogContentGone (title removed); 429, 5xx
+        or a network error raises CatalogUnavailable (try later); other errors raise
+        CatalogFetchError."""
         try:
             resp = await self.client.get(f"/api/v1/content/{content_id}")
             resp.raise_for_status()
@@ -246,12 +249,16 @@ def _chunks(seq: list, size: int):
 
 
 class SearchService:
+    """Search logic: manages the Elasticsearch index, runs queries, and keeps the PostgreSQL mirror
+    in step."""
+
     def __init__(
         self,
         es_client: AsyncElasticsearch,
         query_repo: SearchQueryRepository,
         index_repo: SearchIndexRepository,
     ):
+        """Keep the Elasticsearch client and the two repositories (search history, title mirror)."""
         self.es = es_client
         self.query_repo = query_repo
         self.index_repo = index_repo

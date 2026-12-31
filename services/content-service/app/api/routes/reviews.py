@@ -1,4 +1,7 @@
-"""Reviews routes - verified viewers only."""
+"""Reviews routes - verified viewers only.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 from typing import Annotated
 
@@ -12,6 +15,7 @@ from app.schemas.reviews import ReviewCreate
 router = APIRouter(prefix="/reviews", tags=["reviews"])
 
 
+# Saves a review from a verified viewer (the flag is always set here); returns its id and the flag.
 @router.post("", status_code=201)
 async def create_review(
     request: ReviewCreate, db: Annotated[AsyncSession, Depends(get_db)]

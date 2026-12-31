@@ -116,6 +116,7 @@ class ContentCatalogClient:
         max_connections: int = 20,
         max_keepalive: int = 10,
     ):
+        """Create the HTTP client for content-service, with a timeout and a pool limit."""
         self.base_url = base_url.rstrip("/")
         self.client = httpx.AsyncClient(
             base_url=self.base_url,
@@ -133,6 +134,7 @@ class ContentCatalogClient:
         return list(resp.json())
 
     async def fetch_by_genre(self, genre_id, page_size: int = 100) -> list[dict]:
+        """Return the published titles in one genre (one page, at most page_size items)."""
         resp = await self.client.get(
             "/api/v1/content",
             params={"genre_id": str(genre_id), "status": "published", "page_size": page_size},
@@ -179,6 +181,8 @@ def _is_hidden_item(item: dict) -> bool:
 
 
 class RecommendationService:
+    """Builds, stores and serves each user's recommendation list."""
+
     def __init__(self, pref_repo: UserPreferencesRepository, rec_repo: RecommendationRepository):
         self.pref_repo = pref_repo
         self.rec_repo = rec_repo
@@ -205,10 +209,12 @@ class RecommendationService:
         if cached is not None:
             return cached[:limit]
 
+        # Step 1: load the user's preferences and the stored rows.
         prefs = await self.pref_repo.get_or_create(user_id)
         recommendations = await self.rec_repo.get_for_user(
             user_id, settings.MAX_RECOMMENDATION_LIMIT
         )
+        # Step 2: if the stored rows are newer than the last preference change, serve them.
         if recommendations:
             latest_generated = await self.rec_repo.latest_created_at(user_id)
             if latest_generated is not None and latest_generated >= prefs.updated_at:
@@ -222,6 +228,7 @@ class RecommendationService:
                 ]
                 await _cache_set(user_id, result)
                 return result[:limit]
+        # Step 3: rows are missing or stale, so rebuild them. If that fails, use the old rows.
         try:
             await self.generate(
                 user_id,
@@ -234,6 +241,7 @@ class RecommendationService:
             )
         except Exception:
             logger.exception("Recommendation generation failed; returning stored rows")
+        # Step 4: shape the rows for the API, cache them, and return the first limit items.
         result = [
             {"content_id": str(r.content_id), "score": r.score, "reason": r.reason}
             for r in recommendations
@@ -261,6 +269,7 @@ class RecommendationService:
             liked_genres = liked_genres[: settings.MAX_PREFERENCE_GENRES]
             disliked_genres = disliked_genres[: settings.MAX_PREFERENCE_GENRES]
             limit = max(1, min(limit, settings.MAX_RECOMMENDATION_LIMIT))
+            # Step 1: load all genres from content-service and index them by slug and by name.
             genres = await catalog.fetch_genres()
             by_slug = {str(g.get("slug", "")).lower(): g for g in genres}
             by_name = {str(g.get("name", "")).lower(): g for g in genres}
@@ -275,6 +284,7 @@ class RecommendationService:
                 ref = str(genre_ref).strip().lower()
                 return by_slug.get(ref) or by_name.get(ref)
 
+            # Step 2: map the liked and disliked genre references to genre records.
             liked = [g for g in (resolve(x) for x in liked_genres) if g]
 
             disliked_genres_resolved = [g for g in (resolve(x) for x in disliked_genres) if g]
@@ -283,10 +293,13 @@ class RecommendationService:
                 str(g.get("slug", "")).lower() for g in disliked_genres_resolved if g.get("slug")
             }
 
+            # Step 3: collect candidate titles, skipping hidden, disliked and duplicate ones.
             scored: dict[str, tuple[float, str]] = {}
             seen: set[str] = set()
 
             async def score_genre(genre) -> None:
+                """Add the titles of one liked genre to scored. The score is the audience score,
+                else the IMDb rating, else 50."""
                 items = await catalog.fetch_by_genre(
                     str(genre["id"]), page_size=settings.MAX_CATALOG_PAGE_SIZE
                 )
@@ -315,6 +328,7 @@ class RecommendationService:
                         f"Because you like {genre.get('name') or genre.get('slug')}",
                     )
 
+            # Step 4: score each liked genre's titles. With no likes, use the popular list instead.
             for genre in liked:
                 await score_genre(genre)
 
@@ -342,10 +356,12 @@ class RecommendationService:
                     score = float(item.get("audience_score") or item.get("imdb_rating") or 50.0)
                     scored[cid] = (score, "Popular on Wildframe")
 
+            # Step 5: highest score first (ties sorted by id), cut down to the limit.
             ranked = sorted(
                 scored.items(),
                 key=lambda kv: (-kv[1][0], str(kv[0])),
             )[:limit]
+            # Step 6: replace the user's old rows with the new ones, then save them in one commit.
             await self.rec_repo.clear_for_user(user_id)
             for cid, (score, reason) in ranked:
                 await self.rec_repo.create(

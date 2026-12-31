@@ -1,3 +1,5 @@
+"""Request and response shapes (Pydantic v2) for the content-service API."""
+
 import re
 
 """

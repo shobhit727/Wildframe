@@ -1,3 +1,5 @@
+"""Tests for the search repositories (the classes that read and write the database)."""
+
 import pytest
 import uuid
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession

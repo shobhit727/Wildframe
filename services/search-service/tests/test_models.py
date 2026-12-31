@@ -1,3 +1,5 @@
+"""Tests for the search service table models."""
+
 import pytest
 import uuid
 from datetime import datetime

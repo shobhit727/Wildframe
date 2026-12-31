@@ -76,6 +76,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     compliance_grievance_officer_email: str = "grievance@wildframe.com"
     compliance_allowed_data_regions: list[str] = ["US", "EU", "IN", "SG"]
 
+    # Runs before the values are read. For development/test only, it fills in the local
+    # defaults (database, Redis, JWT secret, Kafka) for any setting that was not given.
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
@@ -85,6 +87,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
                 values.setdefault(key, value)
         return values
 
+    # Runs after the values are read. Outside development it refuses to start unless the database,
+    # Redis, JWT secret and Kafka are set explicitly, and no known default secret is used.
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:

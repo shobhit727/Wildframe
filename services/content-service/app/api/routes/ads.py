@@ -1,4 +1,7 @@
-"""Ads routes."""
+"""Ads routes.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 from typing import Annotated
 from uuid import UUID
@@ -11,6 +14,7 @@ from app.schemas.ads import AdCreate
 router = APIRouter(prefix="/ads", tags=["ads"])
 
 
+# Saves an ad configuration for one title and commits it at once. Returns the new id.
 @router.post("", status_code=201)
 async def create_ad(request: AdCreate, db: Annotated[AsyncSession, Depends(get_db)]) -> dict:
     config = AdConfig(**request.model_dump())

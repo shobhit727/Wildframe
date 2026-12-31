@@ -1,3 +1,6 @@
+"""Shared test setup: a test key set for token checks, a PostgreSQL test database, and a fake auth-
+service check."""
+
 import os
 from contextlib import ExitStack
 

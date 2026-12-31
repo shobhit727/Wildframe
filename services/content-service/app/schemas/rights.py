@@ -45,6 +45,8 @@ class LicenseWindow(BaseModel):
         return self
 
 
+# Request body for a new licence: which title, holder and territory (a country or GLOBAL), and the
+# window.
 class TerritorialLicenseCreate(LicenseWindow):
     content_id: UUID
     rights_holder_id: UUID
@@ -55,6 +57,8 @@ class TerritorialLicenseCreate(LicenseWindow):
     @field_validator("territory")
     @classmethod
     def _country_or_global(cls, value: str) -> str:
+        """Accept a two-letter country code or GLOBAL; EU and UK are not countries here, so they are
+        refused."""
         code = value.strip().upper()
         is_country = len(code) == 2 and code.isascii() and code.isalpha()
         if code != ANYWHERE and (not is_country or code in _NOT_COUNTRIES):
@@ -62,6 +66,7 @@ class TerritorialLicenseCreate(LicenseWindow):
         return code
 
 
+# A licence as returned to callers.
 class LicenseResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -75,6 +80,7 @@ class LicenseResponse(BaseModel):
     royalty_rate: str
 
 
+# A published title that has no licence running now.
 class UnlicensedTitle(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

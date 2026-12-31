@@ -1,3 +1,5 @@
+"""Content data residency records, kept for cross-border transfer rules."""
+
 import uuid
 from datetime import UTC, datetime
 
@@ -10,6 +12,7 @@ class Base(DeclarativeBase):
     pass
 
 
+# Record of where a title's data is held (its residency), for cross-border transfer rules.
 class ContentTransfer(Base):
     __tablename__ = "content_transfers"
 

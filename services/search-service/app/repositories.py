@@ -23,6 +23,8 @@ def _resolve_python_default(default):
 
 
 class SearchQueryRepository:
+    """Reads and writes the search history (what each user searched for)."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -33,6 +35,7 @@ class SearchQueryRepository:
         return q
 
     async def get_recent(self, user_id: UUID, limit: int = 20) -> list[SearchQuery]:
+        """The newest searches of one user, newest first, at most ``limit``."""
         stmt = (
             select(SearchQuery)
             .where(SearchQuery.user_id == user_id)
@@ -44,10 +47,15 @@ class SearchQueryRepository:
 
 
 class ParkedContentEventRepository:
+    """Stores content events that were given up on after retries, so the reconciler can retry them
+    later."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
     async def park(self, content_id: UUID, topic: str, error: str) -> None:
+        """Park a title, or update it if it is already parked. The first-parked time is kept; the
+        error text is cut to 500 characters."""
         values = {
             "topic": topic,
             "last_error": error[:500],
@@ -61,6 +69,7 @@ class ParkedContentEventRepository:
         )
 
     async def list_all(self) -> list[tuple[UUID, datetime]]:
+        """Every parked title with the time it was parked, oldest first."""
         rows = await self.session.execute(
             select(ParkedContentEvent.content_id, ParkedContentEvent.parked_at).order_by(
                 ParkedContentEvent.parked_at
@@ -84,6 +93,9 @@ class ParkedContentEventRepository:
 
 
 class ContentEventAttemptRepository:
+    """Counts failed tries per Kafka message (topic, partition, offset) in the database, so a
+    restart does not reset the count."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -101,6 +113,7 @@ class ContentEventAttemptRepository:
         return int(result.scalar_one())
 
     async def clear(self, topic: str, partition: int, offset: int) -> None:
+        """Forget the failed-try count of one message, once it is applied or parked."""
         await self.session.execute(
             delete(ContentEventAttempt).where(
                 ContentEventAttempt.topic == topic,
@@ -111,6 +124,9 @@ class ContentEventAttemptRepository:
 
 
 class SearchIndexRepository:
+    """Keeps the title mirror table (search_indexes) in step with the catalog: add, update, read,
+    delete."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 

@@ -1,3 +1,5 @@
+"""Tests for the ad and compliance table models (consent, minors, the EU and India records)."""
+
 import uuid
 from datetime import datetime, timezone
 import importlib.util

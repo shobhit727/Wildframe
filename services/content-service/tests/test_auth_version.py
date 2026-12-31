@@ -1,3 +1,5 @@
+"""Tests for the auth-version check: a token from an older auth version must be refused."""
+
 from datetime import UTC, datetime, timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4

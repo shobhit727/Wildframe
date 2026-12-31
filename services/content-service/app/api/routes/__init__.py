@@ -178,6 +178,8 @@ async def require_visible_content(
 
 
 async def _enforce_auth_version(authorization: str, payload: dict) -> None:
+    """Check the token's auth version against the current one from auth-service. Answers 401 when
+    auth-service cannot be reached or the version does not match."""
     try:
         async with httpx.AsyncClient(timeout=2.0) as client:
             resp = await client.get(
@@ -271,6 +273,8 @@ async def _decode_token(token: str) -> dict:
 async def _require_identity(
     authorization: str | None, *, with_role: bool = False
 ) -> tuple[UUID, str | None, int]:
+    """Read the caller's user id and roles from a Bearer token; 401 if the token is missing, invalid
+    or out of date."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

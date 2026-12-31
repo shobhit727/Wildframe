@@ -1,3 +1,5 @@
+"""Tests for the content repositories, run against the PostgreSQL test database."""
+
 import pytest
 import pytest_asyncio
 import os

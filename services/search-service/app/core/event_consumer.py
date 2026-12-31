@@ -50,6 +50,11 @@ def _content_id(event) -> UUID | None:
 
 
 async def _handle(catalog, search_service, event: dict) -> None:
+    """Apply one content event to the index.
+
+    Removal happens without the catalog. Publish re-reads the catalog and indexes only if the
+    title is still published. Errors are raised, so the caller can retry or park the event.
+    """
     topic = event.get("topic")
     payload = event.get("payload", event)
     content_id = payload.get("content_id")
@@ -143,6 +148,8 @@ async def _reconcile_parked(catalog, es_client, factory) -> None:
     await _publish_oldest()
 
 
+# Runs the parked-title pass forever, one pass every RECONCILE_INTERVAL_SECONDS.
+# A failed pass is logged and the next one runs.
 async def _reconcile_forever(catalog, es_client, factory) -> None:
     while True:
         try:
@@ -194,6 +201,8 @@ async def _park(es_client, factory, content_id: UUID, msg, error: str) -> None:
 
 
 def _kafka_consumer_options() -> dict:
+    """Connection options for the Kafka consumer, from the KAFKA_* variables: protocol, client id,
+    login and TLS."""
     security_protocol = os.getenv("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT")
     options: dict[str, Any] = {
         "security_protocol": security_protocol,

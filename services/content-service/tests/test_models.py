@@ -1,3 +1,5 @@
+"""Tests for the content-service table models, loaded straight from the models file."""
+
 import importlib.util
 import pathlib
 

@@ -97,6 +97,8 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
     @model_validator(mode="before")
     @classmethod
     def _apply_development_defaults(cls, values: dict) -> dict:
+        """In development, test or an unset environment, fill in the default values for anything not
+        set."""
         environment = values.get("ENVIRONMENT") or ""
         if environment in DEV_ENVIRONMENTS:
             for key, value in DEV_DEFAULTS.items():
@@ -105,6 +107,7 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
+        """Outside development, refuse to start without a real database URL and Kafka servers."""
         if self.ENVIRONMENT in DEV_ENVIRONMENTS:
             return self
         if self.DATABASE_URL is None:
@@ -149,6 +152,7 @@ class Settings(ComplianceSettingsMixin, BaseSettings):
 
     @model_validator(mode="after")
     def validate_cors_credentials(self) -> "Settings":
+        """Refuse the combination of all origins allowed with credentials, in production."""
         if (
             self.ENVIRONMENT == "production"
             and self.CORS_ALLOWED_ORIGINS == ["*"]

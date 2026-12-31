@@ -1,3 +1,6 @@
+"""Tests the recommendation repositories: preferences get-or-create, storing, reading and deleting
+rows, and finding the newest row."""
+
 import pytest
 import pytest_asyncio
 from unittest.mock import AsyncMock, MagicMock, patch

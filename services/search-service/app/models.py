@@ -1,3 +1,9 @@
+"""Database tables of the search service (PostgreSQL).
+
+Search history, parked content events, failed-attempt counters and the title mirror.
+Changing a column here needs a new migration in migrations/versions/.
+"""
+
 import uuid
 
 """Search service models."""

@@ -1,4 +1,5 @@
 # ruff: noqa: F811 -- test parameters intentionally share the imported fixture names
+"""Tests for the streaming repositories (the classes that read and write the database)."""
 
 from collections.abc import AsyncIterator
 from uuid import uuid4

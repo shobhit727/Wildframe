@@ -1,3 +1,13 @@
+"""Entry point of the recommendation service: it builds the list of titles each user is shown.
+
+Stores recommendations and user preferences in its own PostgreSQL database, caches results
+in Redis, and reads the title catalog from content-service over HTTP. Login tokens are checked
+with the public keys (JWKS) published by auth-service. Listens to Kafka events (content deleted
+or unpublished, billing subscription changes) to remove stale recommendations.
+Background work: the event listener, and with Kafka a dead-letter (DLQ) retention task.
+Edit the lifespan function with care: it sets the startup checks and the shutdown order.
+"""
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -149,6 +159,8 @@ def create_app() -> FastAPI:
             "database": "ok" if db_ok else "unavailable",
         }
 
+    # Readiness probe: checks the database, the schema, and Redis.
+    # Returns 503 with the details when any check fails, so the load balancer stops sending traffic.
     @app.get("/ready", response_model=None)
     async def ready() -> dict | JSONResponse:
         checks: dict[str, str] = {}
@@ -207,6 +219,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
+        """Reject a request whose declared Content-Length is above MAX_BODY_SIZE (1 MB) with 413."""
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -229,6 +242,7 @@ def create_app() -> FastAPI:
     # Gate /metrics behind admin token (#469)
     from fastapi import Depends, Header, HTTPException
 
+    # Allows /metrics in production only with the exact Bearer token from METRICS_TOKEN.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

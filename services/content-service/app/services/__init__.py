@@ -60,6 +60,8 @@ class ContentService:
     """Service for content management."""
 
     def __init__(self, session: AsyncSession):
+        """Build the repositories for content, genres, cast, seasons, episodes, ratings,
+        recommendations and the outbox, on one session."""
         self.session = session
         self.content_repo = ContentRepository(session)
         self.genre_repo = GenreRepository(session)
@@ -73,6 +75,8 @@ class ContentService:
     # Transactional outbox (#1238)
 
     async def _enqueue(self, event) -> None:
+        """Save the event in the outbox table, inside the caller's transaction. drain_outbox sends
+        it to the bus later."""
         await self.outbox_repo.enqueue(
             str(event.topic),
             event.key,

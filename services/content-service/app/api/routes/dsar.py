@@ -1,4 +1,7 @@
-"""Content-service DSAR routes - copyright metadata and usage rights export."""
+"""Content-service DSAR routes - copyright metadata and usage rights export.
+
+Not connected yet: app/main.py does not include this router, so no request reaches it.
+"""
 
 import logging
 from typing import Annotated
