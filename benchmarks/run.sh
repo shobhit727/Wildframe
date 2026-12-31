@@ -25,6 +25,7 @@ b stack stop
 b stack up
 b db
 b micro
+"$BENCH_VENVS/streaming-service/.venv/bin/python" benchmarks/playlist.py
 b startup
 b memory 5
 

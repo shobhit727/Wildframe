@@ -45,8 +45,10 @@ async def main():
     jwks = {"keys": [jwk]}
     now = int(time.time())
     claims = {"sub": str(uuid.uuid4()), "type": "access", "iat": now, "exp": now + 900,
-              "iss": "wildframe-auth", "aud": "wildframe-api", "sid": uuid.uuid4().hex}
+              "iss": "wildframe-auth", "aud": "wildframe-api", "sid": uuid.uuid4().hex, "av": 1}
     token = jwt.encode(claims, key, algorithm="RS256", headers={"kid": "k1"})
+    await measure("load_private_key_pem", lambda: serialization.load_pem_private_key(pem.encode(), None), 10)
+    await measure("jwt_sign_rs256_pem_string", lambda: jwt.encode(claims, pem, algorithm="RS256", headers={"kid": "k1"}), 10)
     await measure("jwt_sign_rs256", lambda: jwt.encode(claims, key, algorithm="RS256", headers={"kid": "k1"}), 100)
     await measure("jwt_verify_rs256", lambda: verifier.verify_token(token, jwks, "wildframe-api", "wildframe-auth"), 500)
     await measure("revocation_check", lambda: revocation.is_revoked(token, claims["sid"]), 500)

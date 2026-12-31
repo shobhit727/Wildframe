@@ -173,48 +173,74 @@ def wanted():
     return [r for r in routes.ROUTES if r[0] in chosen]
 
 
+LOAD_LIMIT = 6.0
+
+
+def one_sample(route, users, idle, count):
+    """One route, `count` requests: the costs, with the machine's load around them."""
+    # Playback update needs a session; bcrypt makes sign-in slow.
+    n = max(10, count // 3) if route[0] == "sign_in" else count
+    with client() as http:
+        if route[0] == "playback_update":
+            start = next(r for r in routes.ROUTES if r[0] == "playback_start")
+            for user in users:
+                send(http, start, user)
+        # Unmeasured requests first: fill caches. Each user has its own
+        # connection so that all four workers of a service are warmed.
+        for user in users * (1 if route[0] == "sign_in" else 2):
+            with client() as fresh:
+                send(fresh, route, user)
+            send(http, route, user)
+        load = os.getloadavg()[0]
+        before = counters()
+        results = [send(http, route, users[i % len(users)]) for i in range(n)]
+        time.sleep(0.3)  # let event publishing and background tasks finish
+        costs = summarise(delta(before, counters(), idle, n))
+    times = [r[0] for r in results]
+    costs.update(
+        p50_ms=round(quantile(times, 0.5), 2),
+        p95_ms=round(quantile(times, 0.95), 2),
+        bytes=int(statistics.median(r[1] for r in results)),
+        encoding=results[0][2],
+        load=round(max(load, os.getloadavg()[0]), 1),
+    )
+    return costs
+
+
 def warm(rounds=7, count=30):
+    """Routes in turn. A sample taken at a load above the limit is repeated, up to
+    twice the rounds; if the machine never calms down all samples are kept and shown."""
     measured = wanted()
     idle = idle_rate()
     seen = {name: [] for name, *_ in measured}
-    for turn in range(rounds):
+    for turn in range(rounds * 2):
+        need = [r for r in measured if sum(c["load"] <= LOAD_LIMIT for c in seen[r[0]]) < rounds]
+        if turn >= rounds and not need:
+            break
         with client() as http:
             users = [sign_in(http, (turn * 5 + i) % seed_ids.LOAD_USERS) for i in range(5)]
-            for route in measured:
-                # Playback update needs a session; bcrypt makes sign-in slow.
-                n = max(10, count // 3) if route[0] == "sign_in" else count
-                # Unmeasured requests first: fill caches. Each user has its own
-                # connection so that all four workers of a service are warmed.
-                for user in users * (1 if route[0] == "sign_in" else 2):
-                    with client() as fresh:
-                        send(fresh, route, user)
-                    send(http, route, user)
-                before = counters()
-                results = [send(http, route, users[i % 5]) for i in range(n)]
-                time.sleep(0.3)  # let event publishing and background tasks finish
-                costs = summarise(delta(before, counters(), idle, n))
-                times = [r[0] for r in results]
-                costs.update(
-                    p50_ms=round(quantile(times, 0.5), 2),
-                    p95_ms=round(quantile(times, 0.95), 2),
-                    bytes=int(statistics.median(r[1] for r in results)),
-                    encoding=results[0][2],
-                )
-                seen[route[0]].append(costs)
-        save(seen, idle, turn + 1, count)  # an interrupted run keeps its rounds
-        print("round", turn + 1, "done", flush=True)
+        for route in need if turn >= rounds else measured:
+            seen[route[0]].append(one_sample(route, users, idle, count))
+        save(seen, idle, count)  # an interrupted run keeps its rounds
+        print("round", turn + 1, "done, load", round(os.getloadavg()[0], 1), flush=True)
 
 
-def save(seen, idle, rounds, count):
-    out = {}
+def save(seen, idle, count):
+    """Merge into warm.json, so that the routes can be measured in separate blocks."""
+    path = stack.STATE / "warm.json"
+    old = json.loads(path.read_text()) if path.exists() else {}
+    out = old.get("routes", {})
     for name, got in seen.items():
-        keys = ("p50_ms", "p95_ms", "cpu_ms_services", "cpu_ms_total", "statements", "redis_commands")
-        out[name] = {k: median_of(got, k) for k in keys}
-        middle = sorted(got, key=lambda r: r["cpu_ms_total"])[len(got) // 2]
+        calm = [c for c in got if c["load"] <= LOAD_LIMIT]
+        used = calm if len(calm) >= 5 else got
+        keys = ("p50_ms", "p95_ms", "cpu_ms_services", "cpu_ms_total", "statements", "redis_commands", "load")
+        out[name] = {k: median_of(used, k) for k in keys}
+        middle = sorted(used, key=lambda r: r["cpu_ms_total"])[len(used) // 2]
         for k in ("cpu_ms", "statements_by_db", "service_requests", "bytes", "encoding"):
             out[name][k] = middle[k]
+        out[name].update(samples=len(used), discarded_for_load=len(got) - len(used))
     idle_cpu = {k: round(v / 10_000, 2) for k, v in idle["cpu"].items()}  # % of one core
-    (stack.STATE / "warm.json").write_text(json.dumps({"rounds": rounds, "requests": count, "idle_cpu_percent": idle_cpu, "routes": out}, indent=1))
+    path.write_text(json.dumps({"requests": count, "load_limit": LOAD_LIMIT, "idle_cpu_percent": idle_cpu, "routes": out}, indent=1))
 
 
 def cold(cycles=7):

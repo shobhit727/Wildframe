@@ -19,7 +19,7 @@ HERE = Path(__file__).resolve().parent
 
 def main(commit):
     out = {"commit": commit, "machine": {"cpus": __import__("os").cpu_count(), "python": platform.python_version(), "kernel": platform.release()}}  # fmt: skip
-    for name in ("warm", "cold", "capacity", "micro", "startup", "memory", "web", "db"):
+    for name in ("warm", "cold", "capacity", "micro", "playlist", "startup", "memory", "web", "db"):
         path = stack.STATE / f"{name}.json"
         if path.exists():
             out[name] = json.loads(path.read_text())
