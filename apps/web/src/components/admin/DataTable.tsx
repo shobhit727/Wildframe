@@ -29,6 +29,10 @@ interface DataTableProps<T> {
   density?: 'compact' | 'comfortable';
 }
 
+/**
+ * A table for the admin lists. The parent owns the rows, the sort and the page; the table only
+ * draws them. Clicking a sortable header calls onSort. When there are no rows it shows `empty`.
+ */
 export function DataTable<T>({
   columns,
   rows,

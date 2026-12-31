@@ -1,3 +1,4 @@
+// Tests for the refresh-token cookie header: its name, its attributes and its lifetime.
 import { describe, it, expect } from 'vitest';
 import {
   buildRefreshCookieHeader,

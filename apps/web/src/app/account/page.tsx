@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * The /account page: four tabs (Profile, Subscription, Preferences, Devices).
+ * The data comes from the user, profile, subscription, device and preference APIs.
+ * Profile edits are only sent for fields the viewer really changed. Removing a
+ * device or changing a preference takes effect at once on the server.
+ */
 import { isLoadFailure } from '@/utils/loadFailure';
 import { hasPaidPlan, isCancellationPending, noPlanText, pendingCancellationText } from '@/utils/billing';
 import { useRef, useState } from 'react';
@@ -15,6 +21,10 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { PLANS, planName } from '@/constants/plans';
 import { freePlanOffered } from '@/constants/freePlan';
 
+/**
+ * The account page. It shows the signed-in viewer's profile, plan, settings and
+ * registered devices, and lets them edit the profile fields and toggle preferences.
+ */
 export default function AccountPage() {
   const user = useUser();
   const queryClient = useQueryClient();
@@ -102,7 +112,9 @@ export default function AccountPage() {
     setEditingProfile(false);
   };
 
+  // Saves only the profile fields the viewer changed since they pressed Edit.
   const handleSaveProfile = () => {
+    // Step 1: refuse to save until the profile has loaded.
     if (!profile) {
       // Never submit an incomplete form when the source profile has not loaded.
       toast.error('Profile is not available for editing');

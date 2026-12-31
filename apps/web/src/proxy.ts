@@ -1,6 +1,17 @@
+/*
+ * Request middleware for every page and API call of the web app (Next.js runs it
+ * before the page). It sets the Content-Security-Policy header on every response,
+ * sends signed-out visitors away from the protected pages (/browse, /watch, /my-list,
+ * /account, /billing, /creator) and rejects write requests that a page cannot answer.
+ * The sign-in check here only looks for the refresh cookie; it does not check the token.
+ */
 import { NextRequest, NextResponse } from 'next/server';
 import { buildCspHeader, generateNonce } from '@/utils/csp';
 
+/**
+ * Runs for each request. Builds the CSP for this request, then either lets the
+ * request through, redirects a signed-out visitor to /login, or answers with 405 or 204.
+ */
 export default function proxy(request: NextRequest) {
   // Runtime CSP enforcement (web audit finding #2): the strict policy builder
   // existed but was never attached. Set it on every response; in production

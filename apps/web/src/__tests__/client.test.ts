@@ -1,3 +1,4 @@
+// Tests for the API client: in-memory token handling, title normalisation and error messages.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 import {

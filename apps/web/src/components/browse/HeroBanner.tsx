@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * The large featured banner at the top of the browse page. It shows up to five
+ * trending titles one at a time, each with its own colours and a drawn character
+ * (used when the title has no picture). The viewer picks a title with the small
+ * figures at the bottom. It can also add the title to My List.
+ */
 import Link from 'next/link';
 import { useMemo, useRef, useState, type CSSProperties } from 'react';
 import { toast } from 'sonner';
@@ -63,8 +69,10 @@ export function HeroBanner({ items }: HeroBannerProps) {
     }
   };
 
+  // Step 1: find the drawn character and colours for the title on screen.
   const lead = cast[featured.indexOf(active)];
   const { inks } = lead;
+  // Step 2: pick the text sizes and button styles from the colours and the title length.
   const picture = active.backdrop && failed !== active.backdrop ? active.backdrop : null;
   // Sized by the longest word, so it neither breaks nor runs under the lead.
   const longest = Math.max(...active.title.split(/\s+/).map(measure), 2.2);

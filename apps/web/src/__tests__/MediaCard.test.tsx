@@ -1,3 +1,4 @@
+// Tests for the MediaCard title tile: its link, caption and watch-progress bar.
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 

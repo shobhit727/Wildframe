@@ -47,8 +47,9 @@ export function buildCspHeader(opts: CspOptions): string {
 }
 
 /**
- * Generate a cryptographically random nonce (base64url, 32 chars).
- * Uses crypto.getRandomValues for browser/edge compatibility.
+ * Makes a new random nonce for each request, so the browser only runs the inline
+ * scripts Next.js marks with it. Normally it is a UUID without the dashes (32 characters);
+ * the fallback is 16 random bytes written as base64url (about 22 characters).
  */
 export function generateNonce(): string {
   // crypto.randomUUID() returns hex without hyphens is also valid for CSP nonce regex

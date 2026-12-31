@@ -29,6 +29,11 @@ interface ConfirmDialogProps {
   onConfirm: (password?: string, mfaCode?: string) => void;
 }
 
+/**
+ * A pop-up that asks the admin to confirm an action. For a destructive action it can
+ * also ask for the admin password (and MFA code) first; onConfirm gets what was typed.
+ * Nothing happens until the admin presses the confirm button.
+ */
 export function ConfirmDialog({
   open,
   onOpenChange,

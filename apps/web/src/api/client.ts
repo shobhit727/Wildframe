@@ -24,6 +24,8 @@ import type {
   VideoManifest,
 } from '@/types';
 
+// The address of the API gateway. It comes from NEXT_PUBLIC_API_URL when set; otherwise
+// it uses the host the page was opened on, on port 8000.
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ||
   // Derive from the current host so localhost and LAN-IP access both work
@@ -167,6 +169,11 @@ export function normalizeSearchContentDocument(
   };
 }
 
+/**
+ * Turns a title as the content service sends it into the shape the screens use.
+ * It maps the 0-100 audience score to stars (0-10) and to a match percentage,
+ * falls back to the IMDb rating when there is no audience score, and fills missing text with defaults.
+ */
 export function normalizeContent(item: BackendContentPayload): Content {
   const type = item.content_type === 'series' || item.content_type === 'show' ? 'show' : 'movie';
 
@@ -234,22 +241,31 @@ export function getApiErrorMessage(
 
 let refreshPromise: Promise<string | null> | null = null;
 
+/**
+ * The one object every screen uses to call the backend, through the api-gateway.
+ * Each method is one API call. The class adds the access token to each request,
+ * and when the server answers 401 it fetches a new access token once and retries.
+ */
 class APIClient {
   readonly client: AxiosInstance;
 
   constructor() {
+    // Step 1: create the HTTP client (15-second timeout, base address = the gateway).
     this.client = axios.create({
       baseURL: API_BASE_URL,
       timeout: 15000,
       headers: { 'Content-Type': 'application/json' },
     });
 
+    // Step 2: before each request, add the in-memory access token if there is one.
     this.client.interceptors.request.use((config) => {
       const token = getAccessToken();
       if (token) config.headers.Authorization = `Bearer ${token}`;
       return config;
     });
 
+    // Step 3: if a request fails with 401, get a fresh access token and send the request again.
+    // Sign-in calls and a second failure are not retried; the viewer is sent to /login instead.
     this.client.interceptors.response.use(
       (response) => response,
       async (error) => {
@@ -276,6 +292,10 @@ class APIClient {
     );
   }
 
+  /**
+   * Asks the /auth-session route for a new access token, using the HttpOnly refresh
+   * cookie. Parallel calls share one request. Returns null when the session is gone.
+   */
   async refreshAccessToken(): Promise<string | null> {
     if (!refreshPromise) {
       refreshPromise = (async () => {
@@ -300,6 +320,7 @@ class APIClient {
     return refreshPromise;
   }
 
+  /** Forgets the tokens and, unless already on the sign-in page, sends the viewer to /login. */
   clearAuth() {
     clearTokens();
     if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
@@ -343,9 +364,11 @@ class APIClient {
     return data as AuthTokens;
   }
 
+  /** Ends the session on the server, then forgets the token here. Throws if the server refuses. */
   async logout() {
-    // Let any rotation commit its cookie before revoking that credential.
+    // Step 1: let any running token refresh finish, so its new cookie is not lost.
     await refreshPromise;
+    // Step 2: ask /auth-session to end the session and clear the cookie.
     const token = getAccessToken();
     const response = await fetch('/auth-session', {
       method: 'DELETE',
@@ -363,6 +386,7 @@ class APIClient {
     return normalizeUser(data);
   }
 
+  /** Gets the profile. If none exists yet (404), it asks the user service to create one and returns that. */
   async getProfile(userId: string): Promise<UserProfile> {
     try {
       return await this.unwrap(this.client.get(`/users/api/v1/profiles/${userId}`));
@@ -442,6 +466,10 @@ class APIClient {
     );
   }
 
+  /**
+   * Searches titles. It asks the search service first; if that fails, it searches
+   * the first 100 catalogue titles in the browser by title and description.
+   */
   async searchContent(query: string): Promise<BackendContentPayload[]> {
     try {
       const results = await this.unwrap<{ query: string; results: Record<string, unknown>[] }>(
@@ -459,6 +487,7 @@ class APIClient {
     }
   }
 
+  /** Trending titles from the search service. If none come back, the top 20 by audience score are used. */
   async getTrending(): Promise<BackendContentPayload[]> {
     try {
       const data = await this.unwrap<{ trending: BackendSearchContentDocument[]; total: number }>(
@@ -472,6 +501,10 @@ class APIClient {
     return [...all].sort((a, b) => (b.audience_score || 0) - (a.audience_score || 0)).slice(0, 20);
   }
 
+  /**
+   * Personal recommendations. It asks the recommendation service, then loads each
+   * title. If that gives nothing, it falls back to the top-rated titles of the catalogue.
+   */
   async getRecommendations(userId: string, limit = 20): Promise<BackendContentPayload[]> {
     try {
       const data = await this.unwrap<{
@@ -555,9 +588,15 @@ class APIClient {
     }
   }
 
+  /**
+   * The viewer's playback sessions that have not ended, each with its title.
+   * Titles that no longer exist are skipped. If no title could be loaded because of
+   * a real error, the error is thrown instead of showing an empty list.
+   */
   async getWatchHistory(userId: string): Promise<
     { session: PlaybackSession; content: BackendContent | null }[]
   > {
+    // Step 1: get all sessions of the viewer. Step 2: load the title of each open one.
     const sessions = await this.unwrap<PlaybackSession[]>(
       this.client.get(`/streaming/api/v1/users/${userId}/playback-sessions`)
     );
@@ -581,6 +620,7 @@ class APIClient {
   // ---- Billing ----
 
   /** The service answers 404 for an account with no record: no paid plan, which is tier 'avod'. */
+  // Any other error is thrown, so the screens can tell a real failure from "no plan".
   async getSubscription(userId: string): Promise<Subscription> {
     try {
       return await this.unwrap<Subscription>(this.client.get(`/billing/api/v1/billing/subscription/${userId}`));

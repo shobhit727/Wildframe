@@ -37,6 +37,11 @@ const BUILDS = [
   { w: 47, h: 64, pear: 0, power: 4.4, leg: 48 },
 ] as const;
 
+/**
+ * Makes the figure for a key (usually a title id). The same key always gives the same
+ * figure: build, eyes, mouth, head and belly are chosen from a seeded random number generator.
+ * An action can be given to override the random one.
+ */
 export function castFigure(key: string, action?: Action): Figure {
   const seed = hash(key);
   const rand = random(seed);
@@ -72,6 +77,11 @@ export function drawing(f: Figure, index: number): Mark[] {
   return (kept[i] ??= trace(f, i));
 }
 
+/**
+ * Builds one frame of the figure as a list of SVG path marks, drawn one after another
+ * (later marks lie on top). Small helper functions inside it draw the eyes and the other parts.
+ * Each mark has a paint name that decides its colour.
+ */
 function trace(f: Figure, i: number): Mark[] {
   const t = i / DRAWINGS;
   // Three alternating tracings keep the line alive without making it shake.

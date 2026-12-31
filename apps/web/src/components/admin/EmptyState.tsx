@@ -3,6 +3,7 @@
  */
 import { ReactNode } from 'react';
 
+/** A centred box that says a list is empty, with an optional icon, description and action button. */
 export function EmptyState({
   icon,
   title,

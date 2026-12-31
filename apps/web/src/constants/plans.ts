@@ -15,6 +15,8 @@ export interface Plan {
   summary: string;
 }
 
+// The plan names, prices and descriptions shown on the site. The text here is what visitors read;
+// the billing service decides what is actually charged.
 export const PLANS: readonly Plan[] = [
   {
     id: 'avod',

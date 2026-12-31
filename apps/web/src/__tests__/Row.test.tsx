@@ -1,3 +1,4 @@
+// Tests for the Row component: its heading, its title tiles and the empty case.
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 

@@ -1,3 +1,6 @@
+// ESLint settings for the web app (apps/web). `npm run lint` reads this file.
+// It starts from the standard Next.js rules, ignores build output and generated
+// files, and sets a few rule levels. Change a rule here, not in the source code.
 import next from "eslint-config-next";
 import path from "path";
 import { fileURLToPath } from "url";

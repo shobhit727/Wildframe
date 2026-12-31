@@ -1,3 +1,4 @@
+// Tests for the Navbar: signed-in links, the search box, the profile menu and the signed-out buttons.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 

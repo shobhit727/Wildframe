@@ -1,5 +1,11 @@
+// Render this page on every request, so the per-request CSP nonce is applied (see the root layout).
 export const dynamic = 'force-dynamic';
 
+/*
+ * The public front page (/) for visitors who are not signed in. It shows the pitch,
+ * a strip of titles, the plans and sign-in / sign-up links. Some wording changes
+ * depending on the result of freePlanOffered().
+ */
 import Link from 'next/link';
 import { Logo } from '@/components/brand/Logo';
 import { Character } from '@/components/cast/Character';
@@ -11,6 +17,10 @@ import { freePlanOffered } from '@/constants/freePlan';
 
 const STARE = painted({ ...COBALT, skin: '#ffffff', cloth: '#a9d0ff', accent: '#8a3ffc' });
 
+/**
+ * The public front page. It is built from fixed sections: the sign-up header and pitch,
+ * the title strip, the studio section and the plans. The plan cards follow offeredPlans().
+ */
 export default function HomePage() {
   const free = freePlanOffered();
   return (

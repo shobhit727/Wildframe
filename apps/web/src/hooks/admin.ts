@@ -6,6 +6,10 @@ import { toast } from 'sonner';
 import * as api from '@/api/admin';
 import type { UserStatus, ContentStatus, AlertSeverity, ConfigType } from '@/types/admin';
 
+/**
+ * Turns an error from the admin API into text for a toast. It uses the server's
+ * detail message when there is one, and the fallback text otherwise.
+ */
 export function adminErrorMessage(e: unknown, fallback: string): string {
   const anyE = e as {
     response?: { data?: { detail?: unknown } };
@@ -48,6 +52,7 @@ export function useUsers(params: { limit?: number; offset?: number; status?: str
   });
 }
 
+/** Changes a user's status. On success it shows a toast and refreshes the user and stats lists. */
 export function useModerateUser() {
   const qc = useQueryClient();
   return useMutation({
@@ -71,6 +76,7 @@ export function useFlags(params: { limit?: number; offset?: number } = {}) {
   });
 }
 
+/** Sets a flagged title's status. On success it refreshes the flag and stats lists. */
 export function useResolveFlag() {
   const qc = useQueryClient();
   return useMutation({
@@ -94,6 +100,7 @@ export function useAlerts(params: { limit?: number } = {}) {
   });
 }
 
+/** Creates a system alert. On success it refreshes the alert and stats lists. */
 export function useCreateAlert() {
   const qc = useQueryClient();
   return useMutation({
@@ -108,6 +115,7 @@ export function useCreateAlert() {
   });
 }
 
+/** Marks an alert as seen. On success it refreshes the alert and stats lists. */
 export function useAcknowledgeAlert() {
   const qc = useQueryClient();
   return useMutation({
@@ -130,6 +138,7 @@ export function useConfigs(params: { limit?: number } = {}) {
   });
 }
 
+/** Saves one system setting. On success it shows a toast and refreshes the config list. */
 export function useSetConfig() {
   const qc = useQueryClient();
   return useMutation({

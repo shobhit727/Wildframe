@@ -1,3 +1,4 @@
+// Tests for the HeroBanner featured banner: switching titles, the My List button and the picture fallback.
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 

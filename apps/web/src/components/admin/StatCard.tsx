@@ -14,6 +14,7 @@ interface StatCardProps {
   href?: string;
 }
 
+/** Shows one total as a box. With href it becomes a link to the page where the figure can be acted on. */
 export function StatCard({ label, value, hint, href }: StatCardProps) {
   const body = (
     <>

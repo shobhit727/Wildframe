@@ -1,3 +1,4 @@
+// Tests for the auth store's selectors (user, signed-in flag, admin flag) and user normalisation.
 import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 

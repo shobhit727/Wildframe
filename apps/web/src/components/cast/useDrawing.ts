@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * The "drawing" motion for the animated characters on the site, and the one
+ * page-wide pause switch that stops them. The pause choice is saved in the browser's
+ * localStorage. Motion stops by itself for visitors with reduced-motion settings,
+ * hidden tabs, and figures that are scrolled out of view.
+ */
 import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 
 const REDUCED = '(prefers-reduced-motion: reduce)';
@@ -27,6 +33,7 @@ function isPaused(): boolean {
   return paused;
 }
 
+/** Sets the page-wide pause, saves it in localStorage if possible, and tells every listener. */
 export function setPaused(value: boolean) {
   paused = value;
   try {

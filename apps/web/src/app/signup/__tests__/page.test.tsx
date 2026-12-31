@@ -1,3 +1,4 @@
+// Tests for the sign-up page.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 

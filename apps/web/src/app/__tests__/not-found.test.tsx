@@ -1,3 +1,4 @@
+// Tests for the 404 page: its message and its links back into the site.
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 

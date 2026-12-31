@@ -1,3 +1,7 @@
+/*
+ * Barrel file for the admin console: re-exports the admin tables, forms, dialogs,
+ * drawers and icons so the admin pages can import them from one place.
+ */
 export { StatusBadge, statusTone } from './StatusBadge';
 export { StatCard } from './StatCard';
 export { Skeleton, StatCardSkeleton, TableRowSkeleton } from './Skeleton';

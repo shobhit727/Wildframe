@@ -1,3 +1,4 @@
+// Tests for the admin dashboard page (system figures and its lists).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 

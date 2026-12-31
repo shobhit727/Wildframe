@@ -1,3 +1,4 @@
+// Tests for the sign-in page: field checks, sign-in, and the second-step code.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 

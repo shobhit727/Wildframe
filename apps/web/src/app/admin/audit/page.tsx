@@ -44,6 +44,10 @@ const RANGES = [
 const HOUR_MS = 60 * 60 * 1000;
 const FETCH_LIMIT = 100;
 
+/**
+ * The audit-log page: a read-only table of recorded admin actions. It can filter by admin,
+ * action type, search text and time range, and sorts and pages the rows in the browser.
+ */
 export default function AdminAuditPage() {
   const [search, setSearch] = useState('');
   const [adminId, setAdminId] = useState('');

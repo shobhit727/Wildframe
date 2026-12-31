@@ -1,3 +1,4 @@
+// Tests for the watch page: the sign-in and plan prompts, the player start and the episode list.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 

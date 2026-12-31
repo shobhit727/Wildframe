@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * The top bar on every signed-in page: the logo, Browse and My List links, a search
+ * box (only on pages that can show results), and the profile menu with Account,
+ * Plans and billing, Admin (admins only) and Sign out. Signed-out visitors see Sign in and Create account.
+ */
 import Link from 'next/link';
 import { useAuth } from '@/hooks';
 import { useRouter, usePathname } from 'next/navigation';
@@ -18,6 +23,10 @@ const NAV_LINKS = [
   { href: '/my-list', label: 'My List' },
 ];
 
+/**
+ * The navigation bar. It shows the signed-in links and the profile menu, or the
+ * sign-in buttons when nobody is signed in. Search only appears when a page passes onSearchChange.
+ */
 export function Navbar({ onSearchChange }: NavbarProps) {
   const { user, logout, isAuthenticated } = useAuth();
   const router = useRouter();

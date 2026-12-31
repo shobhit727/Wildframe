@@ -1,3 +1,6 @@
+// End-to-end contract test: checks that the mock content used by the Playwright
+// tests has exactly the same fields as the content-service response schema (Python).
+// If the backend adds or removes a field, this test fails until the mocks match.
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 

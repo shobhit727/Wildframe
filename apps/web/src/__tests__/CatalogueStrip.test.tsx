@@ -1,3 +1,4 @@
+// Tests for the CatalogueStrip home-page strip: its loaded titles and its empty or error states.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 

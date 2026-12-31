@@ -1,3 +1,4 @@
+// Tests for the Providers wrapper: the loading gate while sign-in is checked, then the app.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { useQueryClient } from '@tanstack/react-query';

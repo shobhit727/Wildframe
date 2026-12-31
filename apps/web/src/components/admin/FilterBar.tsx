@@ -13,6 +13,7 @@ interface FilterBarProps {
   right?: ReactNode;
 }
 
+/** A search box with optional controls on its left and right (for example a status filter). */
 export function FilterBar({
   value,
   onChange,

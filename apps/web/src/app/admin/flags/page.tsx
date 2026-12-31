@@ -20,6 +20,11 @@ import { useFlags, useResolveFlag, useRequestStepUp, adminErrorMessage } from '@
 
 const PAGE_SIZE = 10;
 
+/**
+ * The content-flags page. It lists flagged titles, filters them by text, and lets an admin
+ * resolve a flag (for example keep or remove the title). Each decision is confirmed first and
+ * uses a step-up password check when one is typed.
+ */
 export default function AdminFlagsPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(0);
@@ -32,6 +37,7 @@ export default function AdminFlagsPage() {
   const resolve = useResolveFlag();
   const requestStepUp = useRequestStepUp();
 
+  // Remembers the flag and the chosen decision, then opens the confirmation dialog.
   const openConfirmation = (flag: ContentFlag, status: ContentStatus) => {
     setPending({ flag, status });
     setReauthError(null);

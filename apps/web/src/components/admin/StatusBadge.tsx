@@ -33,6 +33,7 @@ export function statusTone(status: string): Tone {
   return STATUS_TONE[status] ?? 'zinc';
 }
 
+/** A coloured pill with the status text. The colour comes from the tone, or from the status word if no tone is given. */
 export function StatusBadge({
   status,
   tone,

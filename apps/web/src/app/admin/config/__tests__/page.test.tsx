@@ -1,3 +1,4 @@
+// Tests for the admin system-configuration page.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 

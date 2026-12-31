@@ -28,6 +28,7 @@ const SIZES: Record<Size, string> = {
   lg: 'px-5 py-2.5 text-sm',
 };
 
+/** The admin button. Its look comes from variant (primary, secondary, ghost, danger) and size. */
 export const AdminButton = forwardRef<HTMLButtonElement, Props>(
   ({ variant = 'primary', size = 'md', className, ...rest }, ref) => (
     <button

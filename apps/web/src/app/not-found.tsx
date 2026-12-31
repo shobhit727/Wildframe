@@ -1,7 +1,12 @@
+/*
+ * The 404 page: Next.js shows it for any address that has no page. It is a server
+ * component with no state. It only links back to the home page and to the catalogue.
+ */
 import Link from 'next/link';
 import { Logo } from '@/components/brand/Logo';
 import { Character } from '@/components/cast/Character';
 
+/** The page shown for an unknown address: a short message and a button back to the catalogue. */
 export default function NotFound() {
   return (
     <main className="wf-gutter relative flex min-h-screen flex-col overflow-hidden bg-cobalt py-6">

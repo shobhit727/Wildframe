@@ -14,11 +14,16 @@ import { accountLabel } from '@/utils/adminIdentity';
 
 const formatNumber = (n: number) => new Intl.NumberFormat('en-US').format(n);
 
+/** Shows an uptime in hours up to 48, then in whole days. */
 function formatUptime(hours: number): string {
   if (hours < 48) return `${Math.round(hours)}h`;
   return `${Math.floor(hours / 24)}d`;
 }
 
+/**
+ * The admin home page. It shows the system totals from the stats API and a short list of the
+ * newest users, with a button to reload the figures.
+ */
 export default function AdminDashboardPage() {
   const stats = useQuery({
     queryKey: ['admin', 'stats'],

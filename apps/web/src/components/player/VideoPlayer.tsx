@@ -1,5 +1,12 @@
 'use client';
 
+/*
+ * The video player used on the watch page. It plays HLS (hls.js), DASH (dash.js) or
+ * a plain MP4 file. It saves the playback position every 30 seconds and ends the
+ * playback session when the video ends. Its controls are drawn here: play/pause,
+ * progress, volume, quality, fullscreen. The player is loaded only in the browser
+ * (the watch page imports it with ssr off), because hls.js and dash.js need a browser.
+ */
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { apiClient } from '@/api/client';
 
@@ -14,6 +21,11 @@ interface VideoPlayerProps {
   autoPlay?: boolean;
 }
 
+/**
+ * The video player with its own controls. Give it a stream address (src) or a
+ * content id to look one up. onEnded runs after the session is closed, so the watch
+ * page can start the next episode. autoPlay starts playback as soon as the video loads.
+ */
 export function VideoPlayer({
   contentId,
   sessionId,
@@ -57,9 +69,13 @@ export function VideoPlayer({
     setLoadAttempt((c) => c + 1);
   };
 
+  // Loads the video whenever the source changes or Retry is pressed. The cleanup
+  // marks the old load as cancelled and destroys its player, so a late answer is ignored.
   useEffect(() => {
     cancelledRef.current = false;
 
+    // Step 1: find the stream address (from src, or from the manifest service).
+    // Step 2: attach it with hls.js, dash.js, or set it directly for MP4 / Safari HLS.
     const initPlayer = async () => {
       try {
         let url = src;
@@ -220,6 +236,8 @@ export function VideoPlayer({
     setIsMuted(element.muted);
   };
 
+  // Switches the video to and from fullscreen. Errors are ignored, because the browser
+  // may refuse the request.
   const toggleFullscreen = async () => {
     if (!videoRef.current) return;
     if (!isFullscreen) {

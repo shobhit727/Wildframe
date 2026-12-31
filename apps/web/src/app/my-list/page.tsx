@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * The /my-list page with two tabs: "Continue watching" (playback sessions from the
+ * streaming service) and "My List" (a watchlist kept in this browser's local storage,
+ * because there is no backend watchlist yet). Only signed-in viewers see it.
+ */
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, normalizeContent } from '@/api/client';
@@ -17,6 +22,10 @@ import Link from 'next/link';
 import { toast } from 'sonner';
 
 
+/**
+ * The My List page. It shows the titles the viewer is watching and the titles they
+ * saved, and can remove a saved title. Removing only changes the browser copy of the list.
+ */
 export default function MyListPage() {
   const isAuthenticated = useIsAuthenticated();
   const user = useUser();

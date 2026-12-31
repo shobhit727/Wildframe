@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * The sign-in page. It asks for an email and a password, and if the account has
+ * two-step sign-in turned on, asks for a second code (an authenticator or backup code).
+ * The actual login is done by the auth hook; this file only checks the form and shows errors.
+ */
 import { useState } from 'react';
 import { useAuth } from '@/hooks';
 import { useRouter } from 'next/navigation';
@@ -9,6 +14,10 @@ import { REGEX } from '@/constants';
 import { getApiErrorMessage } from '@/api/client';
 import { AuthShell, FormField, useErrorFocus } from '@/components/layout/AuthShell';
 
+/**
+ * The sign-in page. It has two steps: first email and password, then, only if the
+ * server asks for it, the second-step code. A successful sign-in goes to /browse.
+ */
 export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -36,6 +45,8 @@ export default function LoginPage() {
     return Object.keys(newErrors).length === 0;
   };
 
+  // Runs when the form is sent. Step 1 checks the fields, then logs in. If the server
+  // answers "mfa", the page switches to the code step. Any error is shown on the field.
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isLoading || (!mfaStep && !validate())) return;

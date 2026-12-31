@@ -1,3 +1,4 @@
+// Tests for the admin content-flags page (the reported titles and their decisions).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 

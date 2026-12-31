@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * The /watch/[id] page: the player screen for one title or one episode. It checks
+ * that the viewer may watch (signed in, and a paid plan unless a free plan is on),
+ * starts a playback session on the streaming service, then shows the video player,
+ * the episode list, "Add to My List" and similar titles. The player itself loads only in the browser.
+ */
 import { useEffect, useMemo, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
@@ -25,12 +31,21 @@ const VideoPlayer = dynamic(
   { ssr: false }
 );
 
+/**
+ * The watch route. It passes the title id on to WatchContent. The key includes the
+ * viewer, so switching accounts starts the page from the beginning.
+ */
 export default function WatchPage() {
   const params = useParams();
   const user = useUser();
   return <WatchContent key={`${params.id}:${user?.id ?? ''}`} contentId={params.id as string} />;
 }
 
+/**
+ * The whole watch screen for one title. It loads the title, its seasons and
+ * the viewer's plan, starts the playback session, and decides what to show:
+ * the sign-in prompt, a loading screen, the plan prompt, or the player.
+ */
 function WatchContent({ contentId }: { contentId: string }) {
   const isAuthenticated = useIsAuthenticated();
   const user = useUser();
@@ -98,6 +113,8 @@ function WatchContent({ contentId }: { contentId: string }) {
 
     let cancelled = false;
 
+    // Step 1: open a playback session. Step 2: for an episode, get its video address.
+    // Step 3: show the player. If any step fails the viewer is sent back to /browse.
     const startSession = async () => {
       try {
         const session = await apiClient.startPlaybackSession({

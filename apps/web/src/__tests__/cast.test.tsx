@@ -1,3 +1,4 @@
+// Tests for the cast drawings: which figure a title gets, the drawing clock, and the shared pause switch.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 

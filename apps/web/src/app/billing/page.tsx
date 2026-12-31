@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * The /billing page: lists the plans the viewer can choose, shows the current one,
+ * and starts a subscription, a cancellation or a resume. A paid plan is started at
+ * the payment provider (Stripe checkout); the plan only changes after the provider's
+ * webhook has been handled on the server, so this page never assumes a change.
+ */
 import { isLoadFailure } from '@/utils/loadFailure';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/api/client';
@@ -20,6 +26,11 @@ import {
   pendingCancellationText,
 } from '@/utils/billing';
 
+/**
+ * The plan and billing page. It sends a logged-out visitor to /login, then lets a
+ * signed-in viewer subscribe, keep, resume or cancel a plan. Every change goes
+ * through the billing API; the page shows the server's answer, not a guess.
+ */
 export default function BillingPage() {
   const isAuthenticated = useIsAuthenticated();
   const user = useUser();
@@ -57,6 +68,8 @@ export default function BillingPage() {
     return () => window.removeEventListener('pageshow', restored);
   }, []);
 
+  // Shows the right message for the server's answer, then reloads the plan data.
+  // A checkout answer sends the browser away to the payment page and stops there.
   const report = (result: SubscriptionChange, tier: PlanId) => {
     switch (result.status) {
       case 'checkout_required':

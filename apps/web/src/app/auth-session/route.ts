@@ -1,3 +1,9 @@
+/*
+ * The server side of the sign-in session (route /auth-session). The refresh token
+ * lives only in an HttpOnly cookie, which browser scripts cannot read. This route
+ * sets it (POST), uses it to get a new access token (GET), and revokes it on sign-out
+ * (DELETE). It talks to auth-service from inside the web container.
+ */
 import { cookies } from 'next/headers';
 import { NextRequest, NextResponse } from 'next/server';
 
@@ -107,6 +113,8 @@ export async function POST(request: NextRequest) {
  */
 const inflightRefreshes = new Map<string, Promise<{ status: number; body: unknown; setCookie: string | null }>>();
 
+// Step 1: read the refresh cookie. Step 2: refresh it (concurrent identical calls share one upstream call).
+// Step 3: answer with the new access token, or 401 when there is no session.
 export async function GET() {
   const cookieStore = await cookies();
   const raw = cookieStore.get(REFRESH_COOKIE)?.value;
@@ -132,7 +140,13 @@ function buildRefreshResponse(result: { status: number; body: unknown; setCookie
   return res;
 }
 
+/**
+ * Calls auth-service to trade the refresh token for a new access token. On failure it
+ * returns 401 and clears the cookie, so the browser stops trying with a dead token.
+ * When auth-service returns a new refresh token, it is written back to the cookie (the token rotates).
+ */
 async function doRefresh(raw: string): Promise<{ status: number; body: unknown; setCookie: string | null }> {
+  // Step 1: the cookie value was percent-encoded when it was written; decode it.
   let refreshToken: string;
   try {
     refreshToken = decodeURIComponent(raw);
@@ -187,8 +201,10 @@ async function doRefresh(raw: string): Promise<{ status: number; body: unknown; 
  * Revoke the cookie-held refresh token and access token before clearing the cookie.
  */
 export async function DELETE(request: NextRequest) {
+  // Step 1: read the refresh cookie and the access token header, if they are there.
   const raw = (await cookies()).get(REFRESH_COOKIE)?.value;
   const authorization = request.headers.get('Authorization');
+  // Step 2: revoke both tokens on auth-service. A refusal from the service stops the sign-out with 502.
   try {
     if (raw) {
       const response = await secureFetch(LOGOUT_ENDPOINT, {

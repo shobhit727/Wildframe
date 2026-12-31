@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * A horizontal row of title tiles with a heading and scroll arrows (arrows show on
+ * wide screens only). Used on the browse, my-list and watch pages. Renders nothing
+ * when the list is empty.
+ */
 import { useRef, useState, useEffect } from 'react';
 import { Content } from '@/types';
 import { MediaCard } from './MediaCard';
@@ -12,6 +17,10 @@ interface RowProps {
   showProgress?: Record<string, number>; // contentId -> progress percentage
 }
 
+/**
+ * A titled, scrollable row of MediaCard tiles. It tracks whether it can scroll
+ * left or right so the arrows are shown only when they do something.
+ */
 export function Row({ title, items, variant = 'poster', showProgress }: RowProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);

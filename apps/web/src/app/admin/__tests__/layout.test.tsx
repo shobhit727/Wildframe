@@ -1,3 +1,4 @@
+// Tests for the admin layout's access gate: admins get in, everyone else is turned away.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 

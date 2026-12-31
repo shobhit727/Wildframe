@@ -1,3 +1,4 @@
+// Tests for the admin alerts page (the list of system alerts and their actions).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 

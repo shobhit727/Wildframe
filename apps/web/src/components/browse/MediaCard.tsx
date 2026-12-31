@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * One title tile in a browse row or grid: artwork, an optional watch-progress bar,
+ * and a caption. The tile links to the title's watch page. The artwork animates
+ * only while the pointer or keyboard focus is on the tile.
+ */
 import Link from 'next/link';
 import { useState } from 'react';
 import { Content } from '@/types';
@@ -14,6 +19,10 @@ interface MediaCardProps {
   showCaption?: boolean;
 }
 
+/**
+ * A single title tile. It links to the watch page, shows the progress bar when a
+ * percentage is given, and shows the title as a caption only when showCaption is set.
+ */
 export function MediaCard({ content, variant = 'poster', showProgress, showCaption = false }: MediaCardProps) {
   // The artwork moves while it is pointed at or focused.
   const [live, setLive] = useState(false);

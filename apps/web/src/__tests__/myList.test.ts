@@ -1,3 +1,4 @@
+// Tests for the local My List helpers: reading, removing and toggling a saved title in the browser.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { readMyList, removeFromMyList, toggleMyList } from '@/utils/myList';

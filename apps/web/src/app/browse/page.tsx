@@ -1,5 +1,11 @@
 'use client';
 
+/*
+ * The /browse page, the home screen for signed-in viewers. It loads films, series,
+ * trending titles and recommendations, groups films and series by genre, and shows
+ * search results when the search box has at least two characters. Nothing loads
+ * until the viewer is signed in.
+ */
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { apiClient, normalizeContent } from '@/api/client';
@@ -13,6 +19,10 @@ import { useIsAuthenticated, useUser } from '@/hooks';
 import { Content } from '@/types';
 import { genreLabel } from '@/utils/contentMeta';
 
+/**
+ * The browse (home) page. It runs one query per kind of list and draws the
+ * hero banner, the rows, the genre rows, or the search results and error states.
+ */
 export default function BrowsePage() {
   const isAuthenticated = useIsAuthenticated();
   const user = useUser();
@@ -57,6 +67,7 @@ export default function BrowsePage() {
   const recommended: Content[] = useMemo(() => (recommendedData || []).map(normalizeContent), [recommendedData]);
   const searchResults: Content[] = useMemo(() => (searchData || []).map(normalizeContent), [searchData]);
 
+  // Groups films and series under their genre names. A title can appear under several genres.
   const genreRows: Record<string, Content[]> = useMemo(() => {
     const rows: Record<string, Content[]> = {};
     for (const item of [...movies, ...shows]) {

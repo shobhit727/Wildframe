@@ -32,6 +32,11 @@ const STATUS_FILTERS: { label: string; value: string }[] = [
 
 const PAGE_SIZE = 10;
 
+/**
+ * The admin users page. It lists users, filters them by status and search text, and
+ * sorts and pages the result in the browser. Suspend, activate or ban asks for a
+ * confirmation and, when a password is needed, a step-up check before the change is sent.
+ */
 export default function AdminUsersPage() {
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -78,6 +83,7 @@ export default function AdminUsersPage() {
   const safePage = Math.min(page, pageCount - 1);
   const paged = sorted.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
 
+  // Remembers which user and which action were picked, then opens the confirmation dialog.
   const requestAction = (user: AdminUser, type: UserStatus) => {
     setSelected(user);
     setAction({ type });
@@ -85,6 +91,8 @@ export default function AdminUsersPage() {
     setConfirmOpen(true);
   };
 
+  // Step 1: if a password was typed, exchange it for a one-time step-up token.
+  // Step 2: send the status change with that token. A wrong password shows an error in the dialog.
   const confirm = async (password?: string, mfaCode?: string) => {
     if (!selected || !action) return;
     setReauthError(null);

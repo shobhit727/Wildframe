@@ -3,6 +3,7 @@
  */
 import clsx from 'clsx';
 
+/** A grey pulsing block that stands in for text or a picture while it loads. */
 export function Skeleton({
   className,
   style,
@@ -31,6 +32,7 @@ export function StatCardSkeleton() {
   );
 }
 
+/** Loading placeholder shaped like a table: `rows` lines with `cols` cells each. */
 export function TableRowSkeleton({ cols = 5, rows = 6 }: { cols?: number; rows?: number }) {
   return (
     <div className="space-y-2">

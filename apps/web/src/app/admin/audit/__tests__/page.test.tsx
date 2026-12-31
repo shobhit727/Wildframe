@@ -1,3 +1,4 @@
+// Tests for the admin audit-log page (the list of recorded admin actions).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 

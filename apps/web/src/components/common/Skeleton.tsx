@@ -23,6 +23,7 @@ export function ContentGridSkeleton({ count = 6, wide = false }: { count?: numbe
   );
 }
 
+/** Loading placeholder for one horizontal row of titles: a heading bar and eight tiles. */
 export function RowSkeleton() {
   return (
     <section className="wf-gutter overflow-hidden">

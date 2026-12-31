@@ -30,6 +30,10 @@ function SeverityBadge({ severity }: { severity: string }) {
   return <StatusBadge status={severity} tone={tone} />;
 }
 
+/**
+ * The system-alerts page. It lists alerts from all services, lets an admin create a new one
+ * in a side panel, and acknowledge an alert after a confirmation.
+ */
 export default function AdminAlertsPage() {
   const alerts = useAlerts({ limit: 50 });
   const create = useCreateAlert();

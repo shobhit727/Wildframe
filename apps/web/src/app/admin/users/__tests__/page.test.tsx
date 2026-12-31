@@ -1,3 +1,4 @@
+// Tests for the admin users page (the user list and moderation actions).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 

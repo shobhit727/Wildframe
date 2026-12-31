@@ -1,3 +1,4 @@
+// Tests that the sign-in and sign-up forms move keyboard focus to the first field with an error.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 

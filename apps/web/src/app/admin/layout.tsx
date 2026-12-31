@@ -34,6 +34,10 @@ const NAV = [
   { href: '/admin/audit', label: 'Audit log', icon: ClipboardIcon },
 ];
 
+/**
+ * Shows the admin pages only to signed-in admins. While the session loads it shows a
+ * loading screen; a signed-out visitor goes to /login and a non-admin goes to /account.
+ */
 function AdminGate({ children }: { children: ReactNode }) {
   const isAuthenticated = useAuth();
   const isAdmin = useIsAdmin();
@@ -68,6 +72,11 @@ function AdminGate({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+/**
+ * The frame of every admin page: a sidebar with the admin sections (on phones it slides in
+ * from the left), a top bar, a sign-out button and the page content. The whole frame sits
+ * inside AdminGate, so nothing shows to a non-admin.
+ */
 export default function AdminLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const user = useUser();

@@ -1,5 +1,9 @@
 'use client';
 
+/*
+ * The shared button used across the public site. It picks a look (primary,
+ * secondary or ghost) and a size, and passes every other prop to the native <button>.
+ */
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost';
   size?: 'sm' | 'md' | 'lg';

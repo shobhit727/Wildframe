@@ -22,6 +22,10 @@ export const metadata: Metadata = {
   }`,
 };
 
+/**
+ * The outer HTML page for the whole site: sets the language, the dark theme and the
+ * body style, wraps every page in Providers, and adds the toast pop-up area.
+ */
 export default function RootLayout({
   children,
 }: {

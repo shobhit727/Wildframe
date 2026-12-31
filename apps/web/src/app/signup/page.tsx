@@ -1,5 +1,10 @@
 'use client';
 
+/*
+ * The sign-up page. It collects first and last name, email and a password, checks
+ * them in the browser, then creates the account through the auth hook. After success
+ * it sends the visitor to the sign-in page; it does not sign them in itself.
+ */
 import { useState } from 'react';
 import { useAuth } from '@/hooks';
 import { useRouter } from 'next/navigation';
@@ -10,6 +15,10 @@ import { REGEX } from '@/constants';
 import { getApiErrorMessage } from '@/api/client';
 import { AuthShell, FormField, useErrorFocus } from '@/components/layout/AuthShell';
 
+/**
+ * The account creation page. Checks each field first, then calls register. A 409
+ * answer means the email is already taken, and the error is shown on the email field.
+ */
 export default function SignupPage() {
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -21,6 +30,7 @@ export default function SignupPage() {
   const router = useRouter();
   const { formRef, focusError } = useErrorFocus(errors);
 
+  // Fills the errors object for every bad field. Returns true only when no field is wrong.
   const validate = (): boolean => {
     const newErrors: Record<string, string> = {};
     if (!firstName.trim()) newErrors.firstName = 'First name is required';

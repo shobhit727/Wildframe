@@ -25,6 +25,10 @@ const SIZES: Record<NonNullable<ActionDrawerProps['size']>, string> = {
   lg: 'max-w-3xl',
 };
 
+/**
+ * A pop-up panel for a form or details. It has a title, a close button, a scrolling body
+ * and an optional footer. It closes on Escape or on the close button.
+ */
 export function ActionDrawer({
   open,
   onOpenChange,

@@ -1,5 +1,9 @@
 'use client';
 
+/*
+ * A centred page wrapper: it limits the width to the largest layout size and adds
+ * side padding. Pages use it so their content lines up the same way everywhere.
+ */
 import { clsx } from 'clsx';
 
 interface ContainerProps {

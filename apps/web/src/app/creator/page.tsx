@@ -12,6 +12,10 @@ import { ContentGridSkeleton, POSTER_GRID } from '@/components/common/Skeleton';
 import { Navbar } from '@/components/layout/Navbar';
 import { Content } from '@/types';
 
+/**
+ * The creator page. It lists the published titles, with counts of films and series.
+ * It is read-only: the web client cannot publish titles yet.
+ */
 export default function CreatorDashboardPage() {
   const contentQuery = useQuery({
     queryKey: ['creator', 'content'],

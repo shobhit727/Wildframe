@@ -45,6 +45,10 @@ export async function listUsers(params: ListParams & { status?: string; search?:
   return data;
 }
 
+/**
+ * Sets a user's status (for example active, suspended or banned). The admin service
+ * checks the step-up token in reauthToken before it changes anything.
+ */
 export async function moderateUser(
   user_id: string,
   status: UserStatus,

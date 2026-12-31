@@ -1,3 +1,4 @@
+// Tests for the checkout return pages (payment succeeded, or payment cancelled).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 

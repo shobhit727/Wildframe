@@ -24,6 +24,10 @@ const CONFIG_TYPES: { label: string; value: ConfigType }[] = [
   { label: 'JSON', value: 'json' },
 ];
 
+/**
+ * The system-configuration page. It lists the key/value settings, filters them by text,
+ * and opens a side panel to create or change one. Saving sends the whole form to the admin service.
+ */
 export default function AdminConfigPage() {
   const [search, setSearch] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);

@@ -1,3 +1,4 @@
+// Tests for the Artwork component, which draws a title's picture or its fallback art.
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render } from '@testing-library/react';
 

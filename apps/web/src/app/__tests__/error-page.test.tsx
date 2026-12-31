@@ -1,3 +1,4 @@
+// Tests for the app error page: it shows the error message and its retry button.
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 
