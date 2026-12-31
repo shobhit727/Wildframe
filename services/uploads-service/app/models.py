@@ -1,3 +1,8 @@
+"""Database tables of the uploads service (the SQLAlchemy models). The text below describes them.
+
+The tables are upload_sessions, upload_chunks and outbox_events. Change a column only together with
+a new migration in migrations/versions."""
+
 import uuid
 
 """Uploads service models.

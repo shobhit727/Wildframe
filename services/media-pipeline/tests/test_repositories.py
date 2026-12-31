@@ -1,3 +1,6 @@
+"""Tests for the repositories (job, outbox and stage-log queries) using an async database
+session."""
+
 import os
 import uuid
 from collections.abc import AsyncIterator

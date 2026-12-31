@@ -28,6 +28,7 @@ async def access_status(db: AsyncSession, user_id: UUID) -> str:
     return invitation.status.value
 
 
+# Adds an audit row (action, who did it, contract, reason) to the session; the caller commits it.
 def _record(db, invitation, action: str, actor_id: UUID, reason: str = "") -> None:
     db.add(
         CreatorAccessEvent(

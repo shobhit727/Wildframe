@@ -1,3 +1,16 @@
+"""Main FastAPI application of the Uploads Service: the app, its middleware, health and metrics
+routes.
+
+What the service does: creators send large files in chunks; it checks every chunk in object
+storage, joins them, and publishes a content.uploaded event for the rest of the platform. Starting
+an upload needs an active creator contract, which creators-service is asked about each time a
+session is made. It keeps sessions, chunks and outbox events in its own database and stores the
+bytes in object storage (S3, or an in-memory stub for development). Other services it talks to:
+Redis (checked by /ready), creators-service over HTTP (with the caller's own token) and Kafka when
+EVENT_PUBLISHER is kafka. Background tasks in the lifespan: the outbox publisher and the reaper for
+expired sessions. The body size limit and the lifespan control request limits and shutdown; change
+them with care."""
+
 import asyncio
 import logging
 import time
@@ -23,6 +36,8 @@ class BodySizeLimitMiddleware:
         self.max_bytes = max_bytes
 
     async def __call__(self, scope, receive, send):
+        """Read the whole body into memory, up to max_bytes (then answer 413), and pass the request
+        on."""
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
@@ -43,6 +58,8 @@ class BodySizeLimitMiddleware:
         consumed = False
 
         async def replay():
+            """Give the app the buffered body in one piece. Later calls wait for the client to
+            disconnect."""
             nonlocal consumed
             if consumed:
                 return await receive()
@@ -223,6 +240,7 @@ def create_app() -> FastAPI:
             if not schema_ok:
                 overall = "not_ready"
 
+        # Redis: a missing URL, or a ping that does not answer in 2 seconds, counts as down.
         redis_url = settings.REDIS_URL
         if redis_url is None:
             logger.error("Redis readiness check failed: REDIS_URL is not configured")
@@ -274,6 +292,7 @@ def create_app() -> FastAPI:
     from fastapi import Depends, Header, HTTPException
     from wildframe_observability.logging import get_correlation_id
 
+    # In production /metrics needs the exact "Bearer <METRICS_TOKEN>" header, else 401.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

@@ -1,3 +1,11 @@
+"""Media pipeline business logic: MediaPipelineService, which moves one job through its stages.
+
+Read the long text block near the top of the file (below the first import lines) first: it explains
+the retry, lease and dead-letter rules. This module writes job rows, stage logs and outbox events
+to the database. Work files of a job live in one folder under PIPELINE_WORK_ROOT. A small change to
+a retry or lease rule can run a job twice or lose media, so run the tests in
+services/media-pipeline/tests."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -270,6 +278,8 @@ class MediaPipelineService:
 
     @staticmethod
     def _build_storage() -> ObjectStorage:
+        """Choose where uploads are read from and packaged media is stored: S3, or a stub that keeps
+        nothing."""
         if settings.OBJECT_STORAGE_BACKEND != "s3":
             return StubObjectStorage()
         from app.core.storage import S3ObjectStorage
@@ -283,6 +293,10 @@ class MediaPipelineService:
 
     @staticmethod
     def _build_catalog() -> Catalog:
+        """Choose the adapter that calls content-service and streaming-service.
+
+        Real HTTP calls when both internal tokens are set. Without them: a stub in development, and
+        an adapter that refuses to store anything in other environments."""
         if settings.CONTENT_INTERNAL_TOKEN and settings.STREAMING_INTERNAL_TOKEN:
             return HttpCatalog(
                 content_url=settings.CONTENT_SERVICE_URL,
@@ -295,6 +309,11 @@ class MediaPipelineService:
         return UnconfiguredCatalog()
 
     def _build_media_ports(self) -> dict[str, Any]:
+        """Choose the media tools: real ffmpeg and ClamAV when MEDIA_PIPELINE_ADAPTERS is ffmpeg,
+        else
+        stubs.
+
+        The CDN step is real (CloudFront) only when a distribution id is configured."""
         if settings.MEDIA_PIPELINE_ADAPTERS == "ffmpeg":
             from app.core.ffmpeg import (
                 FFprobeMetadataExtractor,
@@ -447,6 +466,8 @@ class MediaPipelineService:
             self._creator_concurrency[creator_id] += 1
 
     def _decrement_concurrency(self, content_id: UUID, creator_id: UUID | None = None) -> None:
+        """Give back the slot this job took from the global, per-content and per-creator
+        counters."""
         MediaPipelineService._global_active_jobs = max(
             0, MediaPipelineService._global_active_jobs - 1
         )
@@ -619,6 +640,10 @@ class MediaPipelineService:
         storage_key: str,
         creator_id: UUID | None,
     ) -> None:
+        """Check that a job found by its idempotency key is really the same upload.
+
+        Raises IdempotencyConflict when content, session, storage key or creator differ, so one key
+        cannot be reused for a different upload."""
         context: dict[str, Any] = job.context or {}
         if (
             job.content_id != content_id
@@ -1089,6 +1114,8 @@ class MediaPipelineService:
         duration_ms: int,
         message: str,
     ) -> PipelineStageLog:
+        """Add one row to the job's stage log for a stage attempt. The caller decides when to
+        commit."""
         log = PipelineStageLog(
             job_id=job.id,
             stage=stage_name,

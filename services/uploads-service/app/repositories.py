@@ -40,6 +40,7 @@ class UploadChunkRepository:
         return result.scalar_one_or_none()
 
     async def get_for_update(self, session_id: UUID) -> UploadSession | None:
+        """Load the session and lock its row, so two requests cannot change it at the same time."""
         result = await self.session.execute(
             select(UploadSession)
             .where(UploadSession.id == session_id)
@@ -49,6 +50,7 @@ class UploadChunkRepository:
         return result.scalar_one_or_none()
 
     async def list_by_creator(self, creator_id: UUID, limit: int = 50) -> list[UploadSession]:
+        """Up to ``limit`` upload sessions of one creator, newest first."""
         result = await self.session.execute(
             select(UploadSession)
             .where(UploadSession.creator_id == creator_id)
@@ -76,6 +78,8 @@ class UploadChunkRepository:
         return len(result.scalars().all())
 
     async def received_indices(self, session_id: UUID) -> list[int]:
+        """The chunk numbers already stored for a session, sorted. The missing ones are still to
+        come."""
         result = await self.session.execute(
             select(UploadChunk.index)
             .where(UploadChunk.session_id == session_id)

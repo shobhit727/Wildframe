@@ -12,6 +12,7 @@ class OnboardingCreate(BaseModel):
     tax_form_type: str | None = Field(None, pattern="^(W-8BEN|W-9|GST)$")
 
 
+# The onboarding record as the API returns it.
 class OnboardingResponse(BaseModel):
     id: UUID
     user_id: UUID

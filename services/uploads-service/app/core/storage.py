@@ -185,6 +185,8 @@ class StubStoragePort(StoragePort):
         ttl_seconds: int = 3600,
         max_ttl_seconds: int = 3600,
     ) -> None:
+        """Set the fake bucket name and URL lifetime (capped), and make the empty in-memory object
+        store."""
         self.bucket = bucket
         self.ttl_seconds = clamp_ttl(ttl_seconds, max_ttl_seconds)
         self.objects: dict[str, bytes] = {}
@@ -208,6 +210,8 @@ class StubStoragePort(StoragePort):
         chunk_index: int | None = None,
         upload_id: str | None = None,
     ) -> PresignedUpload:
+        """Return a made-up upload URL for the chunk's key. The URL is not real: tests fill objects
+        directly."""
         storage_key = storage_key_for(session_id, chunk_index)
         upload_url = (
             f"https://storage.local/{self.bucket}/{storage_key}"
@@ -228,6 +232,8 @@ class StubStoragePort(StoragePort):
         )
 
     async def get_object_metadata(self, *, storage_key: str) -> StorageObjectMetadata | None:
+        """Size, SHA-256 and content type of a stored object, computed from its bytes. None if
+        missing."""
         data = self.objects.get(storage_key)
         if data is None:
             return None
@@ -246,6 +252,7 @@ class StubStoragePort(StoragePort):
         total_chunks: int,
         upload_id: str | None = None,
     ) -> StorageObjectMetadata | None:
+        """Metadata of one chunk. A single-chunk session is stored under the final key instead."""
         storage_key = storage_key_for(session_id, index if total_chunks > 1 else None)
         return await self.get_object_metadata(storage_key=storage_key)
 
@@ -259,6 +266,10 @@ class StubStoragePort(StoragePort):
         mime: str,
         upload_id: str | None = None,
     ) -> StorageObjectMetadata:
+        """Join the chunks into the final object and check it: all parts present, same content type,
+        declared size.
+
+        Raises StorageError when a check fails. The chunks are deleted after a successful join."""
         parts = []
         for key in chunk_keys:
             data = self.objects.get(key)
@@ -300,6 +311,9 @@ class StubStoragePort(StoragePort):
         final_key: str,
         upload_id: str | None = None,
     ) -> None:
+        """Delete the chunks and the final object from memory. Missing keys are ignored, so it can
+        run
+        again safely."""
         for key in [*chunk_keys, final_key]:
             self.objects.pop(key, None)
             self.content_types.pop(key, None)
@@ -325,6 +339,8 @@ class S3StoragePort(StoragePort):
         max_ttl_seconds: int = 3600,
         checksum_verify_max_bytes: int = 512 * 1024 * 1024,
     ) -> None:
+        """Store the bucket and limits, and create the boto3 S3 client with the given keys and
+        optional endpoint."""
         self.region = region
         self.bucket = bucket
         self.endpoint_url = endpoint_url
@@ -380,6 +396,11 @@ class S3StoragePort(StoragePort):
         chunk_index: int | None = None,
         upload_id: str | None = None,
     ) -> PresignedUpload:
+        """Sign an upload URL. A whole file gets a PUT to the final key; a chunk of a multipart
+        upload
+        gets an upload_part URL.
+
+        A chunk URL needs the multipart UploadId. Without it the call raises StorageError."""
         final_key = storage_key_for(session_id, None)
         if chunk_index is None:
             # Single-object upload: one signed PUT against the final key.
@@ -429,6 +450,10 @@ class S3StoragePort(StoragePort):
         )
 
     async def get_object_metadata(self, *, storage_key: str) -> StorageObjectMetadata | None:
+        """Size, type and SHA-256 of an S3 object. Returns None when the object does not exist.
+
+        The SHA-256 comes from S3 when it has one; otherwise a small object (up to the verify
+        limit) is read in full to compute it, and a larger one gets no checksum here."""
         try:
             head = await asyncio.get_event_loop().run_in_executor(
                 None,
@@ -465,6 +490,10 @@ class S3StoragePort(StoragePort):
         total_chunks: int,
         upload_id: str | None = None,
     ) -> StorageObjectMetadata | None:
+        """Metadata of one chunk. Without an UploadId it is a plain object lookup; with one it reads
+        the part list.
+
+        Returns None if that part was never uploaded."""
         storage_key = storage_key_for(session_id, index if total_chunks > 1 else None)
         if upload_id is None:
             return await self.get_object_metadata(storage_key=storage_key)
@@ -499,6 +528,10 @@ class S3StoragePort(StoragePort):
         mime: str,
         upload_id: str | None = None,
     ) -> StorageObjectMetadata:
+        """Finish the multipart upload, then check the final object's size and content type.
+
+        The part numbers must be exactly 1..N. A "no such upload" error from an earlier try is
+        accepted, so a retry can still finish. Any mismatch raises StorageError."""
         if upload_id is not None:
             try:
                 listed = await self._list_all_parts(final_key=final_key, upload_id=upload_id)

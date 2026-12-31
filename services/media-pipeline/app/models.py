@@ -1,3 +1,11 @@
+"""Database tables of the media pipeline (the SQLAlchemy models), as this service uses them.
+
+The tables the pipeline uses: pipeline_jobs (one row per upload being processed),
+pipeline_stage_logs (one row per stage attempt, never edited) and outbox_events (events waiting to
+be sent to Kafka). transcoding_jobs, video_manifest and streaming_quality_profile are old or
+placeholder tables that the current pipeline does not use. Change a column only together with a new
+migration in migrations/versions."""
+
 import uuid
 from datetime import datetime, UTC
 from enum import Enum

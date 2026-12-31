@@ -1,3 +1,7 @@
+"""Tests that production settings refuse a stub adapter and accept the ffmpeg adapter; development
+and
+test accept the stub."""
+
 import pytest
 from pydantic import ValidationError
 

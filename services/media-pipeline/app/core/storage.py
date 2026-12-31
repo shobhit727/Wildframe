@@ -28,6 +28,8 @@ class S3ObjectStorage(ObjectStorage):
         region: str,
         endpoint_url: str = "",
     ) -> None:
+        """Create the S3 client. With an endpoint URL it talks to an S3-compatible store, else to
+        AWS."""
         import boto3
 
         self.source_bucket = source_bucket
@@ -41,6 +43,9 @@ class S3ObjectStorage(ObjectStorage):
         )
 
     async def upload(self, local_path: str, storage_key: str) -> str:
+        """Copy one local file into the media bucket with a content type from its extension.
+
+        Returns an s3:// address for the stored object. The copy runs in a thread."""
         suffix = os.path.splitext(storage_key)[1]
         await asyncio.to_thread(
             self._client.upload_file,

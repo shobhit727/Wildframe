@@ -115,6 +115,8 @@ async def require_admin(
 async def caller_is_admin(
     authorization: Annotated[str | None, Header(alias="Authorization")] = None,
 ) -> bool:
+    # Answers True only for an admin token. A bad or missing token just means "not admin";
+    # the caller's identity is checked elsewhere, so no error is raised here.
     try:
         payload = await _decode_token((authorization or "").removeprefix("Bearer "))
     except HTTPException:
@@ -123,6 +125,7 @@ async def caller_is_admin(
 
 
 class StartJobRequest(BaseModel):
+    # The body of POST /pipeline/jobs/{upload_session_id}/start. FastAPI checks each field's type.
     content_id: UUID
     upload_session_id: UUID
     # storage_key is what the uploads-service stored the object at; it is the
@@ -136,6 +139,7 @@ class StartJobRequest(BaseModel):
 
 
 class JobResponse(BaseModel):
+    # The job as the API returns it: a copy of the job row, with the current stage and any error.
     job_id: UUID
     content_id: UUID
     upload_session_id: UUID
@@ -147,6 +151,7 @@ class JobResponse(BaseModel):
 
 
 class StageLogResponse(BaseModel):
+    # One entry of a job's stage log: which stage ran, whether it worked, and how long it took.
     stage: str
     status: str
     duration_ms: int
@@ -238,6 +243,7 @@ async def get_job(
 
 
 def _job_to_response(job) -> JobResponse:
+    # Copy the fields of a job row into the response shape. No database call happens here.
     return JobResponse(
         job_id=job.id,
         content_id=job.content_id,

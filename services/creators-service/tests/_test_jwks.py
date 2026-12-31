@@ -1,3 +1,5 @@
+"""Test helper: makes a 2048-bit RSA key at import time and the public key set (JWKS) for it."""
+
 import base64
 
 from cryptography.hazmat.primitives import serialization

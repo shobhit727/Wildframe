@@ -1,3 +1,8 @@
+"""Test helper: creates a temporary RSA signing key and its public key set (JWKS).
+
+Tests use it to sign and check tokens without the real auth service. Nothing here is used in
+production."""
+
 import base64
 
 from cryptography.hazmat.primitives import serialization

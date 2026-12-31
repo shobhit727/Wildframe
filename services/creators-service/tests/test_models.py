@@ -1,3 +1,5 @@
+"""Model tests on an in-memory SQLite database; sets DATABASE_URL before the app is imported."""
+
 import os
 from datetime import UTC, datetime
 import uuid

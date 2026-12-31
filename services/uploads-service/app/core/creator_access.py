@@ -19,6 +19,10 @@ class CreatorAccessUnavailableError(Exception):
 
 
 async def fetch_creator_access(authorization: str) -> bool:
+    """Return True only when creators-service explicitly says the caller is allowed to upload.
+
+    The caller's own token is sent along. Any error (network, bad status, odd answer) raises
+    CreatorAccessUnavailableError, so an unknown answer never allows an upload."""
     try:
         async with httpx.AsyncClient(
             base_url=settings.CREATORS_SERVICE_URL,

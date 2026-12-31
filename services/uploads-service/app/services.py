@@ -80,6 +80,8 @@ class UploadService:
         storage: StoragePort | None = None,
         publisher: EventPublisher | None = None,
     ) -> None:
+        """Store the repository. Storage and event publisher are the configured defaults unless
+        given."""
         self.repo = repo
         self.storage = storage or get_storage()
         self.publisher = publisher or get_event_publisher()
@@ -157,8 +159,10 @@ class UploadService:
         episode_id: UUID | None = None,
     ) -> tuple[UploadSession, list[PresignedUpload]]:
         """Persist the storage identity before returning signed chunk URLs."""
+        # 1. Clean the client's file name and media type. They are kept as text, never used as paths.
         safe_filename = self.normalize_filename(filename)
         safe_mime = self.validate_mime(mime)
+        # 2. Work out the chunk plan. Sizes that break the limits are refused here.
         chosen_chunk_size, total_chunks = self.compute_chunk_plan(
             size_bytes, chunk_size or settings.DEFAULT_CHUNK_SIZE_BYTES
         )
@@ -171,11 +175,13 @@ class UploadService:
             if not re.fullmatch(r"[0-9a-fA-F]{64}", checksum_sha256):
                 raise UploadError("checksum_sha256 must be a SHA-256 hex digest")
             checksum_sha256 = checksum_sha256.lower()
+        # 3. Make the session id. A multi-chunk upload also gets a storage multipart upload.
         session_id = uuid4()
         upload_id = None
         if total_chunks > 1:
             upload_id = await self.storage.begin_upload(session_id=str(session_id), mime=safe_mime)
 
+        # 4. Save the session row. If that fails, remove the storage upload and raise the error again.
         now = datetime.now(UTC)
         session = UploadSession(
             id=session_id,
@@ -209,6 +215,7 @@ class UploadService:
                 logger.exception("failed to clean unpersisted upload %s", session_id)
             raise
 
+        # 5. Ask storage for one signed upload URL per chunk. If that fails, abort the session.
         uploads: list[PresignedUpload] = []
         try:
             for index in range(total_chunks):

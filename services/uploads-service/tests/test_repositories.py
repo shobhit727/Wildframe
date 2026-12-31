@@ -1,3 +1,6 @@
+"""Tests for the uploads repositories (session, chunk and outbox queries) using an async database
+session."""
+
 import pytest
 import datetime
 from uuid import uuid4

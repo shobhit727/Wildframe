@@ -121,6 +121,8 @@ async def get_upload_service(
 
 
 class CreateSessionRequest(BaseModel):
+    # The body of POST /uploads/sessions. creator_id must be the caller's own id (the route checks
+    # it).
     creator_id: UUID
     filename: str
     mime: str
@@ -140,6 +142,8 @@ class PresignedUploadResponse(BaseModel):
 
 
 class CreateSessionResponse(BaseModel):
+    # What the API returns after a session is created: its id, the chunk plan, and one signed URL
+    # per chunk.
     session_id: UUID
     status: str
     chunk_size: int
@@ -149,6 +153,7 @@ class CreateSessionResponse(BaseModel):
 
 
 class RegisterChunkRequest(BaseModel):
+    # The body of POST .../chunks. Only the index is really used; the size is read from storage.
     index: int
     # Deprecated: the service reads the authoritative byte count from object
     # storage; client-reported values are ignored.
@@ -157,6 +162,7 @@ class RegisterChunkRequest(BaseModel):
 
 
 class SessionResponse(BaseModel):
+    # The status of one upload session, as the API returns it.
     session_id: UUID
     creator_id: UUID
     filename: str
@@ -299,6 +305,7 @@ async def abort_session(
 
 
 def _session_to_response(session) -> SessionResponse:
+    # Copy a session row into the response shape. The expiry time is sent as ISO text.
     return SessionResponse(
         session_id=session.id,
         creator_id=session.creator_id,

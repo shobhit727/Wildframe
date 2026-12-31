@@ -1,3 +1,5 @@
+"""Tests of the pipeline state machine. The full description of the tests follows the imports."""
+
 from typing import Any
 
 """Media pipeline service tests.

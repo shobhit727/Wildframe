@@ -19,10 +19,17 @@ logger = logging.getLogger(__name__)
 
 
 async def handle_content_uploaded(event: DomainEvent, sessions: async_sessionmaker) -> None:
+    """Turn one content.uploaded event into a pipeline job row. It does not encode anything.
+
+    An event without content_id is logged and skipped. A malformed event, or one whose storage key
+    is not this upload's object, raises PermanentFailure so it is not retried. A job that already
+    exists for this upload with other details is also a PermanentFailure. Any other error is raised
+    again, so the event is retried and finally sent to the dead-letter topic."""
     payload = event.payload
     if not payload.get("content_id"):
         logger.warning("upload %s names no title; not processing", payload.get("session_id"))
         return
+    # Read the ids and the storage key. A missing or malformed value ends the event for good.
     try:
         session_id = UUID(str(payload["session_id"]))
         creator_id = UUID(str(payload["creator_id"]))
@@ -34,6 +41,7 @@ async def handle_content_uploaded(event: DomainEvent, sessions: async_sessionmak
     if storage_key != f"uploads/{session_id}/final":
         raise PermanentFailure("storage_key is not the upload session's object")
 
+    # Create the job row in its own transaction. A repeated event finds the same job again.
     async with sessions() as session:
         service = MediaPipelineService(
             PipelineJobRepository(session), PipelineStageLogRepository(session)

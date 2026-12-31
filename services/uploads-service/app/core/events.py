@@ -1,3 +1,9 @@
+"""Domain events and the publisher that sends them to the event bus (in memory by default, Kafka
+optional).
+
+Note: the topic list in the text below is out of date. The aborted-upload topic is
+``content.uploaded.aborted``, the name the services code really uses."""
+
 from __future__ import annotations
 
 from typing import Any
@@ -57,6 +63,7 @@ class Event:
     occurred_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
     def to_dict(self) -> dict[str, Any]:
+        """Turn the event into a plain dictionary, the form that is sent as JSON."""
         return {
             "event_id": self.event_id,
             "topic": self.topic,
@@ -101,6 +108,7 @@ class InMemoryEventPublisher(EventPublisher):
         self.sent: list[Event] = []
 
     async def publish(self, event: Event) -> None:
+        """Keep the event in the sent list and write one log line. Nothing leaves the process."""
         self.sent.append(event)
         logger.info(
             "event published (in-memory): topic=%s key=%s event_id=%s payload=%s",
@@ -132,6 +140,9 @@ class KafkaEventPublisher(EventPublisher):
         self._producer: "AIOKafkaProducer | None" = None
 
     async def _get_producer(self):
+        """Start the Kafka producer on first use. If the start fails, the producer is stopped and
+        the
+        error raised."""
         if self._producer is None:
             # Imported lazily so the import of this module never hard-requires
             # aiokafka in environments that use the in-memory publisher.
@@ -157,6 +168,8 @@ class KafkaEventPublisher(EventPublisher):
         return self._producer
 
     async def publish(self, event: Event) -> None:
+        """Send the event to its topic and wait for Kafka to confirm it. Errors are raised to the
+        caller."""
         producer = await self._get_producer()
         await producer.send_and_wait(
             topic=event.topic,

@@ -1,4 +1,7 @@
-"""Logging configuration."""
+"""Logging configuration: the basic log format and the request-id helpers.
+
+The current request id is kept in a context variable. This module does not add it to the log lines.
+"""
 
 import logging
 import uuid

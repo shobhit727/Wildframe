@@ -106,6 +106,8 @@ def as_stage(
 
 
 class _CallableStage(Stage):
+    """Adapter that gives a plain async function the Stage shape the orchestrator expects."""
+
     def __init__(
         self,
         name: str,
@@ -113,6 +115,8 @@ class _CallableStage(Stage):
         critical: bool,
         fn: Callable[[dict[str, Any]], Awaitable[dict[str, Any]]],
     ) -> None:
+        """Store the stage name, its success event, whether it is critical, and the function to
+        run."""
         self.name = name
         self.success_event = success_event
         self.critical = critical
@@ -230,11 +234,15 @@ class ClamavScanner(VirusScanner):
         socket_path: str = "/var/run/clamav/clamd.ctl",
         max_bytes: int | None = None,
     ) -> None:
+        """Store where clamd listens and the largest file size to scan. Defaults come from
+        settings."""
         self.address = f"unix:{socket_path}" if address is None else address
         self.socket_path = self.address.removeprefix("unix:")
         self.max_bytes = settings.PIPELINE_MAX_SCAN_BYTES if max_bytes is None else max_bytes
 
     def _client(self) -> Any:
+        """Create a clamd connection: a Unix socket path, or a TCP host and port. Bad addresses
+        raise."""
         import clamd  # type: ignore
 
         if self.address.startswith("unix:"):
@@ -245,6 +253,11 @@ class ClamavScanner(VirusScanner):
         return clamd.ClamdNetworkSocket(host, int(port))
 
     def _prove_limits_are_reported(self) -> None:
+        """Scan a sample that is over a clamd limit. If clamd does not flag it, every scan would be
+        unsafe.
+
+        A missing flag counts as a misconfiguration: the metric is raised and ScannerNotSetUp is
+        thrown."""
         result = self._client().instream(io.BytesIO(_SAMPLE)) or {}
         found = [str(status[1]) for status in result.values() if status[0] == "FOUND"]
         if not any(name.startswith(_LIMIT_HIT) for name in found):
@@ -252,6 +265,10 @@ class ClamavScanner(VirusScanner):
             raise ScannerNotSetUp(SCANNER_NOT_SET_UP)
 
     def _scan(self, path: str) -> Any:
+        """The blocking scan call (run in a thread). Checks the setup first, then asks clamd.
+
+        Over TCP the file is streamed; if clamd hangs up because the file is too long, the setup is
+        checked again and the job gets ScannerNotSetUp."""
         import clamd
 
         self._prove_limits_are_reported()
@@ -269,6 +286,10 @@ class ClamavScanner(VirusScanner):
             raise ScannerNotSetUp(STREAM_LIMIT_TOO_SMALL) from None
 
     async def scan(self, path: str) -> bool:
+        """Return True if the file is clean, False if infected.
+
+        Too large, incomplete or encrypted files raise StageInputError, so the job fails without
+        retries. Any answer other than a clear OK or FOUND is an error and is retried."""
         if os.path.getsize(path) > self.max_bytes:
             raise StageInputError(TOO_LARGE)
         result = await asyncio.to_thread(self._scan, path)
@@ -298,11 +319,15 @@ class MetadataExtractor(ABC):
         *,
         timeout: float | None = None,
     ) -> dict[str, Any]:
+        """Read duration, size, codecs and subtitle presence from the file. Returns a dict."""
         raise NotImplementedError
 
 
 class StubMetadataExtractor(MetadataExtractor):
+    """Stand-in for real metadata reading: always returns the same placeholder values."""
+
     async def extract(self, path: str, *, timeout: float | None = None) -> dict[str, Any]:
+        """Return fixed placeholder metadata. The file is not opened."""
         return {
             "duration_seconds": 0,
             "width": 0,
@@ -324,6 +349,7 @@ class ThumbnailGenerator(ABC):
         *,
         timeout: float | None = None,
     ) -> list[str]:
+        """Write poster images into out_dir and return their paths."""
         raise NotImplementedError
 
 
@@ -351,6 +377,8 @@ class MultiBitrateEncoder(ABC):
 
 
 class StubMultiBitrateEncoder(MultiBitrateEncoder):
+    """Stand-in encoder: it only names the output files and encodes nothing."""
+
     async def encode(
         self,
         path: str,
@@ -361,6 +389,7 @@ class StubMultiBitrateEncoder(MultiBitrateEncoder):
         cpu_threads: int | None = None,
         max_output_bytes: int | None = None,
     ) -> dict[int, str]:
+        """Return made-up output paths, one per bitrate. No file is written."""
         return {br: f"{out_dir}/v_{br}.mp4" for br in bitrates}
 
 
@@ -375,6 +404,7 @@ class Packager(ABC):
         *,
         timeout: float | None = None,
     ) -> str:
+        """Write the HLS playlist for the encoded outputs and return its path."""
         raise NotImplementedError
 
     @abstractmethod
@@ -385,10 +415,13 @@ class Packager(ABC):
         *,
         timeout: float | None = None,
     ) -> str:
+        """Write the DASH manifest for the encoded outputs and return its path."""
         raise NotImplementedError
 
 
 class StubPackager(Packager):
+    """Stand-in packager: returns made-up playlist and manifest paths without writing files."""
+
     async def package_hls(
         self, inputs: dict[int, str], out_dir: str, *, timeout: float | None = None
     ) -> str:
@@ -455,6 +488,10 @@ class CloudFrontCDN(CDN):
         self.region = region or "us-east-1"
 
     async def invalidate(self, path: str) -> None:
+        """Ask CloudFront to drop its cached copies of ``path``. Does nothing without a distribution
+        id.
+
+        A failure is logged and raised again, so the cdn_invalidate stage is retried."""
         if not self.distribution_id:
             logger.warning(
                 "CloudFront distribution ID not configured; skipping invalidation for %s", path

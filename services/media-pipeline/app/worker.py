@@ -99,6 +99,8 @@ async def sweep_orphans(sessions: async_sessionmaker) -> None:
 
 
 async def record_queue_age(sessions: async_sessionmaker) -> None:
+    """Set the alerting gauge to the age in seconds of the oldest job that is not finished yet (0 if
+    none)."""
     async with sessions() as session:
         oldest = await session.scalar(
             select(func.min(PipelineJob.created_at)).where(
@@ -127,6 +129,11 @@ def worker_count() -> int:
 
 
 async def run_worker(sessions: async_sessionmaker) -> None:
+    """The endless loop of one encode worker: take a job and advance it, or clean up orphan folders
+    when idle.
+
+    Errors are logged and the loop goes on. It sleeps between rounds so an idle pod does not spin.
+    """
     while True:
         try:
             await record_queue_age(sessions)

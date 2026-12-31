@@ -1,3 +1,10 @@
+"""Database tables of the creators service, written as SQLAlchemy classes.
+
+Covers creator accounts and their KYC state, pool balances, milestones with tranches, the payout
+ledger, invitations and the audit trail. Every column change needs a migration in migrations/.
+The short line after the imports is the original description.
+"""
+
 import uuid
 
 """Creators service models."""

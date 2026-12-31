@@ -1,3 +1,6 @@
+"""Makes this folder a test package and puts the service folder on the import path, so tests can
+import ``app``."""
+
 import sys
 import os
 

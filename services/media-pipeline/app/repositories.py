@@ -31,6 +31,8 @@ class PipelineJobRepository:
         return result.scalar_one_or_none()
 
     async def lock(self, job_id: UUID) -> PipelineJob | None:
+        """Lock the job row for this transaction. Returns None if the job is missing or another
+        transaction already holds the lock."""
         result = await self.session.execute(
             select(PipelineJob)
             .where(PipelineJob.id == job_id)
@@ -54,6 +56,9 @@ class PipelineJobRepository:
         return result.scalar_one_or_none()
 
     async def renew_lease(self, job_id: UUID, owner: str) -> None:
+        """Set the job's lease time to now, so other workers see it is still being worked on. Only
+        the
+        current owner can renew."""
         await self.session.execute(
             update(PipelineJob)
             .where(PipelineJob.id == job_id, PipelineJob.leased_by == owner)
@@ -132,6 +137,7 @@ class PipelineJobRepository:
         return list(result.scalars().all())
 
     async def mark_dispatched(self, event_id: UUID) -> None:
+        """Mark an outbox row as sent and record when. A missing row is ignored."""
         row = await self.session.get(OutboxEvent, event_id)
         if row is not None:
             row.status = OutboxEventStatus.DISPATCHED
@@ -151,6 +157,7 @@ class PipelineStageLogRepository:
         return log
 
     async def list_for_job(self, job_id: UUID) -> list[PipelineStageLog]:
+        """Every stage log row of one job, oldest first."""
         result = await self.session.execute(
             select(PipelineStageLog)
             .where(PipelineStageLog.job_id == job_id)
@@ -170,6 +177,8 @@ from app.models import TranscodingJob
 
 
 class TranscodingJobRepository:
+    """Legacy repository for the old transcoding table. Only kept so old imports still work."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -186,6 +195,7 @@ class TranscodingJobRepository:
         return result.scalar_one_or_none()
 
     async def update_progress(self, job_id: UUID, progress: int) -> TranscodingJob:
+        """Store a percentage on a legacy job row. The current pipeline does not call this."""
         job = await self.session.get(TranscodingJob, job_id)
         if job:
             job.progress_percentage = progress  # type: ignore[assignment]

@@ -1,4 +1,7 @@
-"""Creators onboarding routes."""
+"""Onboarding routes (creator KYC and tax details).
+
+NOT mounted: app/main.py does not include this router, so these paths are not served.
+"""
 
 from typing import Annotated
 
@@ -12,6 +15,7 @@ from app.schemas.onboarding import OnboardingCreate, OnboardingResponse
 router = APIRouter(prefix="/onboarding", tags=["onboarding"])
 
 
+# POST /onboarding: stores a KYC and tax record for a user. Not served until the router is mounted.
 @router.post("", response_model=OnboardingResponse, status_code=201)
 async def create_onboarding(
     request: OnboardingCreate, db: Annotated[AsyncSession, Depends(get_db)]

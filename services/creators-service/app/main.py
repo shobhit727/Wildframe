@@ -1,3 +1,14 @@
+"""Entry point of the creators service: builds the FastAPI app and its web endpoints.
+
+The service keeps creator accounts, the creator pool balance, milestones with their tranches
+(parts of a payment, released at set steps), the payout ledger and creator invitations. Its routes
+are in app/api/creators_routes.py; the files in app/api/routes/ are not connected yet. In the
+background, a worker reads inbound
+events every 30 seconds by default; it handles creator.suspended events sent by moderation-service.
+It uses PostgreSQL (DatabaseManager) and Redis (readiness check). Change the middleware order and
+the lifespan with care.
+"""
+
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -30,6 +41,8 @@ _MAX_DRAIN_SECONDS = 30
 _inbound_consumer_task: asyncio.Task | None = None
 
 
+# Background loop: every poll interval it asks the inbound repository for unprocessed events
+# and handles them; errors are logged and the loop keeps running.
 async def _drain_inbound_events_worker() -> None:
     """Background worker to process inbound creator.suspended events."""
     # Import settings here to get poll interval
@@ -241,6 +254,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
+        # Middleware: answers 413 if the body is bigger than MAX_BODY_SIZE, else passes it on.
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -265,6 +279,7 @@ def create_app() -> FastAPI:
     # Gate /metrics behind admin token (#469)
     from fastapi import Depends, Header, HTTPException
 
+    # Dependency for /metrics: in production, the request must send METRICS_TOKEN as a Bearer token.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

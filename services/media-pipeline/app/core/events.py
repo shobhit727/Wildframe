@@ -1,3 +1,10 @@
+"""Domain events this service publishes (for example "media is ready") and the publisher that sends
+them.
+
+Two publishers exist: Kafka for real deployments and an in-memory list for tests and local runs.
+Which one is used is set by the EVENT_PUBLISHER setting. Changing an event's shape or topic name
+affects every service that listens for it."""
+
 from __future__ import annotations
 from typing import Any
 import json
@@ -32,6 +39,7 @@ class Event:
     occurred_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
     def to_dict(self) -> dict[str, Any]:
+        """Turn the event into a plain dictionary, the form that is sent as JSON to Kafka."""
         return {
             "topic": self.topic,
             "key": self.key,
@@ -73,6 +81,7 @@ class KafkaEventPublisher(EventPublisher):
         self._producer: AIOKafkaProducer | None = None
 
     async def _get_producer(self) -> AIOKafkaProducer:
+        """Start the Kafka producer the first time it is needed, then reuse it for every event."""
         if self._producer is None:
             self._producer = AIOKafkaProducer(
                 bootstrap_servers=self.bootstrap_servers,
@@ -85,6 +94,8 @@ class KafkaEventPublisher(EventPublisher):
         return self._producer
 
     async def publish(self, event: Event) -> None:
+        """Send the event to its topic and wait until Kafka confirms it. Errors are raised to the
+        caller."""
         producer = await self._get_producer()
         await producer.send_and_wait(
             topic=event.topic,

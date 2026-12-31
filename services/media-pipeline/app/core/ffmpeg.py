@@ -128,6 +128,7 @@ async def run_process(
         raise CommandFailure("resource ceilings cannot be negative")
     if env is None:
         env = {"PATH": os.environ.get("PATH", os.defpath), "LANG": "C.UTF-8"}
+    # Start the program with a fixed argument list, in its own process group, with resource limits.
     try:
         proc = await asyncio.create_subprocess_exec(
             *argv,
@@ -142,12 +143,14 @@ async def run_process(
     except OSError as exc:
         raise CommandFailure(f"failed to start {argv[0]}: {exc}") from exc
     assert proc.stdout is not None and proc.stderr is not None
+    # Read stdout and stderr in the background, each one capped in size.
     readers = [
         asyncio.create_task(_read_capped(stream, max_pipe_bytes))
         for stream in (proc.stdout, proc.stderr)
     ]
 
     def check_disk() -> None:
+        """Raise OutputLimitExceeded once the job folder has reached its disk quota."""
         if disk_root and disk_quota_bytes:
             size = sum(
                 os.path.getsize(os.path.join(root, name))
@@ -158,6 +161,8 @@ async def run_process(
                 raise OutputLimitExceeded("job disk quota reached")
 
     async def collect() -> tuple[int, bytes, bytes, int, int]:
+        """Wait for the process to end (checking the disk quota every 0.1 s), then return its exit
+        code and output."""
         while proc.returncode is None:
             check_disk()
             await asyncio.sleep(0.1)
@@ -177,6 +182,7 @@ async def run_process(
         await asyncio.gather(*readers, return_exceptions=True)
         await proc.wait()
 
+    # Wait for the run inside the time limit. If it fails or is cancelled, kill the group first.
     try:
         return await asyncio.wait_for(collect(), timeout=timeout)
     except BaseException as exc:
@@ -241,6 +247,8 @@ class FFprobeMetadataExtractor(MetadataExtractor):
         work_root: str = "/tmp/wildframe/work",
         quarantine_root: str = "/tmp/wildframe/quarantine",
     ) -> None:
+        """Store the ffprobe program, the time limit, and the two folders the input must be
+        inside."""
         self.ffprobe_bin = ffprobe_bin
         self.timeout = timeout
         self.work_root = work_root
@@ -275,6 +283,11 @@ class FFprobeMetadataExtractor(MetadataExtractor):
         return self._parse(_stdout)
 
     def _parse(self, stdout: bytes) -> dict[str, Any]:
+        """Turn ffprobe's JSON into the few fields the pipeline uses, then clean and limit-check
+        them.
+
+        Length comes from the container, unless the picture is shorter. Invalid JSON raises
+        CommandFailure."""
         import json
 
         try:
@@ -351,6 +364,8 @@ class FFmpegMultiBitrateEncoder(MultiBitrateEncoder):
         quarantine_root: str = "/tmp/wildframe/quarantine",
         disk_quota_bytes: int = 0,
     ) -> None:
+        """Store the encoder settings: thread cap, size and length limits, memory and disk limits,
+        folders."""
         self.ffmpeg_bin = ffmpeg_bin
         self.timeout = timeout
         self.cpu_threads = cpu_threads
@@ -371,6 +386,10 @@ class FFmpegMultiBitrateEncoder(MultiBitrateEncoder):
         cpu_threads: int | None = None,
         max_output_bytes: int | None = None,
     ) -> dict[int, str]:
+        """Make one H.264 MP4 per bitrate in out_dir. Audio becomes AAC at 128 kbps.
+
+        Each run is killed at the time limit. A missing, empty or too large output raises an error.
+        A film longer than the configured maximum is cut short. Returns {bitrate: file path}."""
         _require_local_input(path, self.work_root, self.quarantine_root)
         job_root = _output_job_root(out_dir, self.work_root)
         if not bitrates or any(type(br) is not int or br <= 0 for br in bitrates):
@@ -419,6 +438,7 @@ class FFmpegMultiBitrateEncoder(MultiBitrateEncoder):
                 "expr:gte(t,n_forced*6)",
                 out_path,
             ]
+            # Run ffmpeg with the size cap and the disk quota. A failed run raises with its error text.
             returncode, _stdout, stderr, _st, _err = await run_process(
                 argv,
                 timeout=timeout or self.timeout,
@@ -458,6 +478,8 @@ class FFmpegThumbnailGenerator(ThumbnailGenerator):
         quarantine_root: str = "/tmp/wildframe/quarantine",
         disk_quota_bytes: int = 0,
     ) -> None:
+        """Store the thumbnail settings: ffmpeg program, time limit, memory and disk limits,
+        folders."""
         self.ffmpeg_bin = ffmpeg_bin
         self.timeout = timeout
         self.memory_limit_bytes = memory_limit_bytes
@@ -466,6 +488,9 @@ class FFmpegThumbnailGenerator(ThumbnailGenerator):
         self.disk_quota_bytes = disk_quota_bytes
 
     async def generate(self, path: str, out_dir: str, *, timeout: float | None = None) -> list[str]:
+        """Write one poster image (JPEG, 640 px wide) from the first second of the film.
+
+        Returns the path in a list. A missing or empty image raises an error."""
         _require_local_input(path, self.work_root, self.quarantine_root)
         job_root = _output_job_root(out_dir, self.work_root)
         out_path = os.path.join(out_dir, "poster.jpg")
@@ -518,6 +543,8 @@ class FFmpegPackager(Packager):
         quarantine_root: str = "/tmp/wildframe/quarantine",
         disk_quota_bytes: int = 0,
     ) -> None:
+        """Store the packager settings: ffmpeg program, time limit, memory and disk limits,
+        folders."""
         self.ffmpeg_bin = ffmpeg_bin
         self.timeout = timeout
         self.memory_limit_bytes = memory_limit_bytes
@@ -526,6 +553,8 @@ class FFmpegPackager(Packager):
         self.disk_quota_bytes = disk_quota_bytes
 
     def _inputs(self, inputs: dict[int, str]) -> list[tuple[int, str]]:
+        """Check the {bitrate: file} input: positive bitrates, and every file inside a sandbox
+        folder."""
         if not inputs or any(type(br) is not int or br <= 0 for br in inputs):
             raise UnsafeInput("positive integer rendition bitrates required")
         for path in inputs.values():
@@ -535,6 +564,8 @@ class FFmpegPackager(Packager):
     async def _package(
         self, args: list[str], manifest: str, job_root: str, timeout: float | None
     ) -> None:
+        """Run one ffmpeg packaging command. Then check that the manifest exists and has no absolute
+        origin URLs."""
         code, _, stderr, _, _ = await run_process(
             [self.ffmpeg_bin, "-y", "-v", "error", "-threads", "1", *args],
             timeout=timeout or self.timeout,
@@ -556,8 +587,13 @@ class FFmpegPackager(Packager):
     async def package_hls(
         self, inputs: dict[int, str], out_dir: str, *, timeout: float | None = None
     ) -> str:
+        """Write one playlist per rendition (copied, not re-encoded, in 6-second segments) and a
+        master playlist.
+
+        Returns the path of master.m3u8."""
         renditions = self._inputs(inputs)
         job_root = _output_job_root(out_dir, self.work_root)
+        # Package each rendition into its own playlist, then write one master playlist listing them.
         master_lines = ["#EXTM3U", "#EXT-X-VERSION:3"]
         for index, (bitrate, source) in enumerate(renditions):
             playlist = os.path.join(out_dir, f"index_{index}.m3u8")
@@ -599,6 +635,9 @@ class FFmpegPackager(Packager):
     async def package_dash(
         self, inputs: dict[int, str], out_dir: str, *, timeout: float | None = None
     ) -> str:
+        """Write one DASH manifest (manifest.mpd) with all renditions in 6-second segments.
+
+        Audio is copied from the first file. Returns the manifest path."""
         renditions = self._inputs(inputs)
         job_root = _output_job_root(out_dir, self.work_root)
         manifest = os.path.join(out_dir, "manifest.mpd")

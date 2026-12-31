@@ -1,4 +1,13 @@
-"""Main FastAPI application for the Media Pipeline Service."""
+"""Main FastAPI application for the Media Pipeline Service.
+
+What this service does: it takes uploaded films and animations and runs them through the pipeline
+(scan, check, encode, package, store, register). It keeps its jobs and their stage log in its own
+database (tables pipeline_jobs, the outbox and the stage log). Other services it talks to: Kafka
+(it consumes content.uploaded and publishes its events), Redis (checked by /ready), and
+content-service and streaming-service over HTTP with internal tokens. Background tasks started in
+the lifespan: the outbox publisher, the encode workers and the upload consumer (the last two only
+with Kafka). Change the lifespan and the middleware with care: they decide start-up, shutdown and
+request limits."""
 
 import asyncio
 import logging
@@ -232,6 +241,7 @@ def create_app() -> FastAPI:
             if not schema_ok:
                 overall = "not_ready"
 
+        # Redis: a missing URL, or a ping that does not answer in 2 seconds, counts as down.
         redis_url = settings.REDIS_URL
         if redis_url is None:
             logger.error("Redis readiness check failed: REDIS_URL is not configured")
@@ -277,6 +287,7 @@ def create_app() -> FastAPI:
 
     @app.middleware("http")
     async def limit_body_size(request: Request, call_next):
+        # Reject a declared body over MAX_BODY_SIZE (read from Content-Length) before FastAPI reads it.
         content_length = request.headers.get("content-length")
         if content_length is not None:
             try:
@@ -302,6 +313,8 @@ def create_app() -> FastAPI:
     from fastapi import Depends, Header, HTTPException
     from wildframe_observability.logging import get_correlation_id
 
+    # In production /metrics needs the exact "Bearer <METRICS_TOKEN>" header, else 401.
+    # Other environments do not check it.
     async def require_metrics_token(
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> None:

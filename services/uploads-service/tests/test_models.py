@@ -1,3 +1,6 @@
+"""Tests for the uploads database models: default values, the unique chunk index, status values and
+expiry."""
+
 import os
 import importlib.util
 

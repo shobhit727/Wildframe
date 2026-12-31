@@ -31,6 +31,8 @@ def utc_naive(value: datetime) -> datetime:
 
 
 class CreatorAccountRepository:
+    """Reads and writes creator account rows (creator_accounts)."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -44,6 +46,7 @@ class CreatorAccountRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    # Adds a new creator account with KYC status pending, then commits it.
     async def create(
         self,
         user_id: UUID,
@@ -66,6 +69,7 @@ class CreatorAccountRepository:
         return acct
 
     async def update(self, acct: CreatorAccount, **fields) -> CreatorAccount:
+        # Sets each given field that is not None, then commits. None values are skipped.
         for k, v in fields.items():
             if v is not None:
                 setattr(acct, k, v)
@@ -75,6 +79,8 @@ class CreatorAccountRepository:
 
 
 class EffectiveFloorRepository:
+    """Reads and writes the per-minute floor history (effective_floors)."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -95,6 +101,7 @@ class EffectiveFloorRepository:
         currency: str = "USD",
         reason: str | None = None,
     ) -> EffectiveFloor:
+        # Adds a new floor row starting now and commits it; older rows stay as history.
         now = datetime.now(UTC).replace(tzinfo=None)
         floor = EffectiveFloor(
             creator_id=creator_id,
@@ -111,6 +118,8 @@ class EffectiveFloorRepository:
 
 
 class CreatorPoolBalanceRepository:
+    """Reads and writes the creator pool balances (creator_pool_balances)."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -120,6 +129,7 @@ class CreatorPoolBalanceRepository:
         return result.scalar_one_or_none()
 
     async def get_or_create(self, creator_id: UUID) -> CreatorPoolBalance:
+        # Creates a zero balance for the creator if there is none yet, commits, and returns the row.
         await self.session.execute(
             insert(CreatorPoolBalance)
             .values(creator_id=creator_id)
@@ -132,6 +142,7 @@ class CreatorPoolBalanceRepository:
         return bal
 
     async def record_contribution(self, creator_id: UUID, cents: int) -> CreatorPoolBalance:
+        # Adds cents to contributed_cents (creating the row if needed), then commits.
         if cents < 0:
             raise ValueError("contribution must be nonnegative")
         stmt = insert(CreatorPoolBalance).values(creator_id=creator_id, contributed_cents=cents)
@@ -161,6 +172,8 @@ class CreatorPoolBalanceRepository:
 
 
 class MilestoneRepository:
+    """Reads and writes milestones and their tranches (milestones, milestone_tranches)."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -169,6 +182,7 @@ class MilestoneRepository:
         result = await self.session.execute(stmt)
         return result.scalar_one_or_none()
 
+    # Adds a milestone in draft status and commits it.
     async def create(
         self,
         title: str,
@@ -190,6 +204,7 @@ class MilestoneRepository:
         await self.session.commit()
         return ms
 
+    # Adds a LOCKED tranche to the milestone and commits it.
     async def add_tranche(
         self,
         milestone_id: UUID,
@@ -274,6 +289,8 @@ class DuplicatePayoutError(Exception):
 
 
 class PayoutLedgerRepository:
+    """Reads and writes the payout ledger (payout_ledger), one row per creator and period."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -361,6 +378,8 @@ class PayoutLedgerRepository:
 
 
 class InboundEventRepository:
+    """Reads and writes events received from other services (inbound_events)."""
+
     def __init__(self, session: AsyncSession):
         self.session = session
 
@@ -380,6 +399,7 @@ class InboundEventRepository:
         return row
 
     async def mark_processed(self, event_id: UUID) -> None:
+        # Sets status PROCESSED and the time. Does nothing if the row is missing. Caller commits.
         row = await self.session.get(InboundEvent, event_id)
         if row is not None:
             row.status = InboundEventStatus.PROCESSED
@@ -393,6 +413,7 @@ class InboundEventRepository:
             await self.session.flush()
 
     async def get_pending(self, limit: int = 100) -> list[InboundEvent]:
+        # The oldest PENDING events, at most limit rows, in the order they arrived.
         stmt = (
             select(InboundEvent)
             .where(InboundEvent.status == InboundEventStatus.PENDING)

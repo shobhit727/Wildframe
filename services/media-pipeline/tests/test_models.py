@@ -1,3 +1,6 @@
+"""Tests for the database models: default values and the fields of the pipeline job, stage log, and
+related tables."""
+
 import os
 from contextlib import ExitStack
 from uuid import uuid4

@@ -84,6 +84,7 @@ async def _decode_token(token: str, expected_type: str = "access") -> dict:
         ) from exc
 
 
+# Takes the token out of an "Authorization: Bearer <token>" header; 401 if it is missing or malformed.
 def _bearer_token(authorization: str | None) -> str:
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(
@@ -233,6 +234,7 @@ async def step_up_admin(
     return admin_id
 
 
+# Builds a CreatorService with all its repositories on the request's one database session.
 def get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> CreatorService:
     return CreatorService(
         CreatorAccountRepository(db),
@@ -243,6 +245,7 @@ def get_service(db: Annotated[AsyncSession, Depends(get_db)]) -> CreatorService:
     )
 
 
+# Turns a stored milestone row into the API response shape.
 def _to_ms_response(ms) -> MilestoneResponse:
     return MilestoneResponse(
         id=ms.id,
@@ -258,6 +261,7 @@ def _to_ms_response(ms) -> MilestoneResponse:
     )
 
 
+# Turns a stored tranche row into the API response shape.
 def _to_t_response(t) -> MilestoneTrancheResponse:
     return MilestoneTrancheResponse(
         id=t.id,
@@ -334,6 +338,7 @@ async def get_my_access(
     return CreatorAccessResponse(allowed=current == InvitationStatus.ACTIVE.value, status=current)
 
 
+# GET /me: the caller's own creator profile; 404 when the caller has not onboarded yet.
 @router.get("/me", response_model=CreatorAccountResponse)
 async def get_me(
     user_id: Annotated[UUID, Depends(current_user)],
@@ -358,6 +363,7 @@ async def get_me(
     )
 
 
+# PUT /me: changes only the fields the caller sent (unset fields are left as they are).
 @router.put("/me", response_model=CreatorAccountResponse)
 async def update_me(
     payload: CreatorAccountUpdate,
@@ -444,6 +450,7 @@ async def get_my_ledger(
     return [_to_payout_response(r) for r in rows]
 
 
+# Turns a stored payout ledger row into the API response shape.
 def _to_payout_response(r) -> PayoutLedgerResponse:
     return PayoutLedgerResponse(
         id=r.id,
@@ -503,6 +510,8 @@ async def admin_accrue_payout(
 # gateway is a transparent proxy and does not enforce roles).
 
 
+# POST /{creator_id}/milestones: adds a milestone (a funded commitment) for a creator.
+# 404 if there is no such creator.
 @admin_router.post("/{creator_id}/milestones", response_model=MilestoneResponse)
 async def admin_create_milestone(
     creator_id: UUID,
@@ -523,6 +532,8 @@ async def admin_create_milestone(
     return _to_ms_response(ms)
 
 
+# POST .../tranches: adds a tranche (threshold and amount) to the milestone.
+# 404 if the milestone is not this creator's.
 @admin_router.post(
     "/{creator_id}/milestones/{mid}/tranches", response_model=MilestoneTrancheResponse
 )
@@ -542,6 +553,8 @@ async def admin_add_tranche(
     return _to_t_response(t)
 
 
+# POST .../release: releases the tranche at the given threshold if it is still releasable.
+# Otherwise 404.
 @admin_router.post(
     "/{creator_id}/milestones/{mid}/release", response_model=MilestoneTrancheResponse
 )
@@ -564,6 +577,8 @@ async def admin_release_tranche(
     return _to_t_response(t)
 
 
+# POST .../kill: marks the milestone killed and rolls back its unreleased tranches.
+# Released tranches stay released.
 @admin_router.post("/{creator_id}/milestones/{mid}/kill", response_model=MilestoneResponse)
 async def admin_kill_milestone(
     creator_id: UUID,

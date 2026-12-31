@@ -22,6 +22,10 @@ class CatalogMisconfigured(CatalogUnavailable):
 
 
 class Catalog(ABC):
+    """The two calls this service makes to content-service and streaming-service.
+
+    One asks whether a creator may upload to a title; the other records the finished media."""
+
     @abstractmethod
     async def check_target(self, content_id: str, episode_id: str | None, creator_id: str) -> None:
         """Raise unless ``creator_id`` may attach media to this title."""
@@ -62,6 +66,9 @@ class UnconfiguredCatalog(StubCatalog):
 
 
 class HttpCatalog(Catalog):
+    """The real catalog: sends HTTP calls with the internal service tokens to the two other
+    services."""
+
     def __init__(
         self,
         *,
@@ -71,11 +78,18 @@ class HttpCatalog(Catalog):
         streaming_token: str,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
+        """Store the two service addresses and their tokens. ``transport`` lets tests replace the
+        network."""
         self._content = (content_url.rstrip("/") + "/api/v1/internal", content_token)
         self._streaming = (streaming_url.rstrip("/") + "/api/v1/internal", streaming_token)
         self._transport = transport
 
     async def _call(self, service: tuple[str, str], method: str, path: str, **kwargs) -> None:
+        """Make one request to another service and turn its answer into success or an exception.
+
+        409 means the target refuses the upload (not retried); 401/403 means the service key is
+        wrong (an operator must fix it); network errors and other failures are retried later by the
+        caller."""
         base, token = service
         try:
             async with httpx.AsyncClient(timeout=10.0, transport=self._transport) as client:
@@ -110,6 +124,9 @@ class HttpCatalog(Catalog):
         sha256,
         uploaded_at,
     ):
+        """Tell streaming-service where the media is, then offer it on the title for approval.
+
+        The streaming record is written first; the content-service call comes second."""
         await self._call(
             self._streaming,
             "PUT",

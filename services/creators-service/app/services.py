@@ -24,6 +24,7 @@ class CreatorService:
     milestones/tranches, and idempotent payout accrual.
     """
 
+    # Keeps the repositories it works with. The inbound repository is optional (only the worker uses it).
     def __init__(
         self,
         acct_repo: CreatorAccountRepository,
@@ -42,9 +43,11 @@ class CreatorService:
 
     # ------------------------------------------------------------------ profile
     async def get_profile(self, user_id: UUID):
+        # The creator account of this user, or None if there is none.
         return await self.acct_repo.get_by_user(user_id)
 
     async def update_profile(self, user_id: UUID, **fields):
+        # Changes the given fields of the user's account; None if the user has no account.
         acct = await self.acct_repo.get_by_user(user_id)
         if acct is None:
             return None
@@ -52,8 +55,10 @@ class CreatorService:
 
     # -------------------------------------------------------------------- floor
     async def get_floor(self, creator_id: UUID):
+        # The latest per-minute floor of the creator, or None if none was set.
         return await self.floor_repo.get_floor_for_creator(creator_id)
 
+    # Saves a new floor for the creator; floors are kept as history, never overwritten.
     async def set_floor(
         self,
         creator_id: UUID,
@@ -71,9 +76,11 @@ class CreatorService:
 
     # --------------------------------------------------------------------- pool
     async def record_pool_contribution(self, creator_id: UUID, cents: int):
+        # Adds a contribution in cents to the creator's pool balance.
         return await self.pool_repo.record_contribution(creator_id, cents)
 
     # --------------------------------------------------------------- milestones
+    # Creates a milestone for a creator; it starts in draft status.
     async def create_milestone(
         self,
         title: str,
@@ -84,6 +91,7 @@ class CreatorService:
     ):
         return await self.milestone_repo.create(title, creator_id, total_cents, currency, goal)
 
+    # Adds a tranche (a part of the milestone's payment) at a given threshold.
     async def add_tranche(
         self,
         milestone_id: UUID,
@@ -96,9 +104,11 @@ class CreatorService:
         )
 
     async def release_tranche(self, milestone_id: UUID, threshold: int):
+        # Releases the tranche at this threshold if the repository allows it. None if not releasable.
         return await self.milestone_repo.release_tranche(milestone_id, threshold)
 
     async def kill_milestone(self, milestone_id: UUID, reason: str | None = None):
+        # Kills the milestone; the repository rolls back its unreleased tranches in the same step.
         return await self.milestone_repo.kill_milestone(milestone_id, reason)
 
     # ------------------------------------------------------------------- payout
